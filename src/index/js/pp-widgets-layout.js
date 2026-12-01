@@ -60,6 +60,8 @@
   }
   function zoneItems(zone, create){
     if (!L.zones[zone] && create) L.zones[zone] = zone === 'home' ? homeDefault() : zone.indexOf('page:') === 0 ? pageDefault('My page') : [];
+    // Library, Settings and Pendulum always have their own parts (checked when drawn, never halfway through a change)
+    if (SCREEN_PARTS[zone] && (!create || !L.zones[zone])) partsFix(zone);
     var z = L.zones[zone];
     if (!z) return null;
     // Drop any broken entries (an empty slot from an older drag bug) so they can't stop the layout drawing.
@@ -75,7 +77,7 @@
   var editing = null;   // what is being edited: a zone, or 'player' (both player areas at once)
   var edZone = null;    // the zone in that session that taps, Add and settings act on
   var EDIT_GROUPS = { player: ['player-top', 'player'], library: ['library', 'lib-mid'], playlists: ['playlists', 'pls-mid'],
-    settings: ['set-top', 'set-play', 'set-lib', 'set-look', 'set-data', 'set-fun'] };
+    settings: ['set-top', 'set-play', 'set-lib', 'set-look', 'set-data', 'set-fun'], pendulum: ['pend-top'] };
   function zonesOf(ed){ return EDIT_GROUPS[ed] || [ed]; }
   function isEd(zone){ return !!editing && zonesOf(editing).indexOf(zone) >= 0; }
   function okCol(v){ return typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : ''; }
@@ -119,8 +121,9 @@
   function renderZone(zone, c){
     setTimeout(liveSoon, 0);   // live widgets fill in (and stacks go back to their page) as soon as the zone is on screen
     var items = zoneItems(zone, false) || [], ctx = { zone: zone.indexOf('page:') === 0 ? 'page' : zone };
-    var rows = [], row = null, fill = 0;
+    var rows = [], row = null, fill = 0, parts = SCREEN_PARTS[zone];
     items.forEach(function(it){
+      if (it.type === 'part'){ var pd = parts && partDef(zone, it.o && it.o.key); if (pd){ rows.push({ part:pd }); row = null; } return; }
       var def = T[it.type]; if (!def) return;
       var html = itemHTML(it, c, ctx);
       if (!html && !editing) return;
@@ -137,9 +140,15 @@
       if (!row || fill + size > 1.001){ row = { block:false, html:[] }; rows.push(row); fill = 0; }
       row.html.push(boxHTML); fill += size;
     });
-    var out = rows.map(function(r){ return '<div class="pw-row' + (r.block ? ' pw-row-block' : ' pw-row-box') + '">' + r.html.join('') + '</div>'; }).join('');
-    var ed = isEd(zone), multi = ed && (zonesOf(editing).length > 1 || zone === 'video');
-    if (ed) out += '<button type="button" class="pw-add-big' + (multi ? ' pw-add-slim' : '') + '" data-pw-add="1">' + svg('plus') + (multi ? 'Add here' : 'Add a widget') + '</button>';
+    // a screen whose parts are in the list: rows and parts are put in order with CSS (see SCREEN_PARTS)
+    var n = 0, css = [], placed = {};
+    var out = rows.map(function(r){
+      n++;
+      if (r.part){ placed[r.part[0]] = 1; css.push(r.part[2] + (r.part[4] ? ', ' + r.part[4] : '') + '{order:' + n + '!important}'); return ''; }
+      return '<div class="pw-row' + (r.block ? ' pw-row-block' : ' pw-row-box') + '"' + (parts ? ' style="order:' + n + '"' : '') + '>' + r.html.join('') + '</div>'; }).join('');
+    if (parts){ parts.forEach(function(d){ if (!placed[d[0]]) css.push(d[2] + (d[4] ? ', ' + d[4] : '') + '{display:none!important}'); }); partStyle(zone, css); }
+    var ed = isEd(zone), multi = ed && !parts && (zonesOf(editing).length > 1 || zone === 'video');
+    if (ed) out += '<button type="button" class="pw-add-big' + (multi ? ' pw-add-slim' : '') + '" data-pw-add="1"' + (parts ? ' style="order:' + (n + 1) + '"' : '') + '>' + svg('plus') + (multi ? 'Add here' : 'Add a widget') + '</button>';
     if (multi) out = '<div class="pw-zone-label">' + esc(zoneName(zone)) + '</div>' + out;
     return '<div class="pw-zone' + (ed ? ' pw-zone-ed' : '') + '" data-zone="' + esc(zone) + '">' + out + '</div>';
   }
@@ -288,7 +297,8 @@
     if (!list || !has){ if (el && el.parentNode && (!list || el.parentNode !== list || !has)) el.remove(); return; }
     var rows = list.querySelectorAll(':scope > ' + m.item), n = midAfter(z), ref = n <= 0 ? rows[0] || null : rows[n] || null;
     if (n > 0 && !rows[n - 1]) ref = null;
-    if (el.parentNode === list && el.nextElementSibling === ref && (n <= 0 || el.previousElementSibling === rows[Math.min(n, rows.length) - 1])) return;
+    // already in place (checking only what comes after it: a list with no rows can still hold other things, like its empty note)
+    if (el.parentNode === list && el.nextElementSibling === ref) return;
     list.insertBefore(el, ref);
   }
   function renderMid(z, force){
@@ -352,7 +362,6 @@
   // Item: [key, label, selector, canHide]. Keys are also the ids older versions stored in L.hide.
   var PL = 'body.player-layout[data-pl-player]:not(.pl-video) #controls-col > ';
   var VT = function(id){ return '#video-tools > :is(#' + id + ', :has(#' + id + '))'; };
-  var SG = function(n){ return '#pp-sg-root > .pp-sg:nth-child(' + n + ')'; };
   var GROUPS = [
     { id:'rows', name:'Player rows', note:'The order of the rows on the music player page.', items:[
       ['now-playing','Title & artist', PL + '#now-playing', true], ['pw-player-zone','Your widgets', PL + '#pw-player-zone', false],
@@ -373,10 +382,7 @@
       ['pl-mini-prev','Previous','#pl-mini > #pl-mini-prev', true], ['pl-mini-play','Play / pause','#pl-mini > #pl-mini-play', false],
       ['pl-mini-next','Next','#pl-mini > #pl-mini-next', true], ['pl-mini-prog','Progress line','#pl-mini > #pl-mini-prog', true]] },
     { id:'seek', name:'Seek & volume', noOrder:true, items:[
-      ['cur-time','Time played','#cur-time', true], ['dur-time','Length','#dur-time', true], ['vol-row','Volume slider','body.player-layout #vol-row', true]] },
-    { id:'settings', name:'Settings sections', note:'Appearance always stays, so you can get back here.', items:[
-      ['sg-play','Playback', SG(1), true], ['sg-lib','Library & playlists', SG(2), true], ['sg-look','Appearance & layout', SG(3), false],
-      ['sg-data','Backup & storage', SG(4), true], ['sg-fun','Rewards & games', SG(5), true], ['sg-credits','Credits', SG(6), true]] }
+      ['cur-time','Time played','#cur-time', true], ['dur-time','Length','#dur-time', true], ['vol-row','Volume slider','body.player-layout #vol-row', true]] }
   ];
   function groupItems(g){
     var saved = (L.order || {})[g.id] || [], byKey = {};
@@ -394,7 +400,6 @@
         if (ordered) css.push(it[2] + '{order:' + (i + 1) + '!important}');
         if (it[3] && hide.indexOf(it[0]) >= 0) css.push(it[2] + '{display:none!important}');
       });
-      if (g.id === 'settings' && ordered) css.push('#pp-sg-root{display:flex;flex-direction:column}');
     });
     hideStyle.textContent = css.join('\n');
     // The text the app modes add to the header: the mode's name next to the title, and its tagline under it.
@@ -424,6 +429,294 @@
       remember(); if (L.order) delete L.order[g.id]; var keys = g.items.map(function(x){ return x[0]; });
       L.hide = (L.hide || []).filter(function(k){ return keys.indexOf(k) < 0; }); save(); applyHide(); arrangeSheet(gid); });
   }
+
+  // ---------- the app's own parts are widgets too ----------
+  // On Library, Settings and Pendulum every part of the screen is an item of that screen's widget list ({ type:'part',
+  // o:{ key } }), so it moves in among your widgets, can be removed, and comes back from Add. The parts are never
+  // moved in the page (all the code and CSS that finds them keeps working): their containers are flattened with
+  // display:contents and CSS `order` puts parts and widget rows in the list's order. A part not in the list is hidden.
+  // Essential parts (E) can be moved but never removed, and are put back if they are ever missing: the way into
+  // Customize, adding files, the list itself, the alarms and the Pomodoro's timer and its controls.
+  var E = true, SGS = function(id){ return '#pp-sg-root > .pp-sg[data-sg="' + id + '"]'; }, PG = '#pw-page .ppd';
+  var SCREEN_PARTS = {
+    library: [
+      ['action-row', 'Add & Sort', '#sidebar-pane-playlist > #action-row', E], ['search-row', 'Search', '#sidebar-pane-playlist > #search-row'],
+      ['ppv-libhost', 'AI tagging & smart playlists', '#sidebar-pane-playlist > #ppv-libhost'], ['ppv-savedhost', 'Tagged tracks', '#sidebar-pane-playlist > #ppv-savedhost'],
+      ['playlist-view-row', 'Playlist picker', '#sidebar-pane-playlist > #playlist-view-row'], ['browse-row', 'Folders', '#sidebar-pane-playlist > #browse-row'],
+      ['playlist', 'Your songs & videos', '#sidebar-pane-playlist > #playlist', E, '#sidebar-pane-playlist > #found-row']],
+    'set-top': [
+      ['set-level', 'Level', '#sidebar-pane-settings > #ppxp-badge-slot'], ['sg-play', 'Playback', SGS('play')], ['sg-lib', 'Library & playlists', SGS('lib')],
+      ['sg-look', 'Appearance & layout', SGS('look'), E], ['sg-data', 'Backup & storage', SGS('data')], ['sg-dl', 'Downloads', SGS('dl')],
+      ['sg-fun', 'Rewards & games', SGS('fun')], ['sg-credits', 'Credits', SGS('credits')], ['set-smart', 'Smart playlists', '#sidebar-pane-settings > #ppv-smartset']],
+    'pend-top': [
+      ['pd-head', 'Header', PG + ' > .ppp-h'], ['pd-sw', 'Alarms / Pomodoro switch', PG + ' > .ppd-sw', E],
+      ['pa-list', 'Your alarms', PG + ' .ppd-body > .ppa', E], ['pa-ring', 'Ringing screen (alarms)', PG + ' .ppd-body > .prs-card'],
+      ['pp-phases', 'Focus / break buttons', PG + ' .ppp > .ppp-phases'], ['pp-ring', 'Pomodoro timer', PG + ' .ppp > .ppp-ring', E],
+      ['pp-task', 'What you are working on', PG + ' .ppp > .ppp-task'], ['pp-ctl', 'Start, reset and skip', PG + ' .ppp > .ppp-ctl', E],
+      ['pp-next', 'What comes next', PG + ' .ppp > .ppp-next'], ['pp-music', 'Pomodoro music', PG + ' .ppp > section.ppp-card:nth-of-type(1)'],
+      ['pp-timer', 'Pomodoro settings', PG + ' .ppp > section.ppp-card:nth-of-type(2)', E], ['pp-prog', 'Progress', PG + ' .ppp > section.ppp-card:nth-of-type(3)'],
+      ['pp-ringscr', 'Ringing screen (Pomodoro)', PG + ' .ppp > .prs-card']]
+  };
+  var MAIN_ZONE = { library:'library', settings:'set-top', pendulum:'pend-top' };
+  T.part = { name:'Part of the screen', icon:'grid', kind:'block', builtin:true, hidden:true, zones:[], render:function(){ return ''; } };
+  function partDef(zone, key){ var l = SCREEN_PARTS[zone]; if (!l) return null; for (var i = 0; i < l.length; i++) if (l[i][0] === key) return l[i]; return null; }
+  function partName(zone, key){ var d = partDef(zone, key); return d ? d[1] : key; }
+  // Older layouts: widgets that sat at the top keep their place, the parts follow in the order (and with the
+  // sections hidden) that the old Arrange sheet had.
+  function partsFix(zone){
+    var defs = SCREEN_PARTS[zone]; if (!defs) return;
+    var fresh = !L.zones[zone], z = L.zones[zone] || (L.zones[zone] = []);
+    L.pmig = L.pmig || {};
+    if (fresh || !L.pmig[zone]){
+      var keys = defs.map(function(d){ return d[0]; });
+      if (zone === 'set-top'){
+        var old = (L.order || {}).settings || [], grp = keys.filter(function(k){ return k.indexOf('sg-') === 0; });
+        grp = old.filter(function(k){ return grp.indexOf(k) >= 0; }).concat(grp.filter(function(k){ return old.indexOf(k) < 0; }));
+        grp = grp.filter(function(k){ return (L.hide || []).indexOf(k) < 0 || (partDef(zone, k) || [])[3]; });
+        var mk = function(k){ return { id:uid(), type:'part', o:{ key:k } }; };
+        L.zones[zone] = z = [mk('set-level')].concat(z, grp.map(mk), [mk('set-smart')]);
+      } else keys.forEach(function(k){ z.push({ id:uid(), type:'part', o:{ key:k } }); });
+      L.pmig[zone] = 1;
+    }
+    // one of each part; unknown ones dropped; an essential that went missing comes back where it normally sits
+    var seen = {};
+    for (var i = 0; i < z.length; i++){ var it = z[i]; if (it.type !== 'part') continue;
+      var k = it.o && it.o.key; if (!partDef(zone, k) || seen[k]){ z.splice(i, 1); i--; } else seen[k] = 1; }
+    defs.forEach(function(d, di){
+      if (!d[3] || seen[d[0]]) return;
+      var at = z.length;
+      for (var j = di + 1; j < defs.length; j++){ var f = z.findIndex(function(x){ return x.type === 'part' && x.o.key === defs[j][0]; }); if (f >= 0){ at = f; break; } }
+      z.splice(at, 0, { id:uid(), type:'part', o:{ key:d[0] } }); seen[d[0]] = 1;
+    });
+  }
+  var partCss = {};
+  function partStyle(zone, css){
+    var el = partCss[zone]; if (!el){ el = partCss[zone] = document.createElement('style'); el.id = 'pw-parts-' + zone; document.head.appendChild(el); }
+    var txt = css.join('\n'); if (el.textContent !== txt) el.textContent = txt;
+  }
+
+  // ---- while editing: nothing is covered in tags. Everything gets a faint outline; tap one thing and only that one
+  // shows its tag (move, settings, remove). That goes for the screen's parts and for what is inside them: each song
+  // in the Library, each playlist, each section of Settings. A removed song, playlist or section stays on screen,
+  // faded, while editing, and its tag then puts it back. ----
+  var partLayer = document.createElement('div'); partLayer.id = 'pw-part-layer'; partLayer.hidden = true; document.documentElement.appendChild(partLayer);
+  var partRaf = 0, partMarked = [], partSel = null, subTimer = 0, subDrag = null;
+  var PART_GEAR = {
+    playlist:['lib', 'Rows'], 'action-row':['lib', 'Top of the list'], 'search-row':['lib', 'Top of the list'],
+    'sg-play':['set', 'Groups'], 'sg-lib':['set', 'Groups'], 'sg-look':['set', 'Groups'], 'sg-data':['set', 'Groups'], 'sg-dl':['set', 'Groups'], 'sg-fun':['set', 'Groups'], 'sg-credits':['set', 'Groups']
+  };
+  // The things inside parts. id(el): what it is kept by; hidden(id) / setHidden(id, on); move(el, target, after).
+  var SA_KEY = 'ppSettingsArrV1';
+  function sArr(){ var a = {}; try { a = JSON.parse(localStorage.getItem(SA_KEY) || '{}') || {}; } catch(e){} a.place = a.place || {}; a.order = a.order || {}; a.hide = a.hide || []; return a; }
+  function sArrSave(a){ try { localStorage.setItem(SA_KEY, JSON.stringify(a)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } if (window.__ppSettings) window.__ppSettings.run(); }
+  var SUBS = {
+    trk: { session:'library', sel:'#playlist > .track', what:'song',
+      id: function(el){ var A = api(), t = A && A.tracks()[+el.dataset.dragIdx]; return t ? 'trk:' + t.dbId : null; },
+      name: function(el){ var A = api(), t = A && A.tracks()[+el.dataset.dragIdx]; return t ? t.title : 'Song'; },
+      hidden: function(id){ return (L.hideTrk || []).indexOf(id) >= 0; },
+      setHidden: function(id, on){ var h = (L.hideTrk || []).filter(function(x){ return x !== id; }); if (on) h.push(id); L.hideTrk = h; save(); markHidden(); },
+      move: function(el, tgt, after){ var A = api(); if (!A || !A.moveTrack || !A.moveTrack(+el.dataset.dragIdx, +tgt.dataset.dragIdx, after)) toast('Songs move while the list is in its own order: no sort, search or folder view.'); } },
+    pl: { session:'playlists', sel:'#pl-home .ph-pl', what:'playlist',
+      id: function(el){ var h = el.querySelector('.ph-pl-head[data-id]'); return h ? 'pl:' + h.dataset.id : null; },
+      name: function(el){ var n = el.querySelector('.ph-pl-name'); return n ? n.textContent : 'Playlist'; },
+      hidden: function(id){ return (L.hidePl || []).indexOf(id) >= 0; },
+      setHidden: function(id, on){ var h = (L.hidePl || []).filter(function(x){ return x !== id; }); if (on) h.push(id); L.hidePl = h; save(); markHidden(); },
+      move: function(el, tgt, after){ var A = api(), a = SUBS.pl.id(el), b = SUBS.pl.id(tgt); if (A && A.movePlaylist && a && b) A.movePlaylist(a.slice(3), b.slice(3), after); } },
+    sec: { session:'settings', sel:'#pp-sg-root .pp-sg-card > .settings-section', what:'section',
+      id: function(el){ var S = window.__ppSettings, k = S && S.key(el); return k ? 'sec:' + k : null; },
+      name: function(el){ var t = el.querySelector('.settings-section-label, .settings-row-title'); return t ? t.textContent.replace(/\s+/g, ' ').trim() : 'Section'; },
+      essential: function(el){ return el.id === 'pw-customize-section'; },
+      hidden: function(id){ return sArr().hide.indexOf(id.slice(4)) >= 0; },
+      setHidden: function(id, on){ var a = sArr(), k = id.slice(4); a.hide = a.hide.filter(function(x){ return x !== k; }); if (on) a.hide.push(k); sArrSave(a); },
+      move: function(el, tgt, after){
+        var S = window.__ppSettings, a = sArr(), k = S.key(el), card = tgt.parentNode, wrap = card.closest('.pp-sg'), g = wrap && wrap.dataset.sg; if (!g) return;
+        var keys = [].filter.call(card.children, function(x){ return x.classList.contains('settings-section') && x !== el; }).map(function(x){ return S.key(x); });
+        var at = keys.indexOf(S.key(tgt)); keys.splice(after ? at + 1 : at, 0, k);
+        a.place[k] = g; a.order[g] = keys; sArrSave(a); } }
+  };
+  function subOfEl(el){ return el && el.dataset && SUBS[el.dataset.pwSub] ? SUBS[el.dataset.pwSub] : null; }
+  // songs and playlists taken off their screen: hidden there (never deleted), faded while editing
+  function markHidden(){
+    var A = api(), ht = L.hideTrk || [], hp = L.hidePl || [], tr = A ? A.tracks() : [];
+    document.querySelectorAll('#playlist > .track').forEach(function(r){ var t = tr[+r.dataset.dragIdx]; r.classList.toggle('pw-hid', !!t && ht.indexOf('trk:' + t.dbId) >= 0); });
+    document.querySelectorAll('#pl-home .ph-pl').forEach(function(p){ var h = p.querySelector('.ph-pl-head[data-id]'); p.classList.toggle('pw-hid', !!h && hp.indexOf('pl:' + h.dataset.id) >= 0); });
+  }
+  (function(){
+    if (typeof MutationObserver !== 'function') return;
+    var pl = document.getElementById('playlist'), home = document.getElementById('pl-home');
+    var mo = new MutationObserver(function(){ markHidden(); if (editing) subsMark(); });
+    if (pl) mo.observe(pl, { childList:true }); if (home) mo.observe(home, { childList:true });
+  })();
+  function partZone(){ return editing && MAIN_ZONE[editing] || null; }
+  function partEl(sel){ var all = document.querySelectorAll(sel); for (var i = 0; i < all.length; i++) if (all[i].getClientRects().length) return all[i]; return null; }
+  function partsBackHTML(){
+    var zone = partZone(); if (!zone) return '';
+    var have = (L.zones[zone] || []).filter(function(x){ return x.type === 'part'; }).map(function(x){ return x.o.key; });
+    var back = SCREEN_PARTS[zone].filter(function(d){ return have.indexOf(d[0]) < 0; }), ess = SCREEN_PARTS[zone].filter(function(d){ return d[3]; });
+    if (zone === 'set-top') ess = ess.concat([['', 'Customize (in Appearance & layout)']]);
+    return (back.length ? '<div class="pw-sh-h">Put back parts of ' + esc(sessionName(editing)) + '</div><div class="pw-add-grid">' + back.map(function(d){
+      return '<button type="button" class="pw-add-tile" data-part-back="' + esc(d[0]) + '">' + svg('plus') + '<span><b>' + esc(d[1]) + '</b><small>Removed from this screen</small></span></button>'; }).join('') + '</div>' : '') +
+      '<div class="pw-sh-h">Always on this screen</div><p class="pw-note">These can be moved anywhere on the screen, but never removed: without them ' + esc(sessionName(editing)) + ' would stop working.</p>' +
+      '<div class="pw-ess">' + ess.map(function(d){ return '<div class="pw-ess-row">' + svg('check') + '<span>' + esc(d[1]) + '</span>' + svg('lock') + '</div>'; }).join('') + '</div>' +
+      (zone === 'library' || zone === 'set-top' ? '<p class="pw-note">To take one ' + (zone === 'library' ? 'song' : 'section') + ' off, tap it, then its ✕. Removed ones stay faded while you edit; tap one to put it back.</p>' : '');
+  }
+  function subsMark(){
+    if (!editing) return;
+    Object.keys(SUBS).forEach(function(k){
+      var d = SUBS[k]; if (d.session !== editing) return;
+      document.querySelectorAll(d.sel).forEach(function(el){ if (el.dataset.pwSub !== k){ el.dataset.pwSub = k; el.classList.add('pw-sub'); } });
+    });
+    document.querySelectorAll('#pp-sg-root .settings-section.ls-sec-hidden').forEach(function(el){ el.classList.add('pw-hid'); });
+  }
+  function subsUnmark(){
+    document.querySelectorAll('.pw-sub').forEach(function(el){ el.classList.remove('pw-sub', 'pw-picked', 'pw-dragging', 'pw-drop-before', 'pw-drop-after'); delete el.dataset.pwSub; el.style.translate = ''; });
+    document.querySelectorAll('.settings-section.pw-hid').forEach(function(el){ el.classList.remove('pw-hid'); });
+  }
+  function partsStart(){
+    if (!partZone() && !Object.keys(SUBS).some(function(k){ return SUBS[k].session === editing; })) return;
+    partLayer.hidden = false; partSel = null; subsMark(); markHidden();
+    clearInterval(subTimer); subTimer = setInterval(subsMark, 700);
+    if (!partRaf) partRaf = requestAnimationFrame(partsTick);
+  }
+  function partsStop(){
+    if (partRaf) cancelAnimationFrame(partRaf); partRaf = 0; clearInterval(subTimer); subTimer = 0; partSel = null; subDrag = null;
+    partMarked.forEach(function(el){ el.classList.remove('pw-part-ed', 'pw-picked', 'pw-dragging', 'pw-drop-before', 'pw-drop-after'); el.style.translate = ''; delete el.dataset.wid; delete el.dataset.pwPzone; });
+    partMarked = []; subsUnmark(); partLayer.innerHTML = ''; partLayer.hidden = true;
+  }
+  // what is picked: a part ({ part: item id }) or a thing inside one ({ sub: kind, id }); found again after a redraw
+  function selEl(){
+    if (!partSel) return null;
+    if (partSel.el && partSel.el.isConnected) return partSel.el;
+    var el = null;
+    if (partSel.part) el = document.querySelector('.pw-part-ed[data-wid="' + partSel.part + '"]');
+    else { var d = SUBS[partSel.sub]; document.querySelectorAll(d.sel).forEach(function(x){ if (!el && d.id(x) === partSel.id) el = x; }); }
+    partSel.el = el; return el;
+  }
+  function pick(el){
+    document.querySelectorAll('.pw-picked').forEach(function(x){ x.classList.remove('pw-picked'); });
+    partLayer.innerHTML = ''; partSel = null;
+    if (!el) return;
+    var d = subOfEl(el);
+    partSel = d ? { sub: el.dataset.pwSub, id: d.id(el), el: el } : { part: el.dataset.wid, el: el };
+    el.classList.add('pw-picked');
+    var pill = document.createElement('div'); pill.className = 'pw-tools pw-part-pill';
+    if (d){
+      var hid = d.hidden(partSel.id), ess = d.essential && d.essential(el);
+      pill.innerHTML = (hid ? '' : '<span class="pw-grip" data-pw-sdrag="1">' + svg('grip') + '</span>') + '<span class="pw-tname">' + esc(d.name(el)) + '</span>' +
+        (hid ? '<button type="button" class="pw-putback" data-pw-sback="1">' + svg('eye') + 'Put back</button>'
+          : ess ? '<span class="pw-lockic" title="Always kept" aria-label="Always kept">' + svg('lock') + '</span>'
+          : '<button type="button" data-pw-sdel="1" aria-label="Remove this ' + d.what + '">' + svg('x') + '</button>');
+    } else {
+      var zone = partZone(), it = (L.zones[zone] || []).find(function(x){ return x.id === partSel.part; }), pd = it && partDef(zone, it.o.key); if (!pd) return;
+      var gear = PART_GEAR[pd[0]];
+      pill.innerHTML = '<span class="pw-grip" data-pw-drag="' + it.id + '">' + svg('grip') + '</span><span class="pw-tname">' + esc(pd[1]) + '</span>' +
+        (gear ? '<button type="button" data-pw-pgear="' + esc(pd[0]) + '" aria-label="Settings">' + svg('gear') + '</button>' : '') +
+        (pd[3] ? '<span class="pw-lockic" title="Always kept: move it anywhere, it can’t be removed" aria-label="Always kept">' + svg('lock') + '</span>'
+               : '<button type="button" data-pw-pdel="' + it.id + '" aria-label="Remove">' + svg('x') + '</button>');
+    }
+    partLayer.appendChild(pill);
+  }
+  function partsTick(){
+    partRaf = 0;
+    if (!editing){ partsStop(); return; }
+    var zone = partZone(), seen = [];
+    if (zone) (L.zones[zone] || []).forEach(function(it){
+      if (it.type !== 'part') return;
+      var d = partDef(zone, it.o.key), el = d && partEl(d[2]); if (!el) return;
+      seen.push(el); if (partMarked.indexOf(el) < 0) partMarked.push(el);
+      el.classList.add('pw-part-ed'); el.dataset.wid = it.id; el.dataset.pwPzone = zone;
+    });
+    partMarked = partMarked.filter(function(el){ if (seen.indexOf(el) >= 0 && el.isConnected) return true; el.classList.remove('pw-part-ed', 'pw-picked'); delete el.dataset.wid; delete el.dataset.pwPzone; return false; });
+    // the one tag follows what is picked: on its top edge at the right, kept in view while it is scrolled through
+    var pill = partLayer.firstElementChild, el = selEl();
+    if (partSel && !el){ pick(null); pill = null; }
+    if (pill && el){
+      if (!el.classList.contains('pw-picked')) el.classList.add('pw-picked');
+      var vh = window.innerHeight, vw = window.innerWidth, barB = edBar.hidden ? 0 : edBar.getBoundingClientRect().bottom + 4;
+      var tb = document.getElementById('pl-tabbar'), bottom = Math.min(vh, tb && tb.getClientRects().length ? tb.getBoundingClientRect().top : vh) - 4;
+      var r = el.getBoundingClientRect(), pw = pill.offsetWidth || 120;
+      var top = Math.max(r.top - 14, barB), left = Math.max(4, Math.min(vw - pw - 4, r.right - pw - 2));
+      var show = r.height > 0 && r.bottom - 16 > barB && top < bottom - 32;
+      pill.style.visibility = show ? '' : 'hidden';
+      if (show) pill.style.transform = 'translate(' + left.toFixed(0) + 'px,' + Math.min(top, bottom - 32).toFixed(0) + 'px)';
+    }
+    partRaf = requestAnimationFrame(partsTick);
+  }
+  // a tap while editing picks the innermost thing under it (a song before the list it is in); the app doesn't see it
+  document.addEventListener('click', function(e){
+    if (!editing || !partLayer.parentNode || partLayer.hidden) return;
+    var t = e.target; if (!t || !t.closest || t.closest('#pw-edbar, #pw-sheet, #ls-studio, #pw-part-layer, .pw-zone, #pl-tabbar, .modal-overlay.open')) return;
+    var el = t.closest('.pw-sub') || t.closest('.pw-part-ed');
+    if (!el){ if (partSel) pick(null); return; }
+    e.preventDefault(); e.stopPropagation();
+    // tapping the picked song (or section, or playlist) again picks the part it sits in; once more lets go
+    var cur = partSel && selEl(), outer = el.parentNode && el.parentNode.closest ? el.parentNode.closest('.pw-part-ed') : null;
+    if (cur && cur === el) pick(el.classList.contains('pw-sub') && outer ? outer : null);
+    else if (cur && cur.classList.contains('pw-part-ed') && cur.contains(el) && el.classList.contains('pw-sub')) pick(null);
+    else pick(el);
+  }, true);
+  partLayer.addEventListener('click', function(e){
+    var b = e.target.closest('button'); if (!b || !editing) return;
+    e.preventDefault(); e.stopPropagation();
+    var zone = partZone(), el = selEl(), d = subOfEl(el);
+    if (b.dataset.pwPdel){
+      edZone = zone; var i = find(b.dataset.pwPdel); if (i < 0) return;
+      var it = items()[i]; if ((partDef(zone, it.o.key) || [])[3]){ toast('This one always stays. Move it anywhere instead.'); return; }
+      pick(null); change(function(){ items().splice(i, 1); });
+      toast(partName(zone, it.o.key) + ' removed. Undo or Add brings it back.');
+    } else if (b.dataset.pwPgear){
+      var g = PART_GEAR[b.dataset.pwPgear];
+      if (g && window.PPStudio && window.PPStudio.partSheet){ closeSheet(); window.PPStudio.partSheet(g[0], g[1]); }
+    } else if (d && (b.dataset.pwSdel || b.dataset.pwSback)){
+      var on = !!b.dataset.pwSdel, id = partSel.id, nm = d.name(el);
+      if (on && d.essential && d.essential(el)){ toast('This one always stays. Move it anywhere instead.'); return; }
+      remember(); d.setHidden(id, on); subsMark();
+      if (!on && el) el.classList.remove('pw-hid');
+      toast(on ? '“' + nm + '” taken off this screen. It stays faded while you edit; tap it to put it back.' : '“' + nm + '” is back.');
+      var keep = { sub: partSel.sub, id: id }; pick(null); setTimeout(function(){ partSel = keep; var x = selEl(); partSel = null; if (x) pick(x); }, 80);
+    }
+  });
+  // moving a song, playlist or section by its tag's grip: it follows the finger; let go before or after another
+  partLayer.addEventListener('pointerdown', function(e){
+    var h = e.target.closest('[data-pw-sdrag]'), el = selEl(), d = subOfEl(el); if (!h || !d) return;
+    e.preventDefault(); e.stopPropagation();
+    var sc = el.parentNode; while (sc && sc !== document.body && !(sc.scrollHeight > sc.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentNode;
+    subDrag = { el:el, d:d, kind: el.dataset.pwSub, y0:e.clientY, lastY:e.clientY, sc: sc && sc !== document.body ? sc : document.scrollingElement, top0:0, target:null, after:false, raf:0 };
+    subDrag.top0 = subDrag.sc.scrollTop;
+    el.classList.add('pw-dragging'); body.classList.add('pw-drag-on');
+    try { h.setPointerCapture(e.pointerId); } catch(err){}
+  });
+  partLayer.addEventListener('pointermove', function(e){
+    var g = subDrag; if (!g) return;
+    e.preventDefault(); g.lastY = e.clientY;
+    var place = function(){ g.el.style.translate = '0 ' + (g.lastY - g.y0 + g.sc.scrollTop - g.top0) + 'px'; };
+    place();
+    var best = null, bestD = 1e9;
+    document.querySelectorAll('[data-pw-sub="' + g.kind + '"]').forEach(function(o){
+      if (o === g.el || !o.getClientRects().length) return;
+      var r = o.getBoundingClientRect(), dist = Math.abs(Math.max(r.top, Math.min(e.clientY, r.bottom)) - e.clientY) + (e.clientX < r.left || e.clientX > r.right ? 40 : 0);
+      if (dist < bestD){ bestD = dist; best = { el:o, r:r }; }
+    });
+    document.querySelectorAll('.pw-sub.pw-drop-before, .pw-sub.pw-drop-after').forEach(function(x){ x.classList.remove('pw-drop-before', 'pw-drop-after'); });
+    if (best){ var side = best.r.width < (best.el.parentNode.clientWidth || 1) * 0.9 && e.clientY > best.r.top && e.clientY < best.r.bottom;
+      g.after = side ? e.clientX > best.r.left + best.r.width / 2 : e.clientY > best.r.top + best.r.height / 2; g.target = best.el; best.el.classList.add(g.after ? 'pw-drop-after' : 'pw-drop-before'); }
+    if (!g.raf) g.raf = requestAnimationFrame(function auto(){
+      if (subDrag !== g) return;
+      var r = g.sc === document.scrollingElement ? { top:0, bottom:innerHeight } : g.sc.getBoundingClientRect();
+      var v = g.lastY < r.top + 110 ? -12 : g.lastY > r.bottom - 110 ? 12 : 0;
+      if (v){ g.sc.scrollTop += v; place(); }
+      g.raf = v ? requestAnimationFrame(auto) : 0;
+    });
+  });
+  function subDragEnd(){
+    var g = subDrag; if (!g) return; subDrag = null;
+    g.el.classList.remove('pw-dragging'); g.el.style.translate = ''; body.classList.remove('pw-drag-on');
+    document.querySelectorAll('.pw-sub.pw-drop-before, .pw-sub.pw-drop-after').forEach(function(x){ x.classList.remove('pw-drop-before', 'pw-drop-after'); });
+    if (g.target && g.target !== g.el){ if (g.kind === 'sec') remember(); g.d.move(g.el, g.target, g.after); setTimeout(subsMark, 60); }
+  }
+  partLayer.addEventListener('pointerup', subDragEnd);
+  partLayer.addEventListener('pointercancel', subDragEnd);
+  markHidden();
 
   // ---------- tab bar ----------
   var bar = document.getElementById('pl-tabbar');
@@ -524,20 +817,25 @@
     else if (t.type === 'player') runAction('player');
     else if (t.type === 'action') runAction(t.action, t);
   }, true);
-  // Long-press a page's tab: open it in edit mode.
+  // Long-press a tab: edit that screen, the same way for every tab (Home, Playlists, Library, Settings, Pendulum, pages).
   var lpTimer = 0, lpFired = false, lpX = 0, lpY = 0;
+  function tabZone(b){
+    if (b.dataset.plView) return ['home', 'playlists', 'library', 'settings'].indexOf(b.dataset.plView) >= 0 ? b.dataset.plView : null;
+    var t = tabList().find(function(x){ return x.id === b.dataset.pwTab; }); if (!t || t.type !== 'page') return null;
+    return t.page === POMO_ID ? 'pendulum' : 'page:' + t.page;
+  }
   if (bar){
     bar.addEventListener('pointerdown', function(e){
-      var b = e.target.closest('.pw-tab'); if (!b) return;
-      var t = tabList().find(function(x){ return x.id === b.dataset.pwTab; }); if (!t || t.type !== 'page' || t.page === POMO_ID) return;
+      var b = e.target.closest('.pw-tab, button[data-pl-view]'); if (!b) return;
+      var z = tabZone(b); if (!z) return;
       lpFired = false; clearTimeout(lpTimer); lpX = e.clientX; lpY = e.clientY;
-      lpTimer = setTimeout(function(){ lpFired = true; if (navigator.vibrate) try { navigator.vibrate(15); } catch(err){} startEdit('page:' + t.page); }, PPTouch.HOLD_MS);
+      lpTimer = setTimeout(function(){ lpFired = true; if (navigator.vibrate) try { navigator.vibrate(15); } catch(err){} startEdit(z); }, PPTouch.HOLD_MS);
     });
     bar.addEventListener('pointermove', function(e){ if (PPTouch.moved(lpX, lpY, e.clientX, e.clientY)) clearTimeout(lpTimer); });
     ['pointerup','pointercancel','pointerleave'].forEach(function(ev){ bar.addEventListener(ev, function(){ clearTimeout(lpTimer); }); });
     bar.addEventListener('scroll', function(){ clearTimeout(lpTimer); }, { passive:true });
     bar.addEventListener('click', function(e){ if (lpFired){ lpFired = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
-    bar.addEventListener('contextmenu', function(e){ if (e.target.closest('.pw-tab')) e.preventDefault(); });
+    bar.addEventListener('contextmenu', function(e){ if (e.target.closest('.pw-tab, button[data-pl-view]')) e.preventDefault(); });
   }
   // Swiping between tabs (player-layout.js) goes through the tab bar as it is laid out: the built-in tabs and the
   // pages, in the bar's order. Tabs that run an action (the player, games, a button) are stepped over.
@@ -655,7 +953,7 @@
   // ---------- refresh ----------
   function refreshAll(){
     var K = kit(); if (K) K.renderHome(true);
-    renderPage(); renderPlayer(); renderLibrary(); renderMids(); renderSettingsZones(); applyTabs(); applyHide();
+    renderPage(); renderPlayer(); renderLibrary(); renderMids(); renderSettingsZones(); applyTabs(); applyHide(); markHidden();
   }
   var dataTimer = null;
   function onData(){ clearTimeout(dataTimer); dataTimer = setTimeout(function(){ if (openPageId && !editing) renderPage(); if (!editing){ renderPlayer(); renderLibrary(); renderMids(); renderSettingsZones(); } }, 120); }
@@ -724,32 +1022,34 @@
 
   var ZNAMES = { home:'Home', player:'Above the controls', 'player-top':'Top of the player', video:'Over the video', playlists:'Top of Playlists', library:'Top of the Library',
     'lib-mid':'In the list', 'pls-mid':'Among your playlists', settings:'Settings', 'set-top':'Top of Settings', 'set-play':'After Playback', 'set-lib':'After Library & playlists',
-    'set-look':'After Appearance & layout', 'set-data':'After Backup & storage', 'set-fun':'After Rewards & games', ring:'the ringing screen' };
+    'set-look':'After Appearance & layout', 'set-data':'After Backup & storage', 'set-fun':'After Rewards & games', ring:'the ringing screen', 'pend-top':'Pendulum' };
   function zoneName(z){ return ZNAMES[z] || ((pageById(z.slice(5)) || {}).name || 'Page'); }
-  function sessionName(ed){ return ed === 'player' ? 'the player' : ed === 'video' ? 'the video overlay' : ed === 'library' ? 'the Library' : ed === 'playlists' ? 'Playlists' : ed === 'settings' ? 'Settings' : zoneName(ed); }
-  function currentZoneOnScreen(){ var K = kit(); return rsOn() ? 'ring' : openPageId ? 'page:' + openPageId : body.hasAttribute('data-pl-player') ? (body.classList.contains('pl-video') ? 'video' : 'player') : K && K.view() === 'playlists' ? 'playlists' : K && K.view() === 'library' ? 'library' : K && K.view() === 'settings' ? 'settings' : 'home'; }
+  function sessionName(ed){ return ed === 'player' ? 'the player' : ed === 'video' ? 'the video overlay' : ed === 'library' ? 'the Library' : ed === 'playlists' ? 'Playlists' : ed === 'settings' ? 'Settings' : ed === 'pendulum' ? 'Pendulum' : zoneName(ed); }
+  function currentZoneOnScreen(){ var K = kit(); return rsOn() ? 'ring' : openPageId === POMO_ID ? 'pendulum' : openPageId ? 'page:' + openPageId : body.hasAttribute('data-pl-player') ? (body.classList.contains('pl-video') ? 'video' : 'player') : K && K.view() === 'playlists' ? 'playlists' : K && K.view() === 'library' ? 'library' : K && K.view() === 'settings' ? 'settings' : 'home'; }
   function startEdit(zone){
     var K = kit();
     if (!K || !K.on()){ toast('Layout editing works in the media player layout (Settings).'); return; }
     // Work out first whether the spot can be shown; if not, say why and leave everything as it is.
     if (zone.indexOf('page:') === 0 && !pageById(zone.slice(5))){ toast('That page no longer exists.'); return; }
+    if (zone === 'pendulum' && PEND_OFF){ pendLite(); return; }
     if (zone === 'player' || zone === 'video'){
       var A0 = api(), t0 = A0 && A0.currentIndex() >= 0 ? A0.tracks()[A0.currentIndex()] : null;
       if (!K.hasTrack() || !t0 || (zone === 'video' && t0.kind !== 'video')){ toast(zone === 'video' ? 'Play a video first, then edit what shows over it.' : 'Play something first, then edit the player.'); return; }
       if (zone === 'player' && t0.kind === 'video'){ toast('Play a song (not a video) to edit the music player.'); return; }
     }
-    if (editing && editing !== zone){ editing = null; edZone = null; body.classList.remove('pw-editing'); edBar.hidden = true; closeSheet(); }
+    if (editing && editing !== zone){ editing = null; edZone = null; body.classList.remove('pw-editing'); edBar.hidden = true; closeSheet(); partsStop(); }
     var ov = document.getElementById('customize-modal-overlay'); if (ov) ov.classList.remove('open');
     // Home, Playlists and pages sit under the music/video player: close it so the spot is on screen.
-    if (zone.indexOf('page:') === 0 || zone === 'home' || zone === 'playlists' || zone === 'library' || zone === 'settings'){ if (K.playerOpen && K.playerOpen() && K.closePlayer) K.closePlayer(); }
+    if (zone.indexOf('page:') === 0 || zone === 'home' || zone === 'playlists' || zone === 'library' || zone === 'settings' || zone === 'pendulum'){ if (K.playerOpen && K.playerOpen() && K.closePlayer) K.closePlayer(); }
     if (zone === 'home' || zone === 'playlists'){ closePage(); K.setView(zone); }
     else if (zone === 'library'){ closePage(); K.setView('library'); }
     else if (zone === 'settings'){ closePage(); K.setView('settings'); }
     else if (zone === 'player' || zone === 'video'){ closePage(); K.openPlayer(); }
     else if (zone === 'ring'){ if (!rsOn()) rsShow('preview'); }   // the ringing screen (pp-widgets-pendulum.js)
+    else if (zone === 'pendulum'){ if (openPageId !== POMO_ID) openPage(POMO_ID); }
     else openPage(zone.slice(5));
     zonesOf(zone).forEach(function(z){ zoneItems(z, true); }); save();
-    edZone = zone === 'player' ? 'player' : zone === 'settings' ? 'set-top' : zone;
+    edZone = zone === 'player' ? 'player' : zone === 'settings' ? 'set-top' : zone === 'pendulum' ? 'pend-top' : zone;
     undoStack = [];
     editing = zone; body.classList.add('pw-editing');
     edBar.hidden = false;
@@ -760,12 +1060,12 @@
       nm.addEventListener('input', function(){ clearTimeout(tmr); tmr = setTimeout(function(){ var p = pageById(pid); if (p){ p.name = nm.value.trim() || 'Page'; save(); applyTabs(); } }, 250); });
     } else ttl.textContent = 'Editing ' + sessionName(zone);
     edBar.querySelector('[data-ed="area"]').hidden = zone !== 'video';
-    refreshZone();
+    refreshZone(); partsStart();
   }
   function stopEdit(){
     if (!editing) return;
     var wasRing = editing === 'ring';
-    editing = null; edZone = null; body.classList.remove('pw-editing'); edBar.hidden = true; closeSheet();
+    editing = null; edZone = null; body.classList.remove('pw-editing'); edBar.hidden = true; closeSheet(); partsStop();
     refreshAll(); if (wasRing) rsRender(); toast('Layout saved.');
   }
   function refreshZone(){
@@ -775,6 +1075,7 @@
     else if (editing === 'settings') renderSettingsZones();
     else if (editing === 'video') renderVideo();
     else if (editing === 'ring') rsRender();
+    else if (editing === 'pendulum'){ if (openPageId === POMO_ID) renderPage(); }
     else if (editing) renderPage();
   }
   function items(){ return zoneItems(edZone || editing, true); }
@@ -812,12 +1113,13 @@
   document.addEventListener('pointerdown', function(e){
     if (!editing || !e.target.closest) return;
     var h = e.target.closest('[data-pw-drag]'); if (!h) return;
-    var box = h.closest('.pw-box'); if (!box) return;
+    // a widget's grip, or the grip on a part's tag (the part itself is then what moves)
+    var box = h.closest('.pw-box') || (partLayer.contains(h) ? document.querySelector('.pw-part-ed[data-wid="' + h.dataset.pwDrag + '"]') : null); if (!box) return;
     e.preventDefault(); e.stopPropagation();
-    var zEl = box.closest('.pw-zone'); if (zEl) edZone = zEl.dataset.zone;
-    var r = box.getBoundingClientRect();
-    drag = { id: h.dataset.pwDrag, box: box, x0: e.clientX, y0: e.clientY, target: null, after: false,
-             scroller: box.closest('#pl-home, #pw-page, #controls-col') || document.scrollingElement, raf: 0, lastY: e.clientY };
+    var zEl = box.closest('.pw-zone'), dz = zEl ? zEl.dataset.zone : box.dataset.pwPzone; edZone = dz;
+    var sc = box.parentNode; while (sc && sc !== document.body && !(sc.scrollHeight > sc.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentNode;
+    drag = { id: h.dataset.pwDrag, box: box, zone: dz, x0: e.clientX, y0: e.clientY, target: null, after: false,
+             scroller: sc && sc !== document.body ? sc : document.scrollingElement, raf: 0, lastY: e.clientY };
     box.classList.add('pw-dragging');
     try { h.setPointerCapture(e.pointerId); } catch(err){}
     body.classList.add('pw-drag-on');
@@ -827,16 +1129,16 @@
     e.preventDefault();
     drag.box.style.translate = (e.clientX - drag.x0) + 'px ' + (e.clientY - drag.y0) + 'px';
     drag.lastY = e.clientY;
-    var zoneEl = drag.box.closest('.pw-zone'), best = null, bestD = 1e9;
-    zoneEl.querySelectorAll('.pw-box').forEach(function(b){
+    var best = null, bestD = 1e9, zq = '[data-zone="' + drag.zone + '"]';
+    document.querySelectorAll('.pw-zone' + zq + ' .pw-box, .pw-part-ed[data-pw-pzone="' + drag.zone + '"]').forEach(function(b){
       if (b === drag.box) return;
       var r = b.getBoundingClientRect(), cx = Math.max(r.left, Math.min(e.clientX, r.right)), cy = Math.max(r.top, Math.min(e.clientY, r.bottom));
       var d = Math.hypot(cx - e.clientX, cy - e.clientY);
       if (d < bestD){ bestD = d; best = b; }
     });
-    zoneEl.querySelectorAll('.pw-drop-before, .pw-drop-after').forEach(function(b){ b.classList.remove('pw-drop-before', 'pw-drop-after'); });
+    document.querySelectorAll('.pw-drop-before, .pw-drop-after').forEach(function(b){ b.classList.remove('pw-drop-before', 'pw-drop-after'); });
     if (best){
-      var r = best.getBoundingClientRect(), sameLine = e.clientY > r.top && e.clientY < r.bottom && r.width < zoneEl.clientWidth * 0.9;
+      var r = best.getBoundingClientRect(), sameLine = e.clientY > r.top && e.clientY < r.bottom && r.width < best.parentNode.clientWidth * 0.9;
       var after = sameLine ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
       best.classList.add(after ? 'pw-drop-after' : 'pw-drop-before');
       drag.target = best.dataset.wid; drag.after = after;
@@ -865,7 +1167,7 @@
   document.addEventListener('pointercancel', endDrag, true);
 
   // ---- add sheet ----
-  function zoneKind(z){ return z === 'ring' || z.indexOf('page:') === 0 || z === 'playlists' || z === 'library' || z === 'lib-mid' || z === 'pls-mid' || z.indexOf('set-') === 0 ? 'page' : z === 'player-top' ? 'player' : z; }
+  function zoneKind(z){ return z === 'ring' || z.indexOf('page:') === 0 || z === 'playlists' || z === 'library' || z === 'lib-mid' || z === 'pls-mid' || z === 'pend-top' || z.indexOf('set-') === 0 ? 'page' : z === 'player-top' ? 'player' : z; }
   function addSheet(){
     if (!edZone || !isEd(edZone)) edZone = zonesOf(editing)[zonesOf(editing).length - 1];
     var zk = zoneKind(edZone), present = items().map(function(x){ return x.type; });
@@ -880,9 +1182,12 @@
     openSheet('Add to ' + (grp.length > 1 ? sessionName(editing) : zoneName(edZone || editing)),
       where + '<div class="pw-add-grid">' + fresh.map(tile).join('') + '</div>' +
       (fidg.length ? '<div class="pw-sh-h">Fidgets</div><p class="pw-note">Things to spin, pop, flick and squish. Each one can also do something in the app, and show the time, the date or a calendar.</p><div class="pw-add-grid">' + fidg.map(tile).join('') + '</div>' : '') +
-      (back.length ? '<div class="pw-sh-h">Put back built-in parts</div><div class="pw-add-grid">' + back.map(tile).join('') + '</div>' : ''));
+      (back.length ? '<div class="pw-sh-h">Put back built-in parts</div><div class="pw-add-grid">' + back.map(tile).join('') + '</div>' : '') + partsBackHTML());
+    sheetBody.querySelectorAll('[data-part-back]').forEach(function(b){ b.addEventListener('click', function(){
+      var k = b.dataset.partBack, zone = partZone(); if (!zone) return; edZone = zone;
+      var it = { id:uid(), type:'part', o:{ key:k } }; change(function(){ items().push(it); }); closeSheet(); toast(partName(zone, k) + ' is back, at the bottom. Drag it anywhere.'); }); });
     sheetBody.querySelectorAll('[data-where] button').forEach(function(b){ b.addEventListener('click', function(){ edZone = b.dataset.z; addSheet(); }); });
-    sheetBody.querySelectorAll('.pw-add-tile').forEach(function(b){
+    sheetBody.querySelectorAll('.pw-add-tile[data-type]').forEach(function(b){
       b.addEventListener('click', function(){
         var type = b.dataset.type, it = { id:uid(), type:type, w: (zk === 'player' || zk === 'video') && type !== 'action' ? 'full' : T[type].w, o: T[type].o0 ? clone(T[type].o0) : {} };
         change(function(){ items().push(it); });
@@ -1353,7 +1658,7 @@
     });
   }
   function boot(){ if (window.__ppAlarmPage) return;   // the alarm page (www/alarm.html) draws only the ringing screen
-    settingsEntry(); applyTabs(); renderPlayer(); buildPanel(); renderMids(); renderSettingsZones(); setTimeout(renderSettingsZones, 1600); if (L.zones.home && kit()) kit().renderHome(true); }
+    settingsEntry(); applyTabs(); renderPlayer(); buildPanel(); renderLibrary(); renderMids(); renderSettingsZones(); setTimeout(renderSettingsZones, 1600); if (L.zones.home && kit()) kit().renderHome(true); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   // Back button leaves a page or edit mode first.
   window.addEventListener('keydown', function(e){ if (e.key === 'Escape'){ if (!sheet.hidden) closeSheet(); else if (editing) stopEdit(); } });

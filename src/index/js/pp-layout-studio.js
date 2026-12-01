@@ -910,7 +910,15 @@
     new MutationObserver(function(){ clearTimeout(t); t = setTimeout(settingsDom, 60); }).observe(pane, { childList:true });
   }
 
-  window.PPStudio = { open: openStudio, close: close, apply: apply, get: function(){ return JSON.parse(JSON.stringify(S)); },
+  // One part's choices on their own, as a sheet over the screen being edited (the gear on a part in Edit layout).
+  function partSheet(id, name){
+    if (!byId[id]) return; cur = id; undoS = [];
+    var i = byId[id].parts.findIndex(function(p){ return p.name === name; }); if (i < 0) return;
+    var cs = getComputedStyle(body); el.style.fontFamily = cs.fontFamily; el.style.color = cs.color;
+    if (id === 'set') settingsDom();
+    openPart(i);
+  }
+  window.PPStudio = { open: openStudio, close: close, apply: apply, partSheet: partSheet, get: function(){ return JSON.parse(JSON.stringify(S)); },
     set: function(id, v){ if (!byId[id]) return; if (v && typeof v === 'object' && Object.keys(v).length) S[id] = v; else delete S[id]; save(); apply(); } };
 
   apply();

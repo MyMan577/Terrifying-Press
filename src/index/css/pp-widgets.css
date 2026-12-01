@@ -753,3 +753,38 @@
   .pw-dr-mtn b{ position:absolute; right:14%; top:12%; width:min(14%, calc(var(--h) * .3), 50px); aspect-ratio:1; border-radius:50%; background:#f4f1de; box-shadow:0 0 22px rgba(244,241,222,.6); }
   .pw-shufpl{ padding:0 !important; margin:0 !important; }
   .pw-shufpl .ph-chip svg{ width:16px; height:16px; }
+
+  /* ---------- the app's own parts as widgets (Library, Settings, Pendulum) ---------- */
+  /* their containers are flattened so parts and widget rows are items of one column, put in order by the layout */
+  body.player-layout #pw-lib-zone, body.player-layout #pw-lib-zone > .pw-zone,
+  body.player-layout .ls-set-slot[data-slot="set-top"], body.player-layout .ls-set-slot[data-slot="set-top"] > .pw-zone, body.player-layout #pp-sg-root,
+  .pw-pend-zone, .pw-pend-zone > .pw-zone, #pw-page .ppd-body, #pw-page .ppp{ display:contents !important; }
+  body.player-layout #pp-sg-root > .pp-sg{ margin-left:14px; margin-right:14px; }
+  body.player-layout #pp-sg-root > .pp-sg:last-of-type{ margin-bottom:18px; }
+  #pw-page .ppd{ display:flex; flex-direction:column; }
+  #pw-page .ppd > .ppp-ring{ align-self:center; }
+  /* while editing: faint outlines only; the one thing tapped gets a solid outline and its tag (no wall of tags) */
+  body.pw-editing .pw-part-ed{ outline:1.5px dashed color-mix(in srgb, var(--accent) 45%, transparent); outline-offset:3px; border-radius:calc(10px*var(--ui-round,1)); position:relative; }
+  body.pw-editing .pw-part-ed :not(.pw-zone, .pw-zone *){ pointer-events:none; }
+  body.pw-editing .pw-part-ed .pw-zone, body.pw-editing .ppd-sw, body.pw-editing .ppd-sw button{ pointer-events:auto; }
+  body.pw-editing .pw-sub, body.pw-editing .pw-part-ed .pw-sub{ pointer-events:auto; outline:1px dashed color-mix(in srgb, var(--accent) 22%, transparent); outline-offset:-1px; }
+  body.pw-editing .pw-sub *{ pointer-events:none; }
+  body.pw-editing .pw-picked, body.pw-editing .pw-part-ed.pw-picked{ outline:2px solid var(--accent); outline-offset:2px; }
+  body.pw-editing .pw-sub.pw-picked{ outline-offset:-2px; background-color:color-mix(in srgb, var(--accent) 8%, transparent); }
+  body.pw-editing .pw-dragging{ position:relative; z-index:50; opacity:.88; box-shadow:0 18px 40px -10px rgba(0,0,0,.8); }
+  /* songs, playlists and sections taken off: gone, except while editing, when they stay faded so a tap puts them back */
+  body:not(.pw-editing) .pw-hid{ display:none !important; }
+  body.pw-editing .pw-hid{ opacity:.38; }
+  body.pw-editing .settings-section.ls-sec-hidden.pw-hid{ display:block !important; }
+  #pw-part-layer{ position:fixed; inset:0; z-index:110; pointer-events:none; overflow:hidden; }
+  #pw-part-layer[hidden]{ display:none; }
+  #pw-part-layer .pw-part-pill{ position:absolute; left:0; top:0; right:auto; pointer-events:auto; will-change:transform; }
+  .pw-part-pill .pw-tname{ max-width:170px; }
+  .pw-part-pill .pw-lockic{ width:28px; height:28px; display:flex; align-items:center; justify-content:center; opacity:.75; }
+  .pw-tools .pw-putback{ width:auto; padding:0 10px 0 8px; gap:5px; border-radius:999px; background:color-mix(in srgb, var(--on-accent, #08110f) 14%, transparent); font:inherit; font-size:12px; font-weight:750; }
+  .pw-ess{ display:flex; flex-direction:column; gap:6px; margin-bottom:8px; }
+  .pw-ess-row{ display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:calc(10px*var(--ui-round,1)); background:var(--bg); font-size:13px; font-weight:650; }
+  .pw-ess-row span{ flex:1; }
+  .pw-ess-row svg{ width:16px; height:16px; flex:none; }
+  .pw-ess-row svg:first-child{ color:var(--accent); }
+  .pw-ess-row svg:last-child{ opacity:.5; }

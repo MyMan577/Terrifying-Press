@@ -48,6 +48,7 @@
     image:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
     minus:'<line x1="4" y1="12" x2="20" y2="12"/>',
     check:'<polyline points="20 6 9 17 4 12"/>',
+    lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     space:'<line x1="12" y1="3" x2="12" y2="21"/><polyline points="8 7 12 3 16 7"/><polyline points="8 17 12 21 16 17"/>',
     sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     history:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/><polyline points="12 7 12 12 15 14"/>',
@@ -150,10 +151,16 @@
     try { localStorage.setItem(KEY, JSON.stringify(L)); }
     catch(e){ toast('Could not save the layout: the phone’s app storage is full (big images?).'); }
   }
-  function remember(){ undoStack.push(JSON.stringify(L)); if (undoStack.length > 40) undoStack.shift(); }
+  // Undo also covers where Settings' sections are (moved and removed in Edit layout, kept by pp-settings-groups.js).
+  var SECS_KEY = 'ppSettingsArrV1';
+  function secsNow(){ try { return localStorage.getItem(SECS_KEY) || ''; } catch(e){ return ''; } }
+  function remember(){ undoStack.push(JSON.stringify({ L: L, secs: secsNow() })); if (undoStack.length > 40) undoStack.shift(); }
   function undo(){
     if (!undoStack.length){ toast('Nothing to undo.'); return; }
-    L = Object.assign(blank(), JSON.parse(undoStack.pop())); save(); refreshAll();
+    var u = JSON.parse(undoStack.pop()), was = u && u.L ? u : { L: u, secs: null };
+    L = Object.assign(blank(), was.L); save();
+    if (was.secs != null && was.secs !== secsNow()){ try { if (was.secs) localStorage.setItem(SECS_KEY, was.secs); else localStorage.removeItem(SECS_KEY); } catch(e){} if (window.__ppSettings) window.__ppSettings.run(); }
+    refreshAll();
   }
 
   // ---------- the widget catalogue ----------
