@@ -183,11 +183,12 @@
 
   // ---------- Batch covers (select bar > Cover) ----------
   // One picture for every selected song, or their custom covers removed. The picture is scaled down once (longest side
-  // 640 px, JPEG) so a big photo is not stored again for every song.
+  // the thumbnail resolution, JPEG) so a big photo is not stored again for every song.
   async function shrinkCoverImage(file){
     try {
       const bmp = await createImageBitmap(file);
-      const k = Math.min(1, 640 / Math.max(bmp.width, bmp.height));
+      const res = window.ppThumbRes ? ppThumbRes() : 640;
+      const k = res ? Math.min(1, res / Math.max(bmp.width, bmp.height)) : 1;   // Full: as it is
       const c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
       c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
@@ -278,9 +279,10 @@
   thumbnailUseFrameBtn.addEventListener('click', () => {
     const v = thumbnailScrubVideo;
     if (!v.videoWidth || !v.videoHeight) return;
-    // captured sharp (up to 1280 px wide) so it can still be cropped in close
+    // captured sharp (at least 1280 px wide, more at a higher thumbnail resolution) so it can still be cropped in close
     const c = document.createElement('canvas');
-    c.width = Math.min(1280, v.videoWidth);
+    const res = window.ppThumbRes ? ppThumbRes() : 1280;
+    c.width = res ? Math.min(Math.max(1280, res), v.videoWidth) : v.videoWidth;   // Full: the whole frame
     c.height = Math.round(c.width * (v.videoHeight / v.videoWidth));
     try {
       c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);

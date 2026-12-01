@@ -184,6 +184,23 @@ class LibraryPlugin : Plugin() {
     @PluginMethod
     fun mediaAccess(call: PluginCall) { call.resolve(access()) }
 
+    // ---------- artwork size (Settings > Thumbnail resolution) ----------
+    /** Longest side, in px, of the covers and video frames saved for the library. Kept so later scans use it too.
+     *  0 is "Full": each picture at its own size. */
+    private fun artMax(): Int = try {
+        val v = context.getSharedPreferences("pp_library", 0).getInt("artMax", 512)
+        if (v == 0) 0 else v.coerceIn(128, 4096)
+    } catch (_: Exception) { 512 }
+
+    /** {px}: the thumbnail resolution chosen in Settings (0 = Full). */
+    @PluginMethod
+    fun setArtSize(call: PluginCall) {
+        val p0 = call.getInt("px") ?: 512
+        val px = if (p0 == 0) 0 else p0.coerceIn(128, 4096)
+        try { context.getSharedPreferences("pp_library", 0).edit().putInt("artMax", px).apply() } catch (_: Exception) {}
+        call.resolve(JSObject().put("px", px))
+    }
+
     /** Shows the system permission prompt if needed, then resolves {audio, video}. */
     @PluginMethod
     fun requestMediaAccess(call: PluginCall) {
@@ -306,7 +323,7 @@ class LibraryPlugin : Plugin() {
                 if (w > 0) o.put("width", w); if (h > 0) o.put("height", h)
                 art = r.getFrameAtTime(minOf(dur * 100, 10_000_000L), MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
             } else {
-                r.embeddedPicture?.let { b -> art = decodeScaled(b, 512) }
+                r.embeddedPicture?.let { b -> art = decodeScaled(b, artMax().takeIf { it > 0 } ?: 8192) }
             }
             art?.let { saveArt(uri, it)?.let { p -> o.put("artPath", p) } }
         } catch (_: Exception) {
@@ -403,16 +420,19 @@ class LibraryPlugin : Plugin() {
     private fun decodeScaled(b: ByteArray, max: Int): Bitmap? {
         val bo = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(b, 0, b.size, bo)
-        var s = 1; while (bo.outWidth / s > max * 2) s *= 2
+        var s = 1; while (maxOf(bo.outWidth, bo.outHeight) / s > max * 2) s *= 2
         return BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inSampleSize = s })
     }
 
     private fun saveArt(uri: Uri, bmp: Bitmap): String? = try {
         val dir = File(context.filesDir, "art").apply { mkdirs() }
         val h = MessageDigest.getInstance("SHA-1").digest(uri.toString().toByteArray()).joinToString("") { "%02x".format(it) }
-        val f = File(dir, "$h.jpg")
+        val max = artMax()
+        // the size is in the name, so choosing another resolution makes a new file instead of reusing the old one
+        val f = File(dir, if (max == 512) "$h.jpg" else if (max == 0) "$h-full.jpg" else "$h-$max.jpg")
         if (!f.exists()) {
-            val sc = if (bmp.width > 512) Bitmap.createScaledBitmap(bmp, 512, (bmp.height * 512f / bmp.width).toInt().coerceAtLeast(1), true) else bmp
+            val k = if (max == 0) 1f else max.toFloat() / maxOf(bmp.width, bmp.height)
+            val sc = if (k < 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt().coerceAtLeast(1), (bmp.height * k).toInt().coerceAtLeast(1), true) else bmp
             f.outputStream().use { sc.compress(Bitmap.CompressFormat.JPEG, 85, it) }
         }
         f.absolutePath

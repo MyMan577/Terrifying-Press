@@ -325,7 +325,8 @@
       v.addEventListener('seeked', () => {
         try {
           const c = document.createElement('canvas');
-          c.width = Math.min(480, v.videoWidth || 480);   // 480 px: sharp on the big cards and the player (was 160)
+          const res = window.ppThumbRes ? ppThumbRes() : 480;   // Settings > Thumbnail resolution
+          c.width = Math.min(res || v.videoWidth || 480, v.videoWidth || res || 480);   // 0 = Full: the video's own size
           c.height = Math.round(c.width * (v.videoHeight / v.videoWidth || 1));
           const cctx = c.getContext('2d');
           cctx.drawImage(v, 0, 0, c.width, c.height);
@@ -467,15 +468,21 @@
                 if (tags.picture){
                   const { data, format } = tags.picture;
                   const bytes = new Uint8Array(data);
-                  const blob = new Blob([bytes], { type: format || 'image/jpeg' });
-                  track.artUrl = URL.createObjectURL(blob);
-                  track.artDbId = dbId + '_art';
-                  persistTrackBytes(track.artDbId, blob, track.title + ' artwork');
-                  if (idx === currentIndex){
-                    artImg.src = track.artUrl;
-                    artImg.style.display = 'block';
-                    artFallback.style.display = 'none';
-                  }
+                  const raw = new Blob([bytes], { type: format || 'image/jpeg' });
+                  // kept at the thumbnail resolution (Settings): a big embedded cover is scaled down to it
+                  (window.ppFitThumb ? ppFitThumb(raw) : Promise.resolve(raw)).then(blob => {
+                    if (!tracks.includes(track)) return;
+                    track.artUrl = URL.createObjectURL(blob);
+                    track.artDbId = dbId + '_art';
+                    persistTrackBytes(track.artDbId, blob, track.title + ' artwork');
+                    if (tracks[currentIndex] === track){
+                      artImg.src = track.artUrl;
+                      artImg.style.display = 'block';
+                      artFallback.style.display = 'none';
+                    }
+                    saveLibraryMeta();
+                    renderPlaylist();
+                  });
                 }
                 saveLibraryMeta();
                 renderPlaylist();
