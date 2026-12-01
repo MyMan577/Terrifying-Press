@@ -716,10 +716,9 @@ async function ppMp4Chapters(blob){
 
   // ---------- Sharper artwork (AI) ----------
   // Covers and video thumbnails are often far smaller than they are shown (a 300 px cover on the player, a 160 px video
-  // frame on a home card). One smaller than the thumbnail resolution (Settings > Thumbnail resolution) is redrawn with
-  // QuickSRNet medium (see "AI upscalers") on a small WebGL context of its own: 2x, and 2x again when that is still short,
-  // then scaled to exactly that resolution. The sharper copy replaces it. Results are kept for the session; the context
-  // is let go when idle. Settings > Sharper artwork (AI) turns it off.
+  // frame on a home card). When one is shown at least 25% bigger than it is, it is redrawn once at 2x with QuickSRNet
+  // medium (see "AI upscalers") on a small WebGL context of its own, and the sharper copy replaces it. Results are kept
+  // for the session; the context is let go when idle. Settings > Sharper artwork (AI) turns it off.
   const ART_SHARP_KEY = 'ppArtSharp', ART_SHARP_MODEL = 'quicksrnet_medium';
   let artSharpOn = true;
   try { if (localStorage.getItem(ART_SHARP_KEY) === '0') artSharpOn = false; } catch (e){}
@@ -743,60 +742,40 @@ async function ppMp4Chapters(blob){
       artCtx = null;
     }, 20000);
   }
-  function artTarget(){ return window.ppThumbRes ? ppThumbRes() : 800; }   // 0 = Full
-  // One 2x pass of the upscaler over a picture (an ImageBitmap or a canvas); a canvas twice the size, or null.
-  function artSrPass(C, pic){
-    const gl = C.gl, t = gl.createTexture(), w = pic.width, h = pic.height;
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
-    [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(q => gl.texParameteri(gl.TEXTURE_2D, q, gl.LINEAR));
-    [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(q => gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE));
-    const hr = srRun(C, ART_SHARP_MODEL, { tex: t, w, h });
-    gl.deleteTexture(t);
-    if (!hr) return null;
-    const px = new Uint8ClampedArray(hr.w * hr.h * 4);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, hr.fbo);
-    gl.readPixels(0, 0, hr.w, hr.h, gl.RGBA, gl.UNSIGNED_BYTE, px);   // top row first, as uploaded
-    const c2 = document.createElement('canvas'); c2.width = hr.w; c2.height = hr.h;
-    c2.getContext('2d').putImageData(new ImageData(px, hr.w, hr.h), 0, 0);
-    return c2;
-  }
-  function artSharpen(src, target){
-    const key = src + '|' + target;
-    if (artSharpCache.has(key)) return Promise.resolve(artSharpCache.get(key));
-    if (artSharpPending.has(key)) return artSharpPending.get(key);
+  function artSharpen(src){
+    if (artSharpCache.has(src)) return Promise.resolve(artSharpCache.get(src));
+    if (artSharpPending.has(src)) return artSharpPending.get(src);
     const p = (async () => {
       let out = '';
       try {
         if (!(await srEnsureLoaded())) return '';
         const bmp = await createImageBitmap(await (await fetch(src)).blob());
-        if (bmp.width < 24 || bmp.height < 24){ bmp.close(); return ''; }
+        const w = bmp.width, h = bmp.height;
+        if (w < 24 || h < 24 || w * h > 1100 * 1100){ bmp.close(); return ''; }
         const C = artGetCtx(); if (!C){ bmp.close(); return ''; }
-        // 2x passes until the picture reaches the resolution (at most two, and only on pictures the GPU handles quickly)
-        let pic = bmp, passes = 0;
-        while (Math.max(pic.width, pic.height) < target && passes < 2 && pic.width * pic.height <= 1100 * 1100){
-          const up = artSrPass(C, pic);
-          if (!up) break;
-          if (pic === bmp) bmp.close();
-          pic = up; passes++;
-        }
+        const gl = C.gl, t = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+        bmp.close();
+        [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(q => gl.texParameteri(gl.TEXTURE_2D, q, gl.LINEAR));
+        [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(q => gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE));
+        const hr = srRun(C, ART_SHARP_MODEL, { tex: t, w, h });
+        gl.deleteTexture(t);
         artLetGo();
-        if (pic === bmp){ bmp.close(); return ''; }
-        // then exactly the chosen resolution: an overshoot is scaled down smoothly
-        const k = target / Math.max(pic.width, pic.height);
-        if (k < 1){
-          const c3 = document.createElement('canvas'); c3.width = Math.max(1, Math.round(pic.width * k)); c3.height = Math.max(1, Math.round(pic.height * k));
-          const x3 = c3.getContext('2d'); x3.imageSmoothingQuality = 'high'; x3.drawImage(pic, 0, 0, c3.width, c3.height);
-          pic = c3;
-        }
-        const blob = await new Promise(r => pic.toBlob(r, 'image/jpeg', 0.9));
+        if (!hr) return '';
+        const px = new Uint8ClampedArray(hr.w * hr.h * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, hr.fbo);
+        gl.readPixels(0, 0, hr.w, hr.h, gl.RGBA, gl.UNSIGNED_BYTE, px);   // top row first, as uploaded
+        const c2 = document.createElement('canvas'); c2.width = hr.w; c2.height = hr.h;
+        c2.getContext('2d').putImageData(new ImageData(px, hr.w, hr.h), 0, 0);
+        const blob = await new Promise(r => c2.toBlob(r, 'image/jpeg', 0.9));
         if (blob) out = URL.createObjectURL(blob);
       } catch (e){ out = ''; }   // e.g. a picture from another site that WebGL may not read
       return out;
     })();
-    artSharpPending.set(key, p);
-    return p.then(u => { artSharpPending.delete(key); artSharpCache.set(key, u); return u; });
+    artSharpPending.set(src, p);
+    return p.then(u => { artSharpPending.delete(src); artSharpCache.set(src, u); return u; });
   }
   // One <img>: once it has loaded, if it is shown much bigger than it is, swap in the sharpened copy.
   function artSharpImg(img){
@@ -805,11 +784,9 @@ async function ppMp4Chapters(blob){
     if (!src || src === img.dataset.sharpUrl) return;
     const go = () => {
       if (img.getAttribute('src') !== src) return;
-      // upscaled when it is clearly smaller than the thumbnail resolution
-      const target = artTarget();
-      if (!target) return;   // Full: pictures are shown at their own size
-      if (!img.naturalWidth || Math.max(img.naturalWidth, img.naturalHeight) * 1.1 >= target) return;
-      artSharpen(src, target).then(u => {
+      const need = Math.max(img.clientWidth, img.clientHeight) * (window.devicePixelRatio || 1);
+      if (!img.naturalWidth || Math.max(img.naturalWidth, img.naturalHeight) * 1.25 >= need) return;
+      artSharpen(src).then(u => {
         if (!u || !artSharpOn || img.getAttribute('src') !== src) return;
         img.dataset.sharpUrl = u; img.dataset.sharpOf = src;
         img.src = u;
@@ -831,22 +808,6 @@ async function ppMp4Chapters(blob){
     }).observe(home, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
     const mini = document.querySelector('#pl-mini-art img');
     if (mini) new MutationObserver(() => artSharpImg(mini)).observe(mini, { attributes: true, attributeFilter: ['src'] });
-    // put the original pictures back (switched off, or upscaled for another resolution)
-    const unsharpen = () => document.querySelectorAll('img[data-sharp-of]').forEach(i => { if (i.getAttribute('src') === i.dataset.sharpUrl){ i.src = i.dataset.sharpOf; } delete i.dataset.sharpOf; delete i.dataset.sharpUrl; });
-    const resSel = document.getElementById('thumb-res-select');
-    if (resSel){
-      resSel.value = String(artTarget());
-      resSel.addEventListener('change', () => { if (window.ppSetThumbRes) ppSetThumbRes(resSel.value); });
-    }
-    window.addEventListener('pp-thumb-res', () => {
-      if (resSel) resSel.value = String(artTarget());
-      // the library scan on Android saves covers and video frames at this size too
-      try { if (window.PPNative && PPNative.lib && PPNative.lib.setArtSize) PPNative.lib.setArtSize(artTarget()).catch(() => {}); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
-      if (!artSharpOn) return;
-      unsharpen();
-      requestAnimationFrame(() => { if (art) artSharpImg(art); scan(home); scan(document); });
-    });
-    try { if (window.PPNative && PPNative.lib && PPNative.lib.setArtSize) PPNative.lib.setArtSize(artTarget()).catch(() => {}); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     const tog = document.getElementById('art-sharp-toggle');
     if (tog){
       tog.checked = artSharpOn;
@@ -854,7 +815,7 @@ async function ppMp4Chapters(blob){
         artSharpOn = tog.checked;
         try { localStorage.setItem(ART_SHARP_KEY, artSharpOn ? '1' : '0'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
         // switched off: put the original pictures back
-        if (!artSharpOn) unsharpen();
+        if (!artSharpOn) document.querySelectorAll('img[data-sharp-of]').forEach(i => { if (i.getAttribute('src') === i.dataset.sharpUrl){ i.src = i.dataset.sharpOf; } delete i.dataset.sharpOf; delete i.dataset.sharpUrl; });
         else { if (art) artSharpImg(art); scan(home); scan(document); }
       });
     }

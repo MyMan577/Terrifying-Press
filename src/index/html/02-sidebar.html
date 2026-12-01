@@ -318,27 +318,12 @@
         <div class="settings-row">
           <div class="settings-row-text">
             <div class="settings-row-title">Sharper artwork (AI)</div>
-            <div class="settings-row-sub">Covers and video thumbnails smaller than the thumbnail resolution below are redrawn with an AI upscaler at that resolution, so they aren't blurry.</div>
+            <div class="settings-row-sub">Covers and video thumbnails shown bigger than they really are are redrawn once with an AI upscaler, so they aren't blurry.</div>
           </div>
           <label class="settings-switch">
             <input type="checkbox" id="art-sharp-toggle" checked>
             <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
           </label>
-        </div>
-        <div class="settings-row" style="margin-top:12px;">
-          <div class="settings-row-text">
-            <div class="settings-row-title">Thumbnail resolution</div>
-            <div class="settings-row-sub">The size new thumbnails and covers are made and kept at (pictures you crop, video frames, cover art), and what the AI upscaler aims for. Higher is sharper but takes more storage. Full keeps every picture at its own size, with no AI upscaling.</div>
-          </div>
-          <select id="thumb-res-select" aria-label="Thumbnail resolution">
-            <option value="0">Full: each picture's own size</option>
-            <option value="320">Low: 320 px</option>
-            <option value="512">Medium: 512 px</option>
-            <option value="800">High: 800 px</option>
-            <option value="1080">Full HD: 1080 px</option>
-            <option value="1440">Very high: 1440 px</option>
-            <option value="2048">Maximum: 2048 px</option>
-          </select>
         </div>
       </div>
       <div class="settings-section" id="credits-section">
