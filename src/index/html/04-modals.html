@@ -123,14 +123,15 @@
         <p class="thumbnail-section-label">Pick a frame from the video</p>
         <video id="thumbnail-scrub-video" muted playsinline></video>
         <input type="range" id="thumbnail-scrub-range" min="0" max="100" step="0.1" value="0">
-        <button type="button" id="thumbnail-use-frame-btn" disabled>Use this frame</button>
+        <button type="button" id="thumbnail-use-frame-btn" disabled>Use this frame (crop it next)</button>
       </div>
 
       <div id="thumbnail-upload-row">
-        <p class="thumbnail-section-label">Or use a custom image</p>
-        <button type="button" class="thumbnail-upload-btn" id="thumbnail-upload-btn">🖼️ Upload image…</button>
+        <p class="thumbnail-section-label">Or use your own pictures (pick several to put them together)</p>
+        <button type="button" class="thumbnail-upload-btn" id="thumbnail-upload-btn">🖼️ Choose pictures…</button>
+        <button type="button" class="thumbnail-upload-btn" id="thumbnail-crop-btn">✂️ Crop or add to this thumbnail</button>
         <button type="button" class="thumbnail-remove-btn" id="thumbnail-remove-btn">Remove custom thumbnail</button>
-        <input type="file" id="thumbnail-file-input" accept="image/*" style="display:none">
+        <input type="file" id="thumbnail-file-input" accept="image/*" multiple style="display:none">
       </div>
     </div>
     <div id="thumbnail-modal-footer">
@@ -290,7 +291,7 @@
 
       <div class="customize-group" id="customize-group-image">
         <div class="customize-row">
-          <input type="file" id="customize-image-input" accept="image/*" style="display:none;">
+          <input type="file" id="customize-image-input" accept="image/*" multiple style="display:none;">
           <button class="customize-upload-btn" id="customize-image-upload-btn">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             <span id="customize-image-upload-label">Choose image…</span>

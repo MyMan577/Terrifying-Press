@@ -315,7 +315,7 @@
   // Without one, the playlist shows its first video's thumbnail.
   let plThumbTarget = null;
   const plThumbInput = document.createElement('input');
-  plThumbInput.type = 'file'; plThumbInput.accept = 'image/*'; plThumbInput.style.display = 'none';
+  plThumbInput.type = 'file'; plThumbInput.accept = 'image/*'; plThumbInput.multiple = true; plThumbInput.style.display = 'none';
   document.body.appendChild(plThumbInput);
   function playlistThumbFromFile(file){
     return new Promise((resolve, reject) => {
@@ -335,13 +335,19 @@
   }
   let plThumbTargets = null;   // several playlists getting one picture (batch editing)
   plThumbInput.addEventListener('change', async () => {
-    const f = plThumbInput.files && plThumbInput.files[0];
+    const files = Array.from(plThumbInput.files || []);
     const list = plThumbTargets ? plByIds(plThumbTargets) : playlists.filter(p => p.id === plThumbTarget);
     plThumbTargets = null;
     plThumbInput.value = '';
-    if (!f || !list.length) return;
+    if (!files.length || !list.length) return;
     try {
-      const thumb = await playlistThumbFromFile(f);
+      let thumb;
+      if (window.PPImageEdit){
+        // crop it (or put several pictures together) in the picture editor, as a 16:9 card
+        const blob = await PPImageEdit.open(files, { preset:'playlist', title: list.length > 1 ? 'Thumbnail for ' + list.length + ' playlists' : 'Playlist thumbnail', quality: 0.82 });
+        if (!blob) return;   // cancelled
+        thumb = await PPImageEdit.toDataURL(blob);
+      } else thumb = await playlistThumbFromFile(files[0]);
       list.forEach(pl => { pl.thumb = thumb; });
       savePlaylists();
       renderPlaylistsManager();

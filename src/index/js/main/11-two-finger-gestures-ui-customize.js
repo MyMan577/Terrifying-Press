@@ -461,13 +461,16 @@
 
   customizeImageUploadBtn.addEventListener('click', () => customizeImageInput.click());
   customizeImageInput.addEventListener('change', () => {
-    const file = customizeImageInput.files && customizeImageInput.files[0];
+    const files = Array.from(customizeImageInput.files || []);
+    customizeImageInput.value = '';
+    const file = files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
+    const tab = customizeActiveTab;
+    const use = (dataUrl) => {
+      if (customizeActiveTab !== tab) return;
       const cfg = uiCustomization[customizeActiveTab] || {};
       cfg.type = 'image';
-      cfg.dataUrl = reader.result;
+      cfg.dataUrl = dataUrl;
       cfg.imageName = file.name;
       if (!cfg.fit) cfg.fit = 'cover';
       if (cfg.dim == null) cfg.dim = 30;
@@ -481,6 +484,17 @@
       customizeImageUploadLabel.textContent = 'Change image…';
       applyActiveTabLive();
     };
+    if (window.PPImageEdit){
+      // crop it to the screen (or put several pictures together) in the picture editor; also keeps the saved picture small
+      const area = tab === 'playlist' ? sidebarEl : null, r = area && area.offsetWidth && area.offsetHeight ? area.offsetWidth / area.offsetHeight : 0;
+      PPImageEdit.open(files, { preset:'screen', title:'Background picture', aspect: r || undefined, quality: 0.86 })
+        .then(blob => blob && PPImageEdit.toDataURL(blob))
+        .then(url => { if (url) use(url); })
+        .catch(() => { if (typeof showToast === 'function') showToast('Could not read that image'); });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => use(reader.result);
     reader.readAsDataURL(file);
   });
 
