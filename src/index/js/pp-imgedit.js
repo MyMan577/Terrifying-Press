@@ -8,55 +8,17 @@
 //     opts: { title, preset: 'track' | 'playlist' | 'screen' | 'free', out (longest side in px), transparent (allow
 //             see-through), quality, aspects: [[label, ratio]] (0 = the first picture's own), previews: [[label, shape, ratio, height]] }
 //   PPImageEdit.toDataURL(blob) -> Promise<string>
-// ---------- Thumbnail resolution (Settings > Thumbnail resolution) ----------
-// The longest side, in px, that new thumbnails are made at: the picture editor's result, video thumbnails and frames,
-// covers, and embedded cover art (bigger ones are scaled down to it). The AI artwork upscaler also aims at it.
-// 0 is "Full": every picture keeps its own size (nothing scaled, nothing upscaled).
-(function(){
-  'use strict';
-  var KEY = 'ppThumbRes', OK = [0, 320, 512, 800, 1080, 1440, 2048], DEF = 800;
-  window.ppThumbResChoices = OK.slice();
-  window.ppThumbRes = function(){
-    var v = NaN; try { v = parseInt(localStorage.getItem(KEY), 10); } catch(e){}
-    return OK.indexOf(v) >= 0 ? v : DEF;
-  };
-  window.ppSetThumbRes = function(v){
-    v = parseInt(v, 10); if (OK.indexOf(v) < 0) return;
-    try { localStorage.setItem(KEY, String(v)); } catch(e){}
-    try { window.dispatchEvent(new CustomEvent('pp-thumb-res', { detail: v })); } catch(e){}
-  };
-  // A picture scaled down so its longest side is at most the thumbnail resolution (never up: that is the AI's job).
-  // Resolves with the same blob when it already fits or cannot be read.
-  window.ppFitThumb = function(blob, max){
-    max = max || window.ppThumbRes();
-    if (!blob || !max || typeof createImageBitmap !== 'function') return Promise.resolve(blob);   // Full: as it is
-    return createImageBitmap(blob).then(function(bmp){
-      var k = max / Math.max(bmp.width, bmp.height);
-      if (k >= 1){ if (bmp.close) bmp.close(); return blob; }
-      var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
-      var x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, c.width, c.height);
-      if (bmp.close) bmp.close();
-      var see = /png|webp|gif/i.test(blob.type || '');
-      return new Promise(function(res){ c.toBlob(function(b){ res(b || blob); }, see ? 'image/webp' : 'image/jpeg', 0.9); });
-    }).catch(function(){ return blob; });
-  };
-})();
-
 (function(){
   'use strict';
   if (window.PPImageEdit) return;
-  var PAD = 26;
-  // pictures are read in at up to this size: enough for the output, more for Full (their own size, up to 4096 px)
-  function maxSrc(){ var r = window.ppThumbRes ? window.ppThumbRes() : 800; return r ? Math.max(2048, r) : 4096; }
+  var MAX_SRC = 2048, PAD = 26;
 
   function portraitR(){ var w = innerWidth || 360, h = innerHeight || 640; return Math.min(w, h) / Math.max(w, h); }
   function presetOf(name){
     var pr = portraitR();
-    var res = window.ppThumbRes ? window.ppThumbRes() : 800;
-    if (name === 'track') return { aspects:[['Square', 1]], out:res, guide:'circle',
+    if (name === 'track') return { aspects:[['Square', 1]], out:800, guide:'circle',
       previews:[['Player', 'circle', 1, 64], ['Library', 'list', 1, 44], ['Grid', 'r14', 1, 64], ['Square', 'sq', 1, 52], ['Hexagon', 'hex', 1, 58]] };
-    // playlist thumbnails live in the saved playlists (local storage, a few MB in all), so they stop at 1280 px
-    if (name === 'playlist') return { aspects:[['16:9', 16 / 9]], out:Math.min(1280, res || 1280),
+    if (name === 'playlist') return { aspects:[['16:9', 16 / 9]], out:480,
       previews:[['Card', 'r8', 16 / 9, 72], ['Small', 'r6', 16 / 9, 40]] };
     if (name === 'screen') return { aspects:[['Screen', (innerWidth || 360) / (innerHeight || 640)], ['Portrait', pr], ['Sideways', 1 / pr], ['Square', 1], ['Original', 0]], out:1600,
       previews:[['Phone', 'r10', pr, 96], ['Sideways', 'r10', 1 / pr, 60], ['Tablet', 'r10', 4 / 3, 60]] };
@@ -73,7 +35,7 @@
 
   // ---------- pictures in ----------
   function shrunk(img, w, h){
-    var k = Math.min(1, maxSrc() / Math.max(w, h));
+    var k = Math.min(1, MAX_SRC / Math.max(w, h));
     if (k >= 1) return { src: img, iw: w, ih: h };
     var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
@@ -415,12 +377,6 @@
     if (!S) return;
     if (!S.layers.length){ finish(null); return; }
     var r = S.r, out = S.out, W, H;
-    if (!out){
-      // Full: the frame at the pictures' own pixel density (the sharpest one decides), up to 4096 px
-      var pxPerFrame = 0;
-      S.layers.forEach(function(L){ pxPerFrame = Math.max(pxPerFrame, L.iw / L.s); });
-      out = clamp(Math.round(r >= 1 ? pxPerFrame : pxPerFrame / r), 64, 4096);
-    }
     if (r >= 1){ W = out; H = Math.round(out / r); } else { H = out; W = Math.round(out * r); }
     var c = document.createElement('canvas'); c.width = Math.max(1, W); c.height = Math.max(1, H);
     var s = S, ctx = c.getContext('2d');

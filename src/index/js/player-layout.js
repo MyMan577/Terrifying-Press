@@ -405,8 +405,7 @@
       v.onloadedmetadata = () => { try { v.currentTime = Math.min(1, (v.duration || 2) * 0.1); } catch(e){ fin(null); } };
       v.onseeked = () => {
         try {
-          const res = window.ppThumbRes ? ppThumbRes() : 480;   // Settings > Thumbnail resolution
-          const w = Math.min(res || v.videoWidth || 480, v.videoWidth || res || 480), h = Math.round(w * (v.videoHeight || 9) / (v.videoWidth || 16));
+          const w = Math.min(480, v.videoWidth || 480), h = Math.round(w * (v.videoHeight || 9) / (v.videoWidth || 16));
           const c = document.createElement('canvas'); c.width = w; c.height = h;
           c.getContext('2d').drawImage(v, 0, 0, w, h);
           fin(c.toDataURL('image/jpeg', 0.8));
