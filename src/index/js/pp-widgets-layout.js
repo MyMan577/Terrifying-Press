@@ -123,7 +123,9 @@
     var items = zoneItems(zone, false) || [], ctx = { zone: zone.indexOf('page:') === 0 ? 'page' : zone };
     var rows = [], row = null, fill = 0, parts = SCREEN_PARTS[zone];
     items.forEach(function(it){
-      if (it.type === 'part'){ var pd = parts && partDef(zone, it.o && it.o.key); if (pd){ rows.push({ part:pd }); row = null; } return; }
+      var away = it.type === 'part' && it.o && it.o.src && it.o.src !== zone;   // a part brought here from another screen
+      if (it.type === 'part' && !away){ var pd = parts && partDef(zone, it.o && it.o.key); if (pd){ rows.push({ part:pd }); row = null; } return; }
+      if (away && !partKnown(it.o.src, it.o.key)) return;
       var def = T[it.type]; if (!def) return;
       var html = itemHTML(it, c, ctx);
       if (!html && !editing) return;
@@ -133,9 +135,10 @@
       if (def.kind === 'box' && o.when) sty.cls += ' pw-when-' + o.when;
       var boxHTML = '<div class="pw-box pw-w-' + w + ' pw-k-' + def.kind + ' pw-t-' + it.type + sty.cls + (editing ? ' pw-ed' : '') + '" data-wid="' + it.id + '"' + sty.style + (editing ? '' : sty.data) + '>' + html +
         (editing ? '<div class="pw-shield" data-pw-edit="' + it.id + '"></div><div class="pw-tools">' +
-          '<span class="pw-grip" data-pw-drag="' + it.id + '">' + svg('grip') + '</span><span class="pw-tname">' + esc(def.name) + (it.kids ? ' (' + it.kids.length + ')' : '') + '</span>' +
-          '<button type="button" data-pw-edit="' + it.id + '" aria-label="Settings">' + svg('gear') + '</button>' +
-          '<button type="button" data-pw-del="' + it.id + '" aria-label="Remove">' + svg('x') + '</button></div>' : '') + '</div>';
+          '<span class="pw-grip" data-pw-drag="' + it.id + '">' + svg('grip') + '</span><span class="pw-tname">' + esc(away ? partLabel(it.o.src, it.o.key) : def.name) + (it.kids ? ' (' + it.kids.length + ')' : '') + '</span>' +
+          (away ? '' : '<button type="button" data-pw-edit="' + it.id + '" aria-label="Settings">' + svg('gear') + '</button>') +
+          (away && partEssential(it.o.src, it.o.key) ? '<span class="pw-lockic" title="Always kept" aria-label="Always kept">' + svg('lock') + '</span>'
+                : '<button type="button" data-pw-del="' + it.id + '" aria-label="Remove">' + svg('x') + '</button>') + '</div>' : '') + '</div>';
       if (def.kind === 'block'){ rows.push({ block:true, html:[boxHTML] }); row = null; return; }
       if (!row || fill + size > 1.001){ row = { block:false, html:[] }; rows.push(row); fill = 0; }
       row.html.push(boxHTML); fill += size;
@@ -148,6 +151,7 @@
       return '<div class="pw-row' + (r.block ? ' pw-row-block' : ' pw-row-box') + '"' + (parts ? ' style="order:' + n + '"' : '') + '>' + r.html.join('') + '</div>'; }).join('');
     if (parts){ parts.forEach(function(d){ if (!placed[d[0]]) css.push(d[2] + (d[4] ? ', ' + d[4] : '') + '{display:none!important}'); }); partStyle(zone, css); }
     var ed = isEd(zone), multi = ed && !parts && (zonesOf(editing).length > 1 || zone === 'video');
+    setTimeout(adoptParts, 0);
     if (ed) out += '<button type="button" class="pw-add-big' + (multi ? ' pw-add-slim' : '') + '" data-pw-add="1"' + (parts ? ' style="order:' + (n + 1) + '"' : '') + '>' + svg('plus') + (multi ? 'Add here' : 'Add a widget') + '</button>';
     if (multi) out = '<div class="pw-zone-label">' + esc(zoneName(zone)) + '</div>' + out;
     return '<div class="pw-zone' + (ed ? ' pw-zone-ed' : '') + '" data-zone="' + esc(zone) + '">' + out + '</div>';
@@ -437,7 +441,7 @@
   // display:contents and CSS `order` puts parts and widget rows in the list's order. A part not in the list is hidden.
   // Essential parts (E) can be moved but never removed, and are put back if they are ever missing: the way into
   // Customize, adding files, the list itself, the alarms and the Pomodoro's timer and its controls.
-  var E = true, SGS = function(id){ return '#pp-sg-root > .pp-sg[data-sg="' + id + '"]'; }, PG = '#pw-page .ppd';
+  var E = true, SGS = function(id){ return '#pp-sg-root > .pp-sg[data-sg="' + id + '"]'; }, PG = '#pw-page > .ppd';
   var SCREEN_PARTS = {
     library: [
       ['action-row', 'Add & Sort', '#sidebar-pane-playlist > #action-row', E], ['search-row', 'Search', '#sidebar-pane-playlist > #search-row'],
@@ -458,9 +462,79 @@
       ['pp-ringscr', 'Ringing screen (Pomodoro)', PG + ' .ppp > .prs-card']]
   };
   var MAIN_ZONE = { library:'library', settings:'set-top', pendulum:'pend-top' };
-  T.part = { name:'Part of the screen', icon:'grid', kind:'block', builtin:true, hidden:true, zones:[], render:function(){ return ''; } };
+  // A part on a screen that is not its own: { type:'part', o:{ key, src } }, src being its screen's zone ('library',
+  // 'set-top', 'pend-top') or 'sec' for one section of Settings. Library and Settings parts are the real thing, moved
+  // into the box (adoptParts); a Pendulum part is drawn again there (pendPartHTML in pp-widgets-pendulum.js).
+  T.part = { name:'Part of the screen', icon:'grid', kind:'block', builtin:true, hidden:true, zones:[],
+    render:function(o){
+      if (!o || !o.src) return '';
+      if (o.src === 'pend-top'){ var d = partDef('pend-top', o.key); return d ? pendPartHTML(o.key, d[2]) : ''; }
+      return '<div class="pw-host" data-pw-host="' + esc(o.src + '|' + o.key) + '"></div>';
+    } };
   function partDef(zone, key){ var l = SCREEN_PARTS[zone]; if (!l) return null; for (var i = 0; i < l.length; i++) if (l[i][0] === key) return l[i]; return null; }
   function partName(zone, key){ var d = partDef(zone, key); return d ? d[1] : key; }
+  // ---- moving parts to other screens ----
+  var SRC_NAME = { library:'Library', 'set-top':'Settings', 'pend-top':'Pendulum', sec:'Settings' };
+  function secEl(key){ var S = window.__ppSettings, all = document.querySelectorAll('.settings-section'), park = parked['sec|' + key]; if (park) return park;
+    for (var i = 0; i < all.length; i++) if (S && S.key(all[i]) === key && !(all[i].parentNode && all[i].parentNode.closest && all[i].parentNode.closest('.settings-section'))) return all[i]; return null; }
+  function secLabel(el){ var t = el && el.querySelector('.settings-section-label, .settings-row-title'); return t ? t.textContent.replace(/\s+/g, ' ').trim() : 'Settings section'; }
+  function partKnown(src, key){ return src === 'sec' ? !!key : !!partDef(src, key); }
+  function partLabel(src, key){ return src === 'sec' ? secLabel(secEl(key)) : partName(src, key); }
+  function partEssential(src, key){ if (src === 'sec'){ var e = secEl(key); return !!e && e.id === 'pw-customize-section'; } var d = partDef(src, key); return !!(d && d[3]); }
+  // where a part is now: the zone holding it (its own screen when nothing else does)
+  function partWhere(src, key){ var z = null; Object.keys(L.zones).forEach(function(zn){ (L.zones[zn] || []).forEach(function(x){ if (x && x.type === 'part' && x.o && x.o.key === key && (x.o.src || zn) === src && (x.o.src && x.o.src !== zn)) z = zn; }); }); return z; }
+  function zoneLabel(z){ return z === 'home' ? 'Home' : z === 'playlists' ? 'Playlists' : z === 'library' ? 'Library' : z === 'set-top' ? 'Settings' : z === 'pend-top' ? 'Pendulum' : z.indexOf('page:') === 0 ? ((pageById(z.slice(5)) || {}).name || 'Page') : z; }
+  function movePart(src, key, to){
+    remember();
+    Object.keys(L.zones).forEach(function(zn){ var a = L.zones[zn]; if (!Array.isArray(a)) return;
+      for (var i = a.length - 1; i >= 0; i--){ var x = a[i]; if (x && x.type === 'part' && x.o && x.o.key === key && (x.o.src || zn) === src) a.splice(i, 1); } });
+    var home = src === 'sec' ? 'set-top' : src;
+    if (to !== home) zoneItems(to, true).push({ id:uid(), type:'part', o:{ key:key, src:src } });
+    else if (src !== 'sec') zoneItems(to, true).push({ id:uid(), type:'part', o:{ key:key } });
+    save(); refreshAll(); adoptParts();
+  }
+  // Puts each moved part into its box on the screen it was moved to, and back in its own place when it returns.
+  // A part whose box isn't on the page right now (its page is closed) waits, hidden, in a parking spot, so the
+  // code that looks it up by id always finds it.
+  var parked = {}, anchors = {}, park = document.createElement('div'); park.id = 'pw-park'; park.hidden = true; body.appendChild(park);
+  function nodeFor(src, key){
+    var id = src + '|' + key; if (parked[id]) return parked[id];
+    var el = src === 'sec' ? secEl(key) : src === 'pend-top' ? null : (function(){ var d = partDef(src, key); return d ? document.querySelector(d[2]) : null; })();
+    if (!el) return null;
+    if (src !== 'sec'){ var a = document.createElement('template'); a.dataset.pwAnchor = id; el.parentNode.insertBefore(a, el); anchors[id] = a;
+    }
+    parked[id] = el; return el;
+  }
+  function adoptParts(){
+    var away = {};
+    Object.keys(L.zones).forEach(function(zn){ (L.zones[zn] || []).forEach(function(x){ if (x && x.type === 'part' && x.o && x.o.src && x.o.src !== zn && x.o.src !== 'pend-top') away[x.o.src + '|' + x.o.key] = 1; }); });
+    Object.keys(away).forEach(function(id){
+      var i = id.indexOf('|'), el = nodeFor(id.slice(0, i), id.slice(i + 1)); if (!el) return;
+      el.classList.add('pw-away');
+      var host = document.querySelector('.pw-host[data-pw-host="' + id.replace(/"/g, '\\"') + '"]');
+      var to = host || park; if (el.parentNode !== to) to.appendChild(el);
+    });
+    Object.keys(parked).forEach(function(id){
+      var el = parked[id]; if (!el || away[id]) return;
+      el.classList.remove('pw-away');
+      if (id.indexOf('sec|') === 0){ var pane = document.getElementById('sidebar-pane-settings'); if (pane && !pane.contains(el)){ pane.appendChild(el); if (window.__ppSettings) window.__ppSettings.run(); } }
+      else { var a = anchors[id]; if (a && a.parentNode && a.nextSibling !== el) a.parentNode.insertBefore(el, a.nextSibling); }
+      delete parked[id];
+    });
+  }
+  setInterval(adoptParts, 1500);
+  function fromOtherHTML(zone){
+    // every part of Library, Settings and Pendulum that isn't on this screen, to bring here
+    var out = [];
+    ['library', 'set-top', 'pend-top'].forEach(function(src){
+      if (src === zone || (src === 'pend-top' && PEND_OFF)) return;
+      SCREEN_PARTS[src].forEach(function(d){
+        var at = partWhere(src, d[0]); if (at === zone) return;
+        out.push('<button type="button" class="pw-add-tile" data-part-here="' + esc(src + '|' + d[0]) + '">' + svg(src === 'library' ? 'music' : src === 'set-top' ? 'gear' : 'alarm') + '<span><b>' + esc(d[1]) + '</b><small>' + esc(SRC_NAME[src]) + (at ? ' \u00b7 now on ' + esc(zoneLabel(at)) : '') + '</small></span></button>');
+      });
+    });
+    return out.length ? '<div class="pw-sh-h">Library, Settings and Pendulum</div><div class="pw-add-grid">' + out.join('') + '</div>' : '';
+  }
   // Older layouts: widgets that sat at the top keep their place, the parts follow in the order (and with the
   // sections hidden) that the old Arrange sheet had.
   function partsFix(zone){
@@ -483,7 +557,7 @@
     for (var i = 0; i < z.length; i++){ var it = z[i]; if (it.type !== 'part') continue;
       var k = it.o && it.o.key; if (!partDef(zone, k) || seen[k]){ z.splice(i, 1); i--; } else seen[k] = 1; }
     defs.forEach(function(d, di){
-      if (!d[3] || seen[d[0]]) return;
+      if (!d[3] || seen[d[0]] || partWhere(zone, d[0])) return;   // an essential that is on another screen is not missing
       var at = z.length;
       for (var j = di + 1; j < defs.length; j++){ var f = z.findIndex(function(x){ return x.type === 'part' && x.o.key === defs[j][0]; }); if (f >= 0){ at = f; break; } }
       z.splice(at, 0, { id:uid(), type:'part', o:{ key:d[0] } }); seen[d[0]] = 1;
@@ -555,7 +629,8 @@
     var back = SCREEN_PARTS[zone].filter(function(d){ return have.indexOf(d[0]) < 0; }), ess = SCREEN_PARTS[zone].filter(function(d){ return d[3]; });
     if (zone === 'set-top') ess = ess.concat([['', 'Customize (in Appearance & layout)']]);
     return (back.length ? '<div class="pw-sh-h">Put back parts of ' + esc(sessionName(editing)) + '</div><div class="pw-add-grid">' + back.map(function(d){
-      return '<button type="button" class="pw-add-tile" data-part-back="' + esc(d[0]) + '">' + svg('plus') + '<span><b>' + esc(d[1]) + '</b><small>Removed from this screen</small></span></button>'; }).join('') + '</div>' : '') +
+      var at = partWhere(zone, d[0]);
+      return '<button type="button" class="pw-add-tile" data-part-back="' + esc(d[0]) + '">' + svg('plus') + '<span><b>' + esc(d[1]) + '</b><small>' + (at ? 'Now on ' + esc(zoneLabel(at)) : 'Removed from this screen') + '</small></span></button>'; }).join('') + '</div>' : '') +
       '<div class="pw-sh-h">Always on this screen</div><p class="pw-note">These can be moved anywhere on the screen, but never removed: without them ' + esc(sessionName(editing)) + ' would stop working.</p>' +
       '<div class="pw-ess">' + ess.map(function(d){ return '<div class="pw-ess-row">' + svg('check') + '<span>' + esc(d[1]) + '</span>' + svg('lock') + '</div>'; }).join('') + '</div>' +
       (zone === 'library' || zone === 'set-top' ? '<p class="pw-note">To take one ' + (zone === 'library' ? 'song' : 'section') + ' off, tap it, then its ✕. Removed ones stay faded while you edit; tap one to put it back.</p>' : '');
@@ -1097,10 +1172,11 @@
     var del = t.closest('[data-pw-del]'), ed = t.closest('[data-pw-edit]'), add = t.closest('[data-pw-add]');
     if (del){
       var id = del.dataset.pwDel, i = find(id); if (i < 0) return;
-      var name = T[items()[i].type].name;
+      var dit = items()[i], name = dit.type === 'part' && dit.o.src ? partLabel(dit.o.src, dit.o.key) : T[dit.type].name;
+      if (dit.type === 'part' && dit.o.src && partEssential(dit.o.src, dit.o.key)){ toast('This one always stays. Move it anywhere instead.'); return; }
       change(function(){ items().splice(i, 1); });
       toast(name + ' removed. Undo brings it back.');
-    } else if (ed) settingsSheet(ed.dataset.pwEdit);
+    } else if (ed && !((items()[find(ed.dataset.pwEdit)] || {}).o || {}).src) settingsSheet(ed.dataset.pwEdit);
     else if (add) addSheet();
   }, true);
   // Long presses on cards would start selecting; nothing under the shields should react while editing.
@@ -1182,10 +1258,13 @@
     openSheet('Add to ' + (grp.length > 1 ? sessionName(editing) : zoneName(edZone || editing)),
       where + '<div class="pw-add-grid">' + fresh.map(tile).join('') + '</div>' +
       (fidg.length ? '<div class="pw-sh-h">Fidgets</div><p class="pw-note">Things to spin, pop, flick and squish. Each one can also do something in the app, and show the time, the date or a calendar.</p><div class="pw-add-grid">' + fidg.map(tile).join('') + '</div>' : '') +
-      (back.length ? '<div class="pw-sh-h">Put back built-in parts</div><div class="pw-add-grid">' + back.map(tile).join('') + '</div>' : '') + partsBackHTML());
+      (back.length ? '<div class="pw-sh-h">Put back built-in parts</div><div class="pw-add-grid">' + back.map(tile).join('') + '</div>' : '') + partsBackHTML() + (zk === 'page' || zk === 'home' ? fromOtherHTML(edZone) : ''));
+    sheetBody.querySelectorAll('[data-part-here]').forEach(function(b){ b.addEventListener('click', function(){
+      var v = b.dataset.partHere, i = v.indexOf('|'), src = v.slice(0, i), key = v.slice(i + 1), z = edZone;
+      closeSheet(); movePart(src, key, z); toast(partName(src, key) + ' added. Drag it anywhere.'); }); });
     sheetBody.querySelectorAll('[data-part-back]').forEach(function(b){ b.addEventListener('click', function(){
       var k = b.dataset.partBack, zone = partZone(); if (!zone) return; edZone = zone;
-      var it = { id:uid(), type:'part', o:{ key:k } }; change(function(){ items().push(it); }); closeSheet(); toast(partName(zone, k) + ' is back, at the bottom. Drag it anywhere.'); }); });
+      closeSheet(); movePart(zone, k, zone); toast(partName(zone, k) + ' is back, at the bottom. Drag it anywhere.'); }); });
     sheetBody.querySelectorAll('[data-where] button').forEach(function(b){ b.addEventListener('click', function(){ edZone = b.dataset.z; addSheet(); }); });
     sheetBody.querySelectorAll('.pw-add-tile[data-type]').forEach(function(b){
       b.addEventListener('click', function(){

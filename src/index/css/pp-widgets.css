@@ -758,11 +758,11 @@
   /* their containers are flattened so parts and widget rows are items of one column, put in order by the layout */
   body.player-layout #pw-lib-zone, body.player-layout #pw-lib-zone > .pw-zone,
   body.player-layout .ls-set-slot[data-slot="set-top"], body.player-layout .ls-set-slot[data-slot="set-top"] > .pw-zone, body.player-layout #pp-sg-root,
-  .pw-pend-zone, .pw-pend-zone > .pw-zone, #pw-page .ppd-body, #pw-page .ppp{ display:contents !important; }
+  .pw-pend-zone, .pw-pend-zone > .pw-zone, #pw-page > .ppd > .ppd-body, #pw-page > .ppd > .ppd-body > .ppp{ display:contents !important; }
   body.player-layout #pp-sg-root > .pp-sg{ margin-left:14px; margin-right:14px; }
   body.player-layout #pp-sg-root > .pp-sg:last-of-type{ margin-bottom:18px; }
-  #pw-page .ppd{ display:flex; flex-direction:column; }
-  #pw-page .ppd > .ppp-ring{ align-self:center; }
+  #pw-page > .ppd{ display:flex; flex-direction:column; }
+  #pw-page > .ppd > .ppp-ring{ align-self:center; }
   /* while editing: faint outlines only; the one thing tapped gets a solid outline and its tag (no wall of tags) */
   body.pw-editing .pw-part-ed{ outline:1.5px dashed color-mix(in srgb, var(--accent) 45%, transparent); outline-offset:3px; border-radius:calc(10px*var(--ui-round,1)); position:relative; }
   body.pw-editing .pw-part-ed :not(.pw-zone, .pw-zone *){ pointer-events:none; }
@@ -788,3 +788,10 @@
   .pw-ess-row svg{ width:16px; height:16px; flex:none; }
   .pw-ess-row svg:first-child{ color:var(--accent); }
   .pw-ess-row svg:last-child{ opacity:.5; }
+  /* a part of Library, Settings or Pendulum added to another screen */
+  .pw-host{ display:block; min-width:0; }
+  .pw-host > .pp-sg{ margin-left:14px; margin-right:14px; }
+  .pw-host > #action-row, .pw-host > #search-row, .pw-host > #playlist-view-row, .pw-host > #browse-row, .pw-host > #ppxp-badge-slot{ margin-left:20px; margin-right:20px; }
+  .pw-pend-part > .ppd{ padding:0 24px; }
+  .pw-pend-part > .ppd > .ppd-body, .pw-pend-part > .ppd > .ppd-body > .ppp{ display:block; }
+  .pw-pend-part .ppp-ring{ margin-left:auto; margin-right:auto; }
