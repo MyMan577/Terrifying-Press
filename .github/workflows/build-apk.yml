@@ -61,8 +61,11 @@ jobs:
             cp android-overrides/native-bridge.js www/native-bridge.js
             echo "www/native-bridge.js replaced by android-overrides/native-bridge.js"
           fi
-          # The app reads its own build number from here to tell whether a newer release exists.
-          echo "window.PP_BUILD=${GITHUB_RUN_NUMBER};" > www/pp-build.js
+          # Version shown to people: VERSION (e.g. 2.4) plus the run number, e.g. 2.4.690.
+          APP_VERSION=$(tr -d ' \r\n' < VERSION)
+          echo "APP_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
+          # The app reads its own build number (and version) from here to tell whether a newer release exists.
+          echo "window.PP_BUILD=${GITHUB_RUN_NUMBER}; window.PP_VERSION='${APP_VERSION}';" > www/pp-build.js
 
       - name: Create the Android project
         run: |
@@ -290,7 +293,7 @@ jobs:
           }
           GRADLE
           # Android only installs an update when versionCode goes up, so use the workflow run number
-          sed -i -E "s/versionCode +[0-9]+/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName +\"[^\"]*\"/versionName \"1.0.${GITHUB_RUN_NUMBER}\"/" android/app/build.gradle
+          sed -i -E "s/versionCode +[0-9]+/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName +\"[^\"]*\"/versionName \"${APP_VERSION}.${GITHUB_RUN_NUMBER}\"/" android/app/build.gradle
           grep -nE "versionCode|versionName" android/app/build.gradle
 
       - name: Build the debug APK
@@ -319,13 +322,15 @@ jobs:
 
       - name: Name the APK
         run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk "press-play-${APP_VERSION}.${GITHUB_RUN_NUMBER}.apk"
+          # Phones still on 1.0.x guess this name when GitHub limits their update check; keep a copy under it.
           cp android/app/build/outputs/apk/debug/app-debug.apk "press-play-1.0.${GITHUB_RUN_NUMBER}.apk"
 
       - name: Upload the APK
         uses: actions/upload-artifact@v7
         with:
           name: press-play-debug-apk
-          path: press-play-1.0.${{ github.run_number }}.apk
+          path: press-play-${{ env.APP_VERSION }}.${{ github.run_number }}.apk
 
       # Direct download link on the repo's Releases page, easy to grab from the phone
       - name: Publish a GitHub Release
@@ -335,8 +340,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${GITHUB_RUN_NUMBER}" "press-play-1.0.${GITHUB_RUN_NUMBER}.apk" \
-            --title "Press Play 1.0.${GITHUB_RUN_NUMBER}" \
+          gh release create "build-${GITHUB_RUN_NUMBER}" "press-play-${APP_VERSION}.${GITHUB_RUN_NUMBER}.apk" "press-play-1.0.${GITHUB_RUN_NUMBER}.apk" \
+            --title "Press Play ${APP_VERSION}.${GITHUB_RUN_NUMBER}" \
             --notes "Automatic build of commit ${GITHUB_SHA::7}" \
             --target "$GITHUB_SHA"
 
