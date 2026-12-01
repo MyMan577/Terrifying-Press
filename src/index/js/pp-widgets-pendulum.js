@@ -155,9 +155,11 @@
   var R = 46, CIRC = 2 * Math.PI * R;
   var PEND_SEC_KEY = 'ppPendSec', pendSec = (function(){ try { return localStorage.getItem(PEND_SEC_KEY) === 'pomo' ? 'pomo' : 'alarms'; } catch(e){ return 'alarms'; } })();
   function pendGo(sec){ pendSec = sec; try { localStorage.setItem(PEND_SEC_KEY, sec); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } if (openPageId === POMO_ID) renderPage(); else openPage(POMO_ID); }
+  // Your own widgets on Pendulum (layout zone 'pend-top', edited with the rest of the tab: Edit layout, or hold its tab).
+  function pendZoneHTML(){ var has = !!(zoneItems('pend-top', false) || []).length || isEd('pend-top'); if (has) startTick(); return has ? '<div class="pw-pend-zone">' + renderZone('pend-top', null) + '</div>' : ''; }
   function pomoPage(el){
     el.innerHTML = '<div class="ppd" data-sec="' + pendSec + '"><header class="ppp-h"><div><small>Press Play</small><h1>Pendulum</h1></div>' +
-      (pendSec === 'pomo' ? '<div class="ppp-today"><b class="ppp-tn">0</b><span class="ppp-tg"></span><small>today</small></div>' : '<div class="ppa-next-pill"></div>') + '</header>' +
+      (pendSec === 'pomo' ? '<div class="ppp-today"><b class="ppp-tn">0</b><span class="ppp-tg"></span><small>today</small></div>' : '<div class="ppa-next-pill"></div>') + '</header>' + pendZoneHTML() +
       '<div class="ppd-sw"><button type="button" data-pend="alarms"' + (pendSec === 'alarms' ? ' class="on"' : '') + '>' + svg('alarm') + 'Alarms</button><button type="button" data-pend="pomo"' + (pendSec === 'pomo' ? ' class="on"' : '') + '>' + svg('tomato') + 'Pomodoro</button></div>' +
       '<div class="ppd-body"></div></div>';
     var bodyEl = el.querySelector('.ppd-body');

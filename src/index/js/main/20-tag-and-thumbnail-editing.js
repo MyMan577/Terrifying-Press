@@ -475,4 +475,20 @@
     applyPlaylistStyle: el => applyStyleTo(el, uiCustomization.playlist),
     clearStyle: el => { clearCustomStyle(el); el.classList.remove('custom-bg-active', 'ppxp-anim-bg'); },
     play: (i, queue) => { playQueue = queue; shuffleOrder = []; loadTrack(i, true); },
+    // Edit layout (pp-widgets-layout.js): move a song in the Library list, as its drag handle does. False when the
+    // list can't be reordered right now (sorted, searching, a browse view or split tracks).
+    moveTrack: (from, target, after) => {
+      if (from === target || !playlistEl.querySelector('.track-drag-handle') || !dragScopeIndices.includes(from) || !dragScopeIndices.includes(target)) return false;
+      if (dragScopePlaylist) reorderWithinPlaylist(from, target, after, dragScopePlaylist); else reorderTrack(from, target, after);
+      return true;
+    },
+    // ... and a playlist on the Playlists page
+    movePlaylist: (id, targetId, after) => {
+      const from = playlists.findIndex(p => p.id === id); if (from < 0 || id === targetId) return false;
+      const [pl] = playlists.splice(from, 1); let to = playlists.findIndex(p => p.id === targetId);
+      if (to < 0){ playlists.splice(from, 0, pl); return false; }
+      playlists.splice(after ? to + 1 : to, 0, pl);
+      savePlaylists(); renderPlaylistViewSelect(); renderPlaylist();
+      return true;
+    },
     detailedMode: () => !!detailedPlaylistMode,
