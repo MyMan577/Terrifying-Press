@@ -18,11 +18,13 @@
  *  - HYPE (from Hero Level 5): hits, parries and taking a punch fill it. Full = K (or ⭐) for CLIMAX: a golden
  *    power-up (harder hits, faster windups, free dashes). From Level 10, K again during Climax = FINAL CHAPTER.
  *
- *  - FULL CHARGE: holding S all the way lets loose a special of its own for that direction (ground and air), and each
- *    form has its own 8 (Sword: Star Blade, Legend Rush...; Aegis: Aegis Wall, Titan Throw...; Blitz: Thousand Cuts...).
+ *  - FULL CHARGE: holding S all the way lets loose a special of its own for that direction (ground and air). Each form
+ *    has 3 to pick from for each of its 8 directions (Sword: Star Blade, Time Cut, Excalibur...; Aegis: Aegis Wall,
+ *    Great Bell, Watchtower...; Blitz: Thousand Cuts, Lightning Cage, Skywire...), 72 in all.
+ *  - The AEGIS form also has 4 moves to choose from in every slot (the original one and 3 more).
  *
- * LEVELS 1-30 (XP from beating levels as him, defeating foes, or spending coins): every level gives 2 ⭐ Stars (4 on
- * every 5th) to spend on moves (1 Star, a heavy 2) and in the SKILL TREE (5 branches: Hero, Sword, Aegis, Blitz, Hype).
+ * LEVELS 1-30 (XP from beating levels as him, defeating foes, or spending coins): every level gives 6 ⭐ Stars (12 on
+ * every 5th) to spend on moves (1 Star, a heavy 2), full charges (1 Star) and in the SKILL TREE (5 branches: Hero, Sword, Aegis, Blitz, Hype).
  */
 (function () {
   'use strict';
@@ -145,10 +147,10 @@
   };
   const FORM_DESC = {
     sword: 'His moveset: 4 moves to choose from in every slot (Skill Tree → Moves).',
-    aegis: 'Slower and heavier shield moves, the Aegis throw among them. ↓ + S is BULWARK, his parry: a hit in its first moment is a PERFECT PARRY, after that it blocks (a Guard pip a block).',
+    aegis: '4 moves to choose from in every slot (Skill Tree → Moves): slower and heavier shield moves, the Aegis throw among them. ↓ + S is BULWARK, his parry: a hit in its first moment is a PERFECT PARRY, after that it blocks (a Guard pip a block).',
     blitz: 'Lightning. Fully melee and the quickest form: blinks behind foes, leaves afterimages and zapping trails, and any Blitz move cancels into the next. Every hit builds STATIC: at 5, the next move is OVERLOADED and calls a bolt down on everything it hits.',
   };
-  // the Aegis and Blitz forms have one fixed move per slot (the dash stays his equipped dash)
+  // the Aegis and Blitz forms' original move in each slot (the dash stays his equipped dash). Aegis gets 3 more a slot below.
   const FORM_MOVES = {
     aegis: {
       ground_neutral: { seq: 'bash', name: 'Aegis Ram', icon: '🛡️', desc: 'Winds up behind the shield and rams forward; the impact sends a shockwave cone on ahead.' },
@@ -204,10 +206,175 @@
       air_down: { seq: 'thunderclap', name: 'Thunderclap Dive', icon: '🌧️', desc: 'Dives down and forward; lightning strikes where he lands.' },
     },
   };
-  const optFor = (S, slot) => {
-    if (slot !== 'dash' && S.form && FORM_MOVES[S.form]) return FORM_MOVES[S.form][slot];
-    const id = S.load && S.load[slot], L = optList(slot); return L.find(o => o.id === id) || L[0];
+  // ------------------------------------------------------------------ more choices: the Aegis form gets 4 moves a slot like the
+  // Sword, and every full charge has 3 to pick from. The first of each is the original (free); the rest cost Stars.
+  const FORM_ROLE = { bash: 'DMG', toss: 'RNG', rguard: 'CTL', bulwark: 'CTL', aspin: 'DMG', surf: 'MOV', canopy: 'MOV', ameteor: 'DMG' };
+  const AEGIS_NEW = {
+    ground_neutral: [
+      { id: 'a_pummel', seq: 'pummel', name: 'Shield Pummel', icon: '👊', role: 'DMG', cost: 1, desc: 'Three shield blows in a row: a bash, a rim chop down, then a rising hook that pops them up.' },
+      { id: 'a_mirror', seq: 'mirror', name: 'Mirror Guard', icon: '🪞', role: 'CTL', cost: 1, lag: 0.25, desc: 'Holds the shield out as a mirror. A hit on it is turned into a beam of light that shoots 9 tiles back at the attacker.' },
+      { id: 'a_hammer', seq: 'hammer', name: 'Hammer Arm', icon: '🔨', role: 'HVY', cost: 2, W: 0.5, desc: 'Long windup, then drives the Aegis into the floor in front: buries them (a long stun) and the floor cracks on ahead.' },
+    ],
+    ground_side: [
+      { id: 'a_skip', seq: 'skip', name: 'Skipping Stone', icon: '🪨', role: 'RNG', cost: 1, desc: 'Skims a copy of the Aegis along the floor. It skips 4 times and pops up whoever it lands on.' },
+      { id: 'a_gslide', seq: 'gslide', name: 'Guard Slide', icon: '🛝', role: 'MOV', cost: 1, desc: 'Slides 5 tiles on his knees behind the raised shield (it blocks), flipping everyone he meets over his head.' },
+      { id: 'a_disc', seq: 'disc', name: 'Siege Disc', icon: '⚙️', role: 'HVY', cost: 2, W: 0.5, desc: 'Long windup, then sends a heavy disc rolling along the floor. It grinds and drags whatever it rolls over, then bursts.' },
+    ],
+    ground_up: [
+      { id: 'a_vault', seq: 'vault', name: 'Shield Vault', icon: '🤸', role: 'MOV', cost: 1, desc: 'Plants the shield and vaults off it, high and forward, with a flip. The springboard bounces up whoever stands by it.' },
+      { id: 'a_halo', seq: 'halo', name: 'Halo', icon: '😇', role: 'RNG', cost: 1, desc: 'Throws the shield straight up. It hangs overhead as a ring of light, zapping whatever comes near, then drops back to him.' },
+      { id: 'a_lift', seq: 'lift', name: 'Sentinel Lift', icon: '🏋️', role: 'HVY', cost: 2, W: 0.5, desc: 'Long windup under the shield, then heaves: everything above and in front is hoisted up, held there, then slammed down.' },
+    ],
+    ground_down: [
+      { id: 'a_anchor', seq: 'anchor', name: 'Anchor', icon: '⚓', role: 'CTL', cost: 1, desc: 'Drives the shield edge into the floor: a pulse drags everyone within 4 tiles in to him and roots them.' },
+      { id: 'a_shards', seq: 'shards', name: 'Shard Scatter', icon: '💎', role: 'RNG', cost: 1, desc: 'The shield sheds 5 crystal shards over the floor ahead. They wait 4 s and burst under the first foe to step on each.' },
+      { id: 'a_fortress', seq: 'fortress', name: 'Iron Shell', icon: '🐢', role: 'HVY', cost: 2, W: 0.35, lag: 0.3, desc: 'Kneels into an iron shell for over a second: nothing hurts him, whatever touches him is thrown off, and it ends in a blast.' },
+    ],
+    air_neutral: [
+      { id: 'a_saw', seq: 'saw', name: 'Rim Saw', icon: '🪚', role: 'DMG', cost: 1, desc: 'Spins the shield edge-out in front like a saw blade: drags them onto it and grinds 8 hits.' },
+      { id: 'a_glide', seq: 'glide', name: 'Shield Glide', icon: '🛹', role: 'MOV', cost: 1, once: 'airStep', desc: 'Rides the shield like a board for a second (↑ / ↓ to steer), bowling over whatever he flies into. Once per jump.' },
+      { id: 'a_prism', seq: 'prism', name: 'Prism', icon: '🔺', role: 'HVY', cost: 2, W: 0.4, desc: 'Hangs and winds up, then the shield splits the light into three beams that sweep from straight ahead down to under him.' },
+    ],
+    air_side: [
+      { id: 'a_curve', seq: 'curve', name: 'Curveball', icon: '〽️', role: 'RNG', cost: 1, desc: 'Throws a ghost of the Aegis that weaves up and down as it flies 10 tiles: hard to dodge.' },
+      { id: 'a_recoil', seq: 'recoil', name: 'Recoil Blast', icon: '🔙', role: 'MOV', cost: 1, once: 'airSide', desc: 'A shield blast forward; the kick throws him back and up, out of trouble. Once per jump.' },
+      { id: 'a_tide', seq: 'tide', name: 'Tidal Shield', icon: '🌊', role: 'HVY', cost: 2, W: 0.45, desc: 'Hangs, winds up, then sends a tall wave of force 8 tiles ahead that carries everyone it meets along with it.' },
+    ],
+    air_up: [
+      { id: 'a_spring', seq: 'spring', name: 'Spring Shield', icon: '🦘', role: 'MOV', cost: 1, once: 'airUp', desc: 'Drops the shield under his feet and springs off it, high. The shield falls on whatever is below. Once per jump.' },
+      { id: 'a_field', seq: 'field', name: 'Stasis Field', icon: '🫧', role: 'CTL', cost: 1, desc: 'Tosses the shield up ahead, where it opens into a bubble for 1.6 s: foes inside crawl in slow motion and take hits.' },
+      { id: 'a_orbital', seq: 'orbital', name: 'Orbital Drop', icon: '🎯', role: 'HVY', cost: 2, W: 0.4, desc: 'Winds up and hurls the shield into the sky. A target follows the nearest foe, then the shield crashes down on it.' },
+    ],
+    air_down: [
+      { id: 'a_bounce', seq: 'bounce', name: 'Ricochet Dive', icon: '↕️', role: 'RNG', cost: 1, desc: 'Throws the shield straight down: it hits on the way down, rebounds off the floor and hits again on its way back up to him.' },
+      { id: 'a_anvil', seq: 'anvil', name: 'Anvil', icon: '🧱', role: 'DMG', cost: 1, desc: 'Drops like an anvil on the shield. Land on a foe and he stomps them three times.' },
+      { id: 'a_seismic', seq: 'seismic', name: 'Seismic Crash', icon: '🌋', role: 'HVY', cost: 2, W: 0.45, desc: 'Rises, winds up, then crashes down: spikes of rock burst out of the floor both ways, one after another.' },
+    ],
   };
+  const FORM_OPT = {};
+  for (const f of ['aegis', 'blitz']) {
+    FORM_OPT[f] = {};
+    for (const sl in FORM_MOVES[f]) {
+      const m = FORM_MOVES[f][sl];
+      FORM_OPT[f][sl] = [Object.assign({ id: f + '_' + m.seq, role: FORM_ROLE[m.seq] || 'DMG', cost: 0 }, m)].concat(f === 'aegis' ? AEGIS_NEW[sl] : []);
+    }
+  }
+  const CHARGE_NEW = {
+    sword: {
+      ground_neutral: [
+        { id: 'c_bladestorm', seq: 'bladestorm', name: 'Blade Storm', icon: '🌀', desc: 'Twelve swords of light circle him, then each one hunts down the nearest foe.' },
+        { id: 'c_timecut', seq: 'timecut', name: 'Time Cut', icon: '⏳', desc: 'Time stops. He cuts the frozen air five times, and everyone within 5 tiles takes it all at once when time moves again.' },
+      ],
+      ground_side: [
+        { id: 'c_parade', seq: 'parade', name: 'Phantom Parade', icon: '👥', desc: 'Four golden copies of him charge out one after another, each cutting through everything ahead.' },
+        { id: 'c_splitter', seq: 'splitter', name: 'Sky Splitter', icon: '🌙', desc: 'A crescent that grows as it flies 12 tiles: the farther it gets, the harder it hits.' },
+      ],
+      ground_up: [
+        { id: 'c_starfall', seq: 'starfall', name: 'Starfall', icon: '🌠', desc: 'Raises the sword: seven stars fall on the ground ahead over a second.' },
+        { id: 'c_excal', seq: 'excal', name: 'Excalibur', icon: '🗡️', desc: 'The blade grows 7 tiles long and sweeps a huge arc from behind him, over his head and down in front.' },
+      ],
+      ground_down: [
+        { id: 'c_graves', seq: 'graves', name: 'Sword Graveyard', icon: '🪦', desc: 'Swords burst out of the floor one after another in a line 8 tiles ahead.' },
+        { id: 'c_seal', seq: 'seal', name: 'Seal of Light', icon: '🔯', desc: 'Draws a glyph on the floor round him: everyone on it is held for 2 s, then it explodes.' },
+      ],
+      air_neutral: [
+        { id: 'c_const', seq: 'constel', name: 'Constellation', icon: '✨', desc: 'Marks up to 5 foes nearby with stars, joins them with lines of light, and they all explode.' },
+        { id: 'c_moons', seq: 'moons', name: 'Twin Moons', icon: '🌗', desc: 'Two crescents fly out, one each way, then curve back to him, hitting on the way out and back.' },
+      ],
+      air_side: [
+        { id: 'c_volley', seq: 'bvolley', name: 'Blade Volley', icon: '🏹', desc: 'Ten swords of light fired forward one after another in a spread.' },
+        { id: 'c_shoot', seq: 'shootstar', name: 'Shooting Star', icon: '💫', desc: 'Streaks to the nearest foe and bounces from one to the next, up to four.' },
+      ],
+      air_up: [
+        { id: 'c_wings', seq: 'lwings', name: 'Wings of Light', icon: '🪽', desc: 'Huge wings carry him up and shed feathers of light on whatever is below.' },
+        { id: 'c_solar', seq: 'solar', name: 'Solar Flare', icon: '☀️', desc: 'A small sun forms above him and pulses three times, pulling foes in and burning them.' },
+      ],
+      air_down: [
+        { id: 'c_guillo', seq: 'guillo', name: 'Guillotine', icon: '🔪', desc: 'He hangs in the air while a giant blade drops out of the sky in front of him.' },
+        { id: 'c_pin', seq: 'pinedge', name: 'Pinning Edge', icon: '📌', desc: 'Dives sword-first. The first foe he meets is pinned and carried down, then run through on the floor.' },
+      ],
+    },
+    aegis: {
+      ground_neutral: [
+        { id: 'c_phalanx', seq: 'phalanx', name: 'Phalanx', icon: '🛡️', desc: 'A wall of three spectral shields marches 6 tiles forward, shoving everything ahead of it.' },
+        { id: 'c_bell', seq: 'bell', name: 'Great Bell', icon: '🔔', desc: 'Strikes the shield like a bell: three rings of sound roll out, each dazing everyone within 5 tiles.' },
+      ],
+      ground_side: [
+        { id: 'c_dozer', seq: 'dozer', name: 'Bulldozer', icon: '🚜', desc: 'Behind a giant shield he marches 6 tiles, piling foes up in front, then crushes the pile (more foes, more damage).' },
+        { id: 'c_lure', seq: 'lure', name: 'Magnet Lure', icon: '🧲', desc: 'The shield flies 9 tiles, then magnetises and drags everyone near it back to him.' },
+      ],
+      ground_up: [
+        { id: 'c_tower', seq: 'tower', name: 'Watchtower', icon: '🗼', desc: 'Raises a tower of shields in front that keeps foes back, then topples it forward onto them.' },
+        { id: 'c_aurora', seq: 'aurora', name: 'Aurora Curtain', icon: '🌌', desc: 'A curtain of light rises along the floor ahead, near to far, launching everything on it.' },
+      ],
+      ground_down: [
+        { id: 'c_slab', seq: 'slab', name: 'Tectonic Lift', icon: '🪨', desc: 'The floor ahead heaves up as a slab and throws foes up and back towards him.' },
+        { id: 'c_after', seq: 'aftershock', name: 'Aftershock', icon: '〰️', desc: 'Three shockwaves run along the floor, one after another, each one wider and harder.' },
+      ],
+      air_neutral: [
+        { id: 'c_sats', seq: 'sats', name: 'Satellites', icon: '🪐', desc: 'Four shields circle him for 2.5 s, knocking away whatever they touch.' },
+        { id: 'c_implode', seq: 'implode', name: 'Implosion', icon: '🕳️', desc: 'Pulls everyone within 5 tiles in to him, then bursts.' },
+      ],
+      air_side: [
+        { id: 'c_xguard', seq: 'xguard', name: 'X-Guard', icon: '❎', desc: 'Two shields fly out on curves, one high and one low, cross 5 tiles ahead and explode where they meet.' },
+        { id: 'c_barrage', seq: 'barrage', name: 'Shield Barrage', icon: '🎯', desc: 'Six small shields flung in a quick volley, then a huge one.' },
+      ],
+      air_up: [
+        { id: 'c_beacon', seq: 'beacon', name: 'Beacon', icon: '🔦', desc: 'He hovers while a beam of light shoots 10 tiles straight up from him, hitting the whole column.' },
+        { id: 'c_spire', seq: 'spire', name: 'Spiral Bastion', icon: '🌪️', desc: 'Rises inside three spinning shields that knock away everything round him.' },
+      ],
+      air_down: [
+        { id: 'c_meteors', seq: 'smeteors', name: 'Shield Meteors', icon: '☄️', desc: 'Five shields rain down in a spread ahead of him, each one cratering the floor.' },
+        { id: 'c_crush', seq: 'crush', name: 'Crushing Weight', icon: '🏋️', desc: 'Drops; the landing stamps a giant shield into the floor that buries everyone within 3 tiles, and a second stamp throws them up.' },
+      ],
+    },
+    blitz: {
+      ground_neutral: [
+        { id: 'c_cage', seq: 'cage', name: 'Lightning Cage', icon: '⛓️', desc: 'Bolts box in the nearest foe, holding them, then crush in on them.' },
+        { id: 'c_mirage', seq: 'mirage', name: 'Mirage Assault', icon: '👻', desc: 'Five copies of him appear round the nearest foe and dash through them one by one.' },
+      ],
+      ground_side: [
+        { id: 'c_relay', seq: 'relay', name: 'Relay', icon: '🔁', desc: 'Teleports to up to 5 foes in turn, cutting each, then back to where he started.' },
+        { id: 'c_road', seq: 'road', name: 'Thunder Road', icon: '🛣️', desc: 'Runs 8 tiles flat out; lightning hits his path behind him, start to finish.' },
+      ],
+      ground_up: [
+        { id: 'c_juggle', seq: 'skywire', name: 'Skywire', icon: '🤹', desc: 'Launches the foe in front, teleports round them in the air for six hits, then spikes them down.' },
+        { id: 'c_tornado', seq: 'tornado', name: 'Storm Pillar', icon: '🌪️', desc: 'A tornado of lightning lifts everything round him for a second, then flings it out.' },
+      ],
+      ground_down: [
+        { id: 'c_fault', seq: 'fault', name: 'Fault Line', icon: '⚡', desc: 'A crack of lightning runs 10 tiles along the floor and bursts up under every foe it reaches.' },
+        { id: 'c_emp', seq: 'emp', name: 'EMP', icon: '📴', desc: 'A pulse that barely hurts but freezes everyone within 5 tiles for 2 s.' },
+      ],
+      air_neutral: [
+        { id: 'c_orbit', seq: 'orbitslash', name: 'Orbit Slash', icon: '💫', desc: 'Circles the nearest foe three times, slicing all the way round, then knocks them away.' },
+        { id: 'c_strobe', seq: 'strobe', name: 'Strobe', icon: '📸', desc: 'Six flashes: at each one he is somewhere else nearby, cutting whoever is there.' },
+      ],
+      air_side: [
+        { id: 'c_skewer', seq: 'skewer', name: 'Bolt Skewer', icon: '🍢', desc: 'Dashes; the first foe is skewered, carried along and slammed into a wall or down into the floor.' },
+        { id: 'c_twin', seq: 'twinblitz', name: 'Twin Blitz', icon: '♊', desc: 'He and a lightning double dash at once, one high, one low; then a bolt joins them, cutting everything between.' },
+      ],
+      air_up: [
+        { id: 'c_ladder', seq: 'ladder', name: 'Sky Ladder', icon: '🪜', desc: 'Four zigzag teleports straight up, a burst of lightning at each one.' },
+        { id: 'c_bird', seq: 'tbird', name: 'Thunderbird', icon: '🦅', desc: 'Flies up and forward on lightning wings carrying whoever he hits, then spikes them down.' },
+      ],
+      air_down: [
+        { id: 'c_rod', seq: 'rod', name: 'Lightning Rod', icon: '📍', desc: 'Plunges; on landing a bolt hits him and arcs out to every foe within 7 tiles.' },
+        { id: 'c_crash', seq: 'ocrash', name: 'Overload Crash', icon: '💥', desc: 'Dives and bounces along the floor: three impacts going forward, each bigger.' },
+      ],
+    },
+  };
+  const CHG = {};
+  for (const f of FORMS) { CHG[f] = {}; for (const sl in CHARGED[f]) CHG[f][sl] = [Object.assign({ id: 'c_' + CHARGED[f][sl].seq, cost: 0 }, CHARGED[f][sl])].concat(CHARGE_NEW[f][sl].map(o => Object.assign({ cost: 1 }, o))); }
+  // the choices behind a loadout key: a Sword slot ('ground_up'), a form slot ('aegis.ground_up'), a full charge ('c.sword.ground_up')
+  function listFor(key) {
+    if (OPT[key]) return OPT[key];
+    const a = String(key).split('.');
+    if (a[0] === 'c') return (CHG[a[1]] || {})[a[2]] || [];
+    return (FORM_OPT[a[0]] || {})[a[1]] || [];
+  }
+  const pickOpt = (load, key) => { const L = listFor(key), id = load && load[key]; return L.find(o => o.id === id) || L[0]; };
+  const optFor = (S, slot) => slot !== 'dash' && S.form && FORM_OPT[S.form] ? pickOpt(S.load, S.form + '.' + slot) : pickOpt(S.load, slot);
+  const chargeFor = (S, slot) => pickOpt(S.load, 'c.' + (S.form || 'sword') + '.' + slot);
 
   // ------------------------------------------------------------------ talents (a pick of 1 of 3 every 2 levels)
   // ------------------------------------------------------------------ the skill tree: 5 branches, each node needs the one before it
@@ -248,7 +415,8 @@
   // ------------------------------------------------------------------ progress: level, stars, loadout, talents
   const MAXLV = 30, STORE = 'obby_protag2';
   const need = lv => 25 + 12 * lv;
-  const starsAt = lv => 3 * lv + 3 * Math.floor(lv / 5);   // 3 a level, 6 on every 5th: everything (78 Stars) is open by about Lv 25
+  const starsAt = lv => 6 * lv + 6 * Math.floor(lv / 5);   // 6 a level, 12 on every 5th: everything (158 Stars) is open by about Lv 23
+  const starsAtV4 = lv => 3 * lv + 3 * Math.floor(lv / 5);
   const starsAtV3 = lv => 2 * lv + 2 * Math.floor(lv / 5);
   const starsAtV2 = lv => lv + Math.floor(lv / 5);
   const MILESTONES = [
@@ -263,10 +431,10 @@
   function loadProg() {
     let j = null;
     try { j = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) {}
-    const base = { v: 3, sv: 2, lv: 1, xp: 0, stars: 0, own: [], equip: {}, tal: {} };
-    if (j && j.v === 3) {   // saved under the old 2-a-level Stars: top up to the new rate
+    const base = { v: 3, sv: 3, lv: 1, xp: 0, stars: 0, own: [], equip: {}, tal: {} };
+    if (j && j.v === 3) {   // saved under an older Star rate (2 or 3 a level): top up to the new one
       const pr3 = Object.assign(base, j);
-      if (!j.sv) { pr3.stars += starsAt(pr3.lv) - starsAtV3(pr3.lv); pr3.sv = 2; saveProg(pr3); }
+      if ((j.sv || 1) < 3) { pr3.stars += starsAt(pr3.lv) - (j.sv === 2 ? starsAtV4 : starsAtV3)(pr3.lv); pr3.sv = 3; saveProg(pr3); }
       return pr3;
     }
     let pr;
@@ -295,7 +463,7 @@
     let ups = 0;
     while (PROG.lv < MAXLV && PROG.xp >= need(PROG.lv)) {
       PROG.xp -= need(PROG.lv); PROG.lv++; ups++;
-      PROG.stars += 3 + (PROG.lv % 5 === 0 ? 3 : 0);
+      PROG.stars += 6 + (PROG.lv % 5 === 0 ? 6 : 0);
     }
     if (PROG.lv >= MAXLV) PROG.xp = 0;
     saveProg();
@@ -304,7 +472,7 @@
       if (S) { S.lv = PROG.lv; if (p && S.active) FK.label(S, p, 'LEVEL ' + PROG.lv + '!', C_GOLD, true); }
       [523, 659, 784, 1047].forEach((f, i) => FK.tone(f, { dur: 0.22, vol: 0.12, delay: i * 0.09, type: 'triangle' }));
       const ms = MILESTONES.find(m => m.lv === PROG.lv);
-      FK.msg('⭐ Protagonist reached Level ' + PROG.lv + '! +' + (PROG.lv % 5 === 0 ? 6 : 3) + ' Stars for the Skill Tree' + (ms ? ' · ' + ms.icon + ' ' + ms.name + ' unlocked!' : ''));
+      FK.msg('⭐ Protagonist reached Level ' + PROG.lv + '! +' + (PROG.lv % 5 === 0 ? 12 : 6) + ' Stars for the Skill Tree' + (ms ? ' · ' + ms.icon + ' ' + ms.name + ' unlocked!' : ''));
     } else if (why) FK.msg(why);
     refreshPanel();
   }
@@ -1283,6 +1451,1292 @@
     },
   };
 
+  // ------------------------------------------------------------------ the extra moves: Aegis choices and the extra full charges
+  const CA = '#7cdbff';
+  const sideOf = (e, x) => Math.sign(ex(e) - x) || 1;
+  // things a move leaves in the world (a rolling disc, a bubble, a falling star...): each kind ticks in ET and draws in ED
+  function ent(S, o) { const b = Object.assign({ t: 0, life: 1, hit: new Set() }, o); S.ents.push(b); return b; }
+  // a delayed impact on the floor (or round a point): rock spikes, falling stars, swords out of the floor, lightning...
+  function burst(S, o) { return ent(S, Object.assign({ k: 'burst', life: 0.4 }, o, { t: -(o.delay || 0) })); }
+  function nail(e, x, y) { if (e && !e.dead && !e._noKnockback) { e.x = x - (e.w || 0.9) / 2; e.y = y - (e.h || 0.9) / 2; e.vx = 0; e.vy = 0; } }
+  const floorUnder = (x, y, n) => { const f = FK.floorAt(x, y, n || 8); return f == null ? null : f; };
+  function beamLen(x0, y0, dx, dy, max) { let L = 0; while (L < max && !FK.blocked(x0 + dx * L - 0.05, y0 + dy * L - 0.05, 0.1, 0.1)) L += 0.25; return L; }
+  function hang(p) { p.vx = 0; p.vy = 0; }
+  function moveTo(p, x, y) { const nx = x - p.w / 2, ny = y - p.h / 2; if (FK.blocked(nx, ny + 0.02, p.w, p.h - 0.04)) return false; p.x = nx; p.y = ny; return true; }
+
+  Object.assign(SEQ, {
+    // ===== AEGIS · GROUND NEUTRAL
+    pummel(p, dt, S, q) {   // SHIELD PUMMEL: bash, rim chop down, rising hook
+      S.rate = 50; if (p.onGround) p.vx *= 0.5;
+      const T = [0.06, 0.2, 0.36];
+      S.target = q.t < 0.2 ? PO.charge : q.t < 0.36 ? PO.over : PO.rise; S.shieldAt = q.t >= 0.2 && q.t < 0.36 ? 'up' : 'front';
+      for (let i = 0; i < 3; i++) if (q.t >= T[i] && q.n <= i) {
+        q.n = i + 1; FK.moveX(p, q.f * 0.3); const fin = i === 2;
+        S.fx.push({ k: 'block', x: pcx(p) + q.f * 1.1, y: pcy(p) + (i === 1 ? 0.3 : -0.2), f: q.f, t: 0, life: 0.25 });
+        for (const e of box(p, q.f, -0.2, 2.2, 2.2)) hit(S, p, e, fin ? 3 : 1.5, fin ? { kx: q.f * 3, ky: -13, stun: 0.55, big: true, stop: 0.06 } : i === 1 ? { kx: q.f, ky: 4, stun: 0.45 } : { kx: q.f * 4, ky: -2, stun: 0.4 });
+        if (fin) FK.thud(false); else FK.smack(false);
+      }
+      if (q.t > 0.5) S.seq = null;
+    },
+    mirror(p, dt, S, q) {   // MIRROR GUARD: a hit on the shield is sent back as a beam (the beam itself is in onParry)
+      S.shieldAt = 'front';
+      if (q.fired) { S.target = PO.cast; S.rate = 60; if (q.t - q.fired > 0.3) S.seq = null; return; }
+      S.target = PO.guard; S.rate = 40; p.vx *= 0.3;
+      if (q.t < 0.5) {
+        p._parryT = Math.max(p._parryT || 0, 0.05); p._parryGrab = true; S.mirrorT = q.t;
+        if (!q.snd) { q.snd = 1; FK.tone(1700, { dur: 0.1, vol: 0.07, slide: 2400 }); S.fx.push({ k: 'flash', x: pcx(p) + q.f * 0.7, y: pcy(p), R: 0.7, c: '#e8fbff', t: 0, life: 0.2 }); }
+      } else { p._parryGrab = false; S.target = PO.stagger; }
+      if (q.t > 0.7) S.seq = null;
+    },
+    hammer(p, dt, S, q) {   // HAMMER ARM (heavy): drives the Aegis into the floor; the floor cracks on ahead
+      if (q.t < q.W) { S.target = PO.over; S.shieldAt = 'up'; S.rate = 18; p.vx *= 0.3; chargeTick(S, p, q); return; }
+      S.target = PO.slam; S.shieldAt = 'down'; S.rate = 70;
+      if (!q.done) {
+        q.done = 1; release(S, p); FK.thud(true); FK.shake(14); FK.hitstop(0.06);
+        const x = pcx(p) + q.f * 1.5, fy = p.y + p.h;
+        S.fx.push({ k: 'imprint', x, y: fy, t: 0, life: 0.7 }); S.fx.push({ k: 'shock', x, y: fy, R: 2, c: CA, t: 0, life: 0.45 });
+        for (const e of box(p, q.f, 0, 3, 2.4, 0.2)) hit(S, p, e, 5.5, { kx: q.f * 2, ky: 6, stun: 1.3, big: true, stop: 0.1, shake: 14 });
+        for (let i = 1; i <= 3; i++) { const cx = x + q.f * (0.5 + i * 1.0), cf = floorUnder(cx, fy - 1, 2); if (cf != null) burst(S, { st: 'rock', x: cx, fy: cf, w: 1, h: 1.6, delay: i * 0.08, dmg: 1.5 + 0.5 * i, o: { kx: q.f * 2, ky: -10, stun: 0.5 }, life: 0.45 }); }
+      }
+      if (q.t > q.W + 0.45) S.seq = null;
+    },
+    // ===== AEGIS · GROUND SIDE
+    skip(p, dt, S, q) {   // SKIPPING STONE
+      S.target = q.t < 0.08 ? PO.throwW : PO.throwR; S.rate = 60; if (p.onGround) p.vx *= 0.4;
+      if (!q.done && q.t >= 0.08) { q.done = 1; ent(S, { k: 'skip', x: pcx(p) + q.f * 0.6, y: pcy(p) + 0.2, vx: q.f * (13 + 3 * q.pw), vy: -2, n: 4, life: 3 }); FK.whoosh(false, false); }
+      if (q.t > 0.28) S.seq = null;
+    },
+    gslide(p, dt, S, q) {   // GUARD SLIDE: on his knees behind the shield; flips foes over his head
+      S.target = PO.crouch; S.rate = 60; S.shieldAt = 'front';
+      if (q.t < 0.3) {
+        if (!q.snd) { q.snd = 1; FK.whoosh(false, true); FK.noise({ dur: 0.3, cut: 700, q: 1, vol: 0.12 }); }
+        const moved = FK.moveX(p, q.f * (17 + 3 * q.pw) * dt); p.vx = q.f * 3; S.selfMove = true;
+        p._parryT = Math.max(p._parryT || 0, 0.05); p._parryGrab = true;
+        if (Math.random() < 0.7) S.fx.push({ k: 'dust', x: pcx(p), y: p.y + p.h, vx: -q.f * 2, t: 0, life: 0.3 });
+        for (const e of box(p, q.f, -0.2, 1.4, 1.6)) if (!q.hits.has(e)) { q.hits.add(e); hit(S, p, e, 2, { kx: -q.f * 5, ky: -12, stun: 0.6 }); if (!e._noKnockback) e.y -= 0.6; FK.smack(false); }
+        if (!moved) q.t = 0.3;
+        return;
+      }
+      p._parryGrab = false;
+      if (q.t > 0.42) S.seq = null;
+    },
+    disc(p, dt, S, q) {   // SIEGE DISC (heavy)
+      if (q.t < q.W) { S.target = PO.load; S.rate = 18; p.vx *= 0.3; chargeTick(S, p, q); return; }
+      S.target = PO.throwR; S.rate = 50;
+      if (!q.done) { q.done = 1; release(S, p); ent(S, { k: 'disc', x: pcx(p) + q.f * 1.1, fy: p.y + p.h, vx: q.f * (8 + 2 * q.pw), life: 1.5, n: -1, sh: 1 }); FK.thud(false); FK.tone(140, { dur: 0.5, vol: 0.12, type: 'sawtooth', slide: 90 }); }
+      if (q.t > q.W + 0.35) S.seq = null;
+    },
+    // ===== AEGIS · GROUND UP
+    vault(p, dt, S, q) {   // SHIELD VAULT: off the planted shield, high and forward, with a flip
+      if (q.t < 0.06) { S.target = PO.crouch; S.rate = 50; S.shieldAt = 'down'; p.vx *= 0.3; return; }
+      if (!q.go) {
+        q.go = 1; const x = pcx(p) + q.f * 0.4, fy = p.y + p.h;
+        p.vy = -17 - 2 * q.pw; p.vx = q.f * 8; p.onGround = false; FK.whoosh(true, true); FK.tone(300, { dur: 0.2, vol: 0.1, type: 'square', slide: 900 });
+        S.fx.push({ k: 'spring', x, y: fy, t: 0, life: 0.45 });
+        for (const e of FK.foes()) if (Math.abs(ex(e) - x) < 1.8 && Math.abs(e.y + (e.h || 0.9) - fy) < 1) hit(S, p, e, 2, { kx: q.f * 2, ky: -15, stun: 0.5 });
+      }
+      const u = Math.min(1, (q.t - 0.06) / 0.42);
+      S.target = PO.jump; S.rate = 40; S.rot = q.f * Math.PI * 2 * FK.ease(u); p.vx = q.f * 7;
+      if (u >= 1) { S.rot = 0; S.seq = null; }
+    },
+    halo(p, dt, S, q) {   // HALO: the shield hangs overhead as a ring of light
+      S.target = q.t < 0.06 ? PO.crouch : PO.upCast; S.rate = 50; if (p.onGround) p.vx *= 0.4;
+      if (!q.done && q.t >= 0.06) { q.done = 1; ent(S, { k: 'halo', x: pcx(p), y: pcy(p) - 0.6, y0: p.y - 3 - q.pw, life: 4, n: -1, sh: 1 }); FK.whoosh(true, false); FK.tone(1046, { dur: 0.3, vol: 0.07, slide: 1568 }); }
+      if (q.t > 0.28) S.seq = null;
+    },
+    lift(p, dt, S, q) {   // SENTINEL LIFT (heavy): hoists everything above and in front, holds it, slams it down
+      if (q.t < q.W) { S.target = PO.load; S.shieldAt = 'up'; S.rate = 18; p.vx *= 0.3; chargeTick(S, p, q); return; }
+      S.target = PO.upCast; S.shieldAt = 'up'; S.rate = 50; p.vx *= 0.3;
+      if (!q.done) {
+        q.done = 1; release(S, p); FK.thud(false); FK.tone(220, { dur: 0.5, vol: 0.12, type: 'sawtooth', slide: 440 });
+        const es = box(p, q.f, -1, 3.4, 5.5, 2.2).filter(e => !e._noKnockback);
+        for (const e of es) hit(S, p, e, 1.5, { kx: 0, ky: 0, stun: 1.2 });
+        ent(S, { k: 'lift', x: pcx(p) + q.f * 0.6, fy: p.y + p.h, es: es.map(e => ({ e, y0: e.y })), life: 1.1, dmg: 4.5 + 1.5 * q.pw });
+      }
+      if (q.t > q.W + 0.5) S.seq = null;
+    },
+    // ===== AEGIS · GROUND DOWN
+    anchor(p, dt, S, q) {   // ANCHOR: a pulse drags everyone close in and roots them
+      S.target = PO.slam; S.shieldAt = 'down'; S.rate = 50; p.vx *= 0.2;
+      if (!q.done && q.t >= 0.08) {
+        q.done = 1; FK.thud(false); FK.tone(160, { dur: 0.35, vol: 0.12, type: 'sine', slide: 60 });
+        S.fx.push({ k: 'pull', x: pcx(p), y: pcy(p), R: 4 + q.pw, t: 0, life: 0.45 });
+        q.pulled = FK.within(pcx(p), pcy(p), 4 + q.pw); for (const e of q.pulled) hit(S, p, e, 1.5, { kx: 0, ky: 0, stun: 1.0 });
+      }
+      if (q.pulled && q.t < 0.32) for (const e of q.pulled) if (!e.dead && !e._noKnockback) { const tx = pcx(p) + sideOf(e, pcx(p)) * 1.1; e.x += (tx - ex(e)) * Math.min(1, dt * 12); e.vx = 0; }
+      if (q.t > 0.42) S.seq = null;
+    },
+    shards(p, dt, S, q) {   // SHARD SCATTER: crystal mines on the floor ahead
+      S.target = PO.slam; S.shieldAt = 'down'; S.rate = 50; if (p.onGround) p.vx *= 0.3;
+      if (!q.done && q.t >= 0.08) {
+        q.done = 1; FK.tone(1900, { dur: 0.15, vol: 0.06, slide: 2600 }); FK.noise({ dur: 0.12, cut: 6000, q: 3, vol: 0.08 });
+        for (let i = 0; i < 5; i++) {
+          const x = pcx(p) + q.f * (1 + i * (1.1 + 0.3 * q.pw)), fy = floorUnder(x, p.y, 3);
+          if (fy != null) ent(S, { k: 'shard', x0: pcx(p), y0: pcy(p), x, fy, life: 4.3, i });
+        }
+      }
+      if (q.t > 0.32) S.seq = null;
+    },
+    fortress(p, dt, S, q) {   // IRON SHELL (heavy): untouchable for a while, throws off whatever touches him
+      if (q.t < q.W) { S.target = PO.crouch; S.shieldAt = 'up'; S.rate = 18; p.vx *= 0.3; chargeTick(S, p, q); return; }
+      const u = q.t - q.W;
+      if (!q.go) { q.go = 1; release(S, p); FK.thud(false); FK.tone(180, { dur: 0.3, vol: 0.12, type: 'square', slide: 120 }); q.last = new Map(); }
+      S.target = PO.crouch; S.shieldAt = 'up'; S.rate = 40; p.vx = 0; S.shell = 1;
+      p.hpInvuln = Math.max(p.hpInvuln || 0, 0.08); p._armorT = Math.max(p._armorT || 0, 0.08);
+      for (const e of FK.within(pcx(p), pcy(p), 1.6)) { const l = q.last.get(e); if (l == null || u - l > 0.3) { q.last.set(e, u); hit(S, p, e, 1.5, { kx: sideOf(e, pcx(p)) * 10, ky: -6, stun: 0.5 }); FK.tone(900, { dur: 0.05, vol: 0.08, type: 'square' }); } }
+      if (u > 1.2 + 0.3 * q.pw) {
+        for (const e of FK.within(pcx(p), pcy(p), 2.6)) hit(S, p, e, 3.5, { kx: sideOf(e, pcx(p)) * 12, ky: -9, stun: 0.6, big: true, stop: 0.08 });
+        S.fx.push({ k: 'ring', x: pcx(p), y: pcy(p), R: 2.6, c: CA, t: 0, life: 0.35 }); S.fx.push({ k: 'flash', x: pcx(p), y: pcy(p), R: 1.3, c: '#cfd6e6', t: 0, life: 0.2 }); FK.thud(true);
+        S.seq = null;
+      }
+    },
+    // ===== AEGIS · AIR NEUTRAL
+    saw(p, dt, S, q) {   // RIM SAW
+      S.target = PO.cast; S.rate = 60; p.vy = Math.min(p.vy, 0.8); p.vx *= 0.85;
+      const sx = pcx(p) + q.f * 1.25, sy = pcy(p);
+      S.sawAt = { x: sx, y: sy, a: q.t * 40 };
+      for (const e of FK.within(sx, sy, 1.7)) if (!e._noKnockback) { e.x += (sx - ex(e)) * Math.min(1, dt * 10); e.y += (sy - ey(e)) * Math.min(1, dt * 10); e.vy = 0; }
+      const n = Math.floor(q.t / 0.055);
+      if (n !== q.c && n < 8) { q.c = n; let any = 0; for (const e of FK.within(sx, sy, 1.05)) { any = 1; hit(S, p, e, 0.6, { kx: 0, ky: -1, stun: 0.3 }); } FK.noise({ dur: 0.04, cut: any ? 4000 : 2500, q: 4, vol: any ? 0.12 : 0.05 }); }
+      if (q.t > 0.46) { for (const e of FK.within(sx, sy, 1.4)) hit(S, p, e, 2.5, { kx: q.f * 10, ky: -5, stun: 0.5, big: true }); S.sawAt = null; S.seq = null; }
+    },
+    glide(p, dt, S, q) {   // SHIELD GLIDE: rides the shield like a board (↑ / ↓ steer)
+      S.target = PO.crouch; S.shieldAt = 'down'; S.rate = 40; S.selfMove = true;
+      if (!q.go) { q.go = 1; FK.whoosh(false, true); }
+      const k = FK.keys(), moved = FK.moveX(p, q.f * (13 + 2 * q.pw) * dt);
+      p.vx = q.f * 3; p.vy = k.up && !k.down ? -4 : k.down && !k.up ? 5 : 0.4;
+      if (Math.random() < 0.6) S.fx.push({ k: 'mote', x: pcx(p) - q.f * 0.5, y: p.y + p.h, tx: pcx(p) - q.f * 1.8, ty: p.y + p.h + 0.3, t: 0, life: 0.3, c: CA });
+      for (const e of box(p, q.f, -0.2, 1.5, 1.6)) if (!q.hits.has(e)) { q.hits.add(e); hit(S, p, e, 2, { kx: q.f * 8, ky: -8, stun: 0.5 }); FK.smack(false); }
+      if (!moved || (p.onGround && q.t > 0.1) || q.t > 1.0) S.seq = null;
+    },
+    prism(p, dt, S, q) {   // PRISM (heavy): three beams sweep from ahead to straight down
+      if (q.t < q.W) { S.target = PO.wind; S.rate = 18; hang(p); chargeTick(S, p, q); return; }
+      if (!q.go) { q.go = 1; release(S, p); q.hb = [new Set(), new Set(), new Set()]; FK.tone(1200, { dur: 0.5, vol: 0.08, slide: 600, type: 'sawtooth' }); }
+      const u = (q.t - q.W) / 0.45;
+      S.target = PO.cast; S.rate = 40; hang(p); S.shieldAt = 'front';
+      const base = Math.min(1, u) * Math.PI * 0.5, x0 = pcx(p) + q.f * 0.6, y0 = pcy(p); S.beams = [];
+      [-0.3, 0, 0.3].forEach((o, i) => {
+        const a = base + o, dx = Math.cos(a) * q.f, dy = Math.sin(a), L = beamLen(x0, y0, dx, dy, 8 + q.pw * 2), x1 = x0 + dx * L, y1 = y0 + dy * L;
+        S.beams.push({ x0, y0, x1, y1, w: 0.35, c: ['#ff9de2', '#e8fbff', '#9dffc8'][i] });
+        for (const e of foesOnLine(x0, y0, x1, y1, 0.45)) if (!q.hb[i].has(e)) { q.hb[i].add(e); hit(S, p, e, 2.5, { kx: dx * 6, ky: dy * 6 - 3, stun: 0.5 }); }
+      });
+      if (u > 1.1) { S.beams = null; S.seq = null; }
+    },
+    // ===== AEGIS · AIR SIDE
+    curve(p, dt, S, q) {   // CURVEBALL: a ghost Aegis that weaves as it flies
+      S.target = q.t < 0.07 ? PO.throwW : PO.throwR; S.rate = 60; p.vy = Math.min(p.vy, 1);
+      if (!q.done && q.t >= 0.07) { q.done = 1; ent(S, { k: 'curve', x: pcx(p) + q.f * 0.6, y: pcy(p), y0: pcy(p), vx: q.f * (17 + 3 * q.pw), life: 0.62, trail: [] }); FK.whoosh(false, true); }
+      if (q.t > 0.26) S.seq = null;
+    },
+    recoil(p, dt, S, q) {   // RECOIL BLAST: a blast forward, the kick throws him back and up
+      S.target = PO.throwR; S.rate = 60; S.shieldAt = 'front';
+      if (!q.go) {
+        q.go = 1; S.fx.push({ k: 'cone', x: pcx(p) + q.f * 0.6, y: pcy(p), f: q.f, t: 0, life: 0.3 });
+        for (const e of box(p, q.f, 0.3, 3.5, 2.2)) hit(S, p, e, 3, { kx: q.f * 12, ky: -5, stun: 0.5, big: true });
+        p.vy = -11; p.onGround = false; FK.noise({ dur: 0.22, cut: 800, cutEnd: 200, q: 1, vol: 0.22 }); FK.shake(5);
+      }
+      if (q.t < 0.2) { p.vx = -q.f * 14 * (1 - q.t / 0.25); S.selfMove = true; }
+      if (q.t > 0.26) S.seq = null;
+    },
+    tide(p, dt, S, q) {   // TIDAL SHIELD (heavy): a tall wave that carries foes along
+      if (q.t < q.W) { S.target = PO.wind; S.rate = 18; hang(p); chargeTick(S, p, q); return; }
+      S.target = PO.cast; S.rate = 50; p.vy = Math.min(p.vy, 0.5);
+      if (!q.done) { q.done = 1; release(S, p); ent(S, { k: 'tide', x: pcx(p) + q.f * 0.9, y: pcy(p), vx: q.f * 13, life: 0.65 + 0.15 * q.pw, carry: [] }); FK.noise({ dur: 0.6, cut: 500, cutEnd: 1500, q: 0.7, vol: 0.2 }); }
+      if (q.t > q.W + 0.35) S.seq = null;
+    },
+    // ===== AEGIS · AIR UP
+    spring(p, dt, S, q) {   // SPRING SHIELD: springs off the shield; it falls on what is below
+      if (!q.go) {
+        q.go = 1; p.vy = -18 - 2 * q.pw; p.onGround = false; FK.tone(400, { dur: 0.2, vol: 0.1, type: 'square', slide: 1200 });
+        S.fx.push({ k: 'spring', x: pcx(p), y: p.y + p.h, t: 0, life: 0.3 });
+        ent(S, { k: 'drop', x: pcx(p), y: p.y + p.h + 0.2, vy: 4, life: 2, sh: 1 });
+      }
+      S.target = PO.jump; S.rate = 40; if (q.t > 0.2) S.seq = null;
+    },
+    field(p, dt, S, q) {   // STASIS FIELD: a bubble where foes crawl in slow motion
+      S.target = q.t < 0.07 ? PO.throwW : PO.upCast; S.rate = 50; p.vy = Math.min(p.vy, 1);
+      if (!q.done && q.t >= 0.07) { q.done = 1; ent(S, { k: 'field', x: pcx(p), y: pcy(p), x0: pcx(p), y0: pcy(p), x1: pcx(p) + q.f * 3.2, y1: pcy(p) - 1.6, R: 2.3 + 0.4 * q.pw, life: 1.85, n: -1, sh: 1 }); FK.tone(700, { dur: 0.4, vol: 0.07, slide: 350 }); }
+      if (q.t > 0.26) S.seq = null;
+    },
+    orbital(p, dt, S, q) {   // ORBITAL DROP (heavy): the shield comes down from the sky on the nearest foe
+      if (q.t < q.W) { S.target = PO.load; S.rate = 18; hang(p); chargeTick(S, p, q); return; }
+      S.target = PO.upCast; S.rate = 50;
+      if (!q.done) {
+        q.done = 1; release(S, p); FK.whoosh(true, true);
+        const e = nearestFoe(p, 12), x = e ? ex(e) : pcx(p) + q.f * 4, fy = floorUnder(x, e ? ey(e) : p.y, 10);
+        ent(S, { k: 'orbital', e, x, fy: fy == null ? (e ? e.y + (e.h || 0.9) : p.y + p.h + 3) : fy, life: 1.2, dmg: 5.5 + q.pw * 1.5, sh: 1 });
+        S.fx.push({ k: 'line', x0: pcx(p), y0: pcy(p), x1: pcx(p), y1: pcy(p) - 9, c: CA, w: 0.4, t: 0, life: 0.3 });
+      }
+      if (q.t > q.W + 0.3) S.seq = null;
+    },
+    // ===== AEGIS · AIR DOWN
+    bounce(p, dt, S, q) {   // RICOCHET DIVE: down, off the floor, back up to him
+      S.target = PO.dive; S.rate = 60;
+      if (!q.done && q.t >= 0.05) { q.done = 1; p.vy = Math.min(p.vy, -3); ent(S, { k: 'bouncer', x: pcx(p), y: p.y + p.h, vy: 26, st: 'down', life: 3, sh: 1 }); FK.whoosh(false, false); }
+      if (q.t > 0.22) S.seq = null;
+    },
+    anvil(p, dt, S, q) {   // ANVIL: drops on the shield; lands on a foe and stomps three times
+      S.target = PO.slam; S.shieldAt = 'down'; S.rate = 60;
+      if (q.on) {
+        const e = q.on; if (e.dead) { p.vy = -8; S.seq = null; return; }
+        if (!e._noKnockback) { e.vx = 0; e.vy = Math.max(e.vy || 0, 0); }
+        e.stunTimer = Math.max(e.stunTimer || 0, 0.3);
+        p.x += (ex(e) - pcx(p)) * Math.min(1, dt * 10); S.selfMove = true;
+        if (p.vy > 0 && p.y + p.h > e.y - 0.1 && Math.abs(ex(e) - pcx(p)) < 1.3) {
+          q.stomps++; const fin = q.stomps >= 3;
+          hit(S, p, e, fin ? 3.5 : 1.5, fin ? { kx: q.f * 5, ky: 10, stun: 0.7, big: true, stop: 0.08 } : { kx: 0, ky: 4, stun: 0.6 });
+          FK.thud(fin); S.fx.push({ k: 'ring', x: pcx(p), y: p.y + p.h, R: 1, c: CA, t: 0, life: 0.2 });
+          p.vy = fin ? -10 : -8; if (fin) { S.seq = null; return; }
+        }
+        if (q.t > 1.6 || p.onGround) S.seq = null;
+        return;
+      }
+      if (q.t < 0.06) { hang(p); return; }
+      p.vy = 28; p.vx *= 0.7;
+      for (const e of box(p, 1, -0.6, 1.3, 1.4, -0.9)) { q.on = e; q.stomps = 1; hit(S, p, e, 1.5, { kx: 0, ky: 4, stun: 0.6 }); FK.thud(false); p.vy = -8; return; }
+      if (p.onGround || q.t > 1) { FK.thud(false); S.fx.push({ k: 'dust', x: pcx(p), y: p.y + p.h, vx: 0, t: 0, life: 0.3 }); S.seq = null; }
+    },
+    seismic(p, dt, S, q) {   // SEISMIC CRASH (heavy): rock spikes burst out both ways, one after another
+      if (q.t < q.W) { S.target = PO.over; S.rate = 18; p.vx = 0; p.vy = q.t < 0.15 ? -5 : 0; chargeTick(S, p, q); return; }
+      if (!q.go) { q.go = 1; release(S, p); FK.whoosh(false, true); }
+      S.target = PO.slam; S.shieldAt = 'down'; S.rate = 60; p.vy = 34; p.vx = 0;
+      if (p.onGround || q.t > q.W + 1.2) {
+        FK.thud(true); FK.shake(14); const fy = p.y + p.h;
+        S.fx.push({ k: 'shock', x: pcx(p), y: fy, R: 2, c: '#c9a37a', t: 0, life: 0.4 });
+        for (const e of FK.within(pcx(p), pcy(p), 1.8)) hit(S, p, e, 3, { kx: sideOf(e, pcx(p)) * 5, ky: -10, stun: 0.6, big: true });
+        for (const d of [-1, 1]) for (let i = 1; i <= 4 + q.pw; i++) {
+          const x = pcx(p) + d * i * 1.2, f2 = floorUnder(x, fy - 1, 2); if (f2 == null) break;
+          burst(S, { st: 'rock', x, fy: f2, w: 1, h: 1.4 + i * 0.3, delay: i * 0.09, dmg: 3, o: { kx: d * 3, ky: -13, stun: 0.6 }, life: 0.5 });
+        }
+        S.seq = null;
+      }
+    },
+
+    // ===== FULL CHARGE · SWORD (gold)
+    bladestorm(p, dt, S, q) {   // BLADE STORM
+      S.target = PO.hero; S.rate = 40; if (p.onGround) p.vx = 0; else p.vy = Math.min(p.vy, 0.5);
+      if (!q.done) { q.done = 1; for (let i = 0; i < 12; i++) ent(S, { k: 'homer', a: i * Math.PI / 6, go: 0.75 + i * 0.04, life: 2.4 }); FK.tone(880, { dur: 0.6, vol: 0.07, slide: 1760 }); }
+      if (q.t > 0.55) S.seq = null;
+    },
+    timecut(p, dt, S, q) {   // TIME CUT: the world stops; he cuts the frozen air; it all lands at once
+      S.target = q.t < 0.15 ? PO.hero : Math.floor(q.t / 0.1) % 2 ? PO.cut : PO.cut2; S.rate = 40; p.vx = 0; if (!p.onGround) p.vy = Math.min(p.vy, 0);
+      S.dark = Math.min(1, q.t / 0.1) * (q.t < 0.75 ? 1 : Math.max(0, 1 - (q.t - 0.75) / 0.2));
+      if (!q.es) { q.es = FK.within(pcx(p), pcy(p), 5.5); FK.tone(1760, { dur: 0.7, vol: 0.06, slide: 220 }); FK.label(S, p, 'TIME STOPS', C_GOLD, true); }
+      for (const e of q.es) if (!e.dead && !e._noKnockback && !q.done) { e.vx = 0; e.vy = 0; e.stunTimer = Math.max(e.stunTimer || 0, 0.2); }
+      const n = Math.floor((q.t - 0.1) / 0.11);
+      if (q.t >= 0.1 && n !== q.c && n < 5) {
+        q.c = n; const a = Math.random() * Math.PI, cx = pcx(p) + (Math.random() - 0.5) * 4, cy = pcy(p) + (Math.random() - 0.5) * 2.5;
+        S.fx.push({ k: 'line', x0: cx - Math.cos(a) * 5, y0: cy - Math.sin(a) * 5, x1: cx + Math.cos(a) * 5, y1: cy + Math.sin(a) * 5, c: '#ffffff', w: 0.22, t: 0, life: 0.8 - n * 0.1 });
+        FK.noise({ dur: 0.05, cut: 6000, q: 3, vol: 0.09 });
+      }
+      if (q.t >= 0.75 && !q.done) {
+        q.done = 1; FK.shake(14); FK.thud(true);
+        for (const e of q.es) if (!e.dead) { hit(S, p, e, 6, { kx: sideOf(e, pcx(p)) * 8, ky: -10, stun: 0.9, big: true, stop: 0.12 }, true); S.fx.push({ k: 'x', x: ex(e), y: ey(e), c: C_GOLD, t: 0, life: 0.35 }); }
+      }
+      if (q.t > 0.95) { S.dark = 0; S.seq = null; }
+    },
+    parade(p, dt, S, q) {   // PHANTOM PARADE: four golden copies charge out one after another
+      S.target = PO.point; S.rate = 40; if (p.onGround) p.vx = 0; else p.vy = Math.min(p.vy, 0.5);
+      if (!q.done) { q.done = 1; for (let i = 0; i < 4; i++) ent(S, { k: 'parade', x: pcx(p), y: pcy(p), f: q.f, vx: q.f * 22, t: -i * 0.12, life: 0.42, last: i === 3 }); }
+      if (q.t > 0.5) S.seq = null;
+    },
+    splitter(p, dt, S, q) {   // SKY SPLITTER: a crescent that grows as it flies
+      S.target = q.t < 0.08 ? PO.wind : PO.cut; S.rate = 50; if (p.onGround) p.vx = 0; else p.vy = Math.min(p.vy, 0.5);
+      if (!q.done && q.t >= 0.08) { q.done = 1; swing(S, p, q.f, -1.4, 1.2, 2.2, true); ent(S, { k: 'grow', x: pcx(p) + q.f * 0.8, y: pcy(p) - 0.2, vx: q.f * 16, life: 0.78 }); FK.whoosh(false, true); FK.tone(660, { dur: 0.7, vol: 0.08, slide: 1320 }); }
+      if (q.t > 0.35) S.seq = null;
+    },
+    starfall(p, dt, S, q) {   // STARFALL: seven stars fall on the ground ahead
+      S.target = PO.point; S.rate = 40; if (p.onGround) p.vx = 0;
+      if (!q.done) {
+        q.done = 1; FK.tone(1319, { dur: 0.4, vol: 0.08, slide: 2637 });
+        for (let i = 0; i < 7; i++) { const x = pcx(p) + q.f * (1.3 + i * 1.05 + Math.random() * 0.4), fy = floorUnder(x, p.y - 1, 6); if (fy != null) burst(S, { st: 'star', x, fy, w: 1.5, h: 1.8, delay: 0.15 + i * 0.12, dmg: 3, out: 3, o: { ky: -9, stun: 0.5 }, life: 0.4 }); }
+      }
+      if (q.t > 0.45) S.seq = null;
+    },
+    excal(p, dt, S, q) {   // EXCALIBUR: a 7-tile blade sweeps from behind him, over his head, down in front
+      if (q.t < 0.1) { S.target = PO.over; S.rate = 30; p.vx = 0; return; }
+      if (!q.go) { q.go = 1; q.cut = new Set(); FK.whoosh(false, true); FK.tone(220, { dur: 0.5, vol: 0.12, type: 'sawtooth', slide: 110 }); }
+      const u = Math.min(1, (q.t - 0.1) / 0.38), a = -Math.PI + FK.ease(u) * (Math.PI + 0.5);
+      S.target = u < 0.5 ? PO.over : PO.slam; S.rate = 40; p.vx = 0; if (!p.onGround) p.vy = Math.min(p.vy, 0);
+      const x0 = pcx(p), y0 = pcy(p) - 0.3, dx = Math.cos(a) * q.f, dy = Math.sin(a), x1 = x0 + dx * 7, y1 = y0 + dy * 7;
+      S.beams = [{ x0, y0, x1, y1, w: 0.55, c: C_GOLD, blade: 1 }];
+      for (const e of foesOnLine(x0, y0, x1, y1, 0.6)) if (!q.cut.has(e)) { q.cut.add(e); hit(S, p, e, 5.5, { kx: q.f * 7 + dx * 4, ky: dy * 8 - 4, stun: 0.8, big: true, stop: 0.08 }, true); }
+      if (u >= 1 && !q.done) { q.done = 1; FK.thud(true); FK.shake(12); S.fx.push({ k: 'shock', x: x1, y: floorUnder(x1, y1 - 1, 3) || y1, R: 2.2, c: C_GOLD, t: 0, life: 0.45 }); }
+      if (q.t > 0.65) S.seq = null;
+    },
+    graves(p, dt, S, q) {   // SWORD GRAVEYARD: swords burst from the floor in a line ahead
+      S.target = PO.slam; S.rate = 50; p.vx = 0;
+      if (!q.done && q.t >= 0.06) {
+        q.done = 1; FK.thud(false);
+        for (let i = 0; i < 6; i++) { const x = pcx(p) + q.f * (1 + i * 1.3), fy = floorUnder(x, p.y, 3); if (fy == null) break; burst(S, { st: 'sword', x, fy, w: 1, h: 2.3, delay: i * 0.08, dmg: 3, o: { kx: q.f * 2, ky: -14, stun: 0.6 }, life: 0.5 }); }
+      }
+      if (q.t > 0.45) S.seq = null;
+    },
+    seal(p, dt, S, q) {   // SEAL OF LIGHT: a glyph that holds everyone on it, then explodes
+      S.target = PO.slam; S.rate = 40; p.vx = 0;
+      if (!q.done && q.t >= 0.06) { q.done = 1; ent(S, { k: 'glyph', x: pcx(p), fy: p.y + p.h, R: 3.6, life: 2.1, n: -1 }); FK.tone(523, { dur: 0.6, vol: 0.08, slide: 1046 }); }
+      if (q.t > 0.4) S.seq = null;
+    },
+    constel(p, dt, S, q) {   // CONSTELLATION
+      S.target = PO.point; S.rate = 40; hang(p);
+      if (!q.done) {
+        q.done = 1;
+        const es = FK.within(pcx(p), pcy(p), 8).sort((a, b) => Math.hypot(ex(a) - pcx(p), ey(a) - pcy(p)) - Math.hypot(ex(b) - pcx(p), ey(b) - pcy(p))).slice(0, 5);
+        for (const e of es) hit(S, p, e, 1, { kx: 0, ky: 0, stun: 0.9 }, true);
+        ent(S, { k: 'stars', es, life: 0.95 });
+        [1046, 1319, 1568, 2093].forEach((f, i) => FK.tone(f, { dur: 0.15, vol: 0.06, delay: i * 0.08 }));
+      }
+      if (q.t > 0.4) S.seq = null;
+    },
+    moons(p, dt, S, q) {   // TWIN MOONS: two boomerang crescents, one each way
+      S.target = PO.spin; S.rate = 60; S.rot = q.t * 24; p.vy = Math.min(p.vy, 0.5);
+      if (!q.done && q.t >= 0.06) { q.done = 1; for (const d of [-1, 1]) ent(S, { k: 'moon', x: pcx(p), y: pcy(p), vx: d * 20, d, life: 2 }); FK.whoosh(false, true); }
+      if (q.t > 0.3) { S.rot = 0; S.seq = null; }
+    },
+    bvolley(p, dt, S, q) {   // BLADE VOLLEY: ten swords, one after another, in a spread
+      S.target = Math.floor(q.t / 0.05) % 2 ? PO.cast : PO.thrust; S.rate = 70; hang(p);
+      const n = Math.floor(q.t / 0.05);
+      if (n !== q.c && n < 10) { q.c = n; const a = (Math.random() - 0.5) * 0.35; shot(S, { k: 'spear', x: pcx(p) + q.f * 0.6, y: pcy(p) - 0.1, vx: Math.cos(a) * q.f * 25, vy: Math.sin(a) * 25, life: 0.5, dmg: 1.6, R: 0.4, o: { kx: q.f * 4, ky: -3, stun: 0.35 } }); FK.noise({ dur: 0.04, cut: 5000, q: 3, vol: 0.07 }); }
+      if (q.t > 0.58) S.seq = null;
+    },
+    shootstar(p, dt, S, q) {   // SHOOTING STAR: streaks foe to foe, up to four
+      S.target = PO.thrust; S.rate = 60; S.selfMove = true; p.vx = 0; p.vy = 0;
+      p._grabInv = Math.max(p._grabInv || 0, 0.1); p.dashInvuln = Math.max(p.dashInvuln || 0, 0.1);
+      if (!q.vis) { q.vis = new Set(); q.n = 0; }
+      if (!q.tgt || q.tgt.dead) {
+        let best = null, bd = 7.5; for (const e of FK.foes()) { if (q.vis.has(e)) continue; const d = Math.hypot(ex(e) - pcx(p), ey(e) - pcy(p)); if (d < bd) { bd = d; best = e; } }
+        if (!best || q.n >= 4) { if (!q.n) travel(p, q.f, 0, 4); S.seq = null; return; }
+        q.tgt = best; q.vis.add(best); FK.whoosh(false, false);
+      }
+      const e = q.tgt, dx = ex(e) - pcx(p), dy = ey(e) - pcy(p), d = Math.hypot(dx, dy) || 1, st = Math.min(d, 42 * dt), x0 = pcx(p), y0 = pcy(p);
+      if (dx) { q.f = Math.sign(dx); p.dashDir = q.f; p.lastMoveDir = q.f; }
+      if (!moveTo(p, x0 + dx / d * st, y0 + dy / d * st) || d < 0.8) {
+        q.n++; hit(S, p, e, 3, { kx: Math.sign(dx || 1) * 6, ky: -7, stun: 0.6, stop: 0.04 }, true); FK.smack(true);
+        S.fx.push({ k: 'x', x: ex(e), y: ey(e), c: C_GOLD, t: 0, life: 0.3 }); q.tgt = null;
+      }
+      S.fx.push({ k: 'line', x0, y0, x1: pcx(p), y1: pcy(p), c: C_GOLD, w: 0.5, t: 0, life: 0.25 });
+      if (q.t > 1.2) S.seq = null;
+    },
+    lwings(p, dt, S, q) {   // WINGS OF LIGHT: soars up, sheds feathers of light below
+      S.target = PO.jump; S.rate = 40;
+      if (!q.go) { q.go = 1; p.vy = -19; p.onGround = false; S.airUp = true; S.float = 0.7; S.fx.push({ k: 'bigwings', x: pcx(p), y: pcy(p), c: C_GOLD, t: 0, life: 0.8 }); FK.whoosh(true, true); }
+      const n = Math.floor(q.t / 0.07);
+      if (q.t > 0.12 && n !== q.c && q.t < 0.55) { q.c = n; ent(S, { k: 'feather', x: pcx(p) + (Math.random() - 0.5) * 2.6, y: pcy(p) + 0.3, vy: 7, ph: Math.random() * 6, life: 1.4 }); }
+      if (q.t > 0.6) S.seq = null;
+    },
+    solar(p, dt, S, q) {   // SOLAR FLARE: a small sun pulses three times above him
+      S.target = PO.upCast; S.rate = 40; p.vy = Math.min(p.vy, 0.5); p.vx *= 0.8;
+      if (!q.done) { q.done = 1; ent(S, { k: 'sun', x: pcx(p), y: p.y - 2.2, life: 1.15, n: 0 }); FK.tone(330, { dur: 0.9, vol: 0.09, type: 'sawtooth', slide: 660 }); }
+      if (q.t > 0.4) S.seq = null;
+    },
+    guillo(p, dt, S, q) {   // GUILLOTINE: a giant blade drops from the sky in front of him
+      S.target = PO.point; S.rate = 40; hang(p);
+      if (!q.done) {
+        q.done = 1; const x = pcx(p) + q.f * 2.2, fy = floorUnder(x, p.y, 12);
+        burst(S, { st: 'guillo', x, fy: fy == null ? p.y + 6 : fy, w: 1.6, h: 10, delay: 0.25, dmg: 6.5, o: { kx: q.f * 2, ky: 14, stun: 0.8, big: true, stop: 0.12, shake: 16 }, life: 0.5 });
+        FK.tone(1600, { dur: 0.25, vol: 0.06, slide: 400 });
+      }
+      if (q.t > 0.45) S.seq = null;
+    },
+    pinedge(p, dt, S, q) {   // PINNING EDGE: carries the first foe down and runs them through on the floor
+      S.target = PO.dive; S.rate = 60;
+      if (q.t < 0.06) { hang(p); return; }
+      p.vy = 30; p.vx = 0;
+      if (!q.e) for (const e of box(p, 1, -0.6, 1.3, 1.6, -0.9)) { q.e = e; hit(S, p, e, 1.5, { kx: 0, ky: 0, stun: 0.8 }, true); FK.smack(true); FK.label(S, p, 'PINNED!', C_GOLD, false); break; }
+      if (q.e && !q.e.dead) nail(q.e, pcx(p), p.y + p.h + (q.e.h || 0.9) / 2);
+      if (p.onGround || q.t > 1.2 || (q.e && FK.blocked(q.e.x, q.e.y + (q.e.h || 0.9), q.e.w || 0.9, 0.12))) {
+        FK.thud(true); FK.shake(14); const fy = q.e ? q.e.y + (q.e.h || 0.9) : p.y + p.h;
+        S.fx.push({ k: 'shock', x: pcx(p), y: fy, R: 2.4, c: C_GOLD, t: 0, life: 0.45 }); S.fx.push({ k: 'bigsword', x: pcx(p), y: fy, t: 0, life: 0.6 });
+        if (q.e && !q.e.dead) hit(S, p, q.e, 6.5, { kx: q.f * 4, ky: -12, stun: 1.0, big: true, stop: 0.14, shake: 16 }, true);
+        for (const e of FK.within(pcx(p), fy - 0.5, 2.2)) if (e !== q.e) hit(S, p, e, 2.5, { kx: sideOf(e, pcx(p)) * 6, ky: -8, stun: 0.5 }, true);
+        p.vy = -9; p.onGround = false; S.seq = null;
+      }
+    },
+
+    // ===== FULL CHARGE · AEGIS (blue)
+    phalanx(p, dt, S, q) {   // PHALANX: three spectral shields march forward
+      S.target = PO.point; S.shieldAt = 'front'; S.rate = 40; if (p.onGround) p.vx = 0;
+      if (!q.done) { q.done = 1; ent(S, { k: 'phalanx', x: pcx(p) + q.f * 1, fy: p.y + p.h, vx: q.f * 9, life: 0.7, carry: [] }); FK.thud(false); FK.tone(196, { dur: 0.7, vol: 0.1, type: 'square' }); }
+      if (q.t > 0.4) S.seq = null;
+    },
+    bell(p, dt, S, q) {   // GREAT BELL: three rings of sound
+      S.target = PO.guard; S.shieldAt = 'front'; S.rate = 40; p.vx = 0; if (!p.onGround) p.vy = Math.min(p.vy, 0.5);
+      if (!q.done) { q.done = 1; for (let i = 0; i < 3; i++) ent(S, { k: 'ringwave', x: pcx(p), y: pcy(p), t: -i * 0.22, sp: 10, max: 5, dmg: 1.5 + i * 0.5, o: { stun: 1.0 + i * 0.2 }, out: 4, life: 1.5 }); }
+      if (q.t > 0.65) S.seq = null;
+    },
+    dozer(p, dt, S, q) {   // BULLDOZER: piles foes up behind a giant shield, then crushes the pile
+      S.target = PO.charge; S.rate = 40; S.bigShield = 1; S.selfMove = true;
+      if (!q.carry) { q.carry = []; FK.tone(110, { dur: 0.8, vol: 0.12, type: 'sawtooth', slide: 80 }); }
+      if (q.t < 0.7) {
+        const moved = FK.moveX(p, q.f * 8.5 * dt); p.vx = q.f * 2;
+        if (Math.random() < 0.5) S.fx.push({ k: 'dust', x: pcx(p) + q.f * 1.4, y: p.y + p.h, vx: q.f, t: 0, life: 0.3 });
+        for (const e of box(p, q.f, 0, 1.8, 2.6, 0.4)) if (q.carry.indexOf(e) < 0) { q.carry.push(e); hit(S, p, e, 1, { kx: 0, ky: 0, stun: 0.6 }, true); FK.thud(false); }
+        q.carry.forEach((e, i) => { if (!e.dead && !e._noKnockback) { e.x = pcx(p) + q.f * (1.5 + i * 0.35) - (e.w || 0.9) / 2; e.y = p.y + p.h - (e.h || 0.9) - i * 0.5; e.vx = 0; e.vy = 0; e.stunTimer = Math.max(e.stunTimer || 0, 0.3); } });
+        if (moved) return;
+      }
+      if (!q.done) {
+        q.done = 1; const n = q.carry.length;
+        for (const e of q.carry) if (!e.dead) hit(S, p, e, 3 + 1 * n, { kx: q.f * 11, ky: -9, stun: 0.8, big: true, stop: 0.1 }, true);
+        S.fx.push({ k: 'shock', x: pcx(p) + q.f * 1.6, y: p.y + p.h, R: 2.4, c: CA, t: 0, life: 0.45 }); FK.thud(true);
+        if (n >= 2) FK.label(S, p, 'PILE-UP x' + n + '!', CA, true);
+      }
+      if (q.t > 0.9 || q.done) S.seq = null;
+    },
+    lure(p, dt, S, q) {   // MAGNET LURE: the shield flies out, magnetises, drags them back
+      S.target = q.t < 0.08 ? PO.throwW : PO.cast; S.rate = 60; if (p.onGround) p.vx = 0;
+      if (!q.done && q.t >= 0.08) { q.done = 1; ent(S, { k: 'lure', x: pcx(p) + q.f * 0.6, y: pcy(p), vx: q.f * 22, st: 'out', d: 0, held: [], life: 3, sh: 1 }); FK.whoosh(false, true); }
+      if (q.t > 0.3) S.seq = null;
+    },
+    tower(p, dt, S, q) {   // WATCHTOWER: a tower of shields stands, then topples forward
+      S.target = PO.point; S.rate = 40; p.vx = 0;
+      if (!q.done && q.t >= 0.06) { q.done = 1; ent(S, { k: 'tower', x: pcx(p) + q.f * 1.6, fy: p.y + p.h, f: q.f, life: 1.6 }); FK.thud(false); FK.tone(260, { dur: 0.4, vol: 0.1, type: 'square', slide: 390 }); }
+      if (q.t > 0.35) S.seq = null;
+    },
+    aurora(p, dt, S, q) {   // AURORA CURTAIN: a curtain of light rises along the floor, near to far
+      S.target = PO.upCast; S.rate = 40; p.vx = 0;
+      if (!q.done) {
+        q.done = 1; FK.tone(784, { dur: 0.8, vol: 0.07, slide: 1568 });
+        for (let i = 0; i < 7; i++) { const x = pcx(p) + q.f * (1 + i * 1.05), fy = floorUnder(x, p.y, 3); if (fy == null) break; burst(S, { st: 'aurora', x, fy, w: 1.1, h: 4.5, delay: i * 0.07, dmg: 2.5, o: { kx: q.f, ky: -15, stun: 0.5 }, life: 0.7 }); }
+      }
+      if (q.t > 0.45) S.seq = null;
+    },
+    slab(p, dt, S, q) {   // TECTONIC LIFT: the floor ahead heaves, throwing foes up and back to him
+      S.target = PO.slam; S.shieldAt = 'down'; S.rate = 50; p.vx = 0;
+      if (!q.done && q.t >= 0.1) {
+        q.done = 1; FK.thud(true); FK.shake(12);
+        const fy = p.y + p.h; S.fx.push({ k: 'slab', x: pcx(p) + q.f * 1, y: fy, f: q.f, L: 5, t: 0, life: 0.6 });
+        for (const e of FK.foes()) { const d = (ex(e) - pcx(p)) * q.f; if (d > 0.4 && d < 6.2 && Math.abs(e.y + (e.h || 0.9) - fy) < 1.4) hit(S, p, e, 4, { kx: -q.f * 7, ky: -15, stun: 0.8, big: true, stop: 0.06 }, true); }
+      }
+      if (q.t > 0.5) S.seq = null;
+    },
+    aftershock(p, dt, S, q) {   // AFTERSHOCK: three shockwaves along the floor, each wider
+      S.target = PO.slam; S.shieldAt = 'down'; S.rate = 50; p.vx = 0;
+      if (!q.done && q.t >= 0.06) { q.done = 1; for (let i = 0; i < 3; i++) ent(S, { k: 'ringwave', floor: 1, x: pcx(p), y: p.y + p.h, t: -i * 0.28, sp: 11, max: 3 + i * 1.6, dmg: 2 + i, o: { ky: -9 - 2 * i, stun: 0.6 }, out: 3 + i * 2, life: 1.5 }); }
+      if (q.t > 0.4) S.seq = null;
+    },
+    sats(p, dt, S, q) {   // SATELLITES: four shields circle him for 2.5 s
+      S.target = PO.spin; S.rate = 50; S.rot = q.t * 16; p.vy = Math.min(p.vy, 0.5);
+      if (!q.done) { q.done = 1; ent(S, { k: 'sats', life: 2.5, last: new Map() }); FK.tone(660, { dur: 0.3, vol: 0.08, slide: 990 }); }
+      if (q.t > 0.3) { S.rot = 0; S.seq = null; }
+    },
+    implode(p, dt, S, q) {   // IMPLOSION: pulls everyone in, then bursts
+      S.target = q.t < 0.35 ? PO.guard : PO.spin; S.rate = 50; hang(p);
+      if (!q.es) { q.es = FK.within(pcx(p), pcy(p), 5.5); for (const e of q.es) hit(S, p, e, 1, { kx: 0, ky: 0, stun: 0.6 }, true); S.fx.push({ k: 'pull', x: pcx(p), y: pcy(p), R: 5.5, t: 0, life: 0.4 }); FK.tone(1200, { dur: 0.35, vol: 0.08, slide: 150 }); }
+      if (q.t < 0.35) for (const e of q.es) if (!e.dead && !e._noKnockback) { e.x += (pcx(p) - ex(e)) * Math.min(1, dt * 7); e.y += (pcy(p) - ey(e)) * Math.min(1, dt * 7); e.vx = 0; e.vy = 0; }
+      else if (!q.done) {
+        q.done = 1; FK.thud(true); FK.shake(12);
+        for (const e of FK.within(pcx(p), pcy(p), 3)) hit(S, p, e, 5, { kx: sideOf(e, pcx(p)) * 12, ky: -8, stun: 0.6, big: true, stop: 0.1 }, true);
+        S.fx.push({ k: 'ring', x: pcx(p), y: pcy(p), R: 3, c: CA, t: 0, life: 0.4 }); S.fx.push({ k: 'flash', x: pcx(p), y: pcy(p), R: 1.8, c: '#e8fbff', t: 0, life: 0.22 });
+      }
+      if (q.t > 0.55) S.seq = null;
+    },
+    xguard(p, dt, S, q) {   // X-GUARD: two shields on curves cross ahead and explode
+      S.target = q.t < 0.07 ? PO.throwW : PO.throwR; S.rate = 60; p.vy = Math.min(p.vy, 0.5);
+      if (!q.done && q.t >= 0.07) {
+        q.done = 1; const x0 = pcx(p), y0 = pcy(p), x1 = x0 + q.f * 5;
+        for (const s of [-1, 1]) ent(S, { k: 'xs', x: x0, y: y0, x0, y0, x1, y1: y0, cy: y0 + s * 3.2, life: 0.38, main: s > 0, f: q.f });
+        FK.whoosh(false, true);
+      }
+      if (q.t > 0.3) S.seq = null;
+    },
+    barrage(p, dt, S, q) {   // SHIELD BARRAGE: six small shields, then a huge one
+      S.target = Math.floor(q.t / 0.05) % 2 ? PO.throwR : PO.throwW; S.rate = 70; hang(p);
+      const n = Math.floor((q.t - 0.04) / 0.05);
+      if (q.t >= 0.04 && n !== q.c && n < 6) { q.c = n; shot(S, { k: 'mini', x: pcx(p) + q.f * 0.6, y: pcy(p) + (Math.random() - 0.5) * 0.8, vx: q.f * 22, vy: (Math.random() - 0.5) * 3, life: 0.45, dmg: 1.2, R: 0.35, o: { kx: q.f * 3, ky: -2, stun: 0.35 } }); FK.tone(900 + n * 80, { dur: 0.05, vol: 0.06, type: 'square' }); }
+      if (q.t >= 0.4 && !q.big) { q.big = 1; S.target = PO.throwR; shot(S, { k: 'mega', x: pcx(p) + q.f * 1, y: pcy(p), vx: q.f * 15, vy: 0, life: 0.65, dmg: 4.5, R: 1, pierce: true, o: { kx: q.f * 12, ky: -6, stun: 0.6, big: true } }); FK.whoosh(false, true); FK.thud(false); }
+      if (q.t > 0.55) S.seq = null;
+    },
+    beacon(p, dt, S, q) {   // BEACON: a beam straight up from him
+      S.target = PO.upCast; S.rate = 40; p.vx *= 0.7; p.vy = Math.min(p.vy, -0.3); S.shieldAt = 'up';
+      if (!q.go) { q.go = 1; FK.tone(1046, { dur: 1, vol: 0.06, type: 'sawtooth' }); FK.noise({ dur: 1, cut: 2500, q: 2, vol: 0.06 }); }
+      const x0 = pcx(p), y0 = p.y, L = beamLen(x0, y0 - 0.3, 0, -1, 10);
+      S.beams = [{ x0, y0, x1: x0, y1: y0 - L, w: 1.1, c: CA }];
+      const n = Math.floor(q.t / 0.1);
+      if (n !== q.c) { q.c = n; for (const e of foesOnLine(x0, y0, x0, y0 - L, 0.7)) hit(S, p, e, 0.9, { kx: 0, ky: -7, stun: 0.35 }, true); }
+      if (q.t > 0.95) { S.beams = null; S.seq = null; }
+    },
+    spire(p, dt, S, q) {   // SPIRAL BASTION: rises inside three spinning shields
+      S.target = PO.rise; S.rate = 50; S.shieldAt = 'up';
+      if (!q.go) { q.go = 1; S.airUp = true; q.last = new Map(); FK.whoosh(true, true); }
+      if (q.t < 0.45) { p.vy = -15; p.onGround = false; }
+      S.spire = { x: pcx(p), y: pcy(p), t: q.t };
+      for (let i = 0; i < 3; i++) {
+        const a = q.t * 14 + i * 2.09, sx = pcx(p) + Math.cos(a) * 1.8, sy = pcy(p) + (i - 1) * 0.7;
+        for (const e of FK.within(sx, sy, 0.9)) { const l = q.last.get(e); if (l == null || q.t - l > 0.15) { q.last.set(e, q.t); hit(S, p, e, 1.3, { kx: sideOf(e, pcx(p)) * 7, ky: -8, stun: 0.4 }, true); } }
+      }
+      if (q.t > 0.65) { S.spire = null; S.seq = null; }
+    },
+    smeteors(p, dt, S, q) {   // SHIELD METEORS: five shields rain down ahead
+      S.target = PO.point; S.rate = 40; hang(p);
+      if (!q.done) { q.done = 1; for (let i = 0; i < 5; i++) ent(S, { k: 'fall', x: pcx(p) + q.f * (1.2 + i * 1.3), y: p.y - 5, vy: 18, t: -i * 0.09, life: 2.5 }); FK.tone(220, { dur: 0.5, vol: 0.1, type: 'sawtooth', slide: 90 }); }
+      if (q.t > 0.4) S.seq = null;
+    },
+    crush(p, dt, S, q) {   // CRUSHING WEIGHT: a giant shield print buries them, a second stamp throws them up
+      S.target = PO.dive; S.shieldAt = 'down'; S.rate = 60;
+      if (q.t < 0.06) { hang(p); return; }
+      p.vy = 34; p.vx = 0;
+      if (p.onGround || q.t > 1.2) {
+        const fy = p.y + p.h; FK.thud(true); FK.shake(14);
+        burst(S, { st: 'print', x: pcx(p), fy, w: 6, h: 1.8, delay: 0, dmg: 4.5, o: { kx: 0, ky: 8, stun: 1.5, big: true, stop: 0.1 }, life: 0.6 });
+        burst(S, { st: 'print', x: pcx(p), fy, w: 6, h: 1.8, delay: 0.45, dmg: 3, out: 6, o: { ky: -14, stun: 0.6, big: true }, life: 0.6 });
+        S.seq = null;
+      }
+    },
+
+    // ===== FULL CHARGE · BLITZ (orange lightning)
+    cage(p, dt, S, q) {   // LIGHTNING CAGE
+      S.target = PO.point; S.rate = 50; if (p.onGround) p.vx = 0; else p.vy = Math.min(p.vy, 0.5);
+      if (!q.done) {
+        q.done = 1; const e = nearestFoe(p, 7.5);
+        if (e) { hit(S, p, e, 1, { kx: 0, ky: 0, stun: 1.0 }, true); ent(S, { k: 'cage', e, cx: ex(e), cy: ey(e), life: 0.9 }); FK.noise({ dur: 0.8, cut: 4000, q: 3, vol: 0.08 }); }
+        else { S.fx.push({ k: 'bolt', x0: pcx(p) + q.f * 2, y0: p.y - 5, x1: pcx(p) + q.f * 2, y1: p.y + p.h, t: 0, life: 0.3 }); for (const e2 of FK.within(pcx(p) + q.f * 2, pcy(p), 1.6)) hit(S, p, e2, 3, { kx: q.f * 5, ky: -8, stun: 0.6 }, true); }
+      }
+      if (q.t > 0.4) S.seq = null;
+    },
+    mirage(p, dt, S, q) {   // MIRAGE ASSAULT: five copies dash through the foe one by one
+      S.target = PO.point; S.rate = 50; if (p.onGround) p.vx = 0; else p.vy = Math.min(p.vy, 0.3);
+      if (!q.go) { q.go = 1; q.e = nearestFoe(p, 7); if (q.e) { q.cx = ex(q.e); q.cy = ey(q.e); for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * 1.2566; S.fx.push({ k: 'ghost', x: q.cx + Math.cos(a) * 2.2, y: q.cy + Math.sin(a) * 1.6, f: 1, t: 0, life: 0.2 + i * 0.12, c: C_BLITZ }); } } }
+      const e = q.e;
+      if (!e) { if (q.t > 0.2) S.seq = null; return; }
+      if (!e.dead) { nail(e, q.cx, q.cy); e.stunTimer = Math.max(e.stunTimer || 0, 0.3); }
+      const n = Math.floor((q.t - 0.15) / 0.12);
+      if (q.t >= 0.15 && n !== q.c && n < 5) {
+        q.c = n; const a = -Math.PI / 2 + n * 1.2566, x0 = q.cx + Math.cos(a) * 2.2, y0 = q.cy + Math.sin(a) * 1.6, x1 = q.cx - Math.cos(a) * 2.2, y1 = q.cy - Math.sin(a) * 1.6, last = n === 4;
+        S.fx.push({ k: 'bolt', x0, y0, x1, y1, t: 0, life: 0.2 }); S.fx.push({ k: 'ghost', x: x1, y: y1, f: 1, t: 0, life: 0.2, c: C_BLITZ });
+        if (!e.dead) hit(S, p, e, last ? 3.5 : 1.5, last ? { kx: Math.sign(x1 - x0 || 1) * 10, ky: -9, stun: 0.7, big: true, stop: 0.1 } : { kx: 0, ky: 0, stun: 0.4 }, true);
+        FK.noise({ dur: 0.06, cut: 5000, q: 2, vol: 0.12 });
+      }
+      if (q.t > 0.8) S.seq = null;
+    },
+    relay(p, dt, S, q) {   // RELAY: teleports foe to foe cutting each, then back
+      S.target = Math.floor(q.t / 0.1) % 2 ? PO.cut : PO.cut2; S.rate = 80; p.vx = 0; p.vy = 0; S.selfMove = true;
+      p._grabInv = Math.max(p._grabInv || 0, 0.12); p.dashInvuln = Math.max(p.dashInvuln || 0, 0.12);
+      if (!q.list) { q.x0 = pcx(p); q.y0 = pcy(p); q.list = FK.within(pcx(p), pcy(p), 9).sort((a, b) => Math.abs(ex(a) - q.x0) - Math.abs(ex(b) - q.x0)).slice(0, 5); }
+      const n = Math.floor(q.t / 0.1);
+      if (n !== q.c) {
+        q.c = n; const x0 = pcx(p), y0 = pcy(p), e = q.list[n];
+        if (e && !e.dead) {
+          const s = sideOf(e, x0); if (!moveTo(p, ex(e) - s * ((e.w || 0.9) / 2 + 0.5), ey(e))) moveTo(p, ex(e) + s * ((e.w || 0.9) / 2 + 0.5), ey(e));
+          q.f = s; p.dashDir = s; p.lastMoveDir = s;
+          hit(S, p, e, 2.5, { kx: s * 5, ky: -6, stun: 0.6 }, true); swing(S, p, s, -1.3, 1.1, 1.6);
+          S.fx.push({ k: 'bolt', x0, y0, x1: pcx(p), y1: pcy(p), t: 0, life: 0.25 }); FK.noise({ dur: 0.06, cut: 5000, q: 2, vol: 0.12 });
+        } else if (n >= q.list.length) {
+          if (q.list.length) { moveTo(p, q.x0, q.y0); S.fx.push({ k: 'bolt', x0, y0, x1: pcx(p), y1: pcy(p), t: 0, life: 0.3 }); }
+          else travel(p, q.f, 0, 3);
+          S.seq = null;
+        }
+      }
+    },
+    road(p, dt, S, q) {   // THUNDER ROAD: lightning hits his path behind him
+      S.target = PO.dash; S.rate = 70; S.selfMove = true;
+      if (!q.pts) { q.pts = []; FK.whoosh(false, true); }
+      if (q.t < 0.34) {
+        FK.moveX(p, q.f * 24 * dt); p.vx = q.f * 4; p.vy = Math.min(p.vy, 0);
+        if (!q.pts.length || Math.abs(pcx(p) - q.pts[q.pts.length - 1][0]) > 1.1) q.pts.push([pcx(p), p.y + p.h]);
+        for (const e of box(p, q.f, -0.3, 1.3, 1.5)) if (!q.hits.has(e)) { q.hits.add(e); hit(S, p, e, 1, { kx: q.f * 2, ky: -3, stun: 0.6 }, true); }
+        return;
+      }
+      if (!q.done) { q.done = 1; q.pts.forEach((pt, i) => burst(S, { st: 'bolt', x: pt[0], fy: pt[1], w: 1.1, h: 3, delay: 0.05 + i * 0.05, dmg: 2.5, o: { kx: q.f * 2, ky: -11, stun: 0.5 }, life: 0.35 })); }
+      if (q.t > 0.45) S.seq = null;
+    },
+    skywire(p, dt, S, q) {   // SKYWIRE: an aerial juggle round the foe, then a spike
+      S.rate = 80; p._grabInv = Math.max(p._grabInv || 0, 0.1);
+      if (!q.go) {
+        q.go = 1; S.target = PO.rise; q.e = box(p, q.f, -0.4, 2.6, 2.6, 0.6)[0] || nearestFoe(p, 2.5, q.f);
+        swing(S, p, q.f, 1.2, -2, 1.6, true); FK.whoosh(true, false);
+        if (q.e) { hit(S, p, q.e, 2, { kx: 0, ky: -14, stun: 1.0 }, true); q.cx = ex(q.e); q.cy = ey(q.e) - 3; }
+        else { p.vy = -9; p.onGround = false; }
+      }
+      const e = q.e;
+      if (!e || e.dead) { if (q.t > 0.25) S.seq = null; return; }
+      const u = Math.min(1, q.t / 0.15); nail(e, q.cx, ey(e) + (q.cy - ey(e)) * u); p.vx = 0; p.vy = 0; S.selfMove = true;
+      const n = Math.floor((q.t - 0.15) / 0.08);
+      if (q.t >= 0.15 && n !== q.c && n < 7) {
+        q.c = n; const last = n === 6, a = n * 2.4, x0 = pcx(p), y0 = pcy(p);
+        if (last) moveTo(p, q.cx, q.cy - 1.3); else moveTo(p, q.cx + Math.cos(a) * 1.3, q.cy + Math.sin(a) * 1.1);
+        S.target = last ? PO.slam : n % 2 ? PO.cut : PO.cut2; S.fx.push({ k: 'bolt', x0, y0, x1: pcx(p), y1: pcy(p), t: 0, life: 0.15 });
+        if (last) { hit(S, p, e, 4, { kx: 0, ky: 22, stun: 0.7, big: true, stop: 0.1 }, true); FK.thud(true); q.end = q.t; }
+        else { hit(S, p, e, 1, { kx: 0, ky: 0, stun: 0.5 }, true); FK.noise({ dur: 0.04, cut: 5000, q: 2, vol: 0.1 }); }
+      }
+      if (q.end && q.t > q.end + 0.12) { p.vy = -4; S.seq = null; }
+    },
+    tornado(p, dt, S, q) {   // STORM PILLAR: a lightning tornado lifts everything round him
+      S.target = PO.spin; S.rate = 60; S.rot = q.t * 30; p.vx *= 0.5;
+      S.tornado = { x: pcx(p), fy: p.y + p.h, t: q.t };
+      for (const e of FK.within(pcx(p), pcy(p) - 1, 3.2)) if (!e._noKnockback) { const a = q.t * 10 + ex(e); e.x += (pcx(p) + Math.cos(a) * 1.4 - ex(e)) * Math.min(1, dt * 6); e.vy = -3.5; e.vx = 0; e.stunTimer = Math.max(e.stunTimer || 0, 0.25); }
+      const n = Math.floor(q.t / 0.1);
+      if (n !== q.c && q.t < 0.95) { q.c = n; for (const e of FK.within(pcx(p), pcy(p) - 1, 3.2)) hit(S, p, e, 0.6, { kx: 0, ky: -3.5, stun: 0.3 }, true); FK.noise({ dur: 0.08, cut: 2000 + n * 200, q: 2, vol: 0.07 }); }
+      if (q.t > 1.0) { for (const e of FK.within(pcx(p), pcy(p) - 1, 3.4)) hit(S, p, e, 3, { kx: sideOf(e, pcx(p)) * 11, ky: -10, stun: 0.6, big: true }, true); S.tornado = null; S.rot = 0; S.seq = null; }
+    },
+    fault(p, dt, S, q) {   // FAULT LINE: a crack of lightning runs along the floor
+      S.target = PO.slam; S.rate = 60; p.vx = 0;
+      if (!q.done && q.t >= 0.06) { q.done = 1; ent(S, { k: 'crack', x0: pcx(p), x: pcx(p), fy: p.y + p.h, vx: q.f * 22, life: 0.5, pts: [] }); FK.thud(false); FK.noise({ dur: 0.45, cut: 3000, q: 2, vol: 0.12 }); }
+      if (q.t > 0.35) S.seq = null;
+    },
+    emp(p, dt, S, q) {   // EMP: freezes everyone close
+      S.target = q.t < 0.1 ? PO.crouch : PO.spin; S.rate = 60; p.vx = 0; if (!p.onGround) p.vy = Math.min(p.vy, 0.5);
+      if (!q.done && q.t >= 0.1) {
+        q.done = 1; S.fx.push({ k: 'emp', x: pcx(p), y: pcy(p), R: 5, t: 0, life: 0.5 }); FK.tone(60, { dur: 0.5, vol: 0.2, type: 'square' }); FK.noise({ dur: 0.4, cut: 9000, cutEnd: 300, q: 1, vol: 0.15 });
+        for (const e of FK.within(pcx(p), pcy(p), 5)) { hit(S, p, e, 1, { kx: 0, ky: 0, stun: 2.0 }, true); S.fx.push({ k: 'bolt', x0: ex(e) - 0.4, y0: ey(e) - 0.4, x1: ex(e) + 0.4, y1: ey(e) + 0.4, t: 0, life: 0.4 }); }
+        FK.label(S, p, 'SYSTEMS DOWN', C_BLITZ, true);
+      }
+      if (q.t > 0.4) S.seq = null;
+    },
+    orbitslash(p, dt, S, q) {   // ORBIT SLASH: circles the foe three times
+      S.rate = 80; S.selfMove = true; p._grabInv = Math.max(p._grabInv || 0, 0.1);
+      if (!q.go) { q.go = 1; q.e = nearestFoe(p, 5.5); if (q.e) { q.cx = ex(q.e); q.cy = ey(q.e); } }
+      const e = q.e;
+      if (!e || e.dead) { S.target = PO.spin; S.rot = q.t * 30; if (q.t > 0.3) { S.rot = 0; S.seq = null; } return; }
+      nail(e, q.cx, q.cy); e.stunTimer = Math.max(e.stunTimer || 0, 0.3);
+      const a = q.t * 31, x0 = pcx(p), y0 = pcy(p);
+      moveTo(p, q.cx + Math.cos(a) * 1.6, q.cy + Math.sin(a) * 1.2); p.vx = 0; p.vy = 0;
+      q.f = Math.sign(q.cx - pcx(p)) || q.f; p.dashDir = q.f; p.lastMoveDir = q.f;
+      S.target = PO.cut2; S.fx.push({ k: 'line', x0, y0, x1: pcx(p), y1: pcy(p), c: C_BLITZ, w: 0.35, t: 0, life: 0.2 });
+      const n = Math.floor(q.t / 0.07); if (n !== q.c && q.t < 0.6) { q.c = n; hit(S, p, e, 0.8, { kx: 0, ky: 0, stun: 0.4 }, true); FK.noise({ dur: 0.03, cut: 4500, q: 3, vol: 0.07 }); }
+      if (q.t >= 0.6) { hit(S, p, e, 3.5, { kx: (Math.sign(q.cx - x0) || 1) * 11, ky: -8, stun: 0.6, big: true, stop: 0.08 }, true); p.vy = -3; S.seq = null; }
+    },
+    strobe(p, dt, S, q) {   // STROBE: six flashes, somewhere else each time
+      S.rate = 90; p.vx = 0; p.vy = 0; S.selfMove = true;
+      if (q.x0 == null) { q.x0 = pcx(p); q.y0 = pcy(p); }
+      const n = Math.floor(q.t / 0.09);
+      if (n !== q.c && n < 6) {
+        q.c = n; const x0 = pcx(p), y0 = pcy(p), es = FK.within(q.x0, q.y0, 4.5);
+        const tg = es.length ? es[n % es.length] : null, tx = tg ? ex(tg) + (Math.random() < 0.5 ? -1 : 1) * 0.9 : q.x0 + (Math.random() - 0.5) * 5, ty = tg ? ey(tg) : q.y0 + (Math.random() - 0.5) * 2;
+        moveTo(p, tx, ty); q.f = tg ? (Math.sign(ex(tg) - pcx(p)) || 1) : q.f; p.dashDir = q.f; p.lastMoveDir = q.f;
+        S.target = n % 2 ? PO.hiCut : PO.loCut; swing(S, p, q.f, n % 2 ? 1 : -1.3, n % 2 ? -1.3 : 1, 1.6);
+        S.fx.push({ k: 'flash', x: pcx(p), y: pcy(p), R: 1.4, c: '#ffffff', t: 0, life: 0.1 }); S.fx.push({ k: 'ghost', x: x0, y: y0, f: q.f, t: 0, life: 0.2, c: C_BLITZ });
+        for (const e of FK.within(pcx(p), pcy(p), 1.7)) hit(S, p, e, n === 5 ? 3 : 1.5, n === 5 ? { kx: q.f * 9, ky: -8, stun: 0.6, big: true } : { kx: q.f * 2, ky: -3, stun: 0.45 }, true);
+        FK.tone(2000 - n * 150, { dur: 0.04, vol: 0.06, type: 'square' });
+      }
+      if (q.t > 0.58) S.seq = null;
+    },
+    skewer(p, dt, S, q) {   // BOLT SKEWER: carries the first foe into a wall or the floor
+      S.target = q.e && q.down ? PO.dive : PO.thrust; S.rate = 70; S.selfMove = true;
+      if (q.down) {
+        p.vy = 30; p.vx = 0; if (q.e && !q.e.dead) nail(q.e, pcx(p) + q.f * 0.4, p.y + p.h + 0.3);
+        if (p.onGround || q.t > q.down + 0.8) { if (q.e && !q.e.dead) hit(S, p, q.e, 5, { kx: q.f * 4, ky: -10, stun: 0.9, big: true, stop: 0.12, shake: 14 }, true); S.fx.push({ k: 'shock', x: pcx(p), y: p.y + p.h, R: 2.4, c: C_BLITZ, t: 0, life: 0.4 }); FK.thud(true); S.seq = null; }
+        return;
+      }
+      const moved = FK.moveX(p, q.f * 28 * dt); p.vx = q.f * 4; p.vy = 0;
+      S.fx.push({ k: 'bolt', x0: pcx(p) - q.f * 0.8, y0: pcy(p), x1: pcx(p), y1: pcy(p), t: 0, life: 0.1 });
+      if (!q.e) for (const e of box(p, q.f, -0.2, 1.4, 1.4)) { q.e = e; hit(S, p, e, 1.5, { kx: 0, ky: 0, stun: 1.0 }, true); FK.smack(true); FK.label(S, p, 'SKEWERED!', C_BLITZ, false); break; }
+      if (q.e && !q.e.dead) nail(q.e, pcx(p) + q.f * 1.1, pcy(p));
+      const wall = !moved || (q.e && FK.blocked(q.e.x + q.f * 0.3, q.e.y + 0.05, q.e.w || 0.9, (q.e.h || 0.9) - 0.1));
+      if (wall) { if (q.e && !q.e.dead) hit(S, p, q.e, 6, { kx: -q.f * 5, ky: -8, stun: 0.9, big: true, stop: 0.12, shake: 16 }, true); FK.label(S, p, 'WALL SLAM!', C_BLITZ, true); FK.thud(true); p.vx = -q.f * 4; S.seq = null; return; }
+      if (q.t > 0.32) { if (q.e && !p.onGround) q.down = q.t; else S.seq = null; }
+    },
+    twinblitz(p, dt, S, q) {   // TWIN BLITZ: he and a double dash high and low, then a bolt joins them
+      S.target = PO.dash; S.rate = 70;
+      if (!q.go) {
+        q.go = 1; const x0 = pcx(p), y0 = pcy(p), d = norm([q.f, -0.35]);
+        travel(p, d[0], d[1], 6); S.selfMove = true; p.vx = q.f * 4; p.vy = 0;
+        const dd = norm([q.f, 0.35]), L = beamLen(x0, y0, dd[0], dd[1], 6); q.dx = x0 + dd[0] * L; q.dy = y0 + dd[1] * L;
+        S.fx.push({ k: 'bolt', x0, y0, x1: pcx(p), y1: pcy(p), t: 0, life: 0.3 }); S.fx.push({ k: 'bolt', x0, y0, x1: q.dx, y1: q.dy, t: 0, life: 0.3 });
+        S.fx.push({ k: 'ghost', x: q.dx, y: q.dy, f: q.f, t: 0, life: 0.4, c: C_BLITZ });
+        q.cut = new Set(foesOnLine(x0, y0, pcx(p), pcy(p), 0.7).concat(foesOnLine(x0, y0, q.dx, q.dy, 0.7)));
+        for (const e of q.cut) hit(S, p, e, 3, { kx: q.f * 4, ky: -5, stun: 0.6 }, true);
+        p._grabInv = Math.max(p._grabInv || 0, 0.2); FK.noise({ dur: 0.1, cut: 5000, q: 2, vol: 0.15 });
+      }
+      if (!q.done && q.t > 0.16) {
+        q.done = 1; S.fx.push({ k: 'bolt', x0: pcx(p), y0: pcy(p), x1: q.dx, y1: q.dy, t: 0, life: 0.35 });
+        for (const e of foesOnLine(pcx(p), pcy(p), q.dx, q.dy, 0.8)) hit(S, p, e, 3, { kx: q.f * 9, ky: -7, stun: 0.6, big: true }, true);
+        FK.thud(false);
+      }
+      if (q.t > 0.3) S.seq = null;
+    },
+    ladder(p, dt, S, q) {   // SKY LADDER: four zigzag teleports up
+      S.target = PO.jump; S.rate = 80; S.airUp = true;
+      const n = Math.floor(q.t / 0.09);
+      if (n !== q.c && n < 4) {
+        q.c = n; const x0 = pcx(p), y0 = pcy(p), d = norm([(n % 2 ? -1 : 1) * q.f * 0.7, -1]);
+        travel(p, d[0], d[1], 2.6); S.selfMove = true; p.vx = 0; p.vy = -2; p.onGround = false;
+        S.fx.push({ k: 'bolt', x0, y0, x1: pcx(p), y1: pcy(p), t: 0, life: 0.2 }); S.fx.push({ k: 'ring', x: pcx(p), y: pcy(p), R: 1.6, c: C_BLITZ, t: 0, life: 0.25 });
+        for (const e of FK.within(pcx(p), pcy(p), 1.7)) hit(S, p, e, 1.8, { kx: sideOf(e, pcx(p)) * 3, ky: -9, stun: 0.4 }, true);
+        FK.noise({ dur: 0.05, cut: 4000 + n * 600, q: 2, vol: 0.1 });
+      }
+      if (q.t > 0.4) S.seq = null;
+    },
+    tbird(p, dt, S, q) {   // THUNDERBIRD: lightning wings carry foes up, then spike them
+      S.target = PO.rise; S.rate = 60; S.selfMove = true;
+      if (!q.carry) { q.carry = []; S.airUp = true; S.fx.push({ k: 'bigwings', x: pcx(p), y: pcy(p), c: C_BLITZ, t: 0, life: 0.6 }); FK.whoosh(true, true); }
+      if (q.t < 0.45) {
+        FK.moveX(p, q.f * 13 * dt); p.vx = q.f * 2; p.vy = -12; p.onGround = false;
+        if (Math.random() < 0.4) S.fx.push({ k: 'bolt', x0: pcx(p) - q.f * 0.3, y0: pcy(p), x1: pcx(p) - q.f * 1.6, y1: pcy(p) - 0.8 + Math.random() * 1.6, t: 0, life: 0.12 });
+        for (const e of FK.within(pcx(p) + q.f * 0.5, pcy(p), 1.5)) if (q.carry.indexOf(e) < 0) { q.carry.push(e); hit(S, p, e, 1.5, { kx: 0, ky: 0, stun: 0.8 }, true); }
+        for (const e of q.carry) nail(e, pcx(p) + q.f * 0.9, pcy(p) + 0.6);
+        return;
+      }
+      if (!q.done) { q.done = 1; for (const e of q.carry) if (!e.dead) hit(S, p, e, 4, { kx: q.f * 3, ky: 18, stun: 0.6, big: true, stop: 0.08 }, true); if (q.carry.length) FK.thud(true); p.vy = -3; }
+      if (q.t > 0.55) S.seq = null;
+    },
+    rod(p, dt, S, q) {   // LIGHTNING ROD: a bolt hits him on landing and arcs out to every foe near
+      S.target = PO.dive; S.rate = 70;
+      if (q.t < 0.05) { hang(p); return; }
+      p.vy = 32; p.vx = 0;
+      if (p.onGround || q.t > 1.2) {
+        const x = pcx(p), fy = p.y + p.h; FK.thud(true); FK.shake(12); FK.noise({ dur: 0.3, cut: 4000, cutEnd: 800, q: 2, vol: 0.2 });
+        S.fx.push({ k: 'bolt', x0: x + 0.3, y0: p.y - 9, x1: x, y1: pcy(p), t: 0, life: 0.35 });
+        for (const e of FK.within(x, pcy(p), 7)) { S.fx.push({ k: 'bolt', x0: x, y0: pcy(p), x1: ex(e), y1: ey(e), t: 0, life: 0.3 }); hit(S, p, e, 3.5, { kx: sideOf(e, x) * 6, ky: -9, stun: 0.7, big: true }, true); }
+        S.fx.push({ k: 'shock', x, y: fy, R: 2, c: C_BLITZ, t: 0, life: 0.35 });
+        S.seq = null;
+      }
+    },
+    ocrash(p, dt, S, q) {   // OVERLOAD CRASH: three impacts going forward, each bigger
+      S.target = PO.dive; S.rate = 70; S.rot = 0.5 * q.f; S.selfMove = true;
+      if (q.imp == null) { q.imp = 0; q.lastImp = -1; }
+      FK.moveX(p, q.f * 10 * dt); p.vx = q.f * 2; if (!q.imp) p.vy = 26;
+      if (p.onGround && q.t - q.lastImp > 0.12) {
+        q.imp++; q.lastImp = q.t; const R = 1.6 + q.imp * 0.5;
+        S.fx.push({ k: 'shock', x: pcx(p), y: p.y + p.h, R, c: C_BLITZ, t: 0, life: 0.35 }); S.fx.push({ k: 'bolt', x0: pcx(p) + 0.3, y0: p.y - 5, x1: pcx(p), y1: p.y + p.h, t: 0, life: 0.2 });
+        for (const e of FK.within(pcx(p), p.y + p.h - 0.4, R)) hit(S, p, e, 1.5 + q.imp, { kx: q.f * (3 + q.imp * 2), ky: -8 - q.imp * 2, stun: 0.5, big: q.imp === 3 }, true);
+        FK.thud(q.imp === 3); FK.shake(4 + q.imp * 3);
+        if (q.imp >= 3) { S.rot = 0; S.seq = null; return; }
+        p.vy = -9; p.onGround = false;
+      }
+      if (q.t > 1.6) { S.rot = 0; S.seq = null; }
+    },
+  });
+
+  // ------------------------------------------------------------------ what the moves leave in the world
+  const ET = {
+    burst(b, p, dt, S) {
+      if (b.t >= 0 && !b.done) {
+        b.done = 1;
+        const es = FK.foes().filter(e => Math.abs(ex(e) - b.x) < b.w / 2 + (e.w || 0.9) / 2 && e.y + (e.h || 0.9) > b.fy - b.h && e.y < b.fy + 0.2);
+        for (const e of es) hit(S, p, e, b.dmg, Object.assign({}, b.o, b.out ? { kx: sideOf(e, b.x) * b.out } : null), true);
+        if (b.st === 'rock' || b.st === 'print') { FK.thud(false); S.fx.push({ k: 'dust', x: b.x, y: b.fy, vx: 0, t: 0, life: 0.35, c: '#b8a690' }); }
+        else if (b.st === 'bolt') FK.noise({ dur: 0.08, cut: 4500, q: 2, vol: 0.1 });
+        else if (b.st === 'guillo') { FK.thud(true); FK.shake(16); S.fx.push({ k: 'shock', x: b.x, y: b.fy, R: 2.4, c: C_GOLD, t: 0, life: 0.45 }); }
+        else if (b.st === 'star') { FK.tone(1568, { dur: 0.08, vol: 0.05 }); S.fx.push({ k: 'ring', x: b.x, y: b.fy - 0.3, R: 1.1, c: C_GOLD, t: 0, life: 0.25 }); }
+        else FK.tone(b.st === 'aurora' ? 880 + b.x % 4 * 60 : 700, { dur: 0.08, vol: 0.05 });
+      }
+      return b.done && b.t > b.life;
+    },
+    skip(b, p, dt, S) {   // Skipping Stone
+      b.vy += 38 * dt; b.spin = (b.spin || 0) + dt * 20;
+      const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
+      if (FK.blocked(nx - 0.2, b.y - 0.2, 0.4, 0.3)) { S.fx.push({ k: 'ring', x: b.x, y: b.y, R: 0.6, c: CA, t: 0, life: 0.2 }); return true; }
+      b.x = nx; b.y = ny;
+      if (b.vy > 0 && FK.blocked(b.x - 0.1, b.y + 0.25, 0.2, 0.1)) {
+        b.y = Math.floor(b.y + 0.35) - 0.26; b.vy = -8.5; b.n--; b.hit.clear();
+        S.fx.push({ k: 'ring', x: b.x, y: b.y + 0.25, R: 1.1, c: CA, t: 0, life: 0.25 }); S.fx.push({ k: 'dust', x: b.x, y: b.y + 0.25, vx: 0, t: 0, life: 0.3 });
+        FK.tone(500 + b.n * 120, { dur: 0.06, vol: 0.07, type: 'square' });
+        for (const e of FK.within(b.x, b.y - 0.2, 1.3)) { b.hit.add(e); hit(S, p, e, 2, { kx: Math.sign(b.vx) * 2, ky: -11, stun: 0.5 }, true); }
+        if (b.n <= 0) return true;
+      }
+      for (const e of FK.within(b.x, b.y, 0.7)) if (!b.hit.has(e)) { b.hit.add(e); hit(S, p, e, 1, { kx: Math.sign(b.vx) * 4, ky: -3, stun: 0.3 }, true); }
+      return b.t > b.life;
+    },
+    disc(b, p, dt, S) {   // Siege Disc
+      const nx = b.x + b.vx * dt, fl = FK.floorAt(nx, b.fy - 0.8, 2);
+      if (fl == null || FK.blocked(nx - 0.1 + Math.sign(b.vx) * 0.6, b.fy - 1.4, 0.2, 1.0)) b.t = b.life; else { b.x = nx; b.fy = fl; }
+      b.rot = (b.rot || 0) + b.vx * dt / 0.75;
+      const n = Math.floor(b.t / 0.1);
+      if (n !== b.n) { b.n = n; for (const e of FK.within(b.x, b.fy - 0.75, 1.15)) hit(S, p, e, 0.7, { kx: 0, ky: -2, stun: 0.35 }, true); FK.noise({ dur: 0.06, cut: 600, q: 2, vol: 0.06 }); }
+      for (const e of FK.within(b.x, b.fy - 0.75, 1.3)) if (!e._noKnockback) e.x += b.vx * dt * 0.9;
+      if (b.t >= b.life) {
+        for (const e of FK.within(b.x, b.fy - 0.75, 2.2)) hit(S, p, e, 3.5, { kx: sideOf(e, b.x - Math.sign(b.vx)) * 9, ky: -9, stun: 0.6, big: true }, true);
+        S.fx.push({ k: 'shock', x: b.x, y: b.fy, R: 2.2, c: CA, t: 0, life: 0.4 }); S.fx.push({ k: 'ring', x: b.x, y: b.fy - 0.75, R: 2, c: CA, t: 0, life: 0.3 }); FK.thud(true);
+        return true;
+      }
+    },
+    halo(b, p, dt, S) {   // Halo: hangs overhead zapping, then drops back to him
+      b.spin = (b.spin || 0) + dt * 14;
+      if (b.t < 1.3) {
+        b.y += (b.y0 - b.y) * Math.min(1, dt * 10);
+        const n = Math.floor(b.t / 0.22);
+        if (n !== b.n) { b.n = n; let any = 0; for (const e of FK.within(b.x, b.y, 2.4)) { any = 1; hit(S, p, e, 1, { kx: sideOf(e, b.x) * 2, ky: -6, stun: 0.4 }, true); S.fx.push({ k: 'line', x0: b.x, y0: b.y, x1: ex(e), y1: ey(e), c: '#e8fbff', w: 0.18, t: 0, life: 0.15 }); } if (any) FK.tone(1500, { dur: 0.05, vol: 0.05 }); }
+        return false;
+      }
+      const dx = pcx(p) - b.x, dy = pcy(p) - b.y, d = Math.hypot(dx, dy) || 1;
+      if (d < 0.7) { FK.tone(1300, { dur: 0.08, vol: 0.07 }); return true; }
+      b.x += dx / d * 24 * dt; b.y += dy / d * 24 * dt;
+      for (const e of FK.within(b.x, b.y, 0.8)) if (!b.hit.has(e)) { b.hit.add(e); hit(S, p, e, 2, { kx: sideOf(e, b.x) * 3, ky: 8, stun: 0.5 }, true); }
+      return b.t > b.life;
+    },
+    lift(b, p, dt, S) {   // Sentinel Lift: hoisted, held, slammed
+      const u = FK.easeOut(Math.min(1, b.t / 0.25));
+      if (b.t < 0.8) { for (const o of b.es) if (!o.e.dead && !o.e._noKnockback) { o.e.y = o.y0 - 2.6 * u; o.e.vx = 0; o.e.vy = 0; o.e.stunTimer = Math.max(o.e.stunTimer || 0, 0.3); } return false; }
+      if (!b.done) {
+        b.done = 1; FK.thud(true); FK.shake(12);
+        for (const o of b.es) if (!o.e.dead) hit(S, p, o.e, b.dmg, { kx: 0, ky: 18, stun: 0.8, big: true, stop: 0.08 }, true);
+        S.fx.push({ k: 'shock', x: b.x, y: b.fy, R: 2.4, c: CA, t: 0, life: 0.45 });
+      }
+      return b.t > b.life;
+    },
+    shard(b, p, dt, S) {   // Shard Scatter: a crystal mine
+      if (b.t < 0.25) return false;
+      for (const e of FK.foes()) if (Math.abs(ex(e) - b.x) < 0.45 + (e.w || 0.9) / 2 && Math.abs(e.y + (e.h || 0.9) - b.fy) < 0.8) {
+        hit(S, p, e, 2.5, { kx: sideOf(e, b.x) * 2, ky: -12, stun: 0.9 }, true);
+        S.fx.push({ k: 'block', x: b.x, y: b.fy - 0.3, f: 1, t: 0, life: 0.3 }); FK.tone(2200, { dur: 0.08, vol: 0.08, slide: 1100 });
+        return true;
+      }
+      return b.t > b.life;
+    },
+    curve(b, p, dt, S) {   // Curveball
+      b.x += b.vx * dt; b.y = b.y0 + Math.sin(b.t * 11) * 1.3;
+      b.trail.push([b.x, b.y]); if (b.trail.length > 10) b.trail.shift();
+      if (FK.blocked(b.x - 0.15, b.y - 0.15, 0.3, 0.3)) return true;
+      for (const e of FK.within(b.x, b.y, 0.8)) if (!b.hit.has(e)) { b.hit.add(e); hit(S, p, e, 2.2, { kx: Math.sign(b.vx) * 6, ky: -4, stun: 0.5 }, true); FK.smack(false); }
+      return b.t > b.life;
+    },
+    tide(b, p, dt, S) {   // Tidal Shield: carries foes along
+      const nx = b.x + b.vx * dt, s = Math.sign(b.vx);
+      const wall = FK.blocked(nx + s * 0.4 - 0.1, b.y - 0.5, 0.2, 1.0);
+      if (!wall) b.x = nx;
+      for (const e of FK.foes()) if (Math.abs(ex(e) - b.x) < 0.9 + (e.w || 0.9) / 2 && Math.abs(ey(e) - b.y) < 1.9 && b.carry.indexOf(e) < 0) { b.carry.push(e); hit(S, p, e, 2, { kx: 0, ky: 0, stun: 0.7 }, true); }
+      for (const e of b.carry) if (!e.dead && !e._noKnockback) { e.x = b.x + s * 0.7 - (e.w || 0.9) / 2; e.vx = 0; e.vy = Math.min(e.vy || 0, 0); }
+      if (wall || b.t >= b.life) {
+        for (const e of b.carry) if (!e.dead) hit(S, p, e, wall ? 4.5 : 3, { kx: s * (wall ? -4 : 11), ky: -7, stun: 0.6, big: true }, true);
+        S.fx.push({ k: 'ring', x: b.x, y: b.y, R: 1.8, c: CA, t: 0, life: 0.3 }); FK.noise({ dur: 0.3, cut: 700, q: 1, vol: 0.15 });
+        return true;
+      }
+    },
+    drop(b, p, dt, S) {   // Spring Shield: falls on what is below
+      b.vy += 45 * dt; b.y += b.vy * dt; b.spin = (b.spin || 0) + dt * 12;
+      for (const e of FK.within(b.x, b.y, 0.8)) if (!b.hit.has(e)) { b.hit.add(e); hit(S, p, e, 2.5, { kx: 0, ky: 10, stun: 0.5 }, true); FK.smack(false); }
+      if (FK.blocked(b.x - 0.2, b.y + 0.2, 0.4, 0.15)) {
+        for (const e of FK.within(b.x, b.y - 0.2, 1.5)) if (!b.hit.has(e)) hit(S, p, e, 1.5, { kx: sideOf(e, b.x) * 4, ky: -8, stun: 0.4 }, true);
+        S.fx.push({ k: 'shock', x: b.x, y: Math.floor(b.y + 0.35), R: 1.3, c: CA, t: 0, life: 0.3 }); FK.thud(false);
+        return true;
+      }
+      return b.t > b.life;
+    },
+    field(b, p, dt, S) {   // Stasis Field: slow motion inside
+      if (b.t < 0.2) { const u = FK.easeOut(b.t / 0.2); b.x = b.x0 + (b.x1 - b.x0) * u; b.y = b.y0 + (b.y1 - b.y0) * u - Math.sin(u * Math.PI) * 0.6; return false; }
+      const n = Math.floor(b.t / 0.35);
+      for (const e of FK.within(b.x, b.y, b.R)) if (!e._noKnockback) { e.vx = (e.vx || 0) * Math.pow(0.02, dt); e.vy = Math.min((e.vy || 0) * Math.pow(0.05, dt), 1.5); }
+      if (n !== b.n) { b.n = n; for (const e of FK.within(b.x, b.y, b.R)) hit(S, p, e, 1, { kx: 0, ky: -1, stun: 0.35 }, true); }
+      if (b.t >= b.life) { S.fx.push({ k: 'ring', x: b.x, y: b.y, R: b.R, c: CA, t: 0, life: 0.3 }); FK.tone(1800, { dur: 0.1, vol: 0.06 }); return true; }
+    },
+    orbital(b, p, dt, S) {   // Orbital Drop: the target follows the foe, then the shield lands
+      if (b.t < 0.75 && b.e && !b.e.dead) { b.x += (ex(b.e) - b.x) * Math.min(1, dt * 10); const f = FK.floorAt(b.x, ey(b.e) - 0.5, 8); if (f != null) b.fy = f; }
+      if (b.t >= 0.9 && !b.done) {
+        b.done = 1; FK.thud(true); FK.shake(14); FK.hitstop(0.05);
+        S.fx.push({ k: 'shock', x: b.x, y: b.fy, R: 2.6, c: CA, t: 0, life: 0.5 }); S.fx.push({ k: 'imprint', x: b.x, y: b.fy, t: 0, life: 0.7 });
+        for (const e of FK.within(b.x, b.fy - 0.6, 2.3)) hit(S, p, e, b.dmg, { kx: sideOf(e, b.x) * 6, ky: -12, stun: 0.8, big: true, stop: 0.1 }, true);
+      }
+      return b.t > b.life;
+    },
+    bouncer(b, p, dt, S) {   // Ricochet Dive
+      b.spin = (b.spin || 0) + dt * 18;
+      if (b.st === 'down') {
+        b.y += b.vy * dt;
+        for (const e of FK.within(b.x, b.y, 0.8)) if (!b.hit.has(e)) { b.hit.add(e); hit(S, p, e, 2, { kx: 0, ky: 10, stun: 0.5 }, true); FK.smack(false); }
+        if (FK.blocked(b.x - 0.2, b.y + 0.2, 0.4, 0.15)) { b.st = 'up'; b.hit.clear(); S.fx.push({ k: 'ring', x: b.x, y: b.y + 0.2, R: 1.2, c: CA, t: 0, life: 0.25 }); FK.tone(800, { dur: 0.08, vol: 0.1, type: 'square' }); }
+        return b.y > p.y + 22;
+      }
+      const dx = pcx(p) - b.x, dy = pcy(p) - b.y, d = Math.hypot(dx, dy) || 1;
+      if (d < 0.8) { gainHype(S, 4); FK.tone(1300, { dur: 0.08, vol: 0.07 }); return true; }
+      b.x += dx / d * 26 * dt; b.y += dy / d * 26 * dt;
+      for (const e of FK.within(b.x, b.y, 0.8)) if (!b.hit.has(e)) { b.hit.add(e); hit(S, p, e, 2, { kx: sideOf(e, b.x) * 2, ky: -12, stun: 0.5 }, true); FK.smack(false); }
+      return b.t > b.life;
+    },
+    homer(b, p, dt, S) {   // Blade Storm: circles him, then hunts the nearest foe
+      if (b.t < b.go) { const a = b.a + b.t * 6; b.x = pcx(p) + Math.cos(a) * 1.9; b.y = pcy(p) + Math.sin(a) * 1.4; b.ang = a + Math.PI / 2; return false; }
+      if (!b.vx && !b.vy) { const e = nearestFoe(p, 12); const dx = e ? ex(e) - b.x : Math.cos(b.a), dy = e ? ey(e) - b.y : Math.sin(b.a), d = Math.hypot(dx, dy) || 1; b.e = e; b.vx = dx / d * 24; b.vy = dy / d * 24; FK.noise({ dur: 0.03, cut: 6000, q: 3, vol: 0.05 }); }
+      if (b.e && !b.e.dead) { const dx = ex(b.e) - b.x, dy = ey(b.e) - b.y, d = Math.hypot(dx, dy) || 1; b.vx += (dx / d * 24 - b.vx) * Math.min(1, dt * 8); b.vy += (dy / d * 24 - b.vy) * Math.min(1, dt * 8); }
+      b.x += b.vx * dt; b.y += b.vy * dt; b.ang = Math.atan2(b.vy, b.vx);
+      if (FK.blocked(b.x - 0.08, b.y - 0.08, 0.16, 0.16)) return true;
+      for (const e of FK.within(b.x, b.y, 0.6)) { hit(S, p, e, 2, { kx: Math.sign(b.vx) * 4, ky: -4, stun: 0.35 }, true); S.fx.push({ k: 'ring', x: b.x, y: b.y, R: 0.5, c: C_GOLD, t: 0, life: 0.15 }); return true; }
+      return b.t > b.life;
+    },
+    parade(b, p, dt, S) {   // Phantom Parade: one golden copy
+      if (b.t < 0) return false;
+      if (!b.go) { b.go = 1; FK.whoosh(false, b.last); }
+      b.x += b.vx * dt;
+      if (FK.blocked(b.x - 0.1, b.y - 0.3, 0.2, 0.6)) return true;
+      for (const e of FK.within(b.x, b.y, 1.1)) if (!b.hit.has(e)) { b.hit.add(e); hit(S, p, e, b.last ? 3 : 1.8, b.last ? { kx: b.f * 10, ky: -9, stun: 0.6, big: true } : { kx: b.f * 4, ky: -5, stun: 0.45 }, true); S.fx.push({ k: 'x', x: ex(e), y: ey(e), c: C_GOLD, t: 0, life: 0.2 }); }
+      return b.t > b.life;
+    },
+    grow(b, p, dt, S) {   // Sky Splitter: grows as it flies
+      b.x += b.vx * dt; b.s = 1 + b.t * 2.6;
+      if (FK.blocked(b.x - 0.1, b.y - 0.1, 0.2, 0.2)) return true;
+      for (const e of FK.within(b.x, b.y, 0.45 * b.s + 0.2)) if (!b.hit.has(e)) { b.hit.add(e); hit(S, p, e, 2 + b.t * 5, { kx: Math.sign(b.vx) * (5 + b.t * 8), ky: -6, stun: 0.5, big: b.t > 0.4 }, true); }
+      return b.t > b.life;
+    },
+    glyph(b, p, dt, S) {   // Seal of Light
+      const inside = FK.foes().filter(e => Math.abs(ex(e) - b.x) < b.R && Math.abs(e.y + (e.h || 0.9) - b.fy) < 1.6);
+      for (const e of inside) { e.stunTimer = Math.max(e.stunTimer || 0, 0.25); if (!e._noKnockback) e.vx = (e.vx || 0) * 0.5; }
+      const n = Math.floor(b.t / 0.5); if (n !== b.n && b.t < 2) { b.n = n; for (const e of inside) hit(S, p, e, 1, { kx: 0, ky: -2, stun: 0.4 }, true); FK.tone(1046 + n * 130, { dur: 0.06, vol: 0.05 }); }
+      if (b.t >= 2) {
+        for (const e of inside) hit(S, p, e, 4, { kx: sideOf(e, b.x) * 4, ky: -14, stun: 0.6, big: true }, true);
+        S.fx.push({ k: 'shock', x: b.x, y: b.fy, R: b.R, c: C_GOLD, t: 0, life: 0.5 }); FK.thud(true);
+        return true;
+      }
+    },
+    stars(b, p, dt, S) {   // Constellation
+      for (const e of b.es) if (!e.dead && !e._noKnockback && b.t < 0.6) { e.vx = 0; e.vy = 0; }
+      if (b.t >= 0.6 && !b.done) {
+        b.done = 1; FK.thud(false); FK.shake(10);
+        for (const e of b.es) if (!e.dead) { hit(S, p, e, 4 + b.es.length * 0.4, { kx: 0, ky: -11, stun: 0.7, big: true }, true); S.fx.push({ k: 'flash', x: ex(e), y: ey(e), R: 1.2, c: C_GOLD, t: 0, life: 0.25 }); }
+      }
+      return b.t > b.life;
+    },
+    moon(b, p, dt, S) {   // Twin Moons: out, then back to him
+      b.ang = (b.ang || 0) + dt * 18;
+      if (b.t < 0.42) { b.x += b.vx * dt; b.vx *= Math.pow(0.15, dt); if (FK.blocked(b.x - 0.1, b.y - 0.1, 0.2, 0.2)) b.t = 0.42; }
+      else {
+        if (!b.back) { b.back = 1; b.hit.clear(); }
+        const dx = pcx(p) - b.x, dy = pcy(p) - b.y, d = Math.hypot(dx, dy) || 1;
+        if (d < 0.8) return true;
+        b.x += dx / d * 22 * dt; b.y += dy / d * 22 * dt;
+      }
+      for (const e of FK.within(b.x, b.y, 0.95)) if (!b.hit.has(e)) { b.hit.add(e); hit(S, p, e, 2.5, { kx: sideOf(e, pcx(p)) * 5, ky: -6, stun: 0.5 }, true); }
+      return b.t > b.life;
+    },
+    feather(b, p, dt, S) {   // Wings of Light: a falling feather of light
+      b.y += b.vy * dt; b.x += Math.sin(b.t * 9 + b.ph) * 2 * dt;
+      if (FK.blocked(b.x - 0.1, b.y, 0.2, 0.15)) return true;
+      for (const e of FK.within(b.x, b.y, 0.6)) { hit(S, p, e, 1.5, { kx: 0, ky: 6, stun: 0.35 }, true); return true; }
+      return b.t > b.life;
+    },
+    sun(b, p, dt, S) {   // Solar Flare: three pulses
+      const n = Math.floor(b.t / 0.3);
+      for (const e of FK.within(b.x, b.y, 4.2)) if (!e._noKnockback) { e.x += (b.x - ex(e)) * Math.min(1, dt * 1.5); e.y += (b.y - ey(e)) * Math.min(1, dt * 1.5); }
+      if (n !== b.n && n >= 1 && n <= 3) {
+        b.n = n; const last = n === 3;
+        for (const e of FK.within(b.x, b.y, 4.2)) hit(S, p, e, last ? 3.5 : 2, last ? { kx: sideOf(e, b.x) * 9, ky: -8, stun: 0.6, big: true } : { kx: 0, ky: -3, stun: 0.45 }, true);
+        S.fx.push({ k: 'ring', x: b.x, y: b.y, R: 4.2, c: C_GOLD2, t: 0, life: 0.3 }); FK.tone(440 * n, { dur: 0.15, vol: 0.08, type: 'sawtooth' });
+      }
+      return b.t > b.life;
+    },
+    phalanx(b, p, dt, S) {   // Phalanx: three shields marching
+      const s = Math.sign(b.vx), nx = b.x + b.vx * dt, wall = FK.blocked(nx + s * 0.4 - 0.1, b.fy - 2.6, 0.2, 2.4);
+      if (!wall) b.x = nx;
+      for (const e of FK.foes()) if (Math.abs(ex(e) - b.x) < 0.7 + (e.w || 0.9) / 2 && ey(e) > b.fy - 3.2 && ey(e) < b.fy + 0.3) {
+        if (b.carry.indexOf(e) < 0) { b.carry.push(e); hit(S, p, e, 1.5, { kx: 0, ky: 0, stun: 0.6 }, true); FK.thud(false); }
+        if (!e._noKnockback) { e.x = s > 0 ? b.x + 0.6 : b.x - 0.6 - (e.w || 0.9); e.vx = 0; }
+      }
+      if (wall || b.t >= b.life) { for (const e of b.carry) if (!e.dead) hit(S, p, e, wall ? 4 : 2.5, { kx: s * (wall ? -4 : 10), ky: -7, stun: 0.6, big: true }, true); FK.thud(wall); return true; }
+    },
+    ringwave(b, p, dt, S) {   // Great Bell / Aftershock: a ring that hits what it passes
+      if (b.t < 0) return false;
+      if (!b.rung) { b.rung = 1; if (b.floor) { FK.thud(false); FK.shake(6); } else { FK.tone(392, { dur: 0.7, vol: 0.12, type: 'sine' }); FK.tone(784, { dur: 0.5, vol: 0.05, type: 'sine' }); } }
+      b.R = b.t * b.sp;
+      for (const e of FK.foes()) {
+        if (b.hit.has(e)) continue;
+        const d = b.floor ? Math.abs(ex(e) - b.x) : Math.hypot(ex(e) - b.x, ey(e) - b.y);
+        if (b.floor && Math.abs(e.y + (e.h || 0.9) - b.y) > 1.2) continue;
+        if (d < b.R + 0.3) { b.hit.add(e); hit(S, p, e, b.dmg, Object.assign({ kx: sideOf(e, b.x) * b.out, ky: -4 }, b.o), true); }
+      }
+      return b.R > b.max;
+    },
+    lure(b, p, dt, S) {   // Magnet Lure
+      if (b.st === 'out') {
+        b.x += b.vx * dt; b.d += Math.abs(b.vx) * dt;
+        if (b.d > 9 || FK.blocked(b.x - 0.2, b.y - 0.2, 0.4, 0.4)) { b.st = 'mag'; b.t0 = b.t; FK.tone(220, { dur: 0.3, vol: 0.12, type: 'square', slide: 110 }); }
+        return false;
+      }
+      if (b.st === 'mag') {
+        for (const e of FK.within(b.x, b.y, 3.2)) if (b.held.indexOf(e) < 0) { b.held.push(e); hit(S, p, e, 1, { kx: 0, ky: 0, stun: 1.0 }, true); }
+        for (const e of b.held) if (!e.dead && !e._noKnockback) { e.x += (b.x - ex(e)) * Math.min(1, dt * 10); e.y += (b.y - ey(e)) * Math.min(1, dt * 10); e.vx = 0; e.vy = 0; }
+        if (b.t - b.t0 > 0.3) b.st = 'back';
+        return false;
+      }
+      const dx = pcx(p) - b.x, dy = pcy(p) - b.y, d = Math.hypot(dx, dy) || 1;
+      b.held.forEach((e, i) => { if (!e.dead) nail(e, b.x + Math.cos(i * 2) * 0.4, b.y + Math.sin(i * 2) * 0.4); });
+      if (d < 1.4 || b.t > b.life) { for (const e of b.held) if (!e.dead) hit(S, p, e, 3.5, { kx: -Math.sign(dx || 1) * 8, ky: -8, stun: 0.6, big: true }, true); FK.thud(false); return true; }
+      b.x += dx / d * 18 * dt; b.y += dy / d * 18 * dt;
+    },
+    tower(b, p, dt, S) {   // Watchtower: stands (keeps foes back), then topples forward
+      if (b.t < 0.9) {
+        for (const e of FK.foes()) if (Math.abs(ex(e) - b.x) < 0.5 + (e.w || 0.9) / 2 && ey(e) > b.fy - 3.4 && ey(e) < b.fy + 0.3) { if (!b.hit.has(e)) { b.hit.add(e); hit(S, p, e, 2, { kx: b.f * 8, ky: -5, stun: 0.5 }, true); } if (!e._noKnockback) { e.x = b.x + b.f * 0.6 + (b.f < 0 ? -(e.w || 0.9) : 0); e.vx = b.f * 3; } }
+        return false;
+      }
+      b.ang = Math.min(Math.PI / 2, (b.t - 0.9) * (b.t - 0.9) * 9);
+      if (b.ang >= Math.PI / 2 && !b.done) {
+        b.done = 1; FK.thud(true); FK.shake(14);
+        S.fx.push({ k: 'shock', x: b.x + b.f * 2, y: b.fy, R: 2.6, c: CA, t: 0, life: 0.45 });
+        for (const e of FK.foes()) { const d = (ex(e) - b.x) * b.f; if (d > -0.3 && d < 4.2 && Math.abs(e.y + (e.h || 0.9) - b.fy) < 1.5) hit(S, p, e, 5, { kx: b.f * 4, ky: 8, stun: 1.0, big: true, stop: 0.1 }, true); }
+      }
+      return b.t > b.life;
+    },
+    sats(b, p, dt, S) {   // Satellites
+      for (let i = 0; i < 4; i++) {
+        const a = b.t * 5 + i * Math.PI / 2, sx = pcx(p) + Math.cos(a) * 1.9, sy = pcy(p) + Math.sin(a) * 1.5;
+        for (const e of FK.within(sx, sy, 0.75)) { const l = b.last.get(e); if (l == null || b.t - l > 0.3) { b.last.set(e, b.t); hit(S, p, e, 1.2, { kx: sideOf(e, pcx(p)) * 7, ky: -5, stun: 0.4 }, true); FK.tone(1100, { dur: 0.04, vol: 0.06, type: 'square' }); } }
+      }
+      b.px = pcx(p); b.py = pcy(p);
+      return b.t > b.life;
+    },
+    xs(b, p, dt, S) {   // X-Guard: one shield on a curve
+      const u = Math.min(1, b.t / b.life), m = 1 - u;
+      b.x = m * m * b.x0 + 2 * m * u * (b.x0 + b.x1) / 2 + u * u * b.x1; b.y = m * m * b.y0 + 2 * m * u * b.cy + u * u * b.y1;
+      for (const e of FK.within(b.x, b.y, 0.8)) if (!b.hit.has(e)) { b.hit.add(e); hit(S, p, e, 1.5, { kx: b.f * 3, ky: -3, stun: 0.5 }, true); }
+      if (u >= 1) {
+        if (b.main) { FK.thud(true); FK.shake(10); S.fx.push({ k: 'flash', x: b.x, y: b.y, R: 1.8, c: '#e8fbff', t: 0, life: 0.25 }); S.fx.push({ k: 'ring', x: b.x, y: b.y, R: 2.2, c: CA, t: 0, life: 0.35 }); for (const e of FK.within(b.x, b.y, 2.2)) hit(S, p, e, 5, { kx: b.f * 9, ky: -9, stun: 0.7, big: true, stop: 0.08 }, true); }
+        return true;
+      }
+    },
+    fall(b, p, dt, S) {   // Shield Meteors: one falling shield
+      if (b.t < 0) return false;
+      b.vy += 30 * dt; b.y += b.vy * dt; b.spin = (b.spin || 0) + dt * 10;
+      for (const e of FK.within(b.x, b.y, 0.8)) if (!b.hit.has(e)) { b.hit.add(e); hit(S, p, e, 2, { kx: 0, ky: 10, stun: 0.5 }, true); }
+      if (FK.blocked(b.x - 0.25, b.y + 0.3, 0.5, 0.15)) {
+        const fy = Math.floor(b.y + 0.45); S.fx.push({ k: 'shock', x: b.x, y: fy, R: 1.4, c: CA, t: 0, life: 0.35 }); FK.thud(false);
+        for (const e of FK.within(b.x, fy - 0.5, 1.4)) if (!b.hit.has(e)) hit(S, p, e, 2, { kx: sideOf(e, b.x) * 4, ky: -9, stun: 0.5 }, true);
+        return true;
+      }
+      return b.t > b.life;
+    },
+    cage(b, p, dt, S) {   // Lightning Cage
+      const e = b.e; if (!e || e.dead) return true;
+      nail(e, b.cx, b.cy); e.stunTimer = Math.max(e.stunTimer || 0, 0.3);
+      if (b.t >= 0.8 && !b.done) { b.done = 1; hit(S, p, e, 6, { kx: 0, ky: -11, stun: 0.8, big: true, stop: 0.12 }, true); FK.thud(true); FK.noise({ dur: 0.3, cut: 5000, cutEnd: 600, q: 2, vol: 0.2 }); return true; }
+    },
+    crack(b, p, dt, S) {   // Fault Line: a crack of lightning along the floor
+      const nx = b.x + b.vx * dt, fl = FK.floorAt(nx, b.fy - 0.8, 2);
+      if (fl == null || Math.abs(fl - b.fy) > 1.1 || FK.blocked(nx - 0.1, b.fy - 0.9, 0.2, 0.6)) return true;
+      b.x = nx; b.fy = fl; b.pts.push([b.x, b.fy]); if (b.pts.length > 40) b.pts.shift();
+      for (const e of FK.foes()) if (!b.hit.has(e) && Math.abs(ex(e) - b.x) < 0.6 + (e.w || 0.9) / 2 && Math.abs(e.y + (e.h || 0.9) - b.fy) < 1.2) {
+        b.hit.add(e); hit(S, p, e, 3, { kx: Math.sign(b.vx) * 2, ky: -14, stun: 0.6 }, true);
+        S.fx.push({ k: 'bolt', x0: ex(e), y0: b.fy, x1: ex(e) + 0.2, y1: e.y - 1, t: 0, life: 0.25 }); FK.noise({ dur: 0.06, cut: 5000, q: 2, vol: 0.12 });
+      }
+      return b.t > b.life;
+    },
+  };
+  function stepEnts(p, dt, S) {
+    let away = false;
+    for (let i = S.ents.length - 1; i >= 0; i--) {
+      const b = S.ents[i]; b.t += dt;
+      let done = false; try { done = ET[b.k] ? ET[b.k](b, p, dt, S) : true; } catch (err) { done = true; if (window.__fkDebug) throw err; }
+      if (done || b.t > b.life + 1) S.ents.splice(i, 1); else if (b.sh) away = true;
+    }
+    S.away = away;
+  }
+
+  // ------------------------------------------------------------------ drawing what the new moves leave in the world
+  function boltLine(ctx, x0, y0, x1, y1, a, T, seed, col) {
+    for (const [w, c] of [[6, col || C_BLITZ], [2, '#ffffff']]) {
+      ctx.beginPath(); ctx.moveTo(x0, y0);
+      for (let i = 1; i < 7; i++) { const u = i / 7, j = Math.sin(i * 12.9 + seed * 3) * 0.5 * T * 0.5; ctx.lineTo(x0 + (x1 - x0) * u + j, y0 + (y1 - y0) * u - j * 0.4); }
+      ctx.lineTo(x1, y1); FK.glow(ctx, c, a); ctx.lineWidth = w * a + 1; ctx.stroke();
+    }
+  }
+  function spunShield(ctx, x, y, r, spin, t, alpha) {   // the Aegis seen spinning (squashed by its turn)
+    ctx.save(); ctx.translate(x, y); ctx.scale(Math.abs(Math.cos(spin || 0)) * 0.7 + 0.3, 1);
+    if (alpha != null) { ctx.globalAlpha = alpha; }
+    shield(ctx, 0, 0, r, t, true, false); ctx.restore();
+  }
+  function ghostShield(ctx, x, y, r, a) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); FK.glow(ctx, CA, 0.35 * a); ctx.fill(); ctx.beginPath(); ctx.arc(x, y, r * 0.85, 0, Math.PI * 2); FK.glow(ctx, '#e8fbff', 0.8 * a); ctx.lineWidth = 2; ctx.stroke(); FK.star(ctx, x, y, r * 0.45, -Math.PI / 2, '#e8fbff', 0.7 * a, 5); }
+  const ED = {
+    burst(ctx, V, b, T, now) {
+      const x = V.SX(b.x), y = V.SY(b.fy);
+      if (b.t < 0) {
+        const u = 1 + b.t / Math.max(0.01, b.delay || 0.2);
+        if (b.st === 'star') { const yy = y - (1 - u) * T * 8; FK.taper(ctx, [[x, yy], [x - T * 0.6, yy - T * 1.8]], T * 0.25, C_GOLD, 0.9); FK.star(ctx, x, yy, T * 0.35, now * 6, '#fff6c8', 1, 5); }
+        else if (b.st === 'guillo') {
+          const yy = y - (1 - u) * T * 10, L = T * 3.2;
+          ctx.save(); FK.glow(ctx, C_GOLD, 0.9); ctx.fillRect(x - T * 0.8, yy - L, T * 1.6, L); FK.glow(ctx, '#ffffff', 0.9); ctx.fillRect(x - T * 0.8, yy - T * 0.18, T * 1.6, T * 0.18); ctx.restore();
+          ctx.beginPath(); ctx.ellipse(x, y, T * 0.9 * u, T * 0.18, 0, 0, Math.PI * 2); FK.glow(ctx, C_GOLD, 0.4 * u); ctx.fill();
+        } else { ctx.beginPath(); ctx.moveTo(x - T * b.w * 0.4, y - 1); ctx.lineTo(x + T * b.w * 0.4, y - 1); FK.glow(ctx, b.st === 'bolt' ? C_BLITZ : b.st === 'sword' ? C_GOLD : b.st === 'aurora' ? '#9dffc8' : b.st === 'print' ? CA : '#c9a37a', 0.35 + 0.4 * u); ctx.lineWidth = 3; ctx.stroke(); }
+        return;
+      }
+      const v = Math.min(1, b.t / b.life), a = 1 - v, rise = Math.sin(Math.min(1, v * 3) * Math.PI / 2);
+      if (b.st === 'rock') {
+        const h = T * b.h * rise, w = T * b.w * 0.45;
+        ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x - w * 0.2, y - h); ctx.lineTo(x + w * 0.35, y - h * 0.8); ctx.lineTo(x + w, y); ctx.closePath(); FK.solid(ctx, '#7d6b58', a); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(x - w * 0.2, y - h); ctx.lineTo(x + w * 0.35, y - h * 0.8); FK.solid(ctx, '#c9b59a', a); ctx.lineWidth = 2; ctx.stroke();
+      } else if (b.st === 'sword') {
+        const h = T * b.h * rise;
+        FK.glow(ctx, C_GOLD, a); ctx.fillRect(x - T * 0.16, y - h, T * 0.32, h); FK.glow(ctx, '#ffffff', a); ctx.fillRect(x - T * 0.06, y - h, T * 0.12, h);
+        ctx.beginPath(); ctx.moveTo(x - T * 0.16, y - h); ctx.lineTo(x, y - h - T * 0.35); ctx.lineTo(x + T * 0.16, y - h); FK.glow(ctx, C_GOLD, a); ctx.fill();
+      } else if (b.st === 'aurora') {
+        const h = T * b.h * Math.min(1, v * 4), w = T * b.w * 0.5, g = ctx.createLinearGradient(0, y, 0, y - h);
+        g.addColorStop(0, 'rgba(157,255,200,0.9)'); g.addColorStop(0.5, 'rgba(124,219,255,0.6)'); g.addColorStop(1, 'rgba(255,157,226,0)');
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; ctx.fillStyle = g; ctx.fillRect(x - w * (0.8 + 0.2 * Math.sin(now * 9 + b.x)), y - h, w * 2, h);
+      } else if (b.st === 'bolt') boltLine(ctx, x + T * 0.4, y - T * b.h * 2, x, y, a, T, b.x);
+      else if (b.st === 'star') { FK.star(ctx, x, y - T * 0.4, T * (0.6 + v), v * 3, C_GOLD, a, 5); ctx.beginPath(); ctx.arc(x, y - T * 0.4, T * (0.4 + v * 1.2), 0, Math.PI * 2); FK.glow(ctx, '#fff6c8', a * 0.5); ctx.fill(); }
+      else if (b.st === 'guillo') { const L = T * 3.2; FK.glow(ctx, C_GOLD, a); ctx.fillRect(x - T * 0.8, y - L + T * 0.5, T * 1.6, L - T * 0.5); }
+      else if (b.st === 'print') { ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.28); shield(ctx, 0, 0, T * b.w * 0.42 * (0.8 + v * 0.3), now, true, false); ctx.restore(); ctx.beginPath(); ctx.ellipse(x, y, T * b.w * 0.5 * (0.6 + v), T * 0.4, 0, 0, Math.PI * 2); FK.glow(ctx, CA, a); ctx.lineWidth = 3; ctx.stroke(); }
+    },
+    skip(ctx, V, b, T, now) { spunShield(ctx, V.SX(b.x), V.SY(b.y), T * 0.32, b.spin, now); },
+    disc(ctx, V, b, T, now) {
+      const x = V.SX(b.x), y = V.SY(b.fy) - T * 0.75, r = T * 0.75;
+      shield(ctx, x, y, r, now, true, false);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(b.rot || 0); FK.solid(ctx, '#e3e8f5', 0.9); ctx.lineWidth = 3;
+      for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.moveTo(-r * 0.85, 0); ctx.lineTo(r * 0.85, 0); ctx.stroke(); }
+      for (let i = 0; i < 10; i++) { const an = i * Math.PI / 5; ctx.beginPath(); ctx.moveTo(Math.cos(an) * r, Math.sin(an) * r); ctx.lineTo(Math.cos(an + 0.15) * r * 1.18, Math.sin(an + 0.15) * r * 1.18); ctx.lineTo(Math.cos(an + 0.3) * r, Math.sin(an + 0.3) * r); ctx.fill(); }
+      ctx.restore();
+    },
+    halo(ctx, V, b, T, now) {
+      const x = V.SX(b.x), y = V.SY(b.y);
+      ctx.beginPath(); ctx.ellipse(x, y, T * 1.2, T * 0.35, 0, 0, Math.PI * 2); FK.glow(ctx, '#fff6c8', 0.7 + 0.2 * Math.sin(now * 12)); ctx.lineWidth = 4; ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y, T * 2.4, 0, Math.PI * 2); FK.glow(ctx, CA, 0.12); ctx.fill();
+      spunShield(ctx, x, y, T * 0.4, b.spin, now);
+    },
+    lift(ctx, V, b, T) {
+      const x = V.SX(b.x), y = V.SY(b.fy), a = b.t < 0.8 ? 0.6 : Math.max(0, 1 - (b.t - 0.8) / 0.3), h = T * 5.5;
+      const g = ctx.createLinearGradient(0, y, 0, y - h); g.addColorStop(0, 'rgba(124,219,255,0.6)'); g.addColorStop(1, 'rgba(124,219,255,0)');
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; ctx.fillStyle = g; ctx.fillRect(x - T * 1.7, y - h, T * 3.4, h);
+      for (let i = 0; i < 4; i++) { const yy = y - ((b.t * 3 + i / 4) % 1) * h; ctx.beginPath(); ctx.moveTo(x - T * 0.4, yy + T * 0.3); ctx.lineTo(x, yy); ctx.lineTo(x + T * 0.4, yy + T * 0.3); FK.glow(ctx, '#e8fbff', a * 0.8); ctx.lineWidth = 2; ctx.stroke(); }
+    },
+    shard(ctx, V, b, T, now) {
+      let x = V.SX(b.x), y = V.SY(b.fy) - T * 0.25;
+      if (b.t < 0.25) { const u = b.t / 0.25; x = V.SX(b.x0 + (b.x - b.x0) * u); y = V.SY(b.y0 + (b.fy - 0.25 - b.y0) * u - Math.sin(u * Math.PI) * 1.5); }
+      const blink = b.t > 0.25 && Math.sin(now * 8 + b.i) > 0.6;
+      ctx.beginPath(); ctx.moveTo(x, y - T * 0.32); ctx.lineTo(x + T * 0.16, y); ctx.lineTo(x, y + T * 0.22); ctx.lineTo(x - T * 0.16, y); ctx.closePath(); FK.glow(ctx, blink ? '#ffffff' : '#a8ecff', 0.95); ctx.fill();
+    },
+    curve(ctx, V, b, T, now) {
+      const pts = (b.trail || []).slice().reverse().map(q => [V.SX(q[0]), V.SY(q[1])]);
+      if (pts.length > 1) FK.taper(ctx, pts, T * 0.3, CA, 0.6, false);
+      ghostShield(ctx, V.SX(b.x), V.SY(b.y), T * 0.4, 1);
+    },
+    tide(ctx, V, b, T, now) {
+      const x = V.SX(b.x), y = V.SY(b.y), s = Math.sign(b.vx) || 1, h = T * 1.9, a = Math.min(1, (b.life - b.t) * 5);
+      ctx.beginPath(); ctx.moveTo(x - s * T * 1.2, y + h); ctx.quadraticCurveTo(x + s * T * 0.9, y + h * 0.2, x + s * T * 0.3, y - h); ctx.quadraticCurveTo(x - s * T * 0.1, y, x - s * T * 1.2, y + h);
+      FK.glow(ctx, CA, 0.55 * a); ctx.fill(); FK.glow(ctx, '#ffffff', 0.85 * a); ctx.lineWidth = 3; ctx.stroke();
+      for (let i = 0; i < 5; i++) { const yy = y - h + i * h * 0.45, xx = x + s * T * (0.3 + Math.sin(now * 14 + i) * 0.15); ctx.beginPath(); ctx.arc(xx, yy, T * 0.1, 0, Math.PI * 2); FK.glow(ctx, '#ffffff', 0.7 * a); ctx.fill(); }
+    },
+    drop(ctx, V, b, T, now) { spunShield(ctx, V.SX(b.x), V.SY(b.y), T * 0.38, b.spin, now); },
+    bouncer(ctx, V, b, T, now) { const x = V.SX(b.x), y = V.SY(b.y); FK.taper(ctx, [[x, y], [x, y + (b.st === 'down' ? -T : T)]], T * 0.25, CA, 0.5, false); spunShield(ctx, x, y, T * 0.4, b.spin, now); },
+    fall(ctx, V, b, T, now) { if (b.t < 0) return; const x = V.SX(b.x), y = V.SY(b.y); FK.taper(ctx, [[x, y], [x, y - T * 1.4]], T * 0.35, CA, 0.6, false); spunShield(ctx, x, y, T * 0.45, b.spin, now); },
+    xs(ctx, V, b, T, now) { spunShield(ctx, V.SX(b.x), V.SY(b.y), T * 0.4, b.t * 20, now); },
+    lure(ctx, V, b, T, now) {
+      const x = V.SX(b.x), y = V.SY(b.y);
+      if (b.st !== 'out') for (let i = 0; i < 3; i++) { const r = T * (0.6 + ((now * 2 + i / 3) % 1) * 2.6); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); FK.glow(ctx, '#ff6b6b', 0.4 * (1 - r / (T * 3.2))); ctx.lineWidth = 2; ctx.stroke(); }
+      spunShield(ctx, x, y, T * 0.42, now * 18, now);
+    },
+    field(ctx, V, b, T, now) {
+      const x = V.SX(b.x), y = V.SY(b.y), open = b.t > 0.2, R = open ? T * b.R * Math.min(1, (b.t - 0.2) * 6) : T * 0.4, a = Math.min(1, (b.life - b.t) * 4);
+      if (open) {
+        const g = ctx.createRadialGradient(x, y, R * 0.2, x, y, R); g.addColorStop(0, 'rgba(232,251,255,0.04)'); g.addColorStop(1, 'rgba(124,219,255,0.28)');
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); FK.glow(ctx, '#e8fbff', 0.7 * a); ctx.lineWidth = 2; ctx.stroke();
+        for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(x, y, R * (0.3 + ((now * 0.4 + i / 3) % 1) * 0.7), 0, Math.PI * 2); FK.glow(ctx, CA, 0.25 * a); ctx.lineWidth = 1; ctx.stroke(); }
+      }
+      spunShield(ctx, x, y, T * 0.35, now * 3, now);
+    },
+    orbital(ctx, V, b, T, now) {
+      if (b.done) return;
+      const x = V.SX(b.x), y = V.SY(b.fy) - 2, u = Math.min(1, b.t / 0.9), r = T * (1.8 - u * 1.1);
+      ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.3, 0, 0, Math.PI * 2); FK.glow(ctx, '#ff6b6b', 0.8); ctx.lineWidth = 2; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - r * 1.2, y); ctx.lineTo(x + r * 1.2, y); ctx.moveTo(x, y - r * 0.4); ctx.lineTo(x, y + r * 0.4); ctx.stroke();
+      if (b.t > 0.6) { const v = (b.t - 0.6) / 0.3, yy = y - T * 10 * (1 - v); FK.taper(ctx, [[x, yy], [x, yy - T * 3]], T * 0.5, CA, 0.7, false); spunShield(ctx, x, yy, T * 0.6, now * 20, now); }
+    },
+    homer(ctx, V, b, T) { const x = V.SX(b.x), y = V.SY(b.y), a = b.ang || 0; FK.taper(ctx, [[x + Math.cos(a) * T * 0.4, y + Math.sin(a) * T * 0.4], [x - Math.cos(a) * T * 0.5, y - Math.sin(a) * T * 0.5]], T * 0.13, C_GOLD, 0.95); },
+    parade(ctx, V, b, T) {
+      if (b.t < 0) return;
+      const x = V.SX(b.x), y = V.SY(b.y), a = Math.min(1, (b.life - b.t) * 5);
+      ctx.beginPath(); ctx.ellipse(x, y, T * 0.38, T * 0.62, 0, 0, Math.PI * 2); FK.glow(ctx, C_GOLD, 0.45 * a); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y - T * 0.65, T * 0.25, 0, Math.PI * 2); ctx.fill();
+      FK.taper(ctx, [[x + b.f * T * 1.3, y - T * 0.1], [x + b.f * T * 0.2, y + T * 0.1]], T * 0.12, '#fff6c8', a);
+      FK.taper(ctx, [[x, y], [x - b.f * T * 1.6, y]], T * 0.4, C_GOLD, 0.35 * a, false);
+    },
+    grow(ctx, V, b, T) { const s = b.s || 1, f = Math.sign(b.vx) || 1, c = f > 0 ? 0 : Math.PI, x = V.SX(b.x), y = V.SY(b.y); FK.crescent(ctx, x - f * T * 0.5 * s, y, T * 0.75 * s, c - 1.2, c + 1.2, T * 0.3 * s, C_GOLD, 0.9 * Math.min(1, (b.life - b.t) * 6)); },
+    glyph(ctx, V, b, T, now) {
+      const x = V.SX(b.x), y = V.SY(b.fy) - 2, R = T * b.R * Math.min(1, b.t * 5), a = 0.6 + 0.3 * Math.sin(now * 10);
+      ctx.beginPath(); ctx.ellipse(x, y, R, R * 0.25, 0, 0, Math.PI * 2); FK.glow(ctx, C_GOLD, a); ctx.lineWidth = 3; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(x, y, R * 0.75, R * 0.19, 0, 0, Math.PI * 2); ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.25); ctx.rotate(now * 1.5);
+      ctx.beginPath(); for (let i = 0; i <= 5; i++) { const an = i * Math.PI * 4 / 5; ctx.lineTo(Math.cos(an) * R * 0.72, Math.sin(an) * R * 0.72); } FK.glow(ctx, '#fff6c8', a * 0.8); ctx.lineWidth = 4; ctx.stroke(); ctx.restore();
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.15; ctx.fillStyle = C_GOLD; ctx.fillRect(x - R, y - T * 2, R * 2, T * 2);
+    },
+    stars(ctx, V, b, T, now) {
+      const es = (b.es || []).filter(e => e), u = Math.min(1, b.t / 0.5);
+      for (let i = 1; i < es.length; i++) { const x0 = V.SX(ex(es[i - 1])), y0 = V.SY(ey(es[i - 1])), x1 = V.SX(ex(es[i])), y1 = V.SY(ey(es[i])); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u); FK.glow(ctx, '#fff6c8', 0.85); ctx.lineWidth = 2.5; ctx.stroke(); }
+      for (const e of es) FK.star(ctx, V.SX(ex(e)), V.SY(ey(e)) - T * 0.7, T * 0.35, now * 3, C_GOLD, 0.95, 5);
+    },
+    moon(ctx, V, b, T) { const x = V.SX(b.x), y = V.SY(b.y), an = b.ang || 0; FK.crescent(ctx, x, y, T * 0.85, an, an + 2.4, T * 0.32, C_GOLD, 0.9); },
+    feather(ctx, V, b, T) { const x = V.SX(b.x), y = V.SY(b.y); ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(b.t * 9 + b.ph) * 0.6); ctx.beginPath(); ctx.ellipse(0, 0, T * 0.1, T * 0.32, 0, 0, Math.PI * 2); FK.glow(ctx, '#fff6c8', 0.9); ctx.fill(); ctx.restore(); },
+    sun(ctx, V, b, T, now) {
+      const x = V.SX(b.x), y = V.SY(b.y), r = T * (0.7 + 0.12 * Math.sin(now * 14)), a = Math.min(1, b.t * 6, (b.life - b.t) * 6);
+      const g = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 2.4); g.addColorStop(0, 'rgba(255,250,220,1)'); g.addColorStop(0.35, 'rgba(255,209,102,0.85)'); g.addColorStop(1, 'rgba(255,159,28,0)');
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < 12; i++) { const an = i * Math.PI / 6 + now; ctx.beginPath(); ctx.moveTo(x + Math.cos(an) * r * 1.1, y + Math.sin(an) * r * 1.1); ctx.lineTo(x + Math.cos(an) * r * 1.9, y + Math.sin(an) * r * 1.9); FK.glow(ctx, C_GOLD, a); ctx.lineWidth = 3; ctx.stroke(); }
+    },
+    phalanx(ctx, V, b, T, now) { const x = V.SX(b.x); for (const h of [0.5, 1.4, 2.3]) ghostShield(ctx, x, V.SY(b.fy - h), T * 0.48, Math.min(1, (b.life - b.t) * 5)); },
+    ringwave(ctx, V, b, T) {
+      if (b.t < 0 || b.R == null) return;
+      const x = V.SX(b.x), y = V.SY(b.y), R = T * b.R, a = Math.max(0, 1 - b.R / b.max);
+      if (b.floor) FK.shock(ctx, x, y, R, Math.min(0.9, b.R / b.max), CA, T);
+      else { ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); FK.glow(ctx, '#e8fbff', a); ctx.lineWidth = 6 * a + 1; ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, R * 0.92, 0, Math.PI * 2); FK.glow(ctx, CA, a * 0.6); ctx.lineWidth = 2; ctx.stroke(); }
+    },
+    tower(ctx, V, b, T, now) {
+      const x = V.SX(b.x), y = V.SY(b.fy), a = b.t > 1.3 ? Math.max(0, 1 - (b.t - 1.3) / 0.3) : 1;
+      ctx.save(); ctx.translate(x, y); ctx.rotate((b.ang || 0) * b.f);
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.3 * a; ctx.fillStyle = CA; ctx.fillRect(-T * 0.45, -T * 3.4, T * 0.9, T * 3.4);
+      for (let i = 0; i < 3; i++) ghostShield(ctx, 0, -T * (0.6 + i * 1.1), T * 0.5, a);
+      ctx.restore();
+    },
+    sats(ctx, V, b, T, now) { if (b.px == null) return; for (let i = 0; i < 4; i++) { const an = b.t * 5 + i * Math.PI / 2; spunShield(ctx, V.SX(b.px + Math.cos(an) * 1.9), V.SY(b.py + Math.sin(an) * 1.5), T * 0.33, an * 2, now); } },
+    cage(ctx, V, b, T, now) {
+      const x = V.SX(b.cx), y = V.SY(b.cy), s = T * (1.3 - 0.6 * Math.min(1, b.t / 0.8)), a = 0.8 + 0.2 * Math.sin(now * 40);
+      const c = [[x - s, y - s], [x + s, y - s], [x + s, y + s], [x - s, y + s]];
+      for (let i = 0; i < 4; i++) boltLine(ctx, c[i][0], c[i][1], c[(i + 1) % 4][0], c[(i + 1) % 4][1], a, T * 0.6, i + Math.floor(now * 20));
+    },
+    crack(ctx, V, b, T, now) {
+      const pts = b.pts || []; if (pts.length < 2) return;
+      ctx.beginPath(); pts.forEach((q, i) => { const j = (i % 2 ? -1 : 1) * T * 0.08 * Math.sin(now * 30 + i); ctx.lineTo(V.SX(q[0]), V.SY(q[1]) - 2 + j); });
+      FK.glow(ctx, C_BLITZ, 0.9); ctx.lineWidth = 4; ctx.stroke(); FK.glow(ctx, '#ffffff', 0.9); ctx.lineWidth = 1.5; ctx.stroke();
+    },
+  };
+  function drawEnts(ctx, V, S) {
+    const T = V.T, now = V.now;
+    for (const b of (S.ents || [])) { const d = ED[b.k]; if (d) { ctx.save(); try { d(ctx, V, b, T, now); } catch (e) { if (window.__fkDebug) throw e; } ctx.restore(); } }
+    const p = V.p;
+    for (const bm of (S.beams || [])) {
+      const x0 = V.SX(bm.x0), y0 = V.SY(bm.y0), x1 = V.SX(bm.x1), y1 = V.SY(bm.y1);
+      if (bm.blade) { FK.taper(ctx, [[x0, y0], [x1, y1]], T * bm.w, bm.c, 0.95); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); FK.glow(ctx, '#ffffff', 0.9); ctx.lineWidth = T * 0.1; ctx.stroke(); }
+      else { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); FK.glow(ctx, bm.c, 0.45); ctx.lineWidth = T * bm.w * 1.6; ctx.stroke(); FK.glow(ctx, '#ffffff', 0.9); ctx.lineWidth = T * bm.w * 0.4; ctx.stroke(); }
+    }
+    if (S.sawAt) {
+      const x = V.SX(S.sawAt.x), y = V.SY(S.sawAt.y), a = S.sawAt.a;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a); shield(ctx, 0, 0, T * 0.55, now, true, false);
+      FK.solid(ctx, '#e3e8f5', 1); for (let i = 0; i < 12; i++) { ctx.rotate(Math.PI / 6); ctx.beginPath(); ctx.moveTo(T * 0.5, -T * 0.08); ctx.lineTo(T * 0.72, 0); ctx.lineTo(T * 0.5, T * 0.08); ctx.fill(); }
+      ctx.restore();
+      for (let i = 0; i < 3; i++) { const an = now * 30 + i * 2; ctx.beginPath(); ctx.moveTo(x + Math.cos(an) * T * 0.7, y + Math.sin(an) * T * 0.7); ctx.lineTo(x + Math.cos(an) * T * 1.1, y + Math.sin(an) * T * 1.1); FK.glow(ctx, '#ffe2a8', 0.9); ctx.lineWidth = 2; ctx.stroke(); }
+    }
+    if (p && S.shell) {
+      const x = V.SX(pcx(p)), y = V.SY(p.y + p.h), r = T * 0.85;
+      ctx.save(); FK.solid(ctx, '#6e7890', 0.88); ctx.beginPath(); ctx.arc(x, y, r, Math.PI, 0); ctx.closePath(); ctx.fill();
+      FK.solid(ctx, '#b9c3d6', 1); ctx.lineWidth = 2; ctx.stroke();
+      for (let i = 0; i < 5; i++) { const an = Math.PI + (i + 0.5) * Math.PI / 5; ctx.beginPath(); ctx.arc(x + Math.cos(an) * r * 0.75, y + Math.sin(an) * r * 0.75, 2, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+    }
+    if (p && S.bigShield) { const f = FK.face(p); shield(ctx, V.SX(pcx(p) + f * 1.3), V.SY(pcy(p) - 0.3), T * 1.15, now, true, false); }
+    if (S.spire) for (let i = 0; i < 3; i++) { const a = S.spire.t * 14 + i * 2.09; spunShield(ctx, V.SX(S.spire.x + Math.cos(a) * 1.8), V.SY(S.spire.y + (i - 1) * 0.7), T * 0.38, a, now); }
+    if (S.tornado) {
+      const x = V.SX(S.tornado.x), y = V.SY(S.tornado.fy);
+      for (let i = 0; i < 9; i++) { const yy = y - i * T * 0.5, w = T * (0.6 + i * 0.28); ctx.beginPath(); ctx.ellipse(x + Math.sin(now * 8 + i) * T * 0.2, yy, w, w * 0.22, 0, now * 10 + i, now * 10 + i + 4.2); FK.glow(ctx, i % 2 ? C_BLITZ : '#ffffff', 0.55); ctx.lineWidth = 2; ctx.stroke(); }
+    }
+  }
+  function drawMoreFx(ctx, V, f, u, a) {
+    const T = V.T;
+    if (f.k === 'imprint') { const x = V.SX(f.x), y = V.SY(f.y); ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.3); ctx.globalAlpha = a; shield(ctx, 0, 0, T * 0.9, V.now, false, false); ctx.restore(); return true; }
+    if (f.k === 'spring') {
+      const x = V.SX(f.x), y = V.SY(f.y);
+      ctx.save(); ctx.translate(x, y - T * 0.1); ctx.scale(1, 0.35); shield(ctx, 0, 0, T * 0.6, V.now, true, false); ctx.restore();
+      for (const d of [-1, 0, 1]) { ctx.beginPath(); ctx.moveTo(x + d * T * 0.4, y - T * (0.2 + u)); ctx.lineTo(x + d * T * 0.4, y - T * (0.8 + u * 1.5)); FK.glow(ctx, '#e8fbff', a); ctx.lineWidth = 2; ctx.stroke(); }
+      return true;
+    }
+    if (f.k === 'pull') { for (let i = 0; i < 3; i++) { const r = T * f.R * Math.max(0.05, 1 - u - i * 0.2); ctx.beginPath(); ctx.arc(V.SX(f.x), V.SY(f.y), r, 0, Math.PI * 2); FK.glow(ctx, CA, a * 0.8); ctx.lineWidth = 3; ctx.stroke(); } return true; }
+    if (f.k === 'bigwings') {
+      const x = V.SX(f.x), y = V.SY(f.y);
+      for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(x + s * T * (0.9 + i * 0.35 + u * 0.5), y - T * (0.4 + i * 0.25), T * (1.0 - i * 0.2), T * 0.28, s * (0.6 + i * 0.25), 0, Math.PI * 2); FK.glow(ctx, f.c || C_GOLD, a * (0.7 - i * 0.15)); ctx.fill(); }
+      return true;
+    }
+    if (f.k === 'emp') {
+      const x = V.SX(f.x), y = V.SY(f.y), R = T * f.R * FK.easeOut(u);
+      ctx.beginPath(); for (let i = 0; i <= 40; i++) { const an = i * Math.PI / 20, rr = R * (1 + (i % 2 ? 0.05 : -0.05)); ctx.lineTo(x + Math.cos(an) * rr, y + Math.sin(an) * rr); }
+      FK.glow(ctx, '#ffffff', a); ctx.lineWidth = 3; ctx.stroke(); FK.glow(ctx, C_BLITZ, a * 0.15); ctx.fill();
+      return true;
+    }
+    if (f.k === 'slab') {
+      const x = V.SX(f.x), y = V.SY(f.y), ang = Math.sin(Math.min(1, u * 1.5) * Math.PI) * 0.45;
+      ctx.save(); ctx.translate(x, y); ctx.scale(f.f, 1); ctx.rotate(-ang); FK.solid(ctx, '#7d6b58', a); ctx.fillRect(0, -T * 0.5, T * f.L, T * 0.5); FK.solid(ctx, '#c9b59a', a); ctx.fillRect(0, -T * 0.5, T * f.L, T * 0.1); ctx.restore();
+      return true;
+    }
+    if (f.k === 'bigsword') {
+      const x = V.SX(f.x), y = V.SY(f.y), L = T * 2.2;
+      FK.glow(ctx, C_GOLD, a); ctx.fillRect(x - T * 0.2, y - L, T * 0.4, L); FK.glow(ctx, '#ffffff', a); ctx.fillRect(x - T * 0.07, y - L, T * 0.14, L);
+      FK.glow(ctx, C_GOLD, a); ctx.fillRect(x - T * 0.6, y - L - T * 0.15, T * 1.2, T * 0.15); ctx.fillRect(x - T * 0.09, y - L - T * 0.7, T * 0.18, T * 0.55);
+      return true;
+    }
+    return false;
+  }
+
   // ------------------------------------------------------------------ Aegis: guard / perfect parry / throw / recall
   function perfectWin(S) { return (S.guard && S.guard.plant ? 0.22 : 0.17) * (tal(S, 'bastion') ? 1.5 : 1); }
   function aegisUp(S, p) {   // lower the shield (a move, a form change, a hit)
@@ -1294,6 +2748,16 @@
     if (S.seq && S.seq.kind === 'riposte' && !S.seq.countered) {   // RIPOSTE
       const q = S.seq; q.countered = q.t; p._parryGrab = false;
       counter(S, p, 3.5, 'RIPOSTE!', side0); gainHype(S, 15); return;
+    }
+    if (S.seq && S.seq.kind === 'mirror' && !S.seq.fired) {   // MIRROR GUARD: the hit goes back as a beam of light
+      const q = S.seq, e0 = nearestFoe(p, 6), f = e0 ? sideOf(e0, pcx(p)) : side0;
+      q.fired = q.t; q.f = f; p._parryGrab = false; p._parryT = 0; p.dashDir = f; p.lastMoveDir = f;
+      const x0 = pcx(p) + f * 0.6, y0 = pcy(p) - 0.1, L = beamLen(x0, y0, f, 0, 9);
+      S.fx.push({ k: 'line', x0, y0, x1: x0 + f * L, y1: y0, c: '#e8fbff', w: 0.8, t: 0, life: 0.4 });
+      S.fx.push({ k: 'flash', x: x0, y: y0, R: 1, c: '#ffffff', t: 0, life: 0.2 });
+      for (const e of foesOnLine(x0, y0, x0 + f * L, y0, 0.6)) hit(S, p, e, 4, { kx: f * 10, ky: -5, stun: 0.8, big: true, stop: 0.08 }, true);
+      FK.label(S, p, 'REFLECT!', CA, true); FK.tone(2093, { dur: 0.2, vol: 0.1, slide: 1046 }); gainHype(S, 12);
+      p.hpInvuln = Math.max(p.hpInvuln || 0, 0.3); return;
     }
     if (!S.guard) return;
     const g = S.guard; g.used = true;
@@ -1375,6 +2839,7 @@
 
   // ------------------------------------------------------------------ world: shots, the Aegis, afterimages, pillars
   function stepWorld(p, dt, S) {
+    stepEnts(p, dt, S);
     for (let i = S.shots.length - 1; i >= 0; i--) {
       const b = S.shots[i]; b.t += dt;
       if (b.k === 'wave') {
@@ -1544,8 +3009,8 @@
   const H = FK.define({
     id: ID, plug: 'protag',
     def: { name: 'The Protagonist', icon: '🗡️', tier: 'retro', color: C_EDGE, color2: C_GOLD,
-      ability: 'Main-character energy: 3 forms (Sword, Aegis, Blitz), 36 swappable sword moves, a Skill Tree, Hype and CLIMAX',
-      desc: 'A young hero with a sword and the Aegis. S + a direction for his moves, hold S to power one up, and once a move lands, cancel it into the next. F cycles his forms: SWORD (4 moves to choose from in every slot), AEGIS (heavy shield moves, the Bulwark parry, the Aegis throw) and BLITZ (fast melee that charges forward). K at full Hype: CLIMAX.' },
+      ability: 'Main-character energy: 3 forms (Sword, Aegis, Blitz), 68 swappable moves, 72 full-charge specials, a Skill Tree, Hype and CLIMAX',
+      desc: 'A young hero with a sword and the Aegis. S + a direction for his moves, hold S to power one up, and once a move lands, cancel it into the next. F cycles his forms: SWORD and AEGIS (4 moves to choose from in every slot; Aegis has the Bulwark parry and the Aegis throw) and BLITZ (fast melee that charges forward). K at full Hype: CLIMAX.' },
     stats: { speed: 1.1, jump: 1.05, maxJumps: 2, maxDashes: 1, hp: 3 },
     statMod: S => ({
       hp: 3 + tal(S, 'vit') + ((S.lv || 1) >= 20 ? 1 : 0),
@@ -1562,6 +3027,7 @@
       airUp: false, airSide: false, airStep: false, float: 0, chain: null, parrySeen: false, wasStun: false, plotUsed: false, counterT: 0,
       lagT: 0, cds: {},
       form: 'sword', formCD: 0, burn: 0, shieldAt: 'front', walls: [], echoes: [], trails: [], static: 0, overT: 0, overHits: new Set(), orbit: null, empower: false,
+      ents: [], beams: null, sawAt: null, shell: 0, bigShield: 0, spire: null, tornado: null, away: false,
     }),
     busy: S => (!!S.seq && !canCancel(S)) || (S.brokeT || 0) > 0 || (S.lagT || 0) > 0,
     pressS(p, S) { if (S.guard && !(S.seq && S.seq.kind === 'bulwark')) aegisUp(S, p); return false; },   // (mashing S can't cut a Bulwark short)
@@ -1574,13 +3040,13 @@
     },
     act: ACT,
     charged: (() => { const c = {}; for (const d of ['neutral', 'side', 'up', 'down']) c[d] = (p, f, S, air) => {
-      const m = CHARGED[S.form || 'sword'][(air ? 'air_' : 'ground_') + d];
+      const m = chargeFor(S, (air ? 'air_' : 'ground_') + d);
       if (S.guard) aegisUp(S, p);
       startSeq(S, m.seq, { f, pw: 1, noCancel: true, dur: 0.6, lag: 0.35 });
       S.fx.push({ k: 'ring', x: pcx(p), y: pcy(p), R: 1.4, c: FORM_INFO[S.form || 'sword'].c, t: 0, life: 0.25 });
       return m.icon + ' ' + m.name.toUpperCase();
     }; return c; })(),
-    onTeleport(p, S) { S.seq = null; S.shots.length = 0; S.ghosts.length = 0; S.pillars.length = 0; S.walls.length = 0; S.echoes.length = 0; S.trails.length = 0; S.orbit = null; S.aegis = null; S.guard = null; S.rot = 0; S.dark = 0; },
+    onTeleport(p, S) { S.seq = null; S.shots.length = 0; S.ghosts.length = 0; S.pillars.length = 0; S.walls.length = 0; S.echoes.length = 0; S.trails.length = 0; S.orbit = null; S.aegis = null; S.guard = null; S.rot = 0; S.dark = 0; S.ents.length = 0; S.beams = null; S.sawAt = null; S.spire = null; S.tornado = null; S.away = false; },
     step(p, dt, S, k, jumpEdge) {
       if (p.onGround) { S.airUp = false; S.airSide = false; S.airStep = false; }
       const stun = p.hitstun > 0;
@@ -1614,7 +3080,7 @@
       if (S.formCD > 0) S.formCD -= dt;
       if (S.overT > 0) S.overT -= dt;
       if (S.form !== 'aegis' || !(S.seq && S.seq.kind === 'aspin')) S.orbit = null;
-      S.shieldAt = 'front';
+      S.shieldAt = 'front'; S.beams = null; S.sawAt = null; S.shell = 0; S.bigShield = 0; S.spire = null; S.tornado = null;
       // Unshakable: armor through a heavy windup
       if (S.seq && S.seq.W && S.seq.t < S.seq.W && tal(S, 'heavy')) p._armorT = Math.max(p._armorT || 0, 0.06);
       S.rate = 18; S.glow = 0;
@@ -1661,7 +3127,7 @@
       // the two short legs, swinging from the hips (+ = toward where he faces)
       const leg = (dx, L) => { ctx.save(); ctx.translate(hipX + dx * s, hipY - 1.5 * s); ctx.rotate(-(L[0] + 0.5 * L[1]) * 0.8); ctx.fillStyle = C_LEGS; ctx.beginPath(); ctx.roundRect(-2 * s, 0, 4 * s, 7.4 * s, 2 * s); ctx.fill(); ctx.restore(); };
       leg(-4.9 * Wu / 23, q.lB); leg(0.8 * Wu / 23, q.lF);
-      const guarding = S && S.guard, aegisHome = !S || (!S.aegis && !S.orbit), held = !!(S && aegisHome && (guarding || S.form === 'aegis'));
+      const guarding = S && S.guard, aegisHome = !S || (!S.aegis && !S.orbit && !S.away && !S.sawAt && !S.bigShield), held = !!(S && aegisHome && (guarding || S.form === 'aegis'));
       ctx.save(); ctx.translate(hipX, hipY); ctx.rotate(q.lean * 0.8); ctx.scale(1 - stretch * 0.5, 1 + stretch);
       if (aegisHome && !held) shield(ctx, -bw * 0.42 * s, -11 * s, 4.6 * s, t, false, CL);   // the Aegis on his back
       // the body: a rounded blue capsule with the gold belt
@@ -1712,6 +3178,7 @@
       }
       for (const b of S.shots) {
         const x = V.SX(b.x), y = V.SY(b.y), ang = Math.atan2(b.vy, b.vx), fade = Math.min(1, (b.life - b.t) * 6);
+        if (b.k === 'mini' || b.k === 'mega') { spunShield(ctx, x, y, T * (b.k === 'mega' ? 1.0 : 0.3), b.t * 20, V.now); continue; }
         if (b.k === 'giant') { ctx.save(); ctx.translate(x, y); ctx.scale(Math.abs(Math.cos(b.t * 18)) * 0.6 + 0.4, 1); shield(ctx, 0, 0, T * 0.95, V.now, false, climax(S)); ctx.restore(); continue; }
         if (b.k === 'cres') FK.crescent(ctx, x - Math.cos(ang) * T * 0.5, y - Math.sin(ang) * T * 0.5, T * (0.9 + b.R * 0.4), ang - 1.15, ang + 1.15, T * 0.35, climax(S) ? C_GOLD : C_EDGE, 0.9 * fade);
         else if (b.k === 'wave') {
@@ -1722,6 +3189,7 @@
           FK.taper(ctx, pts, T * (b.k === 'spear' ? 0.18 : 0.13), b.k === 'spear' ? '#c9ecff' : C_EDGE, 0.95 * fade);
         }
       }
+      drawEnts(ctx, V, S);
       if (S.aegis) {   // the Aegis spinning through the air: a glowing trail, bigger and golder with every bounce
         const A = S.aegis, x = V.SX(A.x), y = V.SY(A.y), pw = Math.min(5, A.power || 0), col = pw >= 3 ? C_GOLD : C_EDGE, r = T * (0.42 + pw * 0.05);
         (A.trail || []).forEach((q2, j, arr) => { const u = (j + 1) / arr.length; ctx.beginPath(); ctx.arc(V.SX(q2[0]), V.SY(q2[1]), r * 0.8 * u, 0, Math.PI * 2); FK.glow(ctx, col, 0.35 * u); ctx.fill(); });
@@ -1796,6 +3264,7 @@
     },
     drawFx(ctx, V, f, u, a) {
       const T = V.T;
+      if (drawMoreFx(ctx, V, f, u, a)) return true;
       if (f.k === 'arc') {   // a sword swing's trail
         const m = an => f.f > 0 ? an : Math.PI - an, a0 = m(f.a0), a1 = m(f.a1);
         FK.crescent(ctx, V.SX(f.x), V.SY(f.y), T * f.r * (0.92 + u * 0.15), Math.min(a0, a1), Math.max(a0, a1), T * (f.big ? 0.55 : 0.38) * (1 - u * 0.6), f.c, a * 0.95);
@@ -1918,7 +3387,10 @@
   function rollCpu(S, lvl) {
     S.cpu = true; S.lv = lvl <= 1 ? 3 : lvl === 2 ? 12 : 30;
     S.load = {};
-    for (const sl of SLOTS) { const L = optList(sl.k), n = lvl <= 1 ? 1 : lvl === 2 ? 3 : 4; S.load[sl.k] = L[Math.floor(Math.random() * Math.min(n, L.length))].id; }
+    const n = lvl <= 1 ? 1 : lvl === 2 ? 3 : 4, roll = (key, L) => { S.load[key] = L[Math.floor(Math.random() * Math.min(n, L.length))].id; };
+    for (const sl of SLOTS) roll(sl.k, optList(sl.k));
+    for (const f in FORM_OPT) for (const sl in FORM_OPT[f]) roll(f + '.' + sl, FORM_OPT[f][sl]);
+    for (const f in CHG) for (const sl in CHG[f]) roll('c.' + f + '.' + sl, CHG[f][sl]);
     S.tal = lvl >= 3 ? { vit: 1, engine: 1, heavy: 1, aegisform: 1, bastion: 1, blitzform: 1, overdrive: 1, afterburn: 1 } : lvl === 2 ? { engine: 1, aegisform: 1, blitzform: 1 } : {};
     S.form = 'sword';
     S.guardMax = 3 + tal(S, 'bastion'); S.guardPips = S.guardMax;
@@ -2090,7 +3562,7 @@
       <div class="pp2-bar"><div style="width:${pct}%"></div></div>
       <div class="pp2-sub">${maxed ? 'Max level. A legend.' : `${PROG.xp} / ${nd} XP to Level ${lv + 1}`} · XP: beat levels as him, defeat foes, or spend coins (🪙 ${coins}).</div>
       ${maxed ? '' : `<div class="pp2-row"><button class="pp2-btn" data-xp="10" ${coins >= 1 ? '' : 'disabled'}>🪙 10 → XP</button><button class="pp2-btn" data-xp="50" ${coins >= 1 ? '' : 'disabled'}>🪙 50 → XP</button><button class="pp2-btn" data-xp="${nd - PROG.xp}" ${coins >= 1 ? '' : 'disabled'}>🪙 Fill bar</button></div>`}
-      <div class="pp2-sub" style="margin-top:6px">Every level: +3 ⭐ (+6 on every 5th), for moves and the Skill Tree.</div></div>`;
+      <div class="pp2-sub" style="margin-top:6px">Every level: +6 ⭐ (+12 on every 5th), for moves, full charges and the Skill Tree.</div></div>`;
     h += `<button class="pp2-tree-btn" data-tree="tree">🌳 Open Skill Tree<small>${nOwned()} / ${Object.keys(NODES).length} nodes · ⭐ ${PROG.stars} to spend</small></button>`;
     h += '<div class="pp2-card"><div class="pp2-h"><span>🔄 Forms · F (or the form button) cycles them</span></div>';
     for (const f of FORMS) {
@@ -2140,7 +3612,7 @@
         h += `<div class="pp2-det" style="--c:${n.br.c}"><div><b>${n.icon} ${esc(n.name)}</b> <span class="pp2-tag" style="background:${n.br.c}">${n.br.name.toUpperCase()}</span></div>
           <div class="pp2-sub" style="opacity:.9;font-size:12px">${esc(n.desc)}</div>
           ${own ? '<div class="pp2-sub" style="opacity:1;color:#9cff9a;font-weight:800">✓ Unlocked</div>' : `<button class="pp2-btn" style="width:100%;margin-top:6px" data-buy="${n.id}" ${why ? 'disabled' : ''}>${why ? esc(why) : 'Unlock for ⭐ ' + n.cost}</button>`}</div>`;
-      } else h += '<div class="pp2-det"><div class="pp2-sub" style="font-size:12px;opacity:.9">Tap a node to see it. Each branch grows outward from the hub: a node needs the one before it. Stars come from levelling up (3 a level, 6 on every 5th).</div></div>';
+      } else h += '<div class="pp2-det"><div class="pp2-sub" style="font-size:12px;opacity:.9">Tap a node to see it. Each branch grows outward from the hub: a node needs the one before it. Stars come from levelling up (6 a level, 12 on every 5th).</div></div>';
       h += `<div class="pp2-legend">${TREE.map(b => `<span style="color:${b.c}">${b.icon} ${b.name}${b.lv ? ' (Lv ' + b.lv + ')' : ''}</span>`).join('')}</div>`;
       if (nOwned()) h += '<button class="pp2-btn" style="width:100%;margin-top:10px" data-reset="1">↺ Reset the tree (every Star back)</button>';
     } else h += movesHtml();
@@ -2153,31 +3625,35 @@
     ov.querySelectorAll('[data-reset]').forEach(b => b.addEventListener('click', resetTree));
     ov.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click', () => tapOpt(b.getAttribute('data-slot'), b.getAttribute('data-opt'))));
   }
+  function optBtn(key, o, cur) {
+    const have = !o.cost || owned(o.id), on = cur.id === o.id, R = ROLE[o.role];
+    return `<button class="pp2-opt${on ? ' on' : ''}${have ? '' : ' locked'}" data-slot="${key}" data-opt="${o.id}">
+          <span class="pp2-cost">${on ? '✓ ON' : have ? 'equip' : (PROG.stars >= o.cost ? '⭐' + o.cost : '🔒⭐' + o.cost)}</span>
+          <b>${o.icon} ${esc(o.name)}</b>${R ? `<span class="pp2-tag" style="background:${R[1]}">${R[0]}</span>` : ''}${o.W ? `<span class="pp2-tag" style="background:#cfd6e6">${o.W}s WINDUP</span>` : ''}<br>${esc(o.desc)}</button>`;
+  }
+  function slotHtml(key, label) {
+    const cur = pickOpt(PROG.equip, key);
+    return `<div class="pp2-slot"><div class="pp2-slot-t">${esc(label)}</div><div class="pp2-grid">${listFor(key).map(o => optBtn(key, o, cur)).join('')}</div></div>`;
+  }
   function movesHtml() {
     let h = `<div class="pp2-slot-t" style="color:${C_EDGE}">🗡️ SWORD FORM · tap to unlock (⭐) or equip</div>
       <div class="pp2-sub">Each slot holds 4 moves with different jobs. A move that lands can be cancelled into the next. Hold S to power any move up.</div>`;
-    for (const sl of SLOTS) {
-      h += `<div class="pp2-slot"><div class="pp2-slot-t">${esc(sl.label)}${sl.k === 'dash' ? ' (every form)' : ''}</div><div class="pp2-grid">`;
-      const cur = (PROG.equip[sl.k] && optList(sl.k).find(o => o.id === PROG.equip[sl.k])) || optList(sl.k)[0];
-      for (const o of optList(sl.k)) {
-        const have = !o.cost || owned(o.id), on = cur.id === o.id, R = ROLE[o.role];
-        h += `<button class="pp2-opt${on ? ' on' : ''}${have ? '' : ' locked'}" data-slot="${sl.k}" data-opt="${o.id}">
-          <span class="pp2-cost">${on ? '✓ ON' : have ? 'equip' : (PROG.stars >= o.cost ? '⭐' + o.cost : '🔒⭐' + o.cost)}</span>
-          <b>${o.icon} ${esc(o.name)}</b><span class="pp2-tag" style="background:${R[1]}">${R[0]}</span>${o.W ? `<span class="pp2-tag" style="background:#cfd6e6">${o.W}s WINDUP</span>` : ''}<br>${esc(o.desc)}</button>`;
-      }
-      h += '</div></div>';
+    for (const sl of SLOTS) h += slotHtml(sl.k, sl.label + (sl.k === 'dash' ? ' (every form)' : ''));
+    {
+      const F = FORM_INFO.aegis, open = !!PROG.tal.aegisform;
+      h += `<div class="pp2-slot-t" style="margin-top:14px;color:${F.c}">${F.icon} ${F.name} · 4 moves a slot${open ? '' : ' · 🔒 unlock the form in the Skill Tree'}</div><div class="pp2-sub" style="margin-bottom:6px">${esc(FORM_DESC.aegis)}</div>`;
+      for (const sl of SLOTS) if (sl.k !== 'dash') h += slotHtml('aegis.' + sl.k, sl.label);
     }
-    for (const f of FORMS) {   // the full-charge specials
+    {
+      const F = FORM_INFO.blitz, open = !!PROG.tal.blitzform;
+      h += `<div class="pp2-slot-t" style="margin-top:14px;color:${F.c}">${F.icon} ${F.name}${open ? '' : ' · 🔒 unlock it in the Skill Tree'}</div><div class="pp2-sub" style="margin-bottom:6px">${esc(FORM_DESC.blitz)}</div><div class="pp2-grid">`;
+      for (const sl of SLOTS) if (sl.k !== 'dash') { const o = FORM_MOVES.blitz[sl.k]; h += `<div class="pp2-opt" style="cursor:default;${open ? '' : 'opacity:.6'}"><b>${o.icon} ${esc(o.name)}</b><span style="font-size:10px;opacity:.7">${esc(sl.label)}</span><br>${esc(o.desc)}</div>`; }
+      h += '</div>';
+    }
+    for (const f of FORMS) {   // the full-charge specials: 3 to pick from for every direction
       const F = FORM_INFO[f], open = f === 'sword' || !!PROG.tal[f + 'form'];
-      h += `<div class="pp2-slot-t" style="margin-top:14px;color:${F.c}">${F.icon} ${F.name} · FULL CHARGE (hold S all the way)${open ? '' : ' · 🔒'}</div><div class="pp2-grid">`;
-      for (const sl of SLOTS) if (sl.k !== 'dash') { const o = CHARGED[f][sl.k]; h += `<div class="pp2-opt" style="cursor:default;${open ? '' : 'opacity:.6'}"><b>${o.icon} ${esc(o.name)}</b><span style="font-size:10px;opacity:.7">${esc(sl.label)}</span><br>${esc(o.desc)}</div>`; }
-      h += '</div>';
-    }
-    for (const f of ['aegis', 'blitz']) {
-      const F = FORM_INFO[f], open = !!PROG.tal[f + 'form'];
-      h += `<div class="pp2-slot-t" style="margin-top:14px;color:${F.c}">${F.icon} ${F.name}${open ? '' : ' · 🔒 unlock it in the Skill Tree'}</div><div class="pp2-sub" style="margin-bottom:6px">${esc(FORM_DESC[f])}</div><div class="pp2-grid">`;
-      for (const sl of SLOTS) if (sl.k !== 'dash') { const o = FORM_MOVES[f][sl.k]; h += `<div class="pp2-opt" style="cursor:default;${open ? '' : 'opacity:.6'}"><b>${o.icon} ${esc(o.name)}</b><span style="font-size:10px;opacity:.7">${esc(sl.label)}</span><br>${esc(o.desc)}</div>`; }
-      h += '</div>';
+      h += `<div class="pp2-slot-t" style="margin-top:14px;color:${F.c}">${F.icon} ${F.name} · FULL CHARGE (hold S all the way)${open ? '' : ' · 🔒'}</div><div class="pp2-sub" style="margin-bottom:6px">3 specials for every direction: pick one for each.</div>`;
+      for (const sl of SLOTS) if (sl.k !== 'dash') h += slotHtml('c.' + f + '.' + sl.k, sl.label);
     }
     return h;
   }
@@ -2201,11 +3677,11 @@
     FK.msg('🌳 Skill Tree reset: ' + back + ' ⭐ back to spend.'); refreshPanel();
   }
   function tapOpt(slot, id) {
-    const o = optList(slot).find(x => x.id === id); if (!o) return;
+    const o = listFor(slot).find(x => x.id === id); if (!o) return;
     if (o.cost && !owned(id)) {
       if (PROG.stars < o.cost) { FK.msg('⭐ ' + o.name + ' needs ' + o.cost + ' Star' + (o.cost > 1 ? 's' : '') + ' (you have ' + PROG.stars + ')'); return; }
       PROG.stars -= o.cost; PROG.own.push(id); FK.msg('⭐ Unlocked ' + o.icon + ' ' + o.name + '!');
-    } else FK.msg('🗡️ ' + o.name + ' equipped.');
+    } else FK.msg(o.icon + ' ' + o.name + ' equipped.');
     PROG.equip[slot] = id; saveProg(); syncLive(); refreshPanel();
   }
   window.__protagTree = openTree;
