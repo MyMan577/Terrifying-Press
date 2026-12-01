@@ -37,7 +37,7 @@
     return ce.apply(console, arguments);
   };
   function text(){
-    var l = load(), out = ['Press Play ' + (+window.PP_BUILD ? '1.0.' + window.PP_BUILD : 'local build'), navigator.userAgent, 'Copied ' + new Date().toISOString(), ''];
+    var l = load(), out = ['Press Play ' + (+window.PP_BUILD ? (window.PP_VERSION || '1.0') + '.' + window.PP_BUILD : 'local build'), navigator.userAgent, 'Copied ' + new Date().toISOString(), ''];
     if (!l.length) out.push('No errors noted.');
     l.forEach(function(x){
       out.push('[' + new Date(x.t).toISOString() + '] ' + x.k + (x.n > 1 ? ' (x' + x.n + ')' : '') + (x.w ? ' at ' + x.w : ''));

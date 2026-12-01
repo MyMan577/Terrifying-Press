@@ -8,7 +8,9 @@
   var get = function(k){ try { return localStorage.getItem(k); } catch(e){ return null; } };
   var set = function(k, v){ try { localStorage.setItem(k, v); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
   var enabled = function(){ return get('ppUpdateCheck') !== '0'; };
-  var name = function(n){ return n ? '1.0.' + n : 'a local build'; };
+  var VER = String(window.PP_VERSION || '1.0');
+  // Version text for a build number; v is that release's own version when known (e.g. "2.4")
+  var name = function(n, v){ return n ? (v || VER) + '.' + n : 'a local build'; };
 
   function status(msg){
     var el = $('update-status');
@@ -16,12 +18,12 @@
   }
   function show(){
     var b = $('update-get-btn'); if (b) b.hidden = !found;
-    if (found) status('Version ' + name(found.n) + ' is out.');
+    if (found) status('Version ' + name(found.n, found.v) + ' is out.');
   }
   function banner(){
     var el = $('update-banner'); if (!el || !found) return;
     if (+get('ppUpdateLater') > Date.now()) return;
-    $('update-banner-text').textContent = 'Press Play ' + name(found.n) + ' is out.';
+    $('update-banner-text').textContent = 'Press Play ' + name(found.n, found.v) + ' is out.';
     el.hidden = false;
   }
   function download(){
@@ -46,9 +48,12 @@
           var m = /\/releases\/tag\/(build-(\d+))/.exec(String((r && r.url) || '') + ' ' + String((r && r.data) || '').slice(0, 300000));
           if (!m) throw e;
           var n = m[2];
-          return { tag_name: m[1], html_url: 'https://github.com/MyMan577/Terrifying-Press/releases/tag/' + m[1],
-                   assets: [{ name: 'press-play-1.0.' + n + '.apk',
-                              browser_download_url: 'https://github.com/MyMan577/Terrifying-Press/releases/download/' + m[1] + '/press-play-1.0.' + n + '.apk' }] };
+          // The release title ("Press Play 2.4.690") gives its version; the APK is named after it
+          var tv = /Press Play (\d+(?:\.\d+)*)\.\d+/.exec(String((r && r.data) || '').slice(0, 300000));
+          var v = tv ? tv[1] : '1.0';
+          return { tag_name: m[1], name: 'Press Play ' + v + '.' + n, html_url: 'https://github.com/MyMan577/Terrifying-Press/releases/tag/' + m[1],
+                   assets: [{ name: 'press-play-' + v + '.' + n + '.apk',
+                              browser_download_url: 'https://github.com/MyMan577/Terrifying-Press/releases/download/' + m[1] + '/press-play-' + v + '.' + n + '.apk' }] };
         }, function(){ throw e; });
       });
   }
@@ -61,13 +66,16 @@
       .then(function(j){
         set('ppUpdateAt', String(Date.now()));
         var m = /(\d+)\s*$/.exec(String(j.tag_name || '')), n = m ? +m[1] : 0;
-        var apk = (j.assets || []).filter(function(a){ return /\.apk$/i.test(a.name || ''); })[0];
+        var vm = /(\d+(?:\.\d+)*)\.\d+\s*$/.exec(String(j.name || '')), v = vm ? vm[1] : null;
+        // Prefer the APK named after the release's version; older releases only have press-play-1.0.N.apk
+        var apks = (j.assets || []).filter(function(a){ return /\.apk$/i.test(a.name || ''); });
+        var apk = apks.filter(function(a){ return v && a.name.indexOf('press-play-' + v + '.') === 0; })[0] || apks[0];
         if (n > build && build){
-          found = { n: n, url: (apk && apk.browser_download_url) || j.html_url || PAGE };
+          found = { n: n, v: v, url: (apk && apk.browser_download_url) || j.html_url || PAGE };
           show(); if (!manual) banner();
         } else {
           found = null; show();
-          status(build ? 'You are up to date.' : 'The newest release is ' + name(n) + '.');
+          status(build ? 'You are up to date.' : 'The newest release is ' + name(n, v) + '.');
         }
       })
       .catch(function(e){
