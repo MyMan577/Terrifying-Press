@@ -20964,6 +20964,7 @@ let _troopAnimNow = 0, _troopAnimPrune = 0;
 const _ACC_RULES = [
   // [regex on name/id, hat, item, offhand]
   [/skelet|bone/,                       null,       'bonesword', null],
+  [/dart/,                               'bandana',  'dagger',    null],
   [/king|queen|prince(?!ss)|royal|emperor|lord/, 'crown', 'sword', null],
   [/princess/,                           'crown',    'bow',       null],
   [/witch|warlock|necro/,                'witch',    'staff',     null],
@@ -21002,10 +21003,32 @@ function troopAccessories(u) {
     }
   }
   if (_HAT_EMOJI.some(h => em.includes(h))) acc.hat = null;
-  if (_WEAPON_EMOJI.some(w => em.includes(w))) { acc.item = null; acc.off = null; }
-  acc.kind = (acc.item === 'bow' || acc.item === 'gun') ? 'shoot'
+  let weaponEmoji = _WEAPON_EMOJI.some(w => em.includes(w));
+  // Thrown weapons (Spear Goblins, Dart Goblin) leave the hand on each attack.
+  // Their card emoji shows a weapon (🏹, 🎯); in battle they hold the real one.
+  acc.throws = u.type === 'ranged' && ['spear', 'dagger', 'axe'].includes(acc.item);
+  acc.bodyEmoji = null;
+  if (acc.throws && weaponEmoji) {
+    let stripped = em;
+    for (const w of _WEAPON_EMOJI) stripped = stripped.split(w).join('');
+    stripped = stripped.replace(/\uFE0F/g, '').trim();
+    if (stripped) { acc.bodyEmoji = stripped; weaponEmoji = false; }
+  }
+  if (weaponEmoji) { acc.item = null; acc.off = null; acc.throws = false; }
+  acc.kind = acc.throws ? 'throw'
+           : (acc.item === 'bow' || acc.item === 'gun') ? 'shoot'
            : acc.item === 'staff' ? 'cast'
            : (u.type === 'ranged' ? 'shoot' : 'melee');
+  // How troops without a held item move
+  acc.style = null;
+  if (!acc.item) {
+    if (/spirit|wisp|ghost|phantom|wraith|elemental|specter|soul/.test(txt)) acc.style = 'spirit';
+    else if (/cart|wagon|roller|machine|tank|walker|ram-bot|rambot|zapp|wheel|tractor/.test(txt)) acc.style = 'wheels';
+    else if (u.isFlying && !/balloon|hound|lava/.test(txt)) acc.style = 'wings';
+    else if (/dragon|drake|wyvern|bat|minion|bird|griffon|phoenix|falcon|harrier|eagle|parasite/.test(txt)) acc.style = 'wings';
+    else if (/boar|hog|ram\b|ram |wolf|fox|lynx|pig|hound|pup|kraken|viper|serpent|bear/.test(txt)) acc.style = 'gallop';
+    else if (!weaponEmoji && u.type === 'melee' && ((u.size || 12) >= 15 || /giant|golem|titan|brute|brawler|colossus|behemoth|mech|robot|heavy|monk|fist/.test(txt))) acc.style = 'fists';
+  }
   TROOP_ACC_CACHE.set(key, acc);
   return acc;
 }
@@ -21017,7 +21040,7 @@ function _troopAnimState(u, drawY) {
     const seed = (typeof u.id === 'number' ? u.id : Math.random()) * 9973;
     a = { px: u.x, py: u.y, face: u.team === 'player' ? 1 : -1, phase: seed % (Math.PI * 2),
           rate: 0.85 + (seed % 0.3), walk: 0, atk: 0, atkDx: 0, atkDy: -1, hit: 0,
-          lastCd: u.attackCd || 0, lastHp: u.hp, seen: now, t: now };
+          lastCd: u.attackCd || 0, lastHp: u.hp, seen: now, t: now, thrown: 0, flap: seed % 6, trail: [] };
     TROOP_ANIM.set(u.id, a);
   }
   const dt = Math.min(0.05, Math.max(0, (now - a.t) / 1000));
@@ -21038,6 +21061,7 @@ function _troopAnimState(u, drawY) {
   const cd = u.attackCd || 0;
   if (cd > a.lastCd + 0.05 && !u.isBuilding) {
     a.atk = 1;
+    if (troopAccessories(u).throws) a.thrown = 1;
     const tr = u.target && (u.target.ref || u.target);
     if (tr && typeof tr.x === 'number') {
       const dx = tr.x - u.x, dy = (tr.y - (tr.isFlying ? (tr.size || 10) * 1.2 : 0)) - drawY, d = Math.hypot(dx, dy) || 1;
@@ -21047,6 +21071,9 @@ function _troopAnimState(u, drawY) {
   }
   a.lastCd = cd;
   if (a.atk > 0) a.atk = Math.max(0, a.atk - dt / 0.26);
+  if (a.thrown > 0) a.thrown = Math.max(0, a.thrown - dt / 0.5);
+  a.flap += dt * (moving ? 16 : 10);
+  a.time = (a.time || 0) + dt;
   // Hit flinch
   if (u.hp < a.lastHp - 0.5) a.hit = 1;
   a.lastHp = u.hp;
@@ -21061,38 +21088,61 @@ function drawTroopBody(u, drawY, s, deploying) {
   const acc = troopAccessories(u);
   const heavy = (u.size || 12) >= 17;
   const w = deploying ? 0 : a.walk;
+  const st = acc.style;
   // Walk bob (two steps per cycle), lean into the move, breathing when idle
   const step = Math.abs(Math.sin(a.phase));
-  const bob = w * step * s * (heavy ? 0.1 : 0.16);
+  let bob = w * step * s * (heavy ? 0.1 : 0.16);
+  if (st === 'gallop') bob *= 1.9;
+  if (st === 'wheels') bob *= 0.25;                                     // rolls, barely bounces
+  if (st === 'spirit') bob = s * (0.14 + 0.1 * Math.sin(a.time * 3.1)); // always floating
+  if (st === 'wings') bob = s * 0.08 * Math.sin(a.flap);                // bobs with each flap
   const breathe = (1 - w) * Math.sin(a.phase) * 0.03;
   const tilt = w * (Math.sin(a.phase * 2) * (heavy ? 0.05 : 0.09) + a.face * 0.06);
   // Attack lunge toward the target (melee) or recoil away (shooters)
   const swing = a.atk > 0 ? Math.sin((1 - a.atk) * Math.PI) : 0;
-  const lunge = acc.kind === 'melee' ? s * 0.38 * swing : (acc.kind === 'shoot' ? -s * 0.18 * swing : 0);
+  const lunge = acc.kind === 'melee' ? s * 0.38 * swing : acc.kind === 'throw' ? s * 0.22 * swing : (acc.kind === 'shoot' ? -s * 0.18 * swing : 0);
   const ox = a.atkDx * lunge, oy = a.atkDy * lunge;
   // Squash/stretch: land on each step, squish on a hit
   const sq = 1 + w * (step - 0.5) * (heavy ? 0.06 : 0.1) + breathe - a.hit * 0.12;
   const sx = 1 / Math.max(0.8, sq) * (1 + a.hit * 0.06);
 
+  // Spirits leave a fading trail
+  if (st === 'spirit' && !deploying) {
+    a.trail.push(u.x, drawY - bob);
+    if (a.trail.length > 12) a.trail.splice(0, 2);
+    ctx.save();
+    ctx.fillStyle = u.color;
+    for (let i = 0; i < a.trail.length - 2; i += 2) {
+      ctx.globalAlpha *= 0.82;
+      ctx.beginPath(); ctx.arc(a.trail[i], a.trail[i + 1], s * (0.25 + i / 40), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
   ctx.save();
   ctx.translate(u.x + ox, drawY - bob + oy);
-  ctx.rotate(tilt);
-  // Offhand shield sits behind the body
+  ctx.rotate(st === 'wheels' ? tilt * 0.3 : tilt);
+  if (st === 'spirit') ctx.globalAlpha *= 0.78 + 0.22 * Math.sin(a.time * 9);
+  // Things behind the body: wings, an offhand shield
+  if (st === 'wings') _drawWings(s, a, u);
   if (acc.off === 'shield') _drawShield(-a.face * s * 0.85, s * 0.15, s);
   ctx.save();
+  if (st === 'gallop') ctx.scale(1 + w * step * 0.08, 1);
   ctx.scale(sx, sq);
   ctx.fillStyle = u.color;
   ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = u.team === 'player' ? '#3a8eff' : '#e8304a'; ctx.lineWidth = 2; ctx.stroke();
   ctx.font = `${s * 1.2}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(u.emoji, 0, 0);
+  ctx.fillText(acc.bodyEmoji || u.emoji, 0, 0);
   if (a.hit > 0) { // white flash on hit
     ctx.globalAlpha *= a.hit * 0.45; ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
   if (acc.hat) _drawHat(acc.hat, s, u);
-  if (acc.item) _drawHeldItem(acc, a, s, u, swing);
+  if (acc.item && !(a.thrown > 0 && a.thrown < 0.92)) _drawHeldItem(acc, a, s, u, swing, a.thrown > 0 ? 1 - a.thrown : 1);
+  if (st === 'wheels') _drawWheels(s, a);
+  if (st === 'fists') _drawFists(s, a, u, swing);
   ctx.restore();
 
   // Melee slash arc in front of the troop (world space, no tilt)
@@ -21107,6 +21157,50 @@ function drawTroopBody(u, drawY, s, deploying) {
     ctx.stroke();
     ctx.restore();
   }
+}
+
+function _drawWings(s, a, u) {
+  const flap = Math.sin(a.flap) * 0.55;
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1;
+  for (const sd of [-1, 1]) {
+    ctx.save();
+    ctx.translate(sd * s * 0.55, -s * 0.15);
+    ctx.rotate(sd * (-0.5 + flap));
+    ctx.beginPath(); ctx.ellipse(sd * s * 0.55, 0, s * 0.7, s * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function _drawWheels(s, a) {
+  ctx.save();
+  for (const sd of [-1, 1]) {
+    ctx.save();
+    ctx.translate(sd * s * 0.62, s * 0.82);
+    ctx.rotate(a.phase * 2.4 * a.face);
+    ctx.fillStyle = '#3a2e26'; ctx.beginPath(); ctx.arc(0, 0, s * 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#b89060'; ctx.lineWidth = Math.max(1, s * 0.06);
+    ctx.beginPath(); ctx.arc(0, 0, s * 0.3, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-s * 0.28, 0); ctx.lineTo(s * 0.28, 0); ctx.moveTo(0, -s * 0.28); ctx.lineTo(0, s * 0.28); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function _drawFists(s, a, u, swing) {
+  const r = s * 0.27, f = a.face;
+  ctx.save();
+  ctx.fillStyle = '#e8b48a'; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1;
+  for (const sd of [-1, 1]) {
+    // The fist on the facing side throws the punch; both pump while walking
+    const lead = sd === f;
+    const pump = Math.sin(a.phase + (sd > 0 ? 0 : Math.PI)) * s * 0.12 * a.walk;
+    let x = sd * s * 0.95, y = s * 0.25 + pump;
+    if (lead && swing > 0) { x += a.atkDx * s * 0.9 * swing; y += a.atkDy * s * 0.9 * swing; }
+    ctx.beginPath(); ctx.arc(x, y, r * (lead && swing > 0 ? 1.15 : 1), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function _drawShield(x, y, s) {
@@ -21171,13 +21265,15 @@ function _drawHat(hat, s, u) {
   ctx.restore();
 }
 
-function _drawHeldItem(acc, a, s, u, swing) {
+function _drawHeldItem(acc, a, s, u, swing, pop) {
   const f = a.face;
   ctx.save();
   ctx.translate(f * s * 0.82, s * 0.2);
+  if (pop !== undefined && pop < 1) ctx.scale(0.6 + 0.4 * pop, 0.6 + 0.4 * pop); // a fresh weapon appears
   // Idle: weapon held up and slightly out; attacks: a quick swing / aim
   let ang = f * 0.45;
   if (acc.kind === 'melee') ang = f * (0.45 + (a.atk > 0 ? (-1.9 + 3.0 * (1 - a.atk)) * Math.min(1, a.atk * 4) : 0));
+  else if (acc.kind === 'throw') ang = f * (0.45 - (a.atk > 0 ? 1.4 * a.atk : 0)); // wind up behind the head
   else if (a.atk > 0) ang = Math.atan2(a.atkDy, a.atkDx) + Math.PI / 2 - (f > 0 ? 0 : 0); // aim at the target
   ctx.rotate(ang);
   if (f < 0) ctx.scale(-1, 1);
@@ -22595,6 +22691,34 @@ function daVinciVolley(u, target) {
   addFloatText(u.x, u.y - 18, '\u2699\uFE0F VOLLEY!', '#c0a060');
 }
 
+// Themed shots by card id: [subtype, colour, speed px/s]
+const THEMED_SHOTS = {
+  speargoblins:     ['spear',      '#c9a26b', 430],
+  dartgoblin:       ['dart',       '#aadd22', 620],
+  goblinstein:      ['flask',      '#7fe04a', 340],
+  plaguedoctor:     ['flask',      '#88cc44', 340],
+  executioner:      ['axe',        '#b8c0ca', 420],
+  rascalgirl:       ['pebble',     '#9a9a9a', 480],
+  wizard:           ['fireball',   '#ff8a2a', 430],
+  chronomancer:     ['magicOrb',   '#ffd86a', 380],
+  motherwitch:      ['magicOrb',   '#cc66ff', 360],
+  pressplaymaestro: ['note',       '#7de8ff', 400],
+  starlightwarden:  ['star',       '#fff1a8', 460],
+  celestialphoenix: ['fireball',   '#ffd34a', 460],
+  solsticedragon:   ['fireball',   '#ffcf40', 460],
+  skeldragons:      ['fireball',   '#b8ff5a', 440],
+  cinderwingharrier:['flameArrow', '#ff7a2a', 520],
+  sungoldfalcon:    ['arrow',      '#ffd24a', 520],
+  frostwyvern:      ['iceShard',   '#aee8ff', 420],
+  skyshardgriffon:  ['iceShard',   '#7fe8ff', 460],
+  littleprince:     ['bullet',     '#ffd27a', 700],
+  threemusket:      ['bullet',     '#e0a0f0', 700],
+  flyingmachine:    ['bullet',     '#d0d0d0', 650],
+  goblindemolisher: ['bombArc',    '#cc7700', 300],
+  zappies:          ['sparkBolt',  '#ffe060', 560],
+  voltaicparasite:  ['electricBolt','#7fd4ff', 560],
+};
+
 function spawnUnitProjectile(u, targetRef, tileScale, dmg, extraData, bankerAttacker) {
   const tx = targetRef.x, ty = targetRef.y;
   const dx = tx - u.x, dy = ty - u.y;
@@ -22605,9 +22729,10 @@ function spawnUnitProjectile(u, targetRef, tileScale, dmg, extraData, bankerAtta
   let color = u.color || '#ffffff';
   let speed = 420; // default px/s
 
-  const id = u.id;
+  // Units carry a random numeric id; the card id lives in cardId.
+  const id = u.cardId || u.id;
 
-  if (u.isArcherSister || u.id === 'archer' || u.name === 'Archers') {
+  if (u.isArcherSister || id === 'archer' || u.name === 'Archers') {
     ptype = 'arrow'; color = '#a0e870'; speed = 500;
   } else if (u.isArcherPrincess) {
     ptype = 'arrow'; color = '#ffe066'; speed = 510;
@@ -22615,7 +22740,7 @@ function spawnUnitProjectile(u, targetRef, tileScale, dmg, extraData, bankerAtta
     ptype = 'arrow'; color = '#ff88cc'; speed = 520;
   } else if (u.isRebel) {
     ptype = 'bullet'; color = '#ff8899'; speed = 750;
-  } else if (u.id === 'musket' || u.name === 'Musketeer') {
+  } else if (id === 'musket' || u.name === 'Musketeer') {
     ptype = 'bullet'; color = '#e0a0f0'; speed = 700;
   } else if (u.isElectroWizard) {
     ptype = 'electricBolt'; color = '#44aaff'; speed = 600;
@@ -22627,7 +22752,7 @@ function spawnUnitProjectile(u, targetRef, tileScale, dmg, extraData, bankerAtta
     ptype = 'iceShard'; color = '#aaeeff'; speed = 380;
   } else if (u.isWitch || u.isDarkWitch) {
     ptype = 'magicOrb'; color = u.isDarkWitch ? '#aa00ff' : '#c080ff'; speed = 360;
-  } else if (u.id === 'bomber' || u.name === 'Bomber') {
+  } else if (id === 'bomber' || u.name === 'Bomber') {
     ptype = 'bombArc'; color = '#e08030'; speed = 300;
   } else if (u.isBuilding && u.isAoe) {
     // Bomb Tower
@@ -22635,13 +22760,13 @@ function spawnUnitProjectile(u, targetRef, tileScale, dmg, extraData, bankerAtta
   } else if (u.isBuilding || u.isCannonCart) {
     // Cannon, Cannon Cart (now in cannon mode), Siege Giant also uses cannonball via below check
     ptype = 'cannonball'; color = '#707070'; speed = 520;
-  } else if (u.id === 'bats' || u.name === 'Bats' || u.id === 1003 || (u.name === 'Bat')) {
+  } else if (id === 'bats' || u.name === 'Bats' || id === 1003 || (u.name === 'Bat')) {
     ptype = 'sonicPulse'; color = '#8060d0'; speed = 500;
-  } else if (u.id === 'minions' || u.name === 'Minions') {
+  } else if (id === 'minions' || u.name === 'Minions' || id === 'minionhorde') {
     ptype = 'darkBolt'; color = '#9955ee'; speed = 450;
   } else if (u.isInfernoDragon || u.isInfernoTower) {
     ptype = 'fireball'; color = '#ff4400'; speed = 480;
-  } else if (u.id === 'babydragon') {
+  } else if (id === 'babydragon') {
     ptype = 'fireball'; color = '#88ff44'; speed = 440;
   } else if (u.isPrincess) {
     ptype = 'flameArrow'; color = '#ff88cc'; speed = 440;
@@ -22660,6 +22785,9 @@ function spawnUnitProjectile(u, targetRef, tileScale, dmg, extraData, bankerAtta
 
   } else if (u.isPhantomLancer) {
     ptype = 'arrow'; color = '#cc88ff'; speed = 480;
+  } else if (THEMED_SHOTS[id]) {
+    // Shots that match what the troop is holding or throwing
+    [ptype, color, speed] = THEMED_SHOTS[id];
   } else {
     // Generic ranged: a small colored orb
     ptype = 'genericBolt'; color = u.color || '#ffffff'; speed = 400;
@@ -22668,7 +22796,8 @@ function spawnUnitProjectile(u, targetRef, tileScale, dmg, extraData, bankerAtta
   if (!ptype) return;
 
   // Arc height for bomb-type projectiles
-  const arcH = (ptype === 'bombArc' || ptype === 'lavaBlob') ? dist2 * 0.3 : 0;
+  const arcH = (ptype === 'bombArc' || ptype === 'lavaBlob' || ptype === 'flask') ? dist2 * 0.3
+             : (ptype === 'spear' || ptype === 'pebble' || ptype === 'axe') ? dist2 * 0.12 : 0;
 
   state.projectiles.push({
     type: 'unitProj',
@@ -24741,11 +24870,11 @@ function drawProjectiles() {
         ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI*2); ctx.fill();
       } else if (sub === 'fireball') {
         // Blaze Drake fire: orange-red core with glow
-        ctx.shadowColor = '#ff4400'; ctx.shadowBlur = 10;
+        ctx.shadowColor = col || '#ff4400'; ctx.shadowBlur = 10;
         const fireGrad = ctx.createRadialGradient(px, py, 0, px, py, 7);
         fireGrad.addColorStop(0, '#ffffff');
-        fireGrad.addColorStop(0.4, '#ffaa00');
-        fireGrad.addColorStop(1, 'rgba(255,60,0,0)');
+        fireGrad.addColorStop(0.4, col || '#ffaa00');
+        fireGrad.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = fireGrad;
         ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI*2); ctx.fill();
         ctx.shadowBlur = 0;
@@ -24784,6 +24913,36 @@ function drawProjectiles() {
         ctx.shadowBlur = 0;
         ctx.fillStyle = '#ffffff';
         ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI*2); ctx.fill();
+      } else if (sub === 'spear' || sub === 'dart') {
+        // Thrown spear / dart: shaft pointing along the flight, tip first
+        const ang = Math.atan2(p.ty - p.oy, p.tx - p.ox);
+        const len = sub === 'spear' ? 16 : 8;
+        ctx.translate(px, py); ctx.rotate(ang);
+        ctx.strokeStyle = sub === 'spear' ? '#8b5a2b' : '#5a3a1e'; ctx.lineWidth = sub === 'spear' ? 2 : 1.5;
+        ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(0, 0); ctx.stroke();
+        ctx.fillStyle = sub === 'spear' ? '#d8dee6' : col;
+        ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(-1, -2.6); ctx.lineTo(-1, 2.6); ctx.closePath(); ctx.fill();
+        if (sub === 'dart') { ctx.fillStyle = '#e8e2cf'; ctx.fillRect(-len, -2, 3, 4); }
+      } else if (sub === 'flask') {
+        // Spinning potion bottle
+        const spin = p.elapsed * 14;
+        ctx.translate(px, py); ctx.rotate(spin);
+        ctx.fillStyle = col; ctx.strokeStyle = '#2a3a22'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(0, 1.5, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#d8e8ff'; ctx.fillRect(-1.5, -5, 3, 4);
+      } else if (sub === 'axe') {
+        // Spinning thrown axe
+        ctx.translate(px, py); ctx.rotate(p.elapsed * 18);
+        ctx.strokeStyle = '#6b4423'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 6); ctx.lineTo(0, -6); ctx.stroke();
+        ctx.fillStyle = '#b8c0ca'; ctx.beginPath(); ctx.moveTo(0, -6); ctx.quadraticCurveTo(6, -6, 5, 0); ctx.lineTo(0, -2); ctx.closePath(); ctx.fill();
+      } else if (sub === 'pebble') {
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(px, py, 2.6, 0, Math.PI * 2); ctx.fill();
+      } else if (sub === 'note' || sub === 'star') {
+        ctx.translate(px, py + Math.sin(p.elapsed * 30) * 2);
+        ctx.shadowColor = col; ctx.shadowBlur = 8; ctx.fillStyle = col;
+        ctx.font = 'bold 12px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(sub === 'note' ? '♪' : '✦', 0, 0);
+        ctx.shadowBlur = 0;
       } else if (p.isDaVinciPellet) {
         // Da Vinci Tank pellet: small shiny black sphere with specular highlight
         const ang = Math.atan2(p.ty - p.oy, p.tx - p.ox);
