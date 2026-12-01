@@ -1174,11 +1174,11 @@
     else if (b.dataset.prsDo === 'edit'){ rsShow('preview'); startEdit('ring'); }
   });
   // one picker for the picture, kept on the page (the settings card is drawn again while it is open)
-  var rsFile = document.createElement('input'); rsFile.type = 'file'; rsFile.accept = 'image/*'; rsFile.hidden = true; body.appendChild(rsFile);
+  var rsFile = document.createElement('input'); rsFile.type = 'file'; rsFile.accept = 'image/*'; rsFile.multiple = true; rsFile.hidden = true; body.appendChild(rsFile);
   rsFile.addEventListener('change', function(){
-    var f = rsFile; if (!f.files || !f.files[0]) return;
-    shrinkImage(f.files[0], function(url){
-      f.value = '';
+    var f = rsFile, fs = [].slice.call(f.files || []); f.value = ''; if (!fs.length) return;
+    var pr = Math.min(innerWidth, innerHeight) / Math.max(innerWidth, innerHeight);
+    editPicture(fs, { preset:'screen', title:'Ringing screen picture', aspect: pr, out: 1280, quality: 0.84 }, function(url){
       try { localStorage.setItem(RS_IMG_KEY, url); } catch(x){ toast('That picture is too big to keep. Try a smaller one.'); return; }
       RS.bg = 'custom'; rsSave(); rsCardRefresh(); if (rsOn()) rsRender(); toast('Picture set for the ringing screen.');
     });

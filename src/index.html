@@ -69,6 +69,13 @@
 <script id="pp-mp4-muxer">
 @@include index/js/vendor-mp4-muxer.js@@
 </script>
+<!-- Picture editor: crop, collage and cut-out previews for every picture the app takes -->
+<style id="pp-imgedit-css">
+@@include index/css/pp-imgedit.css@@
+</style>
+<script id="pp-imgedit">
+@@include index/js/pp-imgedit.js@@
+</script>
 <script src="pp-build.js"></script>
 <script src="native-bridge.js"></script>
 <script>/* safety net: if native-bridge.js is missing, run exactly as the plain web app */if(!window.PPNative){window.PPNative={available:false,enabled:false,hooks:{},lib:null,wrapMedia:function(e){return e},setSrc:function(e,t){e.src=t.url;return Promise.resolve()},raw:function(e){return e},active:function(){return false},videoActive:function(){return false},decorateAnalyser:function(){},queueNext:function(){},updateMeta:function(){},setFxProvider:function(){},mirror:function(){},setVideoFilterCss:function(){},boot:function(){return Promise.resolve()},sameUri:function(){return false},expectAdvance:function(){}};}</script>

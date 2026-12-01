@@ -95,7 +95,23 @@
   const thumbnailRemoveBtn = document.getElementById('thumbnail-remove-btn');
   const thumbnailFileInput = document.getElementById('thumbnail-file-input');
   const thumbnailCloseBtn = document.getElementById('thumbnail-close-btn');
+  const thumbnailCropBtn = document.getElementById('thumbnail-crop-btn');
   let thumbnailModalIdx = -1;
+
+  // The picture to start from when editing what a song shows now: its own cover, or a video's captured frame.
+  function currentThumbSource(t){
+    if (!t) return null;
+    if (t.artUrl) return t.artUrl;
+    try { return window.__ppThumbSrc ? window.__ppThumbSrc(t) : null; } catch(e){ return null; }
+  }
+  // Every picture for a song goes through the picture editor (crop, several pictures in one, previews of each shape).
+  function editSongThumbnail(idx, sources, title){
+    const t = tracks[idx];
+    if (!t || !window.PPImageEdit) return;
+    PPImageEdit.open(sources, { preset:'track', title: title || 'Thumbnail' })
+      .then(blob => { if (blob && tracks[idx] === t) applyNewThumbnail(idx, blob); })
+      .catch(() => showToast('Could not read that image'));
+  }
 
   function refreshThumbnailPreview(){
     const t = tracks[thumbnailModalIdx];
@@ -108,6 +124,7 @@
       thumbnailPreviewFallback.style.display = 'flex';
     }
     thumbnailRemoveBtn.style.display = (t && t.artUrl) ? '' : 'none';
+    thumbnailCropBtn.style.display = currentThumbSource(t) ? '' : 'none';
   }
 
   function onThumbScrubMetaOnce(){
@@ -208,17 +225,22 @@
     coverChanged(list);
   }
   const batchCoverInput = document.createElement('input');
-  batchCoverInput.type = 'file'; batchCoverInput.accept = 'image/*'; batchCoverInput.style.display = 'none';
+  batchCoverInput.type = 'file'; batchCoverInput.accept = 'image/*'; batchCoverInput.multiple = true; batchCoverInput.style.display = 'none';
   document.body.appendChild(batchCoverInput);
   let batchCoverList = [];
   batchCoverInput.addEventListener('change', async () => {
-    const file = batchCoverInput.files[0];
+    const files = Array.from(batchCoverInput.files || []);
     batchCoverInput.value = '';
-    if (!file || !batchCoverList.length) return;
-    const blob = await shrinkCoverImage(file);
-    const n = batchCoverList.length;
-    setCoverForTracks(batchCoverList, blob);
-    batchCoverList = [];
+    const list = batchCoverList; batchCoverList = [];
+    if (!files.length || !list.length) return;
+    let blob = null;
+    if (window.PPImageEdit){
+      try { blob = await PPImageEdit.open(files, { preset:'track', title: 'Cover for ' + list.length + (list.length === 1 ? ' song' : ' songs') }); }
+      catch(e){ showToast('Could not read that image'); return; }
+      if (!blob) return;   // cancelled
+    } else blob = await shrinkCoverImage(files[0]);
+    const n = list.length;
+    setCoverForTracks(list, blob);
     showToast('New cover set for ' + n + (n === 1 ? ' song.' : ' songs.'));
   });
   function closeBatchCoverMenu(){ const m = document.getElementById('batch-cover-menu'); if (m) m.remove(); }
@@ -256,23 +278,28 @@
   thumbnailUseFrameBtn.addEventListener('click', () => {
     const v = thumbnailScrubVideo;
     if (!v.videoWidth || !v.videoHeight) return;
+    // captured sharp (up to 1280 px wide) so it can still be cropped in close
     const c = document.createElement('canvas');
-    c.width = 320;
-    c.height = Math.round(320 * (v.videoHeight / v.videoWidth));
+    c.width = Math.min(1280, v.videoWidth);
+    c.height = Math.round(c.width * (v.videoHeight / v.videoWidth));
     try {
       c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
     } catch(e){
       console.warn('thumbnail: could not capture frame', e);
       return;
     }
-    c.toBlob((blob) => applyNewThumbnail(thumbnailModalIdx, blob), 'image/jpeg', 0.85);
+    editSongThumbnail(thumbnailModalIdx, [c], 'Crop the frame');
   });
 
   thumbnailUploadBtn.addEventListener('click', () => thumbnailFileInput.click());
   thumbnailFileInput.addEventListener('change', () => {
-    const file = thumbnailFileInput.files[0];
+    const files = Array.from(thumbnailFileInput.files || []);
     thumbnailFileInput.value = '';
-    if (file) applyNewThumbnail(thumbnailModalIdx, file);
+    if (files.length) editSongThumbnail(thumbnailModalIdx, files, files.length > 1 ? 'Arrange your pictures' : 'Crop the picture');
+  });
+  thumbnailCropBtn.addEventListener('click', () => {
+    const src = currentThumbSource(tracks[thumbnailModalIdx]);
+    if (src) editSongThumbnail(thumbnailModalIdx, [src], 'Edit thumbnail');
   });
 
   thumbnailRemoveBtn.addEventListener('click', () => {

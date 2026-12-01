@@ -1314,7 +1314,7 @@
     if (type === 'font'){ var FF = window.__ppFonts;
       return row('<select data-k="' + k + '"><option value="">Same as the app</option>' + (FF ? FF.groups.map(function(g){ return '<optgroup label="' + esc(g[0]) + '">' +
         g[1].map(function(x){ return '<option value="' + x[0] + '"' + (v === x[0] ? ' selected' : '') + ' style="font-family:' + esc(FF.css(x[0])) + '">' + esc(x[1]) + '</option>'; }).join('') + '</optgroup>'; }).join('') : '') + '</select>'); }
-    if (type === 'image') return row('<div class="pw-colrow"><button type="button" class="pw-mini" data-pick="' + k + '">' + (v ? 'Change picture…' : 'Choose picture…') + '</button>' + (v ? '<button type="button" class="pw-mini" data-clear="' + k + '">Remove</button>' : '') + '<input type="file" accept="image/*" hidden data-file="' + k + '"></div>');
+    if (type === 'image') return row('<div class="pw-colrow"><button type="button" class="pw-mini" data-pick="' + k + '">' + (v ? 'Change picture…' : 'Choose picture…') + '</button>' + (v ? '<button type="button" class="pw-mini" data-clear="' + k + '">Remove</button>' : '') + '<input type="file" accept="image/*" multiple hidden data-file="' + k + '"></div>');
     return '';
   }
   function rangeLabel(unit, val){ return unit === 'goal' ? (+val ? String(val) : 'None') : unit === 'all' && !+val ? 'All' : unit === 'autopx' ? (+val ? val + 'px' : 'Auto') : val + (unit && unit !== 'all' ? unit : ''); }
@@ -1420,7 +1420,7 @@
     sheetBody.querySelectorAll('[data-pick]').forEach(function(b){
       var file = sheetBody.querySelector('input[data-file="' + b.dataset.pick + '"]');
       b.addEventListener('click', function(){ file.click(); });
-      file.addEventListener('change', function(){ if (file.files && file.files[0]) shrinkImage(file.files[0], function(url){ set(b.dataset.pick, url, true); }); });
+      file.addEventListener('change', function(){ var fs = [].slice.call(file.files || []); file.value = ''; if (fs.length) editPicture(fs, { preset:'free', transparent:true, title:'Picture' }, function(url){ set(b.dataset.pick, url, true); }); });
     });
     var on = function(sel, fn){ var e = sheetBody.querySelector(sel); if (e) e.addEventListener('click', fn); };
     sheetBody.querySelectorAll('[data-mv]').forEach(function(b){ b.addEventListener('click', function(){
@@ -1462,6 +1462,13 @@
         var a2 = kidsOf(), i2 = +b.dataset[p2[0]], j2 = i2 + p2[1]; if (j2 < 0 || j2 >= a2.length) return;
         change(function(){ var x = a2[i2]; a2[i2] = a2[j2]; a2[j2] = x; }); keep(); }); }); });
     }
+  }
+  // Pictures go through the picture editor (crop, several pictures in one, previews of each shape), which also keeps them
+  // small (longest side 1280 px). Without it they are only scaled down.
+  function editPicture(files, opts, cb){
+    if (!window.PPImageEdit){ shrinkImage(files[0], cb); return; }
+    PPImageEdit.open(files, opts).then(function(blob){ return blob && PPImageEdit.toDataURL(blob); })
+      .then(function(url){ if (url) cb(url); }, function(){ toast('That picture could not be opened.'); });
   }
   // Pictures are scaled down (longest side 1280 px, JPEG) so the layout stays small enough to save.
   function shrinkImage(file, cb){
