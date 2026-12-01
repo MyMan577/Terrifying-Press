@@ -155,15 +155,30 @@
   var R = 46, CIRC = 2 * Math.PI * R;
   var PEND_SEC_KEY = 'ppPendSec', pendSec = (function(){ try { return localStorage.getItem(PEND_SEC_KEY) === 'pomo' ? 'pomo' : 'alarms'; } catch(e){ return 'alarms'; } })();
   function pendGo(sec){ pendSec = sec; try { localStorage.setItem(PEND_SEC_KEY, sec); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } if (openPageId === POMO_ID) renderPage(); else openPage(POMO_ID); }
+  // A part of Pendulum placed on another screen (Edit layout > Move to): Pendulum's page is drawn for it with every
+  // other part taken out, so all the code that paints and handles the tab works on it as it is. Kept up to date as a live widget.
+  function pendPartHTML(key, sel){
+    if (PEND_OFF) return '';
+    var keep = pendSec, tmp = document.createElement('div');
+    pendSec = /^pp-/.test(key) ? 'pomo' : /^pa-/.test(key) ? 'alarms' : pendSec;
+    try { pomoPage(tmp, true); } finally { pendSec = keep; }
+    var part = tmp.querySelector(sel.replace(/^#pw-page\s*>\s*/, '')); if (!part) return '';
+    (function prune(node){ [].slice.call(node.children).forEach(function(c){ if (c === part) return; if (c.contains(part)) prune(c); else c.remove(); }); })(tmp.firstElementChild);
+    tmp.firstElementChild.classList.add('ppd-part');
+    return '<div class="pw-pend-part" data-pw-live="pendpart">' + tmp.innerHTML + '</div>';
+  }
+  T.pendpart = { name:'Pendulum', icon:'alarm', kind:'block', builtin:true, hidden:true, zones:[], render:function(){ return ''; },
+    live:function(w){ var p = w.querySelector('.ppp[data-ppp]'); if (p) poPaintTab(p); if (w.querySelector('.ppa, .ppa-next-pill')) alPaint(); } };
   // Your own widgets on Pendulum (layout zone 'pend-top', edited with the rest of the tab: Edit layout, or hold its tab).
   function pendZoneHTML(){ var has = !!(zoneItems('pend-top', false) || []).length || isEd('pend-top'); if (has) startTick(); return has ? '<div class="pw-pend-zone">' + renderZone('pend-top', null) + '</div>' : ''; }
-  function pomoPage(el){
+  function pomoPage(el, copy){
     el.innerHTML = '<div class="ppd" data-sec="' + pendSec + '"><header class="ppp-h"><div><small>Press Play</small><h1>Pendulum</h1></div>' +
-      (pendSec === 'pomo' ? '<div class="ppp-today"><b class="ppp-tn">0</b><span class="ppp-tg"></span><small>today</small></div>' : '<div class="ppa-next-pill"></div>') + '</header>' + pendZoneHTML() +
+      (pendSec === 'pomo' ? '<div class="ppp-today"><b class="ppp-tn">0</b><span class="ppp-tg"></span><small>today</small></div>' : '<div class="ppa-next-pill"></div>') + '</header>' + (copy ? '' : pendZoneHTML()) +
       '<div class="ppd-sw"><button type="button" data-pend="alarms"' + (pendSec === 'alarms' ? ' class="on"' : '') + '>' + svg('alarm') + 'Alarms</button><button type="button" data-pend="pomo"' + (pendSec === 'pomo' ? ' class="on"' : '') + '>' + svg('tomato') + 'Pomodoro</button></div>' +
       '<div class="ppd-body"></div></div>';
     var bodyEl = el.querySelector('.ppd-body');
     if (pendSec === 'pomo') pomoSection(bodyEl); else alarmsSection(bodyEl);
+    if (copy) return;
     var top = el.querySelector('.ppd'); el._pppSig = null; poPaint(); alPaint();
   }
   function pomoSection(el){
@@ -196,7 +211,9 @@
       '</div>';
   }
   function poPaint(){
-    if (openPageId === POMO_ID){ var el = pageEl.querySelector('.ppp[data-ppp]'); if (el) poPaintTab(el); }
+    document.querySelectorAll('.ppp[data-ppp]').forEach(poPaintTab);   // the tab, and any part of it placed on another screen
+    var t = poToday(), goal = +PO.s.goal || 0;
+    document.querySelectorAll('.ppd .ppp-today').forEach(function(hd){ setText(hd.querySelector('.ppp-tn'), String(t.n)); setText(hd.querySelector('.ppp-tg'), goal ? '/' + goal : ''); hd.classList.toggle('ppp-won', !!goal && t.n >= goal); });
     document.querySelectorAll('[data-pw-live="focus"]').forEach(function(w){ T.focus.live(w, null); });
   }
   function poPaintTab(el){
@@ -205,20 +222,18 @@
     setText(el.querySelector('.ppp-t'), fmtClock(left));
     setText(el.querySelector('.ppp-ph'), PO_NAME[PO.ph] + (PO.ph === 'focus' ? ' · round ' + (PO.round % every + 1) + ' of ' + every : ''));
     setText(el.querySelector('.ppp-end'), PO.run ? 'until ' + new Date(PO.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : PO.left != null ? 'Paused' : 'Ready');
-    el.querySelector('.ppp-pr').style.strokeDashoffset = (CIRC * (left / len)).toFixed(2);
+    var pr = el.querySelector('.ppp-pr'); if (pr) pr.style.strokeDashoffset = (CIRC * (left / len)).toFixed(2);
     var dots = ''; for (var k = 0; k < every; k++) dots += '<i' + (k < PO.round % every ? ' class="on"' : '') + '></i>';
-    var dd = el.querySelector('.ppp-dots'); if (dd._h !== dots){ dd._h = dots; dd.innerHTML = dots; }
+    var dd = el.querySelector('.ppp-dots'); if (dd && dd._h !== dots){ dd._h = dots; dd.innerHTML = dots; }
     el.querySelectorAll('.ppp-phases button').forEach(function(b){ b.classList.toggle('on', b.dataset.v === PO.ph); b.disabled = !!PO.run && b.dataset.v !== PO.ph; });
     var go = el.querySelector('.ppp-go'); var gl = PO.run ? 'Pause' : PO.left != null ? 'Carry on' : PO.ph === 'focus' ? 'Start focus' : 'Start break';
-    if (go._l !== gl){ go._l = gl; go.querySelector('.ppp-go-i').innerHTML = svg(PO.run ? 'pause' : 'play'); setText(go.querySelector('.ppp-go-t'), gl); }
-    var hd = pageEl.querySelector('.ppp-today');
-    if (hd){ setText(hd.querySelector('.ppp-tn'), String(t.n)); setText(hd.querySelector('.ppp-tg'), goal ? '/' + goal : ''); hd.classList.toggle('ppp-won', !!goal && t.n >= goal); }
+    if (go && go._l !== gl){ go._l = gl; go.querySelector('.ppp-go-i').innerHTML = svg(PO.run ? 'pause' : 'play'); setText(go.querySelector('.ppp-go-t'), gl); }
     var nx = poNext(); setText(el.querySelector('.ppp-next'), 'Next: ' + PO_NAME[nx].toLowerCase() + ', ' + Math.round(poLen(nx) / 60000) + ' min');
     var st = liveState(), np = st.has ? '<span>' + svg(st.playing ? 'music' : 'pause') + '</span><b>' + esc(st.t.title) + '</b><small>' + (st.playing ? 'playing' : 'paused') + '</small>' : '<small>Nothing playing. Focus can start your music.</small>';
-    var npEl = el.querySelector('.ppp-np'); if (npEl._h !== np){ npEl._h = np; npEl.innerHTML = np; }
+    var npEl = el.querySelector('.ppp-np'); if (npEl && npEl._h !== np){ npEl._h = np; npEl.innerHTML = np; }
     // the progress part changes only when a session is done
     var sig = JSON.stringify([PO.hist.length && PO.hist[0].at, t.n, dayKey(new Date())]);
-    if (el._pppSig === sig) return; el._pppSig = sig;
+    if (el._pppSig === sig || !el.querySelector('.ppp-stats')) return; el._pppSig = sig;
     var week = 0, days = [], max = 1;
     for (var i = 6; i >= 0; i--){ var d = new Date(); d.setDate(d.getDate() - i); var e = PO.log[dayKey(d)] || { n: 0, ms: 0 }; week += e.ms; days.push([d, e.n]); max = Math.max(max, e.n, goal); }
     var streak = poStreak(), total = Object.keys(PO.log).reduce(function(a, k){ return a + (PO.log[k].n || 0); }, 0);
@@ -242,7 +257,7 @@
     var k = b.parentNode.dataset.pppSet, v = b.dataset.v; PO.s[k] = v !== '' && !isNaN(+v) ? +v : v;
     b.parentNode.querySelectorAll('button').forEach(function(x){ x.classList.toggle('on', x === b); });
     if (PO.left != null && (k === PO.ph)) PO.left = Math.min(PO.left, poLen(PO.ph));
-    poSave(); var el = pageEl.querySelector('.ppp[data-ppp]'); if (el) el._pppSig = null; poPaint();
+    poSave(); document.querySelectorAll('.ppp[data-ppp]').forEach(function(el){ el._pppSig = null; }); poPaint();
   });
   document.addEventListener('change', function(e){
     var x = e.target; if (!x.dataset || !x.dataset.pppSet || x.closest('.ppp-seg')) return;
@@ -728,10 +743,9 @@
   }
   function alPaint(){
     // the tab
-    var box = openPageId === POMO_ID ? pageEl.querySelector('.ppa') : null, nx = alSoonest();
-    var pill = openPageId === POMO_ID ? pageEl.querySelector('.ppa-next-pill') : null;
-    if (pill) setText(pill, nx ? 'Next in ' + fmtIn(nx.at - Date.now()) : 'No alarm set');
-    if (box){
+    var nx = alSoonest();
+    document.querySelectorAll('.ppd .ppa-next-pill').forEach(function(pill){ setText(pill, nx ? 'Next in ' + fmtIn(nx.at - Date.now()) : 'No alarm set'); });
+    document.querySelectorAll('.ppd .ppa').forEach(function(box){
       var ring = box.querySelector('.ppa-ring'), ra = RING && alById(RING.id);
       ring.hidden = !ra;
       if (ra && ring._id !== RING.id + RING.at){ ring._id = RING.id + RING.at;
@@ -755,7 +769,7 @@
         box.querySelector('.ppa-note').insertAdjacentHTML('afterend', '<button type="button" class="ppa-acc" data-ppa-acc="' + need + '">' +
           (need === 'fullscreen' ? 'Let alarms show full screen on the lock screen' : 'Let alarms open by themselves while you use the phone') + '</button>');
       }
-    }
+    });
     document.querySelectorAll('[data-pw-live="alarm"]').forEach(function(w){ T.alarm.live(w); });
   }
   document.addEventListener('click', function(e){
@@ -763,7 +777,7 @@
     b = e.target.closest && e.target.closest('[data-pend]'); if (b){ pendGo(b.dataset.pend); return; }
     b = e.target.closest && e.target.closest('[data-ppa]'); if (!b || editing) return;
     var op = b.dataset.ppa, row = b.closest('[data-al]'), a = row ? alById(row.dataset.al) : null;
-    if (op === 'add'){ var n = alNew(); AL.push(n); alOpen = n.id; alSave(); alPaint(); alAccessOnce(); var r = pageEl.querySelector('[data-al="' + n.id + '"]'); if (r) r.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    if (op === 'add'){ var n = alNew(); AL.push(n); alOpen = n.id; alSave(); alPaint(); alAccessOnce(); var r = document.querySelector('.ppd [data-al="' + n.id + '"]'); if (r) r.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
     if (op === 'stop' || op === 'snooze'){ alStop(op === 'snooze'); return; }
     if (!a) return;
     if (op === 'edit') alOpen = alOpen === a.id ? null : a.id;
@@ -777,7 +791,7 @@
       var c = JSON.parse(JSON.stringify(a)); c.id = 'a' + uid(); c.snoozeAt = null; c.snoozed = 0; c.last = Date.now();
       c.label = ((a.label || 'Alarm') + ' (copy)').slice(0, 40);
       AL.splice(AL.indexOf(a) + 1, 0, c); alOpen = c.id; alSave(); alPaint();
-      var cr = pageEl.querySelector('[data-al="' + c.id + '"]'); if (cr) cr.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      var cr = document.querySelector('.ppd [data-al="' + c.id + '"]'); if (cr) cr.scrollIntoView({ block: 'center', behavior: 'smooth' });
       toast('Alarm duplicated.'); return;
     }
     else if (op === 'song'){
@@ -1138,7 +1152,7 @@
     var a0 = alarmsSection; alarmsSection = function(el){ a0(el); el.insertAdjacentHTML('beforeend', rsCardHTML()); };
     var p0 = pomoSection; pomoSection = function(el){ p0(el); var c = el.querySelector('.ppp'); (c || el).insertAdjacentHTML('beforeend', rsCardHTML()); };
   })();
-  function rsCardRefresh(){ var c = pageEl.querySelector('.prs-card'); if (c){ var y = pageEl.scrollTop; c.outerHTML = rsCardHTML(); pageEl.scrollTop = y; } }
+  function rsCardRefresh(){ var y = pageEl.scrollTop; document.querySelectorAll('.ppd .prs-card').forEach(function(c){ c.outerHTML = rsCardHTML(); }); pageEl.scrollTop = y; }
   document.addEventListener('change', function(e){
     var x = e.target; if (!x.dataset || !x.dataset.prsSet || x.type !== 'checkbox') return;
     RS[x.dataset.prsSet] = x.checked; rsSave();
