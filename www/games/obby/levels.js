@@ -225,7 +225,7 @@ body.pp-official #opBar { display:flex; }
       <div class="mt">${blocks} blocks${rec.savedAt ? ' · saved ' + new Date(rec.savedAt).toLocaleDateString() : ' · built-in'}${best ? ' · 🏁 best ' + fmt(best) : ''}</div>
       <div class="lk"></div>
       <div class="row"><button class="play">▶ Play</button><button class="edit">✏️ Edit</button><button class="del" ${rec.builtin ? 'disabled' : ''}>🗑️ Delete</button>
-      <button class="ow" ${rec.builtin ? 'disabled' : ''} title="Replace this saved course with the course in the builder">💾 Overwrite with what's in the builder</button>
+      <button class="ow" ${rec.builtin ? 'disabled' : ''} title="Replace this saved course with the course in the builder">💾 Overwrite</button>
       <button class="x">Close</button></div></div>`;
     document.body.appendChild(ov);
     // a locked course: who may play it, as small sprites
