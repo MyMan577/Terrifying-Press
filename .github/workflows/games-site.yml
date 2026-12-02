@@ -64,5 +64,18 @@ jobs:
             echo "not listed yet ($i)"; sleep 5
           done
           echo "still not listed; trying the deploy anyway"
-      - id: deployment
+      # deploy-pages sometimes can't find the site it was just handed ("Fetching artifact metadata failed").
+      # Re-running the workflow can't fix that (it uploads a second copy, and two copies are refused),
+      # so it tries again here after a pause.
+      - id: deploy1
+        continue-on-error: true
         uses: actions/deploy-pages@v4
+      - name: Wait before trying the deploy again
+        if: steps.deploy1.outcome == 'failure'
+        run: sleep 45
+      - id: deploy2
+        if: steps.deploy1.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+      - id: deployment
+        name: Note the site address
+        run: echo "page_url=${{ steps.deploy1.outputs.page_url || steps.deploy2.outputs.page_url }}" >> "$GITHUB_OUTPUT"
