@@ -1,3 +1,5 @@
+  /* No browser tap highlight: Android WebView drew a grey box over whatever was pressed. Buttons have their own :active looks. */
+  html, html *{ -webkit-tap-highlight-color:transparent; }
   :root{
     --bg: #0c0d10;
     --bg-elev: #16171b;
