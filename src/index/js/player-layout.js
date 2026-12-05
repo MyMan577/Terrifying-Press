@@ -265,10 +265,60 @@
   mini.addEventListener('keydown', e => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target === mini){ e.preventDefault(); openPlayer(); }
   });
-  // Swipe the mini-player away: drag it down or sideways and it follows your finger, fading as it goes. Let go past
-  // about a third of the way (or flick it) and it slides off: playback pauses and the bar stays hidden until something
-  // plays again. Short of that it springs back with a small overshoot. Dragged up, it flips over to Up next (pp-queue.js). A drag never counts as a tap.
-  { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [];
+  // Beat Bubble, expanded: hold the mini-player and it grows into seek, shuffle, previous, play, next, repeat and what
+  // comes next. Every control presses the player's own, so they always agree.
+  const bubble = (() => {
+    const wrap = document.createElement('div');
+    wrap.id = 'bb-open'; wrap.hidden = true;
+    wrap.innerHTML = '<div class="bb-scrim"></div><div class="bb-card" role="dialog" aria-modal="true" aria-label="Beat Bubble">' +
+      '<div class="bb-title"></div><div class="bb-artist"></div>' +
+      '<input class="bb-seek" type="range" step="0.1" min="0" aria-label="Seek">' +
+      '<div class="bb-row">' + ['shuffle-btn', 'prev-btn', 'play-btn', 'next-btn', 'repeat-btn'].map(id => '<button type="button" data-for="' + id + '"></button>').join('') + '</div>' +
+      '<div class="bb-next"></div><button type="button" class="bb-full">Open player</button></div>';
+    document.body.appendChild(wrap);
+    const q = s => wrap.querySelector(s), range = q('.bb-seek');
+    let tick = null, holding = false;
+    function paint(){
+      q('.bb-title').textContent = miniTitle.textContent;
+      q('.bb-artist').textContent = miniArtist.textContent;
+      range.max = seek.max || 100;
+      if (!holding) range.value = seek.value;
+      wrap.querySelectorAll('[data-for]').forEach(b => {
+        const o = document.getElementById(b.dataset.for); if (!o) return;
+        const play = b.dataset.for === 'play-btn';
+        const html = play ? (o.getAttribute('aria-label') === 'Pause' ? PAUSE : PLAY) : o.innerHTML;
+        if (b._html !== html){ b._html = html; b.innerHTML = html; b.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); }
+        b.classList.toggle('on', o.classList.contains('active'));
+        b.setAttribute('aria-label', o.getAttribute('aria-label') || o.title || '');
+      });
+      const Q = window.__ppQueue, A = window.__ppApi, up = Q ? Q.state(1).up[0] : null, t = up && A ? A.tracks()[up.i] : null;
+      q('.bb-next').textContent = t ? 'Up next: ' + (t.title || 'Untitled') : 'Nothing up next';
+    }
+    function hide(){ if (wrap.hidden) return; wrap.hidden = true; clearInterval(tick); holding = false; }
+    function close(){ if (history.state && history.state.ppBubble) history.back(); else hide(); }
+    function show(){
+      if (!wrap.hidden) return;
+      wrap.hidden = false; paint(); tick = setInterval(paint, 300);
+      try { history.pushState({ ppBubble: 1 }, ''); } catch(e){}
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch(e){}
+    }
+    window.addEventListener('popstate', () => { if (!(history.state && history.state.ppBubble)) hide(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !wrap.hidden) close(); });
+    range.addEventListener('input', () => { holding = true; seek.value = range.value; seek.dispatchEvent(new Event('input', { bubbles: true })); });
+    range.addEventListener('change', () => { seek.value = range.value; seek.dispatchEvent(new Event('change', { bubbles: true })); holding = false; });
+    q('.bb-scrim').addEventListener('click', close);
+    wrap.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.for){ document.getElementById(b.dataset.for).click(); setTimeout(paint, 30); }
+      else { window.addEventListener('popstate', () => setTimeout(openPlayer, 0), { once: true }); close(); }
+    });
+    return { show };
+  })();
+  // Swipe the mini-player sideways to skip: left for the next song, right for the previous one. Drag it down and it
+  // follows your finger, fading as it goes. Let go far enough (or flick it) and it slides off: playback pauses and the
+  // bar stays hidden until something plays again. Short of that it springs back with a small overshoot. Hold it to expand. Dragged up, it flips over to Up next (pp-queue.js). A drag never counts as a tap.
+  { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [], holdT = 0, held = false;
+    mini.addEventListener('contextmenu', e => e.preventDefault());
     mini.style.touchAction = 'none';
     const band = (d, lim) => Math.sign(d) * lim * (1 - 1 / (Math.abs(d) / lim * 0.6 + 1));   // ~lim px at most
     const offset = (dx, dy) => {
@@ -283,15 +333,17 @@
     };
     mini.addEventListener('pointerdown', e => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      held = false; clearTimeout(holdT);
+      if (!e.target.closest('button')) holdT = setTimeout(() => { if (down && !locked){ held = true; bubble.show(); } }, PPTouch.HOLD_MS);
       down = true; locked = false; sx = e.clientX; sy = e.clientY; trail = [[performance.now(), e.clientX, e.clientY]];
     });
     mini.addEventListener('pointermove', e => {
-      if (!down) return;
+      if (!down || held) return;
       const dx = e.clientX - sx, dy = e.clientY - sy, now = performance.now();
       trail.push([now, e.clientX, e.clientY]); while (trail.length > 2 && now - trail[0][0] > 100) trail.shift();   // the last 0.1 s, for the flick speed
       if (!locked){
         if (!PPTouch.moved(0, 0, dx, dy)) return;   // a tap that wobbles a little is still a tap
-        locked = true; try { mini.setPointerCapture(e.pointerId); } catch(err){}
+        locked = true; clearTimeout(holdT); try { mini.setPointerCapture(e.pointerId); } catch(err){}
         mini.style.transition = 'none';
       }
       const o = offset(dx, dy); show(o[0], o[1]);
@@ -315,8 +367,22 @@
         if (window.ppToast) window.ppToast('Paused. Play something to bring the mini player back.');
       }, 230);
     };
+    const skip = left => {
+      const w = mini.offsetWidth;
+      mini.style.transition = 'transform .14s ease-in, opacity .14s ease-in';
+      mini.style.transform = 'translateX(' + (left ? -w : w) * 0.6 + 'px)'; mini.style.opacity = '0';
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch(err){}
+      setTimeout(() => {
+        (left ? nextBtn : prevBtn).click();
+        mini.style.transition = 'none'; mini.style.transform = 'translateX(' + (left ? w : -w) * 0.4 + 'px)';
+        void mini.offsetWidth;
+        springBack();
+      }, 150);
+    };
     const end = e => {
+      clearTimeout(holdT);
       if (!down) return; down = false;
+      if (held){ held = false; clickBlock = performance.now() + 350; return; }
       if (!locked) return;
       clickBlock = performance.now() + 350;       // the click that follows a drag must not open the player
       if (!e || e.type !== 'pointerup'){ springBack(); return; }
@@ -333,7 +399,7 @@
         QB.miniUp(); return;
       }
       if (QB && !side && QB.flipped() && (far || flick)){ springBack(); QB.flip(false); return; }
-      if (far || flick) dismiss(o[0], o[1]); else springBack();
+      if (!(far || flick)) springBack(); else if (side) skip(dx < 0); else dismiss(o[0], o[1]);
     };
     mini.addEventListener('pointerup', end);
     mini.addEventListener('pointercancel', end);
@@ -795,21 +861,29 @@
   const selBar = document.createElement('div');
   selBar.id = 'ph-select-bar';
   selBar.setAttribute('role', 'toolbar');
+  selBar.setAttribute('aria-label', 'Beat Bubble');
   selBar.innerHTML =
     '<div class="phs-top">' +
       '<button type="button" class="phs-x" data-act="cancel" aria-label="Cancel selection">' + SVG('<path d="M6 6l12 12M18 6L6 18"/>') + '</button>' +
       '<div class="phs-count"><span id="phs-n">0</span> selected</div>' +
       '<button type="button" class="phs-all" data-act="all" id="phs-all">Select all</button>' +
+      '<button type="button" class="phs-play" data-bb="play" aria-label="Play"></button>' +
     '</div>' +
     '<div class="phs-actions">' +
       '<button type="button" class="phs-act" data-act="q-next">' + SVG('<path d="M4 6h10M4 12h10M4 18h6"/><path d="M16 15l5 3-5 3z" fill="currentColor"/>') + 'Play next</button>' +
       '<button type="button" class="phs-act" data-act="q-add">' + SVG('<path d="M4 6h10M4 12h10M4 18h8"/><path d="M18 13v8M14 17h8"/>') + 'Queue</button>' +
       '<button type="button" class="phs-act" data-act="playlist">' + SVG('<path d="M4 6h12M4 12h8M4 18h8M17 14v6M14 17h6"/>') + 'Playlists</button>' +
+      '<button type="button" class="phs-act" data-bb="more" aria-expanded="false">' + SVG('<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>') + '<span>More</span></button>' +
       '<button type="button" class="phs-act" data-act="move-pl">' + SVG('<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>') + 'Move to</button>' +
       '<button type="button" class="phs-act" data-act="remove-pl">' + SVG('<path d="M5 12h14"/><circle cx="12" cy="12" r="9"/>') + 'Remove</button>' +
       '<button type="button" class="phs-act" data-act="rename">' + SVG('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>') + 'Rename</button>' +
       '<button type="button" class="phs-act" data-act="rename-artist">' + SVG('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>') + 'Artist</button>' +
       '<button type="button" class="phs-act" data-act="convert">' + SVG('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>') + 'To MP3</button>' +
+      '<button type="button" class="phs-act" data-act="cover">' + SVG('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>') + 'Cover</button>' +
+      '<button type="button" class="phs-act" data-act="top">' + SVG('<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>') + 'Top</button>' +
+      '<button type="button" class="phs-act" data-act="up">' + SVG('<path d="M12 19V5M6 11l6-6 6 6"/>') + 'Up</button>' +
+      '<button type="button" class="phs-act" data-act="down">' + SVG('<path d="M12 5v14M6 13l6 6 6-6"/>') + 'Down</button>' +
+      '<button type="button" class="phs-act" data-act="bottom">' + SVG('<path d="M5 20h14M12 4v11M7 11l5 5 5-5"/>') + 'Bottom</button>' +
       '<button type="button" class="phs-act danger" data-act="delete">' + SVG('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>') + 'Delete</button>' +
     '</div>';
   document.body.appendChild(selBar);
@@ -822,10 +896,28 @@
     return out;
   }
   function selContextPl(){ return (view === 'playlists' && openPlId) ? openPlId : null; }
+  // The Beat Bubble: while songs are selected (Home, Playlists or Library) the mini-player turns into this.
+  // In the Library the hidden #select-bar still decides what is available and does the Library-only actions.
+  const LIB_ONLY = ['cover', 'top', 'up', 'down', 'bottom'];
+  const libBtn = a => document.querySelector('#select-bar [data-act="' + a + '"]');
+  function setMore(open){
+    selBar.classList.toggle('more', open);
+    const m = selBar.querySelector('[data-bb="more"]');
+    m.setAttribute('aria-expanded', open ? 'true' : 'false');
+    m.querySelector('span').textContent = open ? 'Less' : 'More';
+  }
+  function syncBubblePlay(){
+    const b = selBar.querySelector('.phs-play'), playing = playBtn.getAttribute('aria-label') === 'Pause';
+    b.hidden = !body.classList.contains('pl-has-track');
+    b.innerHTML = playing ? PAUSE : PLAY;
+    b.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  }
+  new MutationObserver(syncBubblePlay).observe(playBtn, { attributes: true, attributeFilter: ['aria-label'] });
   function syncSelUI(){
-    const A = window.__ppApi, act = !!(A && on && A.sel.active() && (view === 'home' || view === 'playlists'));
+    const A = window.__ppApi, lib = view === 'library';
+    const act = !!(A && on && A.sel.active() && (view === 'home' || view === 'playlists' || lib));
     body.classList.toggle('ph-selecting', act);
-    if (!act){ homeEl.querySelectorAll('.sel').forEach(el => el.classList.remove('sel')); return; }
+    if (!act){ setMore(false); homeEl.querySelectorAll('.sel').forEach(el => el.classList.remove('sel')); return; }
     const tr = A.tracks();
     let all = true, any = false;
     homeEl.querySelectorAll('.ph-card[data-idx], .ph-trk[data-idx]').forEach(el => {
@@ -834,21 +926,27 @@
       any = true; if (!on_) all = false;
     });
     selBar.querySelector('#phs-n').textContent = A.sel.count();
-    selBar.querySelector('#phs-all').textContent = (any && all) ? 'Deselect all' : 'Select all';
+    selBar.querySelector('#phs-all').textContent = lib ? libBtn('all').textContent : (any && all) ? 'Deselect all' : 'Select all';
     const q = a => selBar.querySelector('[data-act="' + a + '"]');
     const inPl = !!selContextPl();
-    q('playlist').hidden = !A.playlists().some(p => p.id !== selContextPl());
-    q('move-pl').hidden = !inPl;
-    q('remove-pl').hidden = !inPl;
+    q('playlist').hidden = lib ? libBtn('playlist').hidden : !A.playlists().some(p => p.id !== selContextPl());
+    q('move-pl').hidden = lib ? libBtn('move-pl').hidden : !inPl;
+    q('remove-pl').hidden = lib ? libBtn('remove-pl').hidden : !inPl;
     q('convert').hidden = !A.sel.hasVideo();
+    LIB_ONLY.forEach(a => { q(a).hidden = !lib || libBtn(a).hidden; });
+    syncBubblePlay();
   }
   window.__ppOnSelect = syncSelUI;
 
   selBar.addEventListener('click', e => {
-    const btn = e.target.closest('[data-act]'); if (!btn) return;
+    const btn = e.target.closest('button'); if (!btn) return;
     const A = window.__ppApi; if (!A) return;
-    if (btn.dataset.act === 'all') A.sel.all(homeScopeIdxs());
-    else A.sel.act(btn.dataset.act, btn);
+    if (btn.dataset.bb === 'more'){ setMore(!selBar.classList.contains('more')); return; }
+    if (btn.dataset.bb === 'play'){ playBtn.click(); return; }
+    const act = btn.dataset.act;
+    if (view === 'library' && (act === 'all' || LIB_ONLY.includes(act))) libBtn(act).click();
+    else if (act === 'all') A.sel.all(homeScopeIdxs());
+    else A.sel.act(act, btn);
   });
 
   // Long-press a card / playlist row to start selecting
