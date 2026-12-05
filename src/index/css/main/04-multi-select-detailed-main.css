@@ -496,3 +496,9 @@
   .ph-trk-act{ display:flex; align-items:center; justify-content:center; border-radius:6px; color:var(--text-dim, #999); }
   .ph-trk-act:active{ color:var(--accent); background:var(--accent-soft, rgba(95,211,181,.12)); }
   body.select-mode .ph-trk-acts, body[data-lsl-acts="off"] .ph-trk-acts{ display:none; }
+
+  /* "Hidden until tapped" (Customise > Library > Edit buttons on rows): the first tap on the button area shows them */
+  body[data-lsl-acts="tap"] :is(#playlist .track-detailed-actions, .ph-trk-acts):not(.acts-open) > *{ opacity:0 !important; }
+  body[data-lsl-acts="tap"] :is(#playlist .track-detailed-actions, .ph-trk-acts):not(.acts-open){
+    border-radius:6px; background:repeating-linear-gradient(90deg, transparent 0 8px, color-mix(in srgb, var(--text-dim, #999) 10%, transparent) 8px 10px);
+  }

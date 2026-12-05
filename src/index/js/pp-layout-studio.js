@@ -131,7 +131,7 @@
         { name:'Text & buttons', opts:[
           { k:'sub', label:'Under the title', c:[['all','Artist and details'],['artist','Artist only'],['off','Nothing']] },
           { k:'num', label:'Track numbers', c:[['show','Shown'],['off','Hidden']] },
-          { k:'acts', label:'Edit buttons on rows', c:[['show','Shown'],['off','Hidden']] }] },
+          { k:'acts', label:'Edit buttons on rows', c:[['show','Shown'],['tap','Hidden until tapped'],['off','Off']] }] },
         { name:'Top of the list', opts:[
           { k:'top', label:'Extras', c:[['full','Everything'],['slim','Just Add, Sort and Search']] }] }
       ] },

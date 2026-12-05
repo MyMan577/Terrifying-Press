@@ -22,6 +22,13 @@
     rm: ppSvgI('<path d="M6 6l12 12M18 6L6 18"/>')
   };
   window.__ppTrkIcons = TRK_IC;
+  // "Hidden until tapped": the first tap on a row's button area only shows its buttons; tapping elsewhere hides them again.
+  document.addEventListener('click', e => {
+    if (document.body.getAttribute('data-lsl-acts') !== 'tap') return;
+    const box = e.target.closest && e.target.closest('#playlist .track-detailed-actions, .ph-trk-acts');
+    document.querySelectorAll('.acts-open').forEach(b => { if (b !== box) b.classList.remove('acts-open'); });
+    if (box && !box.classList.contains('acts-open')){ box.classList.add('acts-open'); e.stopPropagation(); e.preventDefault(); }
+  }, true);
   function renderPlaylist(){
     if (window.__ppOnChange) window.__ppOnChange();
     if (selectMode){
