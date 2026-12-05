@@ -502,3 +502,9 @@
   body[data-lsl-acts="tap"] :is(#playlist .track-detailed-actions, .ph-trk-acts):not(.acts-open){
     border-radius:6px; background:repeating-linear-gradient(90deg, transparent 0 8px, color-mix(in srgb, var(--text-dim, #999) 10%, transparent) 8px 10px);
   }
+
+  /* Song size (Customize > Layout) */
+  body[data-song-size="s"] :is(#playlist .track, #pl-home .ph-trk){ zoom:.85; }
+  body[data-song-size="l"] :is(#playlist .track, #pl-home .ph-trk){ zoom:1.18; }
+  body[data-song-size="xl"] :is(#playlist .track, #pl-home .ph-trk){ zoom:1.36; }
+  .pw-songsize{ background:var(--bg-elev, #17181d); color:var(--text, #eee); border:1px solid var(--line, #2a2b30); border-radius:8px; padding:6px 8px; font:inherit; }
