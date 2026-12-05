@@ -170,11 +170,10 @@
       if (shuffleOn) buildShuffleOrder();
     }
 
-    if (typeof s.repeatMode === 'number' && s.repeatMode >= 0 && s.repeatMode <= 2){
+    if (typeof s.repeatMode === 'number' && s.repeatMode >= 0 && s.repeatMode <= 3){
       repeatMode = s.repeatMode;
-      repeatBtn.classList.toggle('toggled', repeatMode !== 0);
-      repeatBtn.classList.toggle('repeat-one', repeatMode === 2);
-      repeatBtn.title = repeatMode === 0 ? 'Repeat' : repeatMode === 1 ? 'Repeat all' : 'Repeat one';
+      if (window.__ppPaintRepeat) window.__ppPaintRepeat();
+      else { repeatBtn.classList.toggle('toggled', repeatMode !== 0); repeatBtn.classList.toggle('repeat-one', repeatMode === 2); repeatBtn.classList.toggle('repeat-once', repeatMode === 3); }
       syncAudioLoop();
     }
 
@@ -591,7 +590,7 @@
     let n = null;
     try {
       if (currentIndex !== -1 && repeatMode !== 2 && !(sleepTimer && sleepTimer.mode === 'track')){
-        if (!(repeatMode === 0 && atQueueEnd())){
+        if (!stopsAfterThis()){
           const ni = nextTrackIndex();
           if (ni >= 0 && ni !== currentIndex) n = tracks[ni];
         }

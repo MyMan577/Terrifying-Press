@@ -35,7 +35,8 @@
     pen: SVG('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>'),
     trash: SVG('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
     search: SVG('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'),
-    check: SVG('<path d="M5 12l5 5 9-10"/>')
+    check: SVG('<path d="M5 12l5 5 9-10"/>'),
+    reverse: SVG('<path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/>')
   };
 
   // ---------- Saved queues ----------
@@ -187,6 +188,7 @@
     var q = Q(), s = q ? q.state(400) : null, t = tracks(), first = s && s.up[0] ? t[s.up[0].i] : null, more = s ? Math.max(0, s.up.length - 1) : 0;
     var art = back.querySelector('.pq-b-art'), title = back.querySelector('.pq-b-title'), moreEl = back.querySelector('.pq-b-more');
     if (s && s.repeat === 2 && !(s.up[0] && s.up[0].k != null)) title.textContent = 'This song again (repeat one)';
+    else if (s && s.repeat === 3) title.innerHTML = '<span>Play once: stops after this song</span>';
     else title.innerHTML = first ? '<b>' + esc(first.title || 'Untitled') + '</b>' + (first.artist ? '<span> · ' + esc(first.artist) + '</span>' : '') : '<span>Nothing after this. Tap to add songs</span>';
     var src = first ? thumb(first) : null;
     art.innerHTML = src ? '<img alt="" src="' + esc(src) + '">' : I.note;
@@ -277,7 +279,7 @@
     } else {
       h += '<div class="pq-empty">Nothing is playing. Add songs below and they start straight away.</div>';
     }
-    var how = s.repeat === 2 ? 'repeat one is on' : s.shuffle ? 'shuffled' : s.repeat === 1 ? 'repeats' : '';
+    var how = s.repeat === 3 ? 'stops after this song' : s.repeat === 2 ? 'repeat one is on' : s.shuffle ? 'shuffled' : s.repeat === 1 ? 'repeats' : '';
     h += '<div class="pq-sec"><div class="pq-sec-h"><span>Up next</span><small>' + esc([s.up.length ? s.up.length + (s.up.length >= LIST_MAX + 400 ? '+' : '') + (s.up.length === 1 ? ' song' : ' songs') : '', how].filter(Boolean).join(' · ')) + '</small>' +
       (s.picked ? '<button type="button" class="pq-link" data-act="clear">Clear picked</button>' : '') + '</div>';
     if (s.up.length){
@@ -302,7 +304,9 @@
       return '<form class="pq-foot pq-name"><input type="text" maxlength="60" aria-label="Queue name" placeholder="Name this queue" value="' + esc(editing.value || '') + '">' +
         '<button type="submit" class="pq-btn pq-btn-main">Save</button><button type="button" class="pq-btn" data-act="cancel-name">Cancel</button></form>';
     }
-    if (p.kind === 'live') return '<div class="pq-foot"><button type="button" class="pq-btn pq-btn-main" data-act="add-songs">' + I.plus + 'Add songs</button><button type="button" class="pq-btn" data-act="save-live">' + I.save + 'Save queue</button></div>';
+    if (p.kind === 'live') return '<div class="pq-foot"><button type="button" class="pq-btn pq-btn-main" data-act="add-songs">' + I.plus + 'Add songs</button><button type="button" class="pq-btn" data-act="save-live">' + I.save + 'Save queue</button>' +
+      '<button type="button" class="pq-iconbtn" data-act="shuffle-live" aria-label="Shuffle the queue" title="Shuffle the queue">' + I.shuffle + '</button>' +
+      '<button type="button" class="pq-iconbtn" data-act="reverse-live" aria-label="Reverse the queue" title="Reverse the queue">' + I.reverse + '</button></div>';
     var f = '<div class="pq-foot"><button type="button" class="pq-btn pq-btn-main" data-act="play-all">' + I.play + 'Play</button><button type="button" class="pq-btn" data-act="queue-all">' + I.plus + 'Add to queue</button>';
     if (p.kind === 'save') f += '<button type="button" class="pq-iconbtn" data-act="rename" aria-label="Rename this queue">' + I.pen + '</button><button type="button" class="pq-iconbtn pq-danger" data-act="delete" aria-label="Delete this queue">' + I.trash + '</button>';
     return f + '</div>';
@@ -447,6 +451,8 @@
       case 'rm': removeRow(row, function(){ q.removeAt(pos); }); return;
       case 'clear': q.clearAdded(); toast('Cleared the songs you picked'); break;
       case 'add-songs': openAdd(); return;
+      case 'shuffle-live': if (q.state(1).cur < 0){ toast('Nothing is playing'); return; } q.shuffle(); toast('Queue shuffled'); break;
+      case 'reverse-live': if (q.state(1).cur < 0){ toast('Nothing is playing'); return; } q.reverse(); toast('Queue reversed'); break;
       case 'save-live': {
         var s = q.state(1);
         if (s.cur < 0 && !s.up.length){ toast('The queue is empty'); return; }

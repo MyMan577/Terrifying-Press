@@ -279,6 +279,8 @@
   let playingQueued = false;
   let forceQueuedK = -1;        // the next loadTrack plays userQueue[forceQueuedK], tapped out of order
   let queueCtxArr = null;       // the playQueue array at the last loadTrack: a new array means a new context
+  let queuePlId = null;         // the playlist playQueue was started from ('__all__' = the whole library), kept in step with it
+  let queueCustom = false;      // playQueue is not in the playlist's own order (reversed, dragged, sorted): new songs go on the end
   let queueVer = 0;             // bumped on every queue change, so the native engine re-reads what plays next
   try {
     const s = JSON.parse(localStorage.getItem('ppUserQueue') || 'null');
@@ -336,7 +338,7 @@
   }
   ['touchend', 'click'].forEach(ev => document.addEventListener(ev, unlockBgEl, { passive: true }));
   let shuffleOn = false;
-  let repeatMode = 0;   // 0 off, 1 all, 2 one
+  let repeatMode = 0;   // 0 off, 1 all, 2 one, 3 play once (stop after this song)
   let shuffleOrder = [];
 
   const SPEED_MIN = 0.25, SPEED_MAX = 4;

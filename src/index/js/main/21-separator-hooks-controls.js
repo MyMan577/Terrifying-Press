@@ -288,11 +288,64 @@
     return currentIndex;
   }
   function activeQueue(){
+    if (window.__ppCtxDirty) syncQueueToPlaylist();
     const ref = queueRef();
     if (playQueue.length && playQueue.includes(ref)) return playQueue;
     const curIsStem = !!(tracks[ref] && tracks[ref].stem);
     return tracks.map((_,i) => i).filter(i => !!tracks[i].stem === curIsStem);
   }
+  // ---------- The queue follows the playlist it was started from ----------
+  // A new queue is matched to the playlist (or the whole library) it holds. While it plays, songs added to
+  // or taken out of that playlist join or leave the queue. Saving playlists or the library sets __ppCtxDirty.
+  function plOrderIdxs(plId){
+    if (plId === '__all__') return tracks.map((_, i) => i).filter(i => !tracks[i].stem);
+    const pl = playlists.find(p => p.id === plId); if (!pl) return null;
+    const idx = []; tracks.forEach((t, i) => { if ((t.playlistIds || []).includes(plId)) idx.push(i); });
+    return orderIndicesForPlaylist(idx, pl);
+  }
+  function detectQueuePlaylist(){
+    queuePlId = null; queueCustom = false;
+    const q = playQueue; if (!q.length) return;
+    const set = new Set(q); if (set.size !== q.length) return;
+    for (const id of ['__all__'].concat(playlists.map(p => p.id))){
+      const o = plOrderIdxs(id);
+      if (o && o.length === q.length && o.every(i => set.has(i))){ queuePlId = id; queueCustom = o.some((x, k) => x !== q[k]); return; }
+    }
+  }
+  function syncQueueToPlaylist(){
+    window.__ppCtxDirty = false;
+    if (queuePlId == null || !playQueue.length) return;
+    const o = plOrderIdxs(queuePlId);
+    if (!o){ queuePlId = null; return; }   // the playlist was deleted: the queue stays as it is
+    const ref = queueRef(), inPl = new Set(o);
+    let q;
+    if (!queueCustom) q = o.slice();
+    else { const have = new Set(playQueue); q = playQueue.filter(i => inPl.has(i)).concat(o.filter(i => !have.has(i))); }
+    // the song playing keeps its place even if it was just taken out, so playback carries on from it
+    if (ref >= 0 && !inPl.has(ref) && playQueue.includes(ref)){
+      const qs = new Set(q), before = playQueue.slice(0, playQueue.indexOf(ref)).filter(i => qs.has(i));
+      q.splice(before.length ? q.indexOf(before[before.length - 1]) + 1 : 0, 0, ref);
+    }
+    if (q.length === playQueue.length && q.every((x, k) => x === playQueue[k])) return;
+    const sameCtx = playQueue === queueCtxArr;
+    playQueue = q; if (sameCtx) queueCtxArr = q;
+    if (shuffleOrder.length){
+      const qs = new Set(q), had = new Set(shuffleOrder);
+      shuffleOrder = shuffleOrder.filter(i => qs.has(i));
+      const p = shuffleOrder.indexOf(ref);
+      q.forEach(i => { if (!had.has(i)) shuffleOrder.splice(p + 1 + Math.floor(Math.random() * (shuffleOrder.length - p)), 0, i); });
+    }
+    saveUserQueue();
+  }
+  // The queue as a list of its own (not the library fallback), so it can be edited.
+  function ensurePlayQueue(){
+    const ref = queueRef();
+    if (playQueue.length && playQueue.includes(ref)) return;
+    const stem = !!(tracks[ref] && tracks[ref].stem);
+    playQueue = activeQueue().slice(); queueCtxArr = playQueue; queuePlId = stem ? null : '__all__'; queueCustom = false;
+  }
+  // Repeat off at the end of the queue, or "play once": nothing follows this song.
+  function stopsAfterThis(){ return repeatMode === 3 || (repeatMode === 0 && atQueueEnd()); }
   // Picked songs that are still in the library: [{i, k}] (k = place in userQueue). Missing songs drop out.
   function userQueueIdxs(){
     if (!userQueue.length) return [];
@@ -333,6 +386,7 @@
   function noteQueuePlay(i){
     const t = tracks[i], fresh = playQueue !== queueCtxArr;
     queueCtxArr = playQueue;
+    if (fresh) detectQueuePlaylist();
     let k = -1;
     if (t && forceQueuedK >= 0 && userQueue[forceQueuedK] && userQueue[forceQueuedK].id === t.dbId) k = forceQueuedK;
     else if (t && !fresh && userQueue.length && currentIndex >= 0){
@@ -367,7 +421,7 @@
     if (shuffleOn && !shuffleOrder.length) buildShuffleOrder();
     const ref = queueRef(), q = shuffleOn ? shuffleOrder : activeQueue(), p = q.indexOf(ref); if (p < 0) return out;
     for (let k = 1; k < q.length && out.length < n; k++){
-      if (repeatMode === 0 && p + k >= q.length) break;   // the queue ends here
+      if ((repeatMode === 0 || repeatMode === 3) && p + k >= q.length) break;   // the queue ends here
       const j = q[(p + k) % q.length];
       if (j !== currentIndex || playingQueued) out.push(j);   // a picked song playing doesn't hide its own place in the playlist
     }
@@ -413,13 +467,16 @@
       const j = Math.floor(Math.random()*(i+1));
       [shuffleOrder[i], shuffleOrder[j]] = [shuffleOrder[j], shuffleOrder[i]];
     }
+    // the song playing goes first, so with repeat off every other song still plays once before it stops
+    const p = shuffleOrder.indexOf(queueRef());
+    if (p > 0){ shuffleOrder.splice(p, 1); shuffleOrder.unshift(queueRef()); }
   }
 
   // Take a song out of what follows from playQueue (the playlist itself is not changed).
   function dropUpcoming(i){
     if (i === currentIndex) return;
-    const ref = queueRef();
-    if (!(playQueue.length && playQueue.includes(ref))) playQueue = activeQueue().slice();
+    ensurePlayQueue();
+    queueCustom = true;
     playQueue = playQueue.filter(x => x !== i);
     queueCtxArr = playQueue;   // same context, just edited
     shuffleOrder = shuffleOrder.filter(x => x !== i);
@@ -467,10 +524,7 @@
       const newSet = S.filter(e => e.k == null).map(e => e.i);
       // 1. the songs from playQueue take their new order in the same slots
       if (newSet.some((i, j) => i !== oldSet[j])){
-        if (!shuffleOn){
-          const ref = queueRef();
-          if (!(playQueue.length && playQueue.includes(ref))) playQueue = activeQueue().slice();
-        }
+        if (!shuffleOn){ ensurePlayQueue(); queueCustom = true; }
         const q = (shuffleOn ? shuffleOrder : playQueue).slice();
         const slots = oldSet.map(i => q.indexOf(i));
         if (slots.every(x => x >= 0)){
@@ -495,6 +549,20 @@
       playQueue = idxs.slice(); shuffleOrder = [];
       loadTrack(idxs[Math.max(0, Math.min(idxs.length - 1, startAt || 0))], true);
     },
+    // Turn the rest of the queue around: the songs after this one play in the opposite order.
+    reverse: () => {
+      if (currentIndex < 0) return;
+      if (shuffleOn){ if (!shuffleOrder.length) buildShuffleOrder(); } else ensurePlayQueue();
+      const q = (shuffleOn ? shuffleOrder : playQueue).slice(), p = q.indexOf(queueRef());
+      const out = q.slice(0, p + 1).concat(q.slice(p + 1).reverse());
+      if (shuffleOn) shuffleOrder = out; else { playQueue = out; queueCtxArr = out; queueCustom = true; }
+      saveUserQueue();
+    },
+    // Shuffle the rest of the queue: turns Shuffle on, or deals a new order when it is already on.
+    shuffle: () => {
+      if (!shuffleOn) shuffleBtn.click();
+      else { buildShuffleOrder(); saveUserQueue(); }
+    },
     version: () => queueVer,
     // What really follows when this song ends, by the same rules as onEnded(): -1 for repeat one, the end of the
     // queue with repeat off, the sleep timer stopping after this track, or an A-B loop. Used by Transitions.
@@ -502,7 +570,7 @@
       if (currentIndex === -1 || repeatMode === 2) return -1;
       if (sleepTimer && sleepTimer.mode === 'track') return -1;
       if (abLoop && abLoop.a != null && abLoop.b != null) return -1;
-      if (repeatMode === 0 && atQueueEnd()) return -1;
+      if (stopsAfterThis()) return -1;
       const n = nextTrackIndex();
       return n >= 0 && n !== currentIndex ? n : -1;
     },
@@ -526,11 +594,19 @@
     saveSettings();
     saveUserQueue();
   });
-  repeatBtn.addEventListener('click', () => {
-    repeatMode = (repeatMode + 1) % 3;
+  // Off -> Repeat all -> Repeat one -> Play once (stop after this song) -> Off
+  function paintRepeatBtn(){
     repeatBtn.classList.toggle('toggled', repeatMode !== 0);
     repeatBtn.classList.toggle('repeat-one', repeatMode === 2);
-    repeatBtn.title = repeatMode === 0 ? 'Repeat' : repeatMode === 1 ? 'Repeat all' : 'Repeat one';
+    repeatBtn.classList.toggle('repeat-once', repeatMode === 3);
+    repeatBtn.title = ['Repeat off', 'Repeat all', 'Repeat one', 'Play once (stop after this song)'][repeatMode] || 'Repeat';
+    repeatBtn.setAttribute('aria-label', repeatBtn.title);
+  }
+  window.__ppPaintRepeat = paintRepeatBtn;
+  repeatBtn.addEventListener('click', () => {
+    repeatMode = (repeatMode + 1) % 4;
+    paintRepeatBtn();
+    if (typeof showToast === 'function') showToast(['Repeat off: plays to the end of the queue, then stops', 'Repeat all', 'Repeat one', 'Play once: stops after this song'][repeatMode]);
     if (bgAudioActive) bgEl.loop = repeatMode === 2 && sleepTimer.mode !== 'track';
     syncAudioLoop();
     saveSettings();
@@ -638,7 +714,7 @@
       media().play();
       return;
     }
-    if (repeatMode === 0 && atQueueEnd()){
+    if (stopsAfterThis()){
       cancelResumeOnReturn();
       isPlaying = false;
       updatePlayIcon();

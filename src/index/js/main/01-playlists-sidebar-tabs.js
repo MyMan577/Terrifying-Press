@@ -101,6 +101,7 @@
     catch(e){ return []; }
   }
   function savePlaylists(){
+    window.__ppCtxDirty = true;   // the queue follows the playlist it came from (21-separator-hooks-controls.js)
     if (window.__ppOnChange) window.__ppOnChange();
     try { localStorage.setItem(PLAYLISTS_KEY, JSON.stringify(playlists)); } catch(e){ /* storage full or unavailable */ }
   }

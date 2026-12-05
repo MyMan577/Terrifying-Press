@@ -96,6 +96,7 @@
   }
 
   function saveLibraryMeta(){
+    window.__ppCtxDirty = true;
     const meta = tracks.map(t => ({
       dbId: t.dbId,
       artDbId: t.artDbId || null,

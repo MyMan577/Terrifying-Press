@@ -390,7 +390,7 @@
       var sh = $('shuffle-btn'), rp = $('repeat-btn');
       card.querySelector('[data-a="shuf"]').classList.toggle('on', !!(sh && sh.classList.contains('toggled')));
       card.querySelector('[data-a="rep"]').classList.toggle('on', !!(rp && rp.classList.contains('toggled')));
-      card.querySelector('[data-a="rep"] .one').textContent = rp && rp.classList.contains('repeat-one') ? '1' : '';
+      card.querySelector('[data-a="rep"] .one').textContent = rp && rp.classList.contains('repeat-one') ? '1' : rp && rp.classList.contains('repeat-once') ? '\u21e5' : '';
       renderPills(); syncSub();
     }
     function open(){ if (!host) return; if (!card) build(); card.style.display = ''; mini.classList.add('on'); refresh(); clearInterval(timer); timer = setInterval(refresh, 250); }
