@@ -125,6 +125,30 @@
     try { window.dispatchEvent(new Event('pp-library-saved')); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // vocal-separator.js re-fetches lyrics for tracks whose title changed
   }
 
+  // Files kept in the app's own database (imported from a backup, or added in the browser) get their blob: URL only
+  // when something first asks for it: playing the song, or showing its cover. Making one costs a round trip to the
+  // browser (about 1 ms each on a slow phone), so making them all at start slowed it down with every stored song.
+  function ppLazyUrl(t, prop, blob){
+    let v = null;
+    Object.defineProperty(t, prop, { configurable: true, enumerable: true,
+      get(){ if (v === null && blob){ v = URL.createObjectURL(blob); blob = null; if (prop === 'artUrl') t._artLazy = false; } return v; },
+      set(x){ v = x; blob = null; if (prop === 'artUrl') t._artLazy = false; } });
+    // "has a cover" without making its URL (the library rows and Home ask this of every song)
+    if (prop === 'artUrl') Object.defineProperty(t, '_artLazy', { value: !!blob, writable: true, configurable: true, enumerable: false });
+    return t;
+  }
+  window.ppHasArt = (t) => !!(t && (t._artLazy || t.artUrl));
+  // Library rows show a lazily made cover once they scroll near the screen.
+  const ppArtIO = ('IntersectionObserver' in window) ? new IntersectionObserver((ents) => {
+    ents.forEach(en => { if (!en.isIntersecting) return; const img = en.target; ppArtIO.unobserve(img); if (img._ppT && img._ppT.artUrl) img.src = img._ppT.artUrl; });
+  }, { rootMargin: '400px' }) : null;
+  function ppObserveArt(img, t){
+    if (!img) return;
+    if (!ppArtIO){ img.src = t.artUrl || ''; return; }
+    img._ppT = t; ppArtIO.observe(img);
+  }
+  window.ppObserveArt = ppObserveArt;   // the Home cards too (player-layout.js)
+
   async function restoreLibrary(){
     let meta;
     try { meta = JSON.parse(localStorage.getItem(PLAYLIST_KEY)) || []; }
@@ -157,9 +181,9 @@
           continue;
         }
         if (m.nativeUri){   // lives on the device (SAF reference or app storage), no IndexedDB copy
-          let artUrl = null;
+          let artUrl = null, artBlobN = null;
           if (m.nativeArt && window.PPNative && PPNative.lib) artUrl = PPNative.lib.fileSrc(m.nativeArt);
-          else if (m.artDbId){ const ab = dbGet(m.artDbId); if (ab) artUrl = URL.createObjectURL(ab); }
+          else if (m.artDbId) artBlobN = dbGet(m.artDbId);   // its URL is made when first shown
           const vx = videoExtOf(m);
           const lost = !m.convertedFromVideo && m.kind === 'audio' && m.ext === 'mp3' && !!vx && !m.stem;   // stuck by the old bug
           const conv = !!m.convertedFromVideo || lost, back = conv && !keepMp3Conversions;
@@ -177,16 +201,13 @@
             _origExt: conv && !back ? oExt : undefined, _origArtist: conv && !back ? oArtist : undefined,
             _origWidth: conv && !back ? (m.origWidth != null ? m.origWidth : null) : undefined,
             _origHeight: conv && !back ? (m.origHeight != null ? m.origHeight : null) : undefined });
+          if (artBlobN) ppLazyUrl(tracks[tracks.length - 1], 'artUrl', artBlobN);
           continue;
         }
         const blob = dbGet(m.dbId);
         if (!blob) continue; // bytes missing (cleared storage, etc.), skip silently
-        const url = URL.createObjectURL(blob);
-        let artUrl = null;
-        if (m.artDbId){
-          const artBlob = dbGet(m.artDbId);
-          if (artBlob) artUrl = URL.createObjectURL(artBlob);
-        }
+        const artBlob = m.artDbId ? dbGet(m.artDbId) : null;   // both URLs are made when first needed (ppLazyUrl)
+        const url = null, artUrl = null;
         // Auto-revert path: when the "keep conversions on reload" setting is
         // off, a track that was converted to MP3 loads back in as the video
         // it originally was, using the original values stashed at
@@ -220,6 +241,7 @@
           _origWidth: autoRevert ? undefined : (m.origWidth != null ? m.origWidth : null),
           _origHeight: autoRevert ? undefined : (m.origHeight != null ? m.origHeight : null)
         });
+        { const t = tracks[tracks.length - 1]; delete t.url; delete t.artUrl; ppLazyUrl(t, 'url', blob); ppLazyUrl(t, 'artUrl', artBlob); }
       } catch(e){ /* skip any track that fails to restore */ }
     }
     // Persist the auto-reverted state so it doesn't need to reconstruct

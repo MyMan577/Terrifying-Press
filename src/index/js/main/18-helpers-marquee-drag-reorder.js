@@ -113,7 +113,8 @@
       const dragHandle = dragEnabled ? `<span class="track-drag-handle" title="Drag to reorder">⠿</span>` : '';
 
       if (detailedPlaylistMode){
-        const thumbInner = t.artUrl ? `<img src="${t.artUrl}" alt="" loading="lazy" decoding="async">` : typeIcon;
+        const thumbInner = t._artLazy ? '<img data-lazy-art alt="" decoding="async">'   // cover made when it scrolls near
+          : t.artUrl ? `<img src="${t.artUrl}" alt="" loading="lazy" decoding="async">` : typeIcon;
         const metaLine = buildTrackMetaLine(t);
         const removeTitle = filteringByPlaylist ? 'Remove from this playlist' : 'Remove';
         const hasPl = (t.playlistIds||[]).length > 0;
@@ -135,6 +136,7 @@
             <span class="track-remove" data-idx="${i}" title="${removeTitle}">&times;</span>
           </div>
         `;
+        if (t._artLazy) ppObserveArt(row.querySelector('img[data-lazy-art]'), t);
       } else {
         row.innerHTML = `
           ${dragHandle}

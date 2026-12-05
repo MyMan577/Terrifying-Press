@@ -455,10 +455,12 @@
   }, { rootMargin:'200px' }) : null;
 
   function thumbHTML(t, showDur){
-    const src = t && thumbSrc(t);
+    // a cover kept in the app's database gets its URL when the card scrolls near the screen (see ppLazyUrl)
+    const lazy = !!(t && t._artLazy && !thumbCache.get(t.dbId) && window.ppObserveArt);
+    const src = !lazy && t && thumbSrc(t);
     const d = showDur && t ? fmtDur(t.duration) : '';
-    return '<div class="ph-thumb' + (src ? ' has-img' : '') + '" data-thumb-id="' + esc(t ? t.dbId : '') + '">' +
-      (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" decoding="async">' : '') +
+    return '<div class="ph-thumb' + (src || lazy ? ' has-img' : '') + '" data-thumb-id="' + esc(t ? t.dbId : '') + '">' +
+      (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" decoding="async">' : lazy ? '<img data-lazy-art alt="" decoding="async">' : '') +
       (t && t.kind === 'audio' ? IC_PH_AUDIO : IC_PH) +
       (d ? '<span class="ph-dur">' + d + '</span>' : '') + '</div>';
   }
@@ -565,7 +567,7 @@
     });
 
     const sig = JSON.stringify([
-      tracks.map(t => [t.dbId, t.title, t.kind, t.duration, !!t.artUrl, thumbCache.has(t.dbId), t.playlistIds]),
+      tracks.map(t => [t.dbId, t.title, t.kind, t.duration, window.ppHasArt ? ppHasArt(t) : !!t.artUrl, thumbCache.has(t.dbId), t.playlistIds]),
       pls, view, histAll.map(x => [x.h.id, x.h.at]), tracks.map(t => t.artist), cur, openSec, openPlId, (window.__ppEdition ? window.__ppEdition() : ''),
       (window.PPWidgets ? window.PPWidgets.sig() : '')
     ]);
@@ -704,6 +706,11 @@
     syncSelUI();
     if (window.__ppSyncTitle) window.__ppSyncTitle();
     if (thumbObserver) homeEl.querySelectorAll('.ph-thumb:not(.has-img)').forEach(el => thumbObserver.observe(el));
+    const lazyImgs = homeEl.querySelectorAll('img[data-lazy-art]:not([src])');
+    if (lazyImgs.length){
+      const byId = new Map(tracks.map(t => [t.dbId, t]));
+      lazyImgs.forEach(img => { const box = img.closest('[data-thumb-id]'), t = box && byId.get(box.dataset.thumbId); if (t) window.ppObserveArt(img, t); });
+    }
   }
   function scheduleHome(){
     if (homeTimer) return;
