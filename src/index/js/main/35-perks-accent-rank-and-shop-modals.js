@@ -333,7 +333,8 @@
         multValEl.textContent = formatMult(effectiveXpMultiplier());
         capValEl.textContent = expMultiplierCap() + 'x';
         const streakValEl = overlay.querySelector('#ppxp-expshop-streak-val');
-        if (streakValEl) streakValEl.textContent = state.streak.count ? ('🔥 ' + state.streak.count + ' days (+' + Math.round((streakMultiplier() - 1) * 100) + '%)') : 'Play today to start';
+        if (streakValEl) streakValEl.textContent = (state.streak.count ? ('🔥 ' + state.streak.count + ' days (+' + Math.round((streakMultiplier() - 1) * 100) + '%)') : 'Play today to start') +
+          (state.streak.shield ? ' · 🛡️ ' + state.streak.shield + ' protected day' + (state.streak.shield === 1 ? '' : 's') : '');
 
         if (isSprintActive()){
           const payoffCap = state.sprint.initialCost * SPRINT_PAYOFF_MULT;

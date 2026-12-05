@@ -4,7 +4,8 @@
     // more and it drops by 1 for the first day past grace, plus 1 more for each
     // further missed day (never below 1). First listen each day also
     // pays a bonus worth 10 minutes of XP that compounds 15% per streak day
-    // (max 120 min), doubled on every 7th day.
+    // (max 120 min), doubled on every 7th day. Protected days (streak.shield, from the one-time recovery) are used up
+    // first on missed days past the grace day, so those cost nothing.
     const STREAK_GROWTH = 1.08, STREAK_MULT_MAX = 5;
     const STREAK_DAILY_GROWTH = 1.15, STREAK_DAILY_MAX_MIN = 120;
     function localDayNumber(){ const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); }
@@ -16,7 +17,8 @@
     function touchStreak(){
       const st = state.streak, today = localDayNumber();
       if (st.lastDay === today) return 0;
-      const gap = st.lastDay ? today - st.lastDay : 0;
+      let gap = st.lastDay ? today - st.lastDay : 0, saved = 0;
+      if (gap > 2 && st.shield > 0){ saved = Math.min(st.shield, gap - 2); st.shield -= saved; gap -= saved; }   // protected days
       if (!st.lastDay) st.count = 1;
       else if (gap <= 2) st.count += 1;                  // next day, or one missed day (grace)
       else st.count = Math.max(1, st.count - (gap - 2));   // longer break: lose 1 for the first day past grace, +1 more for each further missed day
@@ -30,15 +32,16 @@
       markDirty();
       if (typeof showToast === 'function'){
         showToast('🔥 ' + st.count + '-day streak! +' + Math.round((streakMultiplier() - 1) * 100) + '% XP' +
-          (bonus ? ' and a +' + bonus + ' XP daily bonus' : ''));
+          (bonus ? ' and a +' + bonus + ' XP daily bonus' : '') +
+          (saved ? ' 🛡️ ' + saved + ' protected day' + (saved === 1 ? '' : 's') + ' used, ' + st.shield + ' left' : ''));
       }
       return bonus;
     }
 
     // Read only, for the reminders and rewards notifications (pp-notify.js): where you are and what the next day pays.
     window.__ppProgress = () => {
-      const st = state.streak, li = levelInfo(state.xp), today = localDayNumber(), next = (st.lastDay === today || st.lastDay === today - 1 || st.lastDay === today - 2) ? st.count + 1 : 1;
-      return { level: li.level, xpToNext: Math.max(0, Math.round(li.xpForNext - li.xpIntoLevel)), streak: st.count, best: st.best || 0, lastDay: st.lastDay, today,
+      const st = state.streak, li = levelInfo(state.xp), today = localDayNumber(), next = (st.lastDay && today - st.lastDay <= 2 + (st.shield || 0)) ? st.count + 1 : 1;
+      return { level: li.level, xpToNext: Math.max(0, Math.round(li.xpForNext - li.xpIntoLevel)), streak: st.count, best: st.best || 0, shield: st.shield || 0, lastDay: st.lastDay, today,
         listenedToday: st.lastDay === today,
         nextBonus: Math.round(XP_PER_MINUTE * Math.min(STREAK_DAILY_MAX_MIN, 10 * Math.pow(STREAK_DAILY_GROWTH, next - 1)) * (next % 7 === 0 ? 2 : 1)), nextDay: next };
     };

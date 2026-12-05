@@ -208,6 +208,7 @@
     // One-time: levels 300+ got more expensive. Saves already past 300 keep
     // their level (and bar at 0%) instead of being knocked back.
     const ENDGAME_REBALANCE_FLAG = 'ppXpEndgameRebalanceV1';
+    const STREAK_RECOVERY_FLAG = 'ppStreakRecoveryV1';
 
     let state = {
       xp: 0,
@@ -225,7 +226,7 @@
       quizBonusClaimed: false,
       xpPending: 0,      // fractional XP carried between awards
       // Consistency: daily listening streak. lastDay is a local day number.
-      streak: { count: 0, lastDay: 0, bonusDay: 0, best: 0 }
+      streak: { count: 0, lastDay: 0, bonusDay: 0, best: 0, shield: 0 }   // shield: missed days that cost nothing (one-time recovery)
     };
 
     function loadState(){
@@ -239,7 +240,7 @@
         }
         if (saved && saved.quizBonusClaimed === true) state.quizBonusClaimed = true;
         if (saved && saved.streak && typeof saved.streak === 'object'){
-          ['count','lastDay','bonusDay','best'].forEach(k => { if (typeof saved.streak[k] === 'number') state.streak[k] = saved.streak[k]; });
+          ['count','lastDay','bonusDay','best','shield'].forEach(k => { if (typeof saved.streak[k] === 'number') state.streak[k] = saved.streak[k]; });
         }
         if (saved && typeof saved.xpPending === 'number') state.xpPending = saved.xpPending;
         if (saved && saved.instantCooldowns && typeof saved.instantCooldowns === 'object'){
@@ -258,6 +259,43 @@
       state.expMods.permanentMult = state.quizBonusClaimed ? 2 : 1; // 1 + the quiz's +1x
       applyOneTimeLevel60Reset();
       applyEndgameRebalance();
+      applyStreakRecovery();
+    }
+    // ---------- One-time streak recovery (December 2026) ----------
+    // Everyone who lost their listening streak gets the most recent one back, and everyone gets 3 protected days: the
+    // next 3 missed days (past the usual grace day) cost nothing. The streak before a break is rebuilt from the
+    // listening log (minutes per day, in the stats save), by the streak's own rule: a day, or a day after one missed
+    // day, continues it. Runs once.
+    function applyStreakRecovery(){
+      try {
+        if (localStorage.getItem(STREAK_RECOVERY_FLAG)) return;
+        const st = state.streak;
+        const dayNo = (d) => Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000);
+        const today = dayNo(new Date());
+        let log = {};
+        try { log = ((JSON.parse(localStorage.getItem('pppSaveV1')) || {}).x || {}).dayMs || {}; } catch(e){}
+        const days = Array.from(new Set(Object.keys(log).filter(k => log[k] > 0).map(k => {
+          const p = k.split('-'); return dayNo(new Date(+p[0], +p[1] - 1, +p[2]));
+        }).filter(n => isFinite(n) && n <= today))).sort((a, b) => a - b);
+        const runs = [];
+        days.forEach((d, i) => { if (i && d - days[i - 1] <= 2) runs[runs.length - 1].len++; else runs.push({ len: 1, end: d }); runs[runs.length - 1].end = d; });
+        const last = runs[runs.length - 1];
+        // About to be lost: not listened to since before yesterday's grace day
+        const pending = !!st.lastDay && today - st.lastDay > 2;
+        let restored = st.count, bridge = pending;
+        if (last && today - last.end > 2){ restored = Math.max(restored, last.len); bridge = true; }        // the latest streak ran out
+        else if (runs.length > 1) restored = Math.max(restored, runs[runs.length - 2].len + last.len);    // it broke, then started again: joined up
+        const before = st.count;
+        st.count = Math.max(st.count, restored);
+        if (bridge && st.count) st.lastDay = today - 1;   // as if listened yesterday: the next listen carries it on
+        st.best = Math.max(st.best || 0, st.count);
+        st.shield = 3;
+        localStorage.setItem(STREAK_RECOVERY_FLAG, '1');
+        saveState();
+        if (st.count && (st.count > before || bridge)) setTimeout(() => {
+          if (typeof showToast === 'function') showToast('🔥 Your ' + st.count + '-day streak is back! The next 3 days you miss won’t break it.');
+        }, 4000);
+      } catch(e){ /* ignore */ }
     }
     function applyEndgameRebalance(){
       try {
