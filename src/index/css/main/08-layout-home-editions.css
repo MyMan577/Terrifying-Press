@@ -274,12 +274,6 @@
   .bb-artist, .bb-next{ font-size:12px; color:var(--text-dim); margin-top:3px; }
   .bb-seekwrap{ position:relative; display:flex; align-items:center; margin:14px 0 6px; }
   .bb-seek{ width:100%; margin:0; accent-color:var(--accent); }
-  body[data-lsa-bbar="wavy"] .bb-seekwrap::before{
-    content:''; position:absolute; left:0; right:0; top:50%; height:12px; margin-top:-6px; pointer-events:none;
-    background:linear-gradient(to right, var(--accent) var(--seek-pct,0%), var(--line) var(--seek-pct,0%));
-    -webkit-mask:var(--pp-wave) repeat-x 0 50%/16px 12px; mask:var(--pp-wave) repeat-x 0 50%/16px 12px;
-  }
-  body[data-lsa-bbar="wavy"] .bb-seek{ background:none; height:14px; }
   .bb-row{ display:flex; align-items:center; justify-content:space-between; }
   .bb-row button{ width:48px; height:48px; border:none; border-radius:50%; background:none; color:var(--text); display:flex; align-items:center; justify-content:center; cursor:pointer; position:relative; }
   .bb-row button svg{ width:22px; height:22px; }
