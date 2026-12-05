@@ -108,6 +108,25 @@
     stack.appendChild(el);
     setTimeout(() => el.remove(), 4300);
   }
+  // Beat Bubble quick pop: a short message just above the mini-player, with Undo. Other layouts get a plain toast.
+  let popTimer = 0;
+  function ppBubblePop(msg, undo){
+    if (!document.body.classList.contains('player-layout') || document.body.hasAttribute('data-pl-player')){ showToast(msg); return; }
+    let el = document.getElementById('bb-pop');
+    if (!el){ el = document.createElement('div'); el.id = 'bb-pop'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.textContent = '';
+    const text = document.createElement('span'); text.textContent = msg; el.appendChild(text);
+    const hide = () => { clearTimeout(popTimer); el.classList.remove('shown'); };
+    if (undo){
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Undo';
+      b.addEventListener('click', e => { e.stopPropagation(); hide(); undo(); });
+      el.appendChild(b);
+    }
+    void el.offsetWidth;
+    el.classList.add('shown');
+    clearTimeout(popTimer);
+    popTimer = setTimeout(hide, 5000);
+  }
   window.ppToast = showToast;   // for scripts outside this one (Customize > Layout)
 
   // Ask the browser not to evict our IndexedDB library under storage

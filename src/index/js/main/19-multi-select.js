@@ -192,6 +192,7 @@
   function toggleSelectedInPlaylist(plId){
     const sel = [...selectedTracks];
     const allIn = sel.every(t => (t.playlistIds||[]).includes(plId));
+    const undo = playlistSnapshot(), target = playlists.find(p => p.id === plId);
     sel.forEach(t => {
       t.playlistIds = t.playlistIds || [];
       const pos = t.playlistIds.indexOf(plId);
@@ -199,9 +200,16 @@
       else if (pos === -1) t.playlistIds.push(plId);
     });
     refreshAfterPlaylistChange();
+    ppBubblePop((allIn ? 'Removed from "' : 'Saved to "') + (target ? target.name : 'playlist') + '"', undo);
   }
 
+  // What the selected songs' playlists are now, as a function that puts them back.
+  function playlistSnapshot(){
+    const before = [...selectedTracks].map(t => [t, (t.playlistIds || []).slice()]);
+    return () => { before.forEach(x => { x[0].playlistIds = x[1].slice(); }); refreshAfterPlaylistChange(); };
+  }
   function moveSelectedToPlaylist(targetId){
+    const undo = playlistSnapshot();
     const from = selFromPl();
     const target = playlists.find(p => p.id === targetId);
     const n = selectedTracks.size;
@@ -212,10 +220,11 @@
     });
     exitSelectMode();
     refreshAfterPlaylistChange();
-    showToast(`Moved ${n} track${n > 1 ? 's' : ''} to "${target ? target.name : 'playlist'}"`);
+    ppBubblePop(`Moved ${n} track${n > 1 ? 's' : ''} to "${target ? target.name : 'playlist'}"`, undo);
   }
 
   function removeSelectedFromPlaylist(){
+    const undo = playlistSnapshot();
     const from = selFromPl();
     const n = selectedTracks.size;
     selectedTracks.forEach(t => {
@@ -223,7 +232,7 @@
     });
     exitSelectMode();
     refreshAfterPlaylistChange();
-    showToast(`Removed ${n} track${n > 1 ? 's' : ''} from this playlist`);
+    ppBubblePop(`Removed ${n} track${n > 1 ? 's' : ''} from this playlist`, undo);
   }
 
   // Replaces the library order with `list` (same tracks, new order) and keeps
@@ -337,11 +346,12 @@
   // "Play next" / "Add to queue": the selected songs, in the order they were picked.
   function queueSelected(next){
     const idxs = [...selectedTracks].map(t => tracks.indexOf(t)).filter(i => i !== -1);
+    const undo = window.__ppQueue && currentIndex !== -1 ? window.__ppQueue.snapshot() : null;
     const n = window.__ppQueue ? window.__ppQueue.add(idxs, next) : 0;
     exitSelectMode();
     if (!n) return;
     const what = n === 1 ? '"' + (tracks[idxs[0]].title || 'Song') + '"' : n + ' songs';
-    showToast(next ? what + ' will play next' : what + ' added to the queue');
+    ppBubblePop(next ? what + ' will play next' : what + ' added to the queue', undo);
     if (currentIndex === -1) window.__ppQueue.jumpAt(0);   // nothing playing yet: start the queue
   }
   function runSelectAct(act, btn){

@@ -505,6 +505,12 @@
       saveUserQueue();
       return ids.length;
     },
+    // The picked songs as they are now, as a function that puts them back (for Undo).
+    snapshot: () => {
+      userQueueIdxs();
+      const before = userQueue.map(x => Object.assign({}, x));
+      return () => { userQueue.splice(0, userQueue.length, ...before); saveUserQueue(); renderPlaylist(); };
+    },
     removeAt: pos => {
       const e = upcomingEntries(pos + 1)[pos]; if (!e) return;
       if (e.k != null) userQueue.splice(e.k, 1); else dropUpcoming(e.i);

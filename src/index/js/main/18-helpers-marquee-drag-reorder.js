@@ -422,6 +422,7 @@
   }
 
   function updateDragTarget(clientX, clientY, draggedRow){
+    if (dragSlide){ moveSlide(draggedRow, clientY); return; }
     const target = document.elementFromPoint(clientX, clientY);
     const targetRow = target ? target.closest('.track') : null;
     clearDragIndicators();
@@ -461,12 +462,58 @@
     autoScrollRAF = requestAnimationFrame(() => autoScrollStep(draggedRow));
   }
 
+  // Smooth reordering for one-column lists: the held row rides under the finger and the others slide out of its way.
+  // Grids keep the plain drop markers.
+  let dragSlide = null, dragSettling = false;
+  function startSlide(row, y){
+    const rows = [...playlistEl.querySelectorAll('.track')];
+    const boxes = rows.map(r => r.getBoundingClientRect());
+    const from = rows.indexOf(row);
+    if (from < 0 || boxes.some(b => Math.abs(b.left - boxes[0].left) > 4)) return null;
+    const step = rows.length < 2 ? 0 : from < rows.length - 1 ? boxes[from + 1].top - boxes[from].top : boxes[from].top - boxes[from - 1].top;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    rows.forEach(r => { if (r !== row) r.style.transition = calm ? 'none' : 'transform .18s cubic-bezier(.2,.8,.2,1)'; });
+    row.style.transition = 'none';
+    const scroller = getDragScroller();
+    return { rows, boxes, from, to: from, step, y, scroller, top: scroller.scrollTop, calm };
+  }
+  function moveSlide(row, clientY){
+    const g = dragSlide, dy = clientY - g.y + g.scroller.scrollTop - g.top;
+    row.style.transform = 'translateY(' + dy + 'px) scale(1.02)';
+    const own = g.boxes[g.from], mid = own.top + own.height / 2 + dy;
+    let to = 0;
+    g.boxes.forEach((b, k) => { if (k !== g.from && b.top + b.height / 2 < mid) to++; });
+    g.to = to;
+    g.rows.forEach((r, k) => {
+      if (r === row) return;
+      const shift = (k > g.from && k <= to) ? -g.step : (k < g.from && k >= to) ? g.step : 0;
+      r.style.transform = shift ? 'translateY(' + shift + 'px)' : '';
+    });
+    dragoverRow = to === g.from ? null : g.rows[to];
+    dragInsertAfter = to > g.from;
+  }
+  function endSlide(row, done){
+    const g = dragSlide; dragSlide = null;
+    const rest = g.to === g.from ? 0 : g.boxes[g.to].top - g.boxes[g.from].top + (g.to > g.from ? g.boxes[g.to].height - g.boxes[g.from].height : 0);
+    dragSettling = true;
+    row.style.transition = g.calm ? 'none' : 'transform .16s ease-out';
+    row.style.transform = 'translateY(' + rest + 'px)';
+    setTimeout(() => {
+      g.rows.forEach(r => { r.style.transition = ''; r.style.transform = ''; });
+      row.classList.remove('dragging-row');
+      dragSettling = false;
+      done();
+    }, g.calm ? 0 : 170);
+  }
+
   function attachDragHandlers(row, i){
     const handle = row.querySelector('.track-drag-handle');
     if (!handle) return; // dragging disabled for this render (filtered/searching)
 
     handle.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      if (dragSettling) return;
+      dragSlide = startSlide(row, e.clientY);
       dragFromIndex = i;
       dragActive = true;
       dragoverRow = null;
@@ -493,15 +540,18 @@
       if (autoScrollRAF != null){ cancelAnimationFrame(autoScrollRAF); autoScrollRAF = null; }
       autoScrollDirection = 0;
       autoScrollHeldSince = null;
-      row.classList.remove('dragging-row');
+      if (!dragSlide) row.classList.remove('dragging-row');
       document.body.classList.remove('track-drag-active');
       clearDragIndicators();
       try { handle.releasePointerCapture(e.pointerId); } catch(err){ /* ignore */ }
-      if (dragoverRow){
-        const targetIdx = parseInt(dragoverRow.dataset.dragIdx, 10);
-        if (dragScopePlaylist) reorderWithinPlaylist(dragFromIndex, targetIdx, dragInsertAfter, dragScopePlaylist);
-        else reorderTrack(dragFromIndex, targetIdx, dragInsertAfter);
-      }
+      const from = dragFromIndex, over = dragoverRow, after = dragInsertAfter, pl = dragScopePlaylist;
+      const drop = () => {
+        if (!over) return;
+        const targetIdx = parseInt(over.dataset.dragIdx, 10);
+        if (pl) reorderWithinPlaylist(from, targetIdx, after, pl);
+        else reorderTrack(from, targetIdx, after);
+      };
+      if (dragSlide) endSlide(row, drop); else drop();
       dragFromIndex = null;
       dragoverRow = null;
     }
