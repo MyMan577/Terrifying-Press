@@ -178,11 +178,12 @@
     thumbnailModalTrackName.textContent = t.title;
     refreshThumbnailPreview();
 
-    if (t.kind === 'video'){
+    // A video converted to audio still holds its picture (the same bytes), so its frames can be picked too.
+    if (t.kind === 'video' || t.convertedFromVideo){
       thumbnailFramePicker.classList.add('show');
       thumbnailUseFrameBtn.disabled = true;
       thumbnailScrubVideo.addEventListener('loadedmetadata', onThumbScrubMetaOnce, { once:true });
-      thumbnailScrubVideo.src = t.url;
+      thumbnailScrubVideo.src = t._origUrl || t.url;
     } else {
       thumbnailFramePicker.classList.remove('show');
       thumbnailScrubVideo.removeAttribute('src');
