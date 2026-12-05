@@ -657,8 +657,8 @@
   function partsStart(){
     if (!partZone() && !Object.keys(SUBS).some(function(k){ return SUBS[k].session === editing; })) return;
     partLayer.hidden = false; partSel = null; subsMark(); markHidden();
-    clearInterval(subTimer); subTimer = setInterval(subsMark, 700);
-    if (!partRaf) partRaf = requestAnimationFrame(partsTick);
+    clearInterval(subTimer); subTimer = setInterval(function(){ subsMark(); partsSoon(); }, 500);
+    partsSoon();
   }
   function partsStop(){
     if (partRaf) cancelAnimationFrame(partRaf); partRaf = 0; clearInterval(subTimer); subTimer = 0; partSel = null; subDrag = null;
@@ -697,7 +697,18 @@
                : '<button type="button" data-pw-pdel="' + it.id + '" aria-label="Remove">' + svg('x') + '</button>');
     }
     partLayer.appendChild(pill);
+    partsSoon();
   }
+  // The marks are re-checked twice a second and after a scroll, not on every frame (measuring every frame made
+  // scrolling lag). While the screen scrolls the tag is hidden, then put back in place, so it never trails behind.
+  var partScrollT = 0;
+  function partsSoon(){ if (!partRaf && editing) partRaf = requestAnimationFrame(partsTick); }
+  document.addEventListener('scroll', function(){
+    if (!editing || partLayer.hidden) return;
+    partLayer.classList.add('pw-scrolling');
+    clearTimeout(partScrollT); partScrollT = setTimeout(function(){ partLayer.classList.remove('pw-scrolling'); partsSoon(); }, 140);
+  }, { capture:true, passive:true });
+  window.addEventListener('resize', function(){ partsSoon(); });
   function partsTick(){
     partRaf = 0;
     if (!editing){ partsStop(); return; }
@@ -722,7 +733,6 @@
       pill.style.visibility = show ? '' : 'hidden';
       if (show) pill.style.transform = 'translate(' + left.toFixed(0) + 'px,' + Math.min(top, bottom - 32).toFixed(0) + 'px)';
     }
-    partRaf = requestAnimationFrame(partsTick);
   }
   // a tap while editing picks the innermost thing under it (a song before the list it is in); the app doesn't see it
   document.addEventListener('click', function(e){
@@ -771,7 +781,7 @@
   partLayer.addEventListener('pointermove', function(e){
     var g = subDrag; if (!g) return;
     e.preventDefault(); g.lastY = e.clientY;
-    var place = function(){ g.el.style.translate = '0 ' + (g.lastY - g.y0 + g.sc.scrollTop - g.top0) + 'px'; };
+    var place = function(){ g.el.style.translate = '0 ' + (g.lastY - g.y0 + g.sc.scrollTop - g.top0) + 'px'; partsSoon(); };
     place();
     var best = null, bestD = 1e9;
     document.querySelectorAll('[data-pw-sub="' + g.kind + '"]').forEach(function(o){
