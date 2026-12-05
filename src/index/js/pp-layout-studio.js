@@ -748,6 +748,7 @@
     var top = bodyEl.scrollTop;
     if (sheetKind === 'part') bodyEl.innerHTML = partHTML(sheetPart);
     else if (sheetKind === 'presets') bodyEl.innerHTML = presetsHTML();
+    else if (sheetKind === 'look') bodyEl.innerHTML = lookHTML();
     else if (sheetKind === 'arrange') bodyEl.innerHTML = arrangeHTML();
     else if (sheetKind === 'menu') bodyEl.innerHTML = menuButtonsHTML();
     else if (sheetKind === 'item'){
@@ -815,6 +816,7 @@
     if (t.closest('[data-ls="x"]')){ closeSheet(); return; }
     if ((b = t.closest('[data-ls-tab]'))){ cur = b.dataset.lsTab; undoS = []; enterScreen(); applySpots(); if (sheetKind === 'screens') closeSheet(); return; }
     if ((b = t.closest('[data-part]'))){ openPart(+b.dataset.part); return; }
+    if (t.closest('[data-lb="arrange"]')){ openSheet('arrange', 'Arrange', arrangeHTML()); return; }
     if ((b = t.closest('[data-pre]'))){
       var sf = byId[cur], pr = sf.presets.find(function(x){ return x.id === b.dataset.pre; });
       if (pr){ remember(); if (Object.keys(pr.v).length) S[sf.id] = Object.assign({}, pr.v); else delete S[sf.id]; change(); }
@@ -918,10 +920,25 @@
     if (id === 'set') settingsDom();
     openPart(i);
   }
-  window.PPStudio = { open: openStudio, close: close, apply: apply, partSheet: partSheet, get: function(){ return JSON.parse(JSON.stringify(S)); },
+  // The whole look of one screen as a sheet, opened from Edit layout's Look button: presets, then each part.
+  function lookHTML(){
+    var sf = byId[cur];
+    return (sf.presets && sf.presets.length ? presetsHTML() : '') +
+      '<div class="pw-sh-h">Parts</div><div class="pw-tabs ls-screens">' + sf.parts.map(function(p, i){
+        return '<button type="button" class="pw-lp-row" data-part="' + i + '">' + svg('sliders') + '<b>' + esc(p.name) + '</b></button>'; }).join('') + '</div>' +
+      (arrangeHTML() ? '<div class="ls-foot"><button type="button" data-lb="arrange">Order and spots</button></div>' : '');
+  }
+  function lookSheet(id){
+    if (!byId[id]) return; cur = id; undoS = [];
+    var cs = getComputedStyle(body); el.style.fontFamily = cs.fontFamily; el.style.color = cs.color;
+    if (id === 'set') settingsDom();
+    openSheet('look', byId[id].title + ': look', lookHTML());
+  }
+  window.PPStudio = { lookSheet: lookSheet, open: openStudio, close: close, apply: apply, partSheet: partSheet, get: function(){ return JSON.parse(JSON.stringify(S)); },
     set: function(id, v){ if (!byId[id]) return; if (v && typeof v === 'object' && Object.keys(v).length) S[id] = v; else delete S[id]; save(); apply(); } };
 
   apply();
-  function boot(){ applySpots(); setTimeout(applySpots, 1200); entryRow(); watchPanel(); settingsButton(); watchSettings(); settingsDom(); setTimeout(settingsDom, 1500); }
+  // The studio's own screen is retired: its choices live in Edit layout (the Look button), so no ways in are added.
+  function boot(){ applySpots(); setTimeout(applySpots, 1200); watchSettings(); settingsDom(); setTimeout(settingsDom, 1500); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
