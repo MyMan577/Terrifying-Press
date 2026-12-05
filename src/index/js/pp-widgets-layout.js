@@ -697,8 +697,51 @@
                : '<button type="button" data-pw-pdel="' + it.id + '" aria-label="Remove">' + svg('x') + '</button>');
     }
     partLayer.appendChild(pill);
+    var rh = document.createElement('div'); rh.className = 'pw-rsz'; rh.setAttribute('aria-label', 'Drag to resize, double-tap to reset');
+    rh.innerHTML = '<span></span>'; partLayer.appendChild(rh);
     partsSoon();
   }
+  // ---------- Resize handle: the corner of what is picked scales it (every song at once, for songs) ----------
+  function sizeKey(el){
+    var d = subOfEl(el);
+    if (d) return { k: 'sub|' + el.dataset.pwSub, sel: SUBS[el.dataset.pwSub].sel };
+    var zone = partZone(), it = (L.zones[zone] || []).find(function(x){ return x.id === el.dataset.wid; }), pd = it && partDef(zone, it.o.key);
+    return pd ? { k: zone + '|' + pd[0], sel: pd[2] } : null;
+  }
+  function applySizes(){
+    var st = document.getElementById('pw-sizes'); if (!st){ st = document.createElement('style'); st.id = 'pw-sizes'; document.head.appendChild(st); }
+    var z = L.sizes || {};
+    st.textContent = Object.keys(z).map(function(k){ return z[k].sel + '{ zoom:' + z[k].z + '; }'; }).join('\n');
+  }
+  applySizes(); window.__ppApplySizes = applySizes;
+  var rsz = null, rszTap = 0;
+  partLayer.addEventListener('pointerdown', function(e){
+    if (!e.target.closest('.pw-rsz')) return;
+    var el = selEl(), sk = el && sizeKey(el); if (!sk) return;
+    e.preventDefault(); e.stopPropagation();
+    var now = Date.now();
+    if (now - rszTap < 350){ remember(); if (L.sizes) delete L.sizes[sk.k]; save(); applySizes(); toast('Size reset'); rszTap = 0; partsSoon(); return; }
+    rszTap = now;
+    var r = el.getBoundingClientRect(), cur = (L.sizes && L.sizes[sk.k] && L.sizes[sk.k].z) || 1;
+    rsz = { sk: sk, x0: e.clientX, y0: e.clientY, w: r.width / cur, h: r.height / cur, z0: cur, z: cur, saved: false };
+    try { e.target.setPointerCapture(e.pointerId); } catch(err){}
+  }, true);
+  partLayer.addEventListener('pointermove', function(e){
+    if (!rsz) return;
+    var dx = e.clientX - rsz.x0, dy = e.clientY - rsz.y0;
+    var z = rsz.z0 * (1 + Math.max(dx / Math.max(rsz.w, 60), dy / Math.max(rsz.h, 40)));
+    z = Math.round(Math.max(.6, Math.min(1.6, z)) * 20) / 20;   // steps of 5%
+    if (z === rsz.z) return;
+    if (!rsz.saved){ remember(); rsz.saved = true; }
+    rsz.z = z; L.sizes = L.sizes || {};
+    if (z === 1) delete L.sizes[rsz.sk.k]; else L.sizes[rsz.sk.k] = { sel: rsz.sk.sel, z: z };
+    applySizes(); partsSoon();
+    var lab = partLayer.querySelector('.pw-rsz span'); if (lab) lab.textContent = Math.round(z * 100) + '%';
+  });
+  ['pointerup', 'pointercancel'].forEach(function(ev){ partLayer.addEventListener(ev, function(){
+    if (!rsz) return; if (rsz.saved) save(); rsz = null;
+    var lab = partLayer.querySelector('.pw-rsz span'); if (lab) lab.textContent = '';
+  }); });
   // The marks are re-checked twice a second and after a scroll, not on every frame (measuring every frame made
   // scrolling lag). While the screen scrolls the tag is hidden, then put back in place, so it never trails behind.
   var partScrollT = 0;
@@ -732,6 +775,12 @@
       var show = r.height > 0 && r.bottom - 16 > barB && top < bottom - 32;
       pill.style.visibility = show ? '' : 'hidden';
       if (show) pill.style.transform = 'translate(' + left.toFixed(0) + 'px,' + Math.min(top, bottom - 32).toFixed(0) + 'px)';
+      var rh = partLayer.querySelector('.pw-rsz');
+      if (rh){
+        var rshow = r.height > 0 && r.bottom > barB + 10 && r.bottom < bottom + 10;
+        rh.style.visibility = rshow ? '' : 'hidden';
+        if (rshow) rh.style.transform = 'translate(' + Math.min(vw - 30, r.right - 14).toFixed(0) + 'px,' + Math.min(bottom - 28, r.bottom - 14).toFixed(0) + 'px)';
+      }
     }
   }
   // a tap while editing picks the innermost thing under it (a song before the list it is in); the app doesn't see it
