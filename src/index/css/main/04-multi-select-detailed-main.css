@@ -292,6 +292,10 @@
     display:none;
   }
   #repeat-btn.repeat-one .repeat-one-dot{ display:block; }
+  /* Play once (stop after this song): an arrow into a bar instead of the loop */
+  #repeat-btn .ico-once{ display:none; }
+  #repeat-btn.repeat-once > svg:first-child{ display:none; }
+  #repeat-btn.repeat-once .ico-once{ display:block; }
 
   #play-btn{
     width:56px; height:56px;
