@@ -9,6 +9,7 @@
   function updateSeekFill(){
     const pct = seek.max > 0 ? (seek.value/seek.max)*100 : 0;
     seek.style.setProperty('--seek-pct', pct + '%');
+    if (seek.parentNode) seek.parentNode.style.setProperty('--seek-pct', pct + '%');
   }
 
   // Line icons for the song buttons (Library rows and the Home playlist page)
