@@ -594,6 +594,11 @@
       return { total, first, counts };
     }
     if (openPlId && !plData.some(d => d.pl.id === openPlId)) openPlId = null;
+    const trkActs = (t, i, plId) => {
+      const IC = window.__ppTrkIcons; if (!IC) return '';
+      const b = (act, ic, label) => '<span class="ph-trk-act" role="button" data-act="' + act + '" data-idx="' + i + '" data-id="' + esc(plId) + '" title="' + label + '" aria-label="' + label + '">' + ic + '</span>';
+      return '<span class="ph-trk-acts">' + (t.kind === 'video' ? b('trk-conv', IC.conv, 'Convert to MP3') : '') + b('trk-pl', IC.pl, 'Playlists') + b('trk-thumb', IC.thumb, 'Change thumbnail') + b('trk-edit', IC.edit, 'Edit title/artist') + b('trk-rm', IC.rm, 'Remove from this playlist') + '</span>';
+    };
     if (openPlId){
       // One playlist on its own page
       const d = plData.find(x => x.pl.id === openPlId), pl = d.pl, n = plInfo(d.idxs);
@@ -601,7 +606,7 @@
         const t = tracks[i];
         return '<button type="button" class="ph-trk' + (i === cur ? ' cur' : '') + '" data-act="pl-play" data-id="' + esc(pl.id) + '" data-idx="' + i + '">' +
           thumbHTML(t, false) + (t.kind === 'video' ? IC_VID : IC_AUD) +
-          '<span class="ph-trk-title">' + esc(t.title) + '</span><span class="ph-trk-dur">' + fmtDur(t.duration) + '</span></button>';
+          '<span class="ph-trk-title">' + esc(t.title) + '</span><span class="ph-trk-dur">' + fmtDur(t.duration) + '</span>' + trkActs(t, i, pl.id) + '</button>';
       }).join('');
       plHTML = '<div class="ph-detail">' +
         '<button type="button" class="ph-back" data-act="pl-back">' + IC_BACK + 'Playlists</button>' +
@@ -769,6 +774,7 @@
     else if (act === 'pl-back'){ openPlId = null; renderHome(true); }
     else if (act === 'pl-thumb'){ if (A.pickPlaylistThumb) A.pickPlaylistThumb(el.dataset.id); }
     else if (act === 'pl-thumb-reset'){ if (A.clearPlaylistThumb) A.clearPlaylistThumb(el.dataset.id); }
+    else if (/^trk-/.test(act)){ if (A.trackAction) A.trackAction(act, +el.dataset.idx, el, el.dataset.id); }
     else if (act === 'pl-play'){
       const id = el.dataset.id;
       let queue = []; tracks.forEach((t, k) => { if ((t.playlistIds || []).includes(id)) queue.push(k); });

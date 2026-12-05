@@ -537,6 +537,15 @@
     gestureActions: () => GESTURE_ACTIONS,
     applyPlaylistStyle: el => applyStyleTo(el, uiCustomization.playlist),
     clearStyle: el => { clearCustomStyle(el); el.classList.remove('custom-bg-active', 'ppxp-anim-bg'); },
+    // The song buttons on the Home playlist page
+    trackAction: (act, i, anchor, plId) => {
+      if (!tracks[i]) return;
+      if (act === 'trk-pl') openTrackPlPopover(anchor, i);
+      else if (act === 'trk-thumb') openThumbnailModal(i);
+      else if (act === 'trk-edit') openTrackEditPopover(anchor, i);
+      else if (act === 'trk-conv') convertToMp3(i);
+      else if (act === 'trk-rm'){ if (plId) removeTrackFromPlaylist(i, plId); }
+    },
     play: (i, queue) => { playQueue = queue; shuffleOrder = []; loadTrack(i, true); },
     // Edit layout (pp-widgets-layout.js): move a song in the Library list, as its drag handle does. False when the
     // list can't be reordered right now (sorted, searching, a browse view or split tracks).
