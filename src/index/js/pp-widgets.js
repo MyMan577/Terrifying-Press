@@ -159,7 +159,7 @@
   function undo(){
     if (!undoStack.length){ toast('Nothing to undo.'); return; }
     var u = JSON.parse(undoStack.pop()), was = u && u.L ? u : { L: u, secs: null };
-    L = Object.assign(blank(), was.L); save();
+    L = Object.assign(blank(), was.L); save(); if (window.__ppApplySizes) window.__ppApplySizes();
     if (was.secs != null && was.secs !== secsNow()){ try { if (was.secs) localStorage.setItem(SECS_KEY, was.secs); else localStorage.removeItem(SECS_KEY); } catch(e){} if (window.__ppSettings) window.__ppSettings.run(); }
     refreshAll();
   }

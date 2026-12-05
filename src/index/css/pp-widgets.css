@@ -797,3 +797,11 @@
   .pw-pend-part > .ppd{ padding:0 24px; }
   .pw-pend-part > .ppd > .ppd-body, .pw-pend-part > .ppd > .ppd-body > .ppp{ display:block; }
   .pw-pend-part .ppp-ring{ margin-left:auto; margin-right:auto; }
+
+  /* Resize handle on the picked part (Edit layout) */
+  #pw-part-layer .pw-rsz{ position:absolute; left:0; top:0; width:28px; height:28px; pointer-events:auto; touch-action:none; cursor:nwse-resize;
+    border-radius:50%; background:var(--accent); box-shadow:0 2px 8px rgba(0,0,0,.4); transition:opacity .12s; }
+  #pw-part-layer .pw-rsz::before{ content:''; position:absolute; inset:8px; border-right:2px solid var(--on-accent, #0b0c0f); border-bottom:2px solid var(--on-accent, #0b0c0f); }
+  #pw-part-layer .pw-rsz span{ position:absolute; right:32px; top:4px; font-size:12px; font-weight:700; color:var(--text, #eee); background:rgba(0,0,0,.6); border-radius:6px; padding:0 6px; white-space:nowrap; }
+  #pw-part-layer .pw-rsz span:empty{ display:none; }
+  #pw-part-layer.pw-scrolling .pw-rsz{ opacity:0; pointer-events:none; }
