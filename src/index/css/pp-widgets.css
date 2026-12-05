@@ -779,6 +779,8 @@
   #pw-part-layer{ position:fixed; inset:0; z-index:110; pointer-events:none; overflow:hidden; }
   #pw-part-layer[hidden]{ display:none; }
   #pw-part-layer .pw-part-pill{ position:absolute; left:0; top:0; right:auto; pointer-events:auto; will-change:transform; }
+  #pw-part-layer .pw-part-pill{ transition:opacity .12s; }
+  #pw-part-layer.pw-scrolling .pw-part-pill{ opacity:0; pointer-events:none; }
   .pw-part-pill .pw-tname{ max-width:170px; }
   .pw-part-pill .pw-lockic{ width:28px; height:28px; display:flex; align-items:center; justify-content:center; opacity:.75; }
   .pw-tools .pw-putback{ width:auto; padding:0 10px 0 8px; gap:5px; border-radius:999px; background:color-mix(in srgb, var(--on-accent, #08110f) 14%, transparent); font:inherit; font-size:12px; font-weight:750; }
