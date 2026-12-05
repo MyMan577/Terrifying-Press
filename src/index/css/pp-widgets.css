@@ -810,3 +810,4 @@
   #pw-part-layer :is(.pw-rsz-w, .pw-rsz-h)::before{ inset:auto; left:50%; top:50%; width:8px; height:8px; border:0; translate:-50% -50%;
     background:var(--on-accent, #0b0c0f); border-radius:50%; }
   #pw-part-layer .pw-rsz-h span{ right:auto; left:36px; top:0; }
+  #pw-part-layer .pw-rsz{ z-index:20; }
