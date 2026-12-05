@@ -805,3 +805,8 @@
   #pw-part-layer .pw-rsz span{ position:absolute; right:32px; top:4px; font-size:12px; font-weight:700; color:var(--text, #eee); background:rgba(0,0,0,.6); border-radius:6px; padding:0 6px; white-space:nowrap; }
   #pw-part-layer .pw-rsz span:empty{ display:none; }
   #pw-part-layer.pw-scrolling .pw-rsz{ opacity:0; pointer-events:none; }
+  #pw-part-layer .pw-rsz-w{ width:18px; height:32px; border-radius:9px; cursor:ew-resize; }
+  #pw-part-layer .pw-rsz-h{ width:32px; height:18px; border-radius:9px; cursor:ns-resize; }
+  #pw-part-layer :is(.pw-rsz-w, .pw-rsz-h)::before{ inset:auto; left:50%; top:50%; width:8px; height:8px; border:0; translate:-50% -50%;
+    background:var(--on-accent, #0b0c0f); border-radius:50%; }
+  #pw-part-layer .pw-rsz-h span{ right:auto; left:36px; top:0; }
