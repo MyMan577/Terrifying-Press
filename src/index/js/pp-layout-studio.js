@@ -46,7 +46,6 @@
   // A part's choices: [value, label]. The first is the app's normal look and is never stored.
   var SEEK = { k:'seek', label:'Seek bar', c:[['normal','Normal'],['thin','Thin'],['thick','Thick']] };
   var WAVE = { k:'wave', label:'Bar shape', c:[['straight','Straight'],['wavy','Wavy']] };
-  var BBAR = { k:'bbar', label:'Beat Bubble bar', c:[['straight','Straight'],['wavy','Wavy']] };
   var TIMES = { k:'times', label:'Times', c:[['sides','Beside the bar'],['below','Under the bar'],['off','Hidden']] };
   var BTN = { k:'btn', label:'Button size', c:[['m','Medium'],['s','Small'],['l','Large']] };
   var PLAY = { k:'play', label:'Play button', c:[['plain','Plain'],['ring','Ring'],['filled','Filled circle']] };
@@ -74,7 +73,7 @@
         { name:'Cover', opts:[
           { k:'cover', label:'Size', c:[['l','Large'],['s','Small'],['m','Medium'],['xl','Edge to edge'],['off','Hidden']] },
           { k:'shape', label:'Shape', c:[['disc','Disc'],['circle','Full circle'],['round','Rounded'],['square','Square'],['squircle','Squircle'],['leaf','Leaf'],['arch','Arch'],['hexagon','Hexagon']] }] },
-        { name:'Seek bar', opts:[SEEK, WAVE, BBAR, TIMES] },
+        { name:'Seek bar', opts:[SEEK, WAVE, TIMES] },
         { name:'Main buttons', opts:[BTN, PLAY, SPREAD] },
         { name:'Tools & volume', opts:[
           { k:'tools', label:'Tools row', c:[['show','Beside the volume'],['center','Own row'],['off','Hidden']] },

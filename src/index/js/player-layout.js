@@ -268,7 +268,10 @@
   // Beat Bubble motion: the bubble is one shape. The mini-player grows into it and it shrinks back into the mini-player,
   // so it never just appears. boxOf() is null when there is no mini-player to grow from (a plain pop-in is used then).
   const BB_OUT = 'cubic-bezier(.2,1.4,.4,1)', BB_IN = 'cubic-bezier(.4,0,.2,1)';
-  const bbCalm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches) || !Element.prototype.animate;
+  const BB = () => window.ppBB || null;   // the Beat Bubble studio's choices (pp-beat-bubble.js); null leaves everything as it was
+  const bbMs = ms => Math.round(ms * (BB() ? BB().speed() : 1));
+  const bbEase = out => (BB() && BB().ease(out)) || (out ? BB_OUT : BB_IN);
+  const bbCalm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches) || !Element.prototype.animate || !!(BB() && BB().off());
   function bbMiniBox(){
     if (!document.body.classList.contains('pl-has-track') || getComputedStyle(mini).display === 'none') return null;
     const r = mini.getBoundingClientRect(); if (!r.width || !r.height) return null;
@@ -278,7 +281,7 @@
     const r = el.getBoundingClientRect(); if (!r.width || !r.height) return null;
     return { l:r.left, r:document.documentElement.clientWidth - r.right, b:document.documentElement.clientHeight - r.bottom, w:r.width, h:r.height, rad:getComputedStyle(el).borderTopLeftRadius };
   }
-  const bbFade = (el, from, to, ms, delay) => Array.prototype.forEach.call(el.children, c => c.animate([{ opacity:from }, { opacity:to }], { duration:ms, delay:delay || 0, easing:'ease-out', fill:'both' }));
+  const bbFade = (el, from, to, ms, delay) => (BB() && !BB().fade()) ? 0 : Array.prototype.forEach.call(el.children, c => c.animate([{ opacity:from }, { opacity:to }], { duration:ms, delay:delay || 0, easing:'ease-out', fill:'both' }));
   // Animate el (fixed, with left/right/bottom) between two boxes. cb runs when it ends.
   function bbMorph(el, a, b, ms, ease, cb){
     el.style.overflow = 'hidden';
@@ -298,11 +301,15 @@
   const bubble = (() => {
     const wrap = document.createElement('div');
     wrap.id = 'bb-open'; wrap.hidden = true;
-    wrap.innerHTML = '<div class="bb-scrim"></div><div class="bb-card" role="dialog" aria-modal="true" aria-label="Beat Bubble">' +
-      '<div class="bb-title"></div><div class="bb-artist"></div>' +
+    // The card's contents are shared with the studio's live preview (pp-beat-bubble.js), which draws the same markup.
+    const EXI = { speed:'', sleep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg>', queue:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="15" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="10" y2="18"/><polygon points="15 15 21 18.5 15 22 15 15" fill="currentColor"/></svg>' };
+    const INNER = '<div class="bb-cover"><img alt=""></div><div class="bb-title"></div><div class="bb-artist"></div>' +
       '<div class="bb-seekwrap"><input class="bb-seek" type="range" step="0.1" min="0" aria-label="Seek"></div>' +
       '<div class="bb-row">' + ['shuffle-btn', 'prev-btn', 'play-btn', 'next-btn', 'repeat-btn'].map(id => '<button type="button" data-for="' + id + '"></button>').join('') + '</div>' +
-      '<div class="bb-next"></div><button type="button" class="bb-full">Open player</button></div>';
+      '<div class="bb-ex">' + [['speed', 'Playback speed'], ['sleep', 'Sleep timer'], ['queue', 'Queue']].map(x => '<button type="button" data-ex="' + x[0] + '" aria-label="' + x[1] + '">' + EXI[x[0]] + '<span></span></button>').join('') + '</div>' +
+      '<div class="bb-next"></div><button type="button" class="bb-full">Open player</button>';
+    window.__ppBBInner = INNER;
+    wrap.innerHTML = '<div class="bb-scrim"></div><div class="bb-card" role="dialog" aria-modal="true" aria-label="Beat Bubble">' + INNER + '</div>';
     document.body.appendChild(wrap);
     const q = s => wrap.querySelector(s), range = q('.bb-seek');
     let tick = null, holding = false;
@@ -323,27 +330,29 @@
       });
       const Q = window.__ppQueue, A = window.__ppApi, up = Q ? Q.state(1).up[0] : null, t = up && A ? A.tracks()[up.i] : null;
       q('.bb-next').textContent = t ? 'Up next: ' + (t.title || 'Untitled') : 'Nothing up next';
+      card.classList.toggle('bb-playing', playBtn.getAttribute('aria-label') === 'Pause');
+      if (BB()) BB().sync(card);
     }
     const card = q('.bb-card'), scrim = q('.bb-scrim');
     let closing = false, quick = false;
     let guard = 0;
     const settle = () => { clearTimeout(guard); wrap.getAnimations({ subtree:true }).forEach(x => x.cancel()); card.style.overflow = ''; };
-    const done = () => { settle(); wrap.hidden = true; closing = false; document.body.classList.remove('bb-open'); };
+    const done = () => { settle(); wrap.hidden = true; closing = false; document.body.classList.remove('bb-open'); if (BB() && BB().closed) BB().closed(); };
     function hide(){
       if (wrap.hidden || closing) return;
       clearInterval(tick); holding = false;
-      const mb = bbMiniBox(), cb = bbBoxOf(card);
+      const mb = (!BB() || BB().morph()) ? bbMiniBox() : null, cb = bbBoxOf(card);
       if (quick || bbCalm() || !mb || !cb){ quick = false; done(); return; }
       // shrink back into the mini-player, then let the mini-player show again
       closing = true;
-      bbFade(card, 1, 0, 110);
-      scrim.animate([{ opacity:1 }, { opacity:0 }], { duration:240, fill:'both' });
+      bbFade(card, 1, 0, bbMs(110));
+      scrim.animate([{ opacity:1 }, { opacity:0 }], { duration:bbMs(240), fill:'both' });
       const an = card.animate(
         [{ height:cb.h + 'px', maxWidth:cb.w + 'px', borderRadius:cb.rad }, { height:mb.h + 'px', maxWidth:mb.w + 'px', borderRadius:mb.rad }],
-        { duration:260, easing:BB_IN, fill:'both' });
+        { duration:bbMs(260), easing:bbEase(false), fill:'both' });
       card.style.overflow = 'hidden';
       an.onfinish = done;
-      guard = setTimeout(() => { if (closing) done(); }, 450);
+      guard = setTimeout(() => { if (closing) done(); }, bbMs(450));
     }
     function close(){ if (history.state && history.state.ppBubble) history.back(); else hide(); }
     function show(){
@@ -358,21 +367,21 @@
       document.body.classList.add('bb-open');
       if (!bbCalm()) try {
         // grow out of the mini-player: its box to the card's own box, the contents fading in as it opens
-        const mb = bbMiniBox(), cb = bbBoxOf(card);
-        scrim.animate([{ opacity:0 }, { opacity:1 }], { duration:240 });
+        const mb = (!BB() || BB().morph()) ? bbMiniBox() : null, cb = bbBoxOf(card);
+        scrim.animate([{ opacity:0 }, { opacity:1 }], { duration:bbMs(240) });
         if (mb && cb){
           card.style.overflow = 'hidden';
           const an = card.animate(
             [{ height:mb.h + 'px', maxWidth:mb.w + 'px', borderRadius:mb.rad }, { height:cb.h + 'px', maxWidth:cb.w + 'px', borderRadius:cb.rad }],
-            { duration:380, easing:BB_OUT });
+            { duration:bbMs(380), easing:bbEase(true) });
           an.onfinish = () => { card.style.overflow = ''; };
-          bbFade(card, 0, 1, 200, 110);
-        } else if (cb) card.animate([{ opacity:.4, transform:'scale(.94,.5)' }, { opacity:1, transform:'none' }], { duration:380, easing:BB_OUT });
+          bbFade(card, 0, 1, bbMs(200), bbMs(110));
+        } else if (cb) card.animate([{ opacity:.4, transform:'scale(.94,.5)' }, { opacity:1, transform:'none' }], { duration:bbMs(380), easing:bbEase(true) });
       }
       catch(e){ settle(); }
-      guard = setTimeout(settle, 700);   // the card must end up plain and visible whatever the animation did
+      guard = setTimeout(settle, bbMs(700));   // the card must end up plain and visible whatever the animation did
       try { history.pushState({ ppBubble: 1 }, ''); } catch(e){}
-      try { if (navigator.vibrate) navigator.vibrate(12); } catch(e){}
+      try { if (navigator.vibrate && (!BB() || BB().haptics())) navigator.vibrate(12); } catch(e){}
     }
     window.addEventListener('popstate', () => { if (!(history.state && history.state.ppBubble)) hide(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !wrap.hidden) close(); });
@@ -382,10 +391,13 @@
     wrap.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.for){ document.getElementById(b.dataset.for).click(); setTimeout(paint, 30); }
+      else if (b.dataset.ex === 'queue' && window.ppOpenQueue){ quick = true; window.addEventListener('popstate', () => setTimeout(window.ppOpenQueue, 0), { once: true }); close(); }
+      else if (b.dataset.ex){ if (BB()) BB().extra(b.dataset.ex); setTimeout(paint, 60); }
       else { quick = true; window.addEventListener('popstate', () => setTimeout(openPlayer, 0), { once: true }); close(); }
     });
     return { show };
   })();
+  window.__ppBubble = bubble;   // "Try it" in the Beat Bubble studio opens the real one
   // Swipe the mini-player sideways to skip: left for the next song, right for the previous one. Drag it down and it
   // follows your finger, fading as it goes. Let go far enough (or flick it) and it slides off: playback pauses and the
   // bar stays hidden until something plays again. Short of that it springs back with a small overshoot. Hold it to expand. Dragged up, it flips over to Up next (pp-queue.js). A drag never counts as a tap.
