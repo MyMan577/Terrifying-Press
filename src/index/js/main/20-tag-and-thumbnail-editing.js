@@ -112,6 +112,42 @@
       .then(blob => { if (blob && tracks[idx] === t) applyNewThumbnail(idx, blob); })
       .catch(() => showToast('Could not read that image'));
   }
+  // New pictures (or a video frame) first ask: open the editor, or use them as they are. Resolves 'edit', 'use' or null.
+  function askEditOrUse(n){
+    return new Promise(resolve => {
+      const old = document.getElementById('thumb-ask-menu'); if (old) old.remove();
+      const o = document.createElement('div'); o.id = 'thumb-ask-menu';
+      o.innerHTML = '<div class="bcm-sheet"><div class="bcm-title">' + (n > 1 ? n + ' pictures' : 'New thumbnail') + '</div>' +
+        '<button type="button" data-ta="edit">✂️ ' + (n > 1 ? 'Arrange and crop them' : 'Crop it first') + '</button>' +
+        '<button type="button" data-ta="use">✓ ' + (n > 1 ? 'Use them as they are (side by side)' : 'Use it as it is') + '</button>' +
+        '<button type="button" data-ta="cancel" class="bcm-cancel">Cancel</button></div>';
+      const done = (v) => { o.remove(); resolve(v); };
+      o.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-ta]');
+        if (e.target === o || (b && b.dataset.ta === 'cancel')) return done(null);
+        if (b) done(b.dataset.ta);
+      });
+      document.body.appendChild(o);
+    });
+  }
+  // A single picture "as it is" is kept whole; several are tiled into one square without opening the editor.
+  async function newSongThumbnail(idx, sources, title){
+    const t = tracks[idx];
+    if (!t || !sources.length) return;
+    const pick = await askEditOrUse(sources.length);
+    if (!pick || tracks[idx] !== t) return;
+    if (pick === 'edit') return editSongThumbnail(idx, sources, title);
+    if (sources.length === 1){
+      const s = sources[0];
+      const blob = s instanceof HTMLCanvasElement ? await new Promise(r => s.toBlob(r, 'image/jpeg', 0.88)) : s;
+      if (blob) applyNewThumbnail(idx, blob);
+      return;
+    }
+    if (!window.PPImageEdit) return applyNewThumbnail(idx, sources[0]);
+    PPImageEdit.open(sources, { preset:'track', auto:true })
+      .then(blob => { if (blob && tracks[idx] === t) applyNewThumbnail(idx, blob); })
+      .catch(() => showToast('Could not read that image'));
+  }
 
   function refreshThumbnailPreview(){
     const t = tracks[thumbnailModalIdx];
@@ -288,14 +324,14 @@
       console.warn('thumbnail: could not capture frame', e);
       return;
     }
-    editSongThumbnail(thumbnailModalIdx, [c], 'Crop the frame');
+    newSongThumbnail(thumbnailModalIdx, [c], 'Crop the frame');
   });
 
   thumbnailUploadBtn.addEventListener('click', () => thumbnailFileInput.click());
   thumbnailFileInput.addEventListener('change', () => {
     const files = Array.from(thumbnailFileInput.files || []);
     thumbnailFileInput.value = '';
-    if (files.length) editSongThumbnail(thumbnailModalIdx, files, files.length > 1 ? 'Arrange your pictures' : 'Crop the picture');
+    if (files.length) newSongThumbnail(thumbnailModalIdx, files, files.length > 1 ? 'Arrange your pictures' : 'Crop the picture');
   });
   thumbnailCropBtn.addEventListener('click', () => {
     const src = currentThumbSource(tracks[thumbnailModalIdx]);

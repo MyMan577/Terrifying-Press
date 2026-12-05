@@ -6,7 +6,7 @@
 //   PPImageEdit.open(sources, opts) -> Promise<Blob|null>   (null: cancelled; rejects when no picture could be opened)
 //     sources: Files, Blobs, image URLs, canvases or images
 //     opts: { title, preset: 'track' | 'playlist' | 'screen' | 'free', out (longest side in px), transparent (allow
-//             see-through), quality, aspects: [[label, ratio]] (0 = the first picture's own), previews: [[label, shape, ratio, height]] }
+//             see-through), auto (no editor: laid out as it would open, then saved straight away), quality, aspects: [[label, ratio]] (0 = the first picture's own), previews: [[label, shape, ratio, height]] }
 //   PPImageEdit.toDataURL(blob) -> Promise<string>
 (function(){
   'use strict';
@@ -414,6 +414,9 @@
         S = { resolve: resolve, layers: [], sel: -1, aspects: aspects, aspectI: 0, previews: opts.previews || pre.previews, guide: opts.guide || pre.guide,
               out: opts.out || pre.out, quality: opts.quality, transparent: !!opts.transparent, bg: opts.bg || 'dark', color: '#203040', r: 1 };
         ov.querySelector('.pie-title').textContent = opts.title || 'Edit picture';
+        if (opts.auto){   // "use as it is": filled or tiled the way the editor would start, saved without showing it
+          S.r = ratio(); layout(); addLayers(got, true); save(); return;
+        }
         ov.classList.add('open');
         document.documentElement.classList.add('pie-lock');
         ov.querySelector('.pie-body').scrollTop = 0;
