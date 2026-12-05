@@ -29,7 +29,19 @@
     document.querySelectorAll('.acts-open').forEach(b => { if (b !== box) b.classList.remove('acts-open'); });
     if (box && !box.classList.contains('acts-open')){ box.classList.add('acts-open'); e.stopPropagation(); e.preventDefault(); }
   }, true);
+    // Rebuilding the list empties it for a moment, which can throw the page back to the top. When the same list is
+  // redrawn (a song opened, moved, added to a playlist, edited), put every scroller around it back where it was.
+  let ppListShown = null;
   function renderPlaylist(){
+    const spots = [];
+    for (let el = playlistEl; el; el = el.parentElement) if (el.scrollTop > 0) spots.push([el, el.scrollTop]);
+    buildPlaylist();
+    const br = ppBrowseActive(effectiveView() === STEMS_VIEW);
+    const shown = JSON.stringify([effectiveView(), br && br.mode, br && br.key, trackSearchQuery]);
+    if (shown === ppListShown) for (const [el, y] of spots) if (el.scrollTop !== y) el.scrollTop = y;
+    ppListShown = shown;
+  }
+  function buildPlaylist(){
     if (window.__ppOnChange) window.__ppOnChange();
     if (selectMode){
       for (const st of [...selectedTracks]) if (!tracks.includes(st)) selectedTracks.delete(st);
