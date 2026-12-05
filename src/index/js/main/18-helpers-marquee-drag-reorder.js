@@ -11,6 +11,17 @@
     seek.style.setProperty('--seek-pct', pct + '%');
   }
 
+  // Line icons for the song buttons (Library rows and the Home playlist page)
+  const ppSvgI = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  const TRK_IC = {
+    conv: ppSvgI('<path d="M4 15v-3a8 8 0 0116 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/>'),
+    rev: ppSvgI('<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>'),
+    pl: ppSvgI('<path d="M4 6h12M4 12h12M4 18h8M18 15v6M15 18h6"/>'),
+    thumb: ppSvgI('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>'),
+    edit: ppSvgI('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>'),
+    rm: ppSvgI('<path d="M6 6l12 12M18 6L6 18"/>')
+  };
+  window.__ppTrkIcons = TRK_IC;
   function renderPlaylist(){
     if (window.__ppOnChange) window.__ppOnChange();
     if (selectMode){
@@ -128,12 +139,12 @@
             ${metaLine ? `<div class="track-meta">${metaLine}</div>` : ''}
           </div>
           <div class="track-detailed-actions">
-            ${t.kind === 'video' ? `<span class="track-convert-btn" data-idx="${i}" title="Convert to MP3 (audio only)">🎧</span>` : ''}
-            ${t.convertedFromVideo ? `<span class="track-revert-btn" data-idx="${i}" title="Revert to video">🎬</span>` : ''}
-            <span class="track-pl-btn${hasPl ? ' has-playlists' : ''}" data-idx="${i}" title="Add to playlist">🗂️</span>
-            <span class="track-thumb-btn" data-idx="${i}" title="Change thumbnail">🖼️</span>
-            <span class="track-edit-btn" data-idx="${i}" title="Edit title/artist">✏️</span>
-            <span class="track-remove" data-idx="${i}" title="${removeTitle}">&times;</span>
+            ${t.kind === 'video' ? `<span class="track-convert-btn" data-idx="${i}" title="Convert to MP3 (audio only)">${TRK_IC.conv}</span>` : ''}
+            ${t.convertedFromVideo ? `<span class="track-revert-btn" data-idx="${i}" title="Revert to video">${TRK_IC.rev}</span>` : ''}
+            <span class="track-pl-btn${hasPl ? ' has-playlists' : ''}" data-idx="${i}" title="Add to playlist">${TRK_IC.pl}</span>
+            <span class="track-thumb-btn" data-idx="${i}" title="Change thumbnail">${TRK_IC.thumb}</span>
+            <span class="track-edit-btn" data-idx="${i}" title="Edit title/artist">${TRK_IC.edit}</span>
+            <span class="track-remove" data-idx="${i}" title="${removeTitle}">${TRK_IC.rm}</span>
           </div>
         `;
         if (t._artLazy) ppObserveArt(row.querySelector('img[data-lazy-art]'), t);
@@ -147,11 +158,14 @@
             <div class="track-artist">${escapeHtml(t.artist)}</div>
           </div>
           <span class="track-dur">${t.duration ? fmtTime(t.duration) : ''}</span>
-          ${t.kind === 'video' ? `<span class="track-convert-btn" data-idx="${i}" title="Convert to MP3 (audio only)">🎧</span>` : ''}
-          ${t.convertedFromVideo ? `<span class="track-revert-btn" data-idx="${i}" title="Revert to video">🎬</span>` : ''}
-          <span class="track-thumb-btn" data-idx="${i}" title="Change thumbnail">🖼️</span>
-          <span class="track-edit-btn" data-idx="${i}" title="Edit title/artist">✏️</span>
-          <span class="track-remove" data-idx="${i}" title="Remove">&times;</span>
+          <div class="track-detailed-actions">
+          ${t.kind === 'video' ? `<span class="track-convert-btn" data-idx="${i}" title="Convert to MP3 (audio only)">${TRK_IC.conv}</span>` : ''}
+          ${t.convertedFromVideo ? `<span class="track-revert-btn" data-idx="${i}" title="Revert to video">${TRK_IC.rev}</span>` : ''}
+          <span class="track-pl-btn${(t.playlistIds||[]).length ? ' has-playlists' : ''}" data-idx="${i}" title="Add to playlist">${TRK_IC.pl}</span>
+          <span class="track-thumb-btn" data-idx="${i}" title="Change thumbnail">${TRK_IC.thumb}</span>
+          <span class="track-edit-btn" data-idx="${i}" title="Edit title/artist">${TRK_IC.edit}</span>
+          <span class="track-remove" data-idx="${i}" title="Remove">${TRK_IC.rm}</span>
+          </div>
         `;
       }
 

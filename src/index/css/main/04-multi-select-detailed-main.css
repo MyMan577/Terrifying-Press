@@ -479,3 +479,20 @@
   .pl-manager-selbar button:disabled{ opacity:.45; cursor:default; }
   .pl-manager-check{ width:18px; height:18px; flex:none; margin:0 4px 0 0; accent-color:var(--accent); }
   .pl-manager-item.picked{ outline:1px solid var(--accent-dim, var(--accent)); border-radius:calc(8px*var(--ui-round,1)); }
+
+  /* Song buttons: always shown, line icons, packed two rows high so they take little width */
+  #playlist .track-detailed-actions{
+    display:grid; grid-template-rows:repeat(2, 20px); grid-auto-flow:column; grid-auto-columns:20px;
+    gap:2px; align-content:center; flex-shrink:0; margin:0 0 0 auto;
+  }
+  #playlist .track-detailed-actions > span{ opacity:1; width:20px; height:20px; margin:0; display:flex; align-items:center; justify-content:center; border-radius:calc(5px*var(--ui-round,1)); color:var(--text-dim); cursor:pointer; }
+  #playlist .track-detailed-actions svg, .ph-trk-act svg{ width:13px; height:13px; display:block; }
+  #playlist .track-detailed-actions .track-pl-btn.has-playlists{ color:var(--accent); }
+  #playlist .track-detailed-actions .track-remove:hover{ color:var(--danger); }
+  .ph-trk-acts{
+    display:grid; grid-template-rows:repeat(2, 22px); grid-auto-flow:column; grid-auto-columns:22px;
+    gap:2px; flex:none; margin-left:4px;
+  }
+  .ph-trk-act{ display:flex; align-items:center; justify-content:center; border-radius:6px; color:var(--text-dim, #999); }
+  .ph-trk-act:active{ color:var(--accent); background:var(--accent-soft, rgba(95,211,181,.12)); }
+  body.select-mode .ph-trk-acts, body[data-lsl-acts="off"] .ph-trk-acts{ display:none; }
