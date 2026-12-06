@@ -489,10 +489,12 @@ async function ppMp4Chapters(blob){
     if (ppPanel.classList.contains('open')) ppRenderLyricsPane();
   }
   let ppLrcPace = 0, ppLrcPaceFor = null;   // how fast this song is sung, for the sing-along highlight
+  let ppLrcNow = { cur:'', next:'' };   // the line being sung and the one after it (the Beat Bubble shows them)
   function ppLrcDraw(i){
     const ov = ppEl('lyrics-overlay');
     const text = i >= 0 ? ppLrc[i].text : '';
     let n = ''; for (let j = i + 1; j < ppLrc.length; j++){ if (ppLrc[j].text){ n = ppLrc[j].text; break; } }
+    ppLrcNow = { cur:text, next:n };
     const H = window.__ppSongText;       // vocal-separator.js draws the words (fitted to the screen, with the chosen look and effects)
     if (H && H.line){
       const s = i >= 0 ? ppLrc[i].t : -1, e = i >= 0 ? (i + 1 < ppLrc.length ? ppLrc[i + 1].t : s + 5) : -1;
