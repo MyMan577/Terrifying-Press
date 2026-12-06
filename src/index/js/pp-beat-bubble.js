@@ -926,7 +926,10 @@
   // Runs every second with the ticker: the heading and the sliders follow the player; the controls are redrawn only when they changed.
   function panelTick(force){
     if (!panelRoot || panelRoot.hidden || !panelId) return;
-    if (get('island') !== 'on' || infoHidden || body.hasAttribute('data-pl-player') || body.classList.contains('bb-open')){ closePanel(); return; }
+    // Same rule as the info itself (islTick, flipSide): hidden info still shows while the bar is "kept" (the info face, or nothing playing),
+    // so a hidden flag alone must not close a panel opened from a pill that is on screen.
+    var why = get('island') !== 'on' ? 'info bubbles are off' : (infoHidden && !kept()) ? 'info is hidden' : body.hasAttribute('data-pl-player') ? 'full player is open' : body.classList.contains('bb-open') ? 'the Beat Bubble is open' : '';
+    if (why){ plog('panelTick closing because ' + why); closePanel(); return; }
     var a = actNow(panelId), el = panelRoot, ic = el.querySelector('.bbx-ic'), val = el.querySelector('.bbx-val'), det = el.querySelector('.bbx-det');
     var icon = a ? chipIcon(a.ic) : '', v = a ? a.val : '', d = a ? a.det : '';
     if (panelId === 'sleep'){ var ss = document.getElementById('sleep-status'); if (ss && ss.textContent.trim()) d = ss.textContent.trim(); }
