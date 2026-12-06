@@ -103,6 +103,18 @@
       }
     }
   };
+  // Switching songs only changes which row is marked as playing. Redrawing the whole list for that (every row, on
+  // every skip) froze the app with a big library. Returns false when the list needs a real redraw (the row is not
+  // there: the list is filtered, grouped, or still being built, or the queue changed).
+  function ppMarkActiveRow(){
+    if (window.__ppCtxDirty) return false;
+    const now = playlistEl.querySelector('.track[data-drag-idx="' + currentIndex + '"]');
+    if (!now) return false;
+    playlistEl.querySelectorAll('.track.active').forEach(r => { if (r !== now) r.classList.remove('active'); });
+    now.classList.add('active');
+    if (window.__ppOnChange) window.__ppOnChange();   // Home still follows the change, as the redraw told it
+    return true;
+  }
   function loadTrack(i, autoplay){
     if (i < 0 || i >= tracks.length) return;
     noteQueuePlay(i);
@@ -202,7 +214,7 @@
     audioEl.volume = volume.value / 100;
     videoEl.volume = volume.value / 100;
 
-    renderPlaylist();
+    if (!ppMarkActiveRow()) renderPlaylist();
     // Both audio and video route through the Web Audio graph now, since the
     // equalizer needs to reach video's audio too (only audio also feeds the
     // visualizer ring, video just gets the analyser/filter chain along for

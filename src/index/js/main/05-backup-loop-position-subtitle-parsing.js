@@ -28,6 +28,7 @@
     if (window.PPPortfolioApi && window.PPPortfolioApi.flush) window.PPPortfolioApi.flush();
     if (window.PPXpApi && window.PPXpApi.flush) window.PPXpApi.flush();
     const data = {};
+    try { ppFlushPositions(); } catch(e){}
     for (let i = 0; i < localStorage.length; i++){
       const key = localStorage.key(i);
       if (key && progressBackupKey(key)){ const v = localStorage.getItem(key); if (v !== null) data[key] = v; }
@@ -253,10 +254,23 @@
     renderPlaylistsManager();
   }
 
+  // Parsed copy of a JSON value kept in localStorage. Switching songs reads several of these (they grow with every
+  // song played); parsing them again each time froze the app for a moment. The text is compared first, so a change
+  // made anywhere else (a restore, another script) is still picked up.
+  const ppLSCache = {};
+  function ppLSJson(key){
+    let raw = null;
+    try { raw = localStorage.getItem(key); } catch(e){ return {}; }
+    const c = ppLSCache[key];
+    if (c && c.raw === raw) return c.obj;
+    let obj = {};
+    try { obj = JSON.parse(raw) || {}; } catch(e){ obj = {}; }
+    ppLSCache[key] = { raw: raw, obj: obj };
+    return obj;
+  }
   // ---------- A/B loop persistence ----------
   function loadABLoops(){
-    try { return JSON.parse(localStorage.getItem(AB_LOOP_KEY)) || {}; }
-    catch(e){ return {}; }
+    return ppLSJson(AB_LOOP_KEY);
   }
   function saveABLoop(dbId, loop){
     const all = loadABLoops();
@@ -269,15 +283,27 @@
   }
 
   // ---------- Playback position persistence ----------
+  // Writing the whole map to disk on every song change blocked the app, so the write waits a moment (and goes out
+  // at once when the app is hidden or a backup is made). Until then the newest map lives in memory.
+  let ppPosDirty = false, ppPosTimer = 0, ppPosMem = null;
   function loadPlaybackPositions(){
-    try { return JSON.parse(localStorage.getItem(PLAYBACK_POSITION_KEY)) || {}; }
-    catch(e){ return {}; }
+    return ppPosDirty && ppPosMem ? ppPosMem : ppLSJson(PLAYBACK_POSITION_KEY);
   }
+  function ppFlushPositions(){
+    clearTimeout(ppPosTimer); ppPosTimer = 0;
+    if (!ppPosDirty) return;
+    ppPosDirty = false;
+    try { localStorage.setItem(PLAYBACK_POSITION_KEY, JSON.stringify(ppPosMem)); } catch(e){ /* storage full or unavailable */ }
+  }
+  window.__ppFlushPositions = ppFlushPositions;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) ppFlushPositions(); });
+  window.addEventListener('pagehide', ppFlushPositions);
   function savePlaybackPosition(dbId, seconds){
     const all = loadPlaybackPositions();
     if (seconds != null && seconds > 0) all[dbId] = seconds;
     else delete all[dbId];
-    try { localStorage.setItem(PLAYBACK_POSITION_KEY, JSON.stringify(all)); } catch(e){ /* storage full or unavailable */ }
+    ppPosMem = all; ppPosDirty = true;
+    clearTimeout(ppPosTimer); ppPosTimer = setTimeout(ppFlushPositions, 1500);
   }
   function getSavedPlaybackPosition(dbId){
     const v = loadPlaybackPositions()[dbId];

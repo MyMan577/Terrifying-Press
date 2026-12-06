@@ -9,8 +9,7 @@
   const TRACK_BOOST_KEY = 'playerTrackBoosts';
 
   function loadTrackBoosts(){
-    try { return JSON.parse(localStorage.getItem(TRACK_BOOST_KEY)) || {}; }
-    catch(e){ return {}; }
+    return ppLSJson(TRACK_BOOST_KEY);
   }
   function saveTrackBoostOverride(dbId, value){
     const all = loadTrackBoosts();

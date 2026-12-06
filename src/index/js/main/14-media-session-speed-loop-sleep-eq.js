@@ -591,8 +591,7 @@
   const TRACK_EQ_KEY = 'playerTrackEq';
 
   function loadTrackEqOverrides(){
-    try { return JSON.parse(localStorage.getItem(TRACK_EQ_KEY)) || {}; }
-    catch(e){ return {}; }
+    return ppLSJson(TRACK_EQ_KEY);
   }
   function saveTrackEqOverride(dbId, override){
     const all = loadTrackEqOverrides();
