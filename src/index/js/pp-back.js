@@ -150,6 +150,7 @@
         var dc = document.getElementById('dc-widget'), dcTab = document.getElementById('dc-tab');
         if (dc && dcTab && dc.classList.contains('dc-open') && shown(dc)){ dcTab.click(); return did('disc clicker'); }
         // The mini player flipped over to Up next: flip it back.
+        if (body.classList.contains('pl-info-face')){ body.classList.remove('pl-info-face'); return did('info bar'); }
         var qb = window.__ppQueueBoard;
         if (qb && qb.flipped && qb.flipped()){ qb.flip(false); return did('up next'); }
         var tabs = document.getElementById('pl-tabbar');

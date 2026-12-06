@@ -39,6 +39,7 @@
     const title = (npTitle.textContent || '').trim();
     const artist = (npArtist.textContent || '').trim();
     body.classList.toggle('pl-has-track', !!title && title !== 'No track selected' && miniKey() !== miniDismissed);
+    if (!document.body.classList.contains('pl-has-track')) document.body.classList.remove('pl-info-face');
     const idle = bbKeep && bbToggle() && (!title || title === 'No track selected');
     document.body.classList.toggle('pl-bb-keep', idle);
     if (window.ppBB && window.ppBB.keepTick) window.ppBB.keepTick();
@@ -518,8 +519,13 @@
       const far = side ? Math.abs(dx) > mini.offsetWidth * 0.33 : dy > 55;
       const flick = side ? Math.abs(vx) > PPTouch.FLICK && Math.sign(vx) === Math.sign(dx) && Math.abs(dx) > 24 : vy > PPTouch.FLICK && dy > 18;
       const QB = window.__ppQueueBoard;
+      if (!side && document.body.classList.contains('pl-info-face') && (dy < -34 || (vy < -PPTouch.FLICK && dy < -16))){
+        mini.style.transition = 'none'; mini.style.transform = ''; mini.style.opacity = '';
+        requestAnimationFrame(() => { mini.style.transition = ''; });
+        document.body.classList.remove('pl-info-face'); return;
+      }
       // Swipe up on one side of the info flips just that side to something else that has something to show. Anywhere else (the middle, the song), and when that side has nothing else to show, it goes to Up next as before.
-      if (cell && !side && !(QB && QB.flipped()) && (dy < -34 || (vy < -PPTouch.FLICK && dy < -16)) && window.ppBB.infoFlip(cell)){   // never while on Up next: there, swipe up goes back
+      if (cell && !side && (dy < -34 || (vy < -PPTouch.FLICK && dy < -16)) && window.ppBB.infoFlip(cell)){
         mini.style.transition = 'none'; mini.style.transform = ''; mini.style.opacity = '';
         requestAnimationFrame(() => { mini.style.transition = ''; });
         return;
@@ -528,12 +534,8 @@
       if (QB && !side && (dy < -34 || (vy < -PPTouch.FLICK && dy < -16))){
         mini.style.transition = 'none'; mini.style.transform = ''; mini.style.opacity = '';
         requestAnimationFrame(() => { mini.style.transition = ''; });
-        // Swipe up cycles: player -> Up next -> Beat Bubble -> (swipe up on the bubble) -> player.
-        if (QB.flipped()){
-          bubble.show();                                  // opens on the queue side (it reads the flip), growing out of the Up next face
-          setTimeout(() => { try { QB.flip(false); } catch(err){} }, 0);   // so that when the bubble closes, the mini player is back on the player side
-          return;
-        }
+        // Swipe up cycles (a song playing): player -> Up next -> the short info bar (what shows with no song) -> player.
+        if (QB.flipped()){ QB.flip(false); document.body.classList.add('pl-info-face'); return; }
         QB.miniUp();
         return;
       }

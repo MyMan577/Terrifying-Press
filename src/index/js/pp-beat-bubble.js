@@ -93,8 +93,8 @@
   var ACT_ORDER = ['none','close','infoToggle','infoNext','infoPrev','openPlayer','openQueue','playPause','next','prev','seekFwd10','seekBack10','seekFwd30','seekBack30','volUp','volDown','mute','shuffle','repeat','speedUp','speedDown','speedCycle','sleepCycle','nextEqPreset'];
   var ACT_OWN = { infoToggle:'Show / hide mini player info', infoNext:'Next mini player info', infoPrev:'Previous mini player info', none:'Nothing', close:'Close the bubble', openPlayer:'Open the full player', openQueue:'Open the queue', speedCycle:'Cycle playback speed', sleepCycle:'Cycle sleep timer' };
   var GDEF = {
-    play:  { 'cover.tap':'playPause', 'cover.doubleTap':'openPlayer', 'cover.hold':'mute', 'cover.swipeLeft':'next', 'cover.swipeRight':'prev', 'cover.swipeUp':'volUp', 'cover.swipeDown':'volDown', 'card.swipeDown':'close', 'card.swipeUp':'close' },
-    queue: { 'cover.tap':'openQueue', 'cover.doubleTap':'shuffle', 'cover.hold':'openPlayer', 'cover.swipeLeft':'next', 'cover.swipeRight':'prev', 'cover.swipeUp':'speedUp', 'cover.swipeDown':'speedDown', 'card.swipeDown':'close', 'card.swipeUp':'close' }
+    play:  { 'cover.tap':'playPause', 'cover.doubleTap':'openPlayer', 'cover.hold':'mute', 'cover.swipeLeft':'next', 'cover.swipeRight':'prev', 'cover.swipeUp':'volUp', 'cover.swipeDown':'volDown', 'card.swipeDown':'close' },
+    queue: { 'cover.tap':'openQueue', 'cover.doubleTap':'shuffle', 'cover.hold':'openPlayer', 'cover.swipeLeft':'next', 'cover.swipeRight':'prev', 'cover.swipeUp':'speedUp', 'cover.swipeDown':'speedDown', 'card.swipeDown':'close' }
   };
   var OPT = {}; GROUPS.forEach(function(g){ g.opts.forEach(function(o){ OPT[o.k] = o; }); });
 
@@ -536,7 +536,7 @@
   var manual = [null, null], shown = [], curPool = [], flipDir = [0, 0];   // what each side was flipped to, what shows, what could show
   // Nothing loaded and the mini player kept after the Beat Bubble: it is the two-sided info, whatever the info settings say.
   var keptWas = false;
-  function kept(){ return body.classList.contains('pl-bb-keep'); }
+  function kept(){ return body.classList.contains('pl-bb-keep') || body.classList.contains('pl-info-face'); }   // pl-info-face: swipe-up cycle with a song playing (player-layout.js)
   function islOn(){ return kept() || get('island') === 'on'; }
   function setInfoHidden(v){ infoHidden = !!v; if (v) S.ihide = 1; else delete S.ihide; save(); islTick(); }
   function infoToggle(){
