@@ -3,7 +3,8 @@
 // every choice is a data-bb-* attribute on <body> (sliders also set a --bb-* variable) that pp-beat-bubble.css reads, and a
 // choice left at its default sets nothing, so an untouched bubble is exactly as it was. Saved in localStorage 'ppBeatBubbleV1'.
 // The bubble (player-layout.js) asks window.ppBB for the few things CSS can't do: speed, easing, fade, morph, haptics.
-// Later sections (gestures, selection bubble, undo pop) plug in by adding options to GROUPS and, if needed, readers to ppBB.
+// Info chips (clock, date, next alarm, sleep timer, battery, time left), lyrics, and gestures (one set for the player side,
+// one for the queue side) live here too. Later sections (selection bubble, undo pop) plug in by adding options to GROUPS and, if needed, readers to ppBB.
 (function(){
   'use strict';
   var KEY = 'ppBeatBubbleV1', body = document.body;
@@ -51,13 +52,39 @@
       RNG('wl', 'Wave length', 8, 44, 1, 16, 'px', { bar:'wavy' }),
       SEG('flow', 'Wave flows while playing', [['off','Off'],['on','On']], { bar:'wavy' }),
       SEG('thumb', 'Thumb', [['dot','Dot'],['pill','Pill'],['none','None']]),
-      SEG('fill', 'Fill colour', [['accent','Accent'],['text','White'],['cover','From the cover art']])] }
+      SEG('fill', 'Fill colour', [['accent','Accent'],['text','White'],['cover','From the cover art']])] },
+    { id:'info', name:'Info', opts:[
+      SEG('clock24', 'Clock format', [['auto','Phone setting'],['12','12-hour'],['24','24-hour']]),
+      SEG('secs', 'Clock seconds', [['off','Off'],['on','On']]),
+      SEG('lyr', 'Lyric lines', [['two','Current and next'],['one','Current line only']])] },
+    { id:'isl', name:'Island', opts:[
+      SEG('island', 'Live island at the top of the screen', [['off','Off'],['on','On']]),
+      SEG('split', 'Two activities', [['split','Split into two bubbles'],['one','Show only the top one']]),
+      SEG('ilead', 'Left slot', [['icon','Icon'],['label','Label'],['none','Nothing']]),
+      SEG('itrail', 'Right slot', [['value','Time or value'],['none','Nothing']]),
+      SEG('ivis', 'When to show', [['active','Only when something is active'],['always','Always (clock when idle)']])] },
+    { id:'gest', name:'Gestures', opts:[
+      SEG('idle', 'Hold the tab bar to open the bubble when nothing is loaded', [['off','Off'],['on','On']])] }
   ];
   GROUPS[3].opts[4].when = { bar:'wavy' };
   // Contents: what shows, and in what order. Ids are the real buttons' ids, so the CSS can find them.
   var TEXTS = [['title','Title'],['artist','Artist'],['upnext','Up next'],['open','Open player button']];
   var BTNS = [['shuffle-btn','Shuffle'],['prev-btn','Previous'],['play-btn','Play / pause'],['next-btn','Next'],['repeat-btn','Repeat']];
   var EXTRAS = [['cover','Cover art'],['speed','Playback speed'],['sleep','Sleep timer'],['queue','Queue']];   // extras are off until turned on
+  // Info: things the bubble can show besides the song. All off until turned on; they show with no song playing too.
+  var INFO = [['clock','Clock'],['date','Date'],['alarm','Next alarm'],['sleep','Sleep timer'],['battery','Battery'],['left','Time left in the song'],['lyrics','Lyrics']];
+  // Gestures. Zones: the cover art (when shown), and the rest of the card (not its buttons or sliders).
+  // Island activities, in the default priority order (the studio can reorder them). All off until turned on.
+  var ACTS = [['alarm','Next alarm (within the hour)'],['pomo','Pomodoro'],['job','Background jobs'],['sleep','Sleep timer'],['music','Music']];
+  var ZONES = [['cover','On the cover art'],['card','On the card']];
+  var SLOTS = [['tap','Tap'],['doubleTap','Double-tap'],['hold','Hold'],['swipeLeft','Swipe left'],['swipeRight','Swipe right'],['swipeUp','Swipe up'],['swipeDown','Swipe down']];
+  var SIDES = [['play','Player side'],['queue','Queue side']];   // the side the mini player was showing when the bubble opened
+  var ACT_ORDER = ['none','close','openPlayer','openQueue','playPause','next','prev','seekFwd10','seekBack10','seekFwd30','seekBack30','volUp','volDown','mute','shuffle','repeat','speedUp','speedDown','speedCycle','sleepCycle','nextEqPreset'];
+  var ACT_OWN = { none:'Nothing', close:'Close the bubble', openPlayer:'Open the full player', openQueue:'Open the queue', speedCycle:'Cycle playback speed', sleepCycle:'Cycle sleep timer' };
+  var GDEF = {
+    play:  { 'cover.tap':'playPause', 'cover.doubleTap':'openPlayer', 'cover.hold':'mute', 'cover.swipeLeft':'next', 'cover.swipeRight':'prev', 'cover.swipeUp':'volUp', 'cover.swipeDown':'volDown', 'card.swipeDown':'close' },
+    queue: { 'cover.tap':'openQueue', 'cover.doubleTap':'shuffle', 'cover.hold':'openPlayer', 'cover.swipeLeft':'next', 'cover.swipeRight':'prev', 'cover.swipeUp':'speedUp', 'cover.swipeDown':'speedDown', 'card.swipeDown':'close' }
+  };
   var OPT = {}; GROUPS.forEach(function(g){ g.opts.forEach(function(o){ OPT[o.k] = o; }); });
 
   var PRESETS = [
@@ -120,11 +147,12 @@
     attr('data-bb-prog', (get('thick') !== OPT.thick.def || get('thumb') !== 'dot' || get('fill') !== 'accent' || get('flow') === 'on' || wh !== OPT.wh.def || wl !== OPT.wl.def) ? '1' : '');
     var hide = list('hide', TEXTS.concat(BTNS)); attr('data-bb-hide', hide.join(' '));
     var ex = list('ex', EXTRAS); attr('data-bb-ex', ex.join(' '));
+    attr('data-bb-inf', list('inf', INFO).join(' '));
     attr('data-bb-exrow', ex.some(function(x){ return x !== 'cover'; }) ? '1' : '');
     var custom = Array.isArray(S.ord) || Array.isArray(S.xord);
     BTNS.forEach(function(b){ sv('--bb-o-' + b[0], custom ? orderOf('ord', BTNS).indexOf(b[0]) : null); });
     EXTRAS.slice(1).forEach(function(b){ sv('--bb-o-' + b[0], Array.isArray(S.xord) ? orderOf('xord', EXTRAS.slice(1)).indexOf(b[0]) : null); });
-    sync(document);
+    sync(document); islTick();
   }
 
   // ---------- what the bubble asks for ----------
@@ -156,7 +184,138 @@
     if (a) a.textContent = sp ? sp.textContent : '1x';
     if (b) b.textContent = sl ? sl.textContent : 'Sleep';
     if (c) c.textContent = 'Queue';
+    info(card);
   }
+  // ---------- info chips and lyrics ----------
+  var CI = {
+    clock:'<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>', date:'<rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/>',
+    alarm:'<path d="M18 16V11a6 6 0 1 0-12 0v5l-2 2h16z"/><path d="M10 21h4"/>', sleep:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>',
+    battery:'<rect x="2" y="8" width="17" height="9" rx="2"/><line x1="22" y1="11" x2="22" y2="14"/>', left:'<path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/>'
+  };
+  function chipIcon(k){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (CI[k] || '') + '</svg>'; }
+  function two(n){ return (n < 10 ? '0' : '') + n; }
+  function clockText(){
+    var d = new Date(), f = get('clock24'), o = { hour:'numeric', minute:'2-digit' };
+    if (get('secs') === 'on') o.second = '2-digit';
+    if (f === '24') o.hour12 = false; else if (f === '12') o.hour12 = true;
+    try { return d.toLocaleTimeString([], o); } catch(e){ return two(d.getHours()) + ':' + two(d.getMinutes()); }
+  }
+  function dateText(){ try { return new Date().toLocaleDateString([], { weekday:'short', day:'numeric', month:'short' }); } catch(e){ return ''; } }
+  // the next alarm that is on, read from the alarms' own saved list (pp-widgets-pendulum.js, 'ppAlarmsV2')
+  function alarmText(){
+    var al = []; try { al = JSON.parse(localStorage.getItem('ppAlarmsV2')) || []; } catch(e){}
+    if (!Array.isArray(al)) return 'No alarm';
+    var now = new Date(), best = null;
+    al.forEach(function(a){
+      if (!a || a.on === false || !/^\d{1,2}:\d{2}$/.test(a.time || '')) return;
+      var hm = a.time.split(':'), days = Array.isArray(a.days) ? a.days : [];
+      for (var off = 0; off < 8; off++){
+        var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + off, +hm[0], +hm[1], 0, 0);
+        if (d <= now || (days.length && days.indexOf(d.getDay()) < 0)) continue;
+        if (!best || d < best) best = d; break;
+      }
+    });
+    if (!best) return 'No alarm';
+    var m = Math.round((best - now) / 60000), h = Math.floor(m / 60);
+    return two(best.getHours()) + ':' + two(best.getMinutes()) + ' · in ' + (h >= 24 ? Math.floor(h / 24) + 'd ' + (h % 24) + 'h' : h ? h + 'h ' + (m % 60) + 'm' : m + 'm');
+  }
+  function sleepText(){ var s = document.getElementById('sleep-label'), t = s ? s.textContent.trim() : ''; return !t || /^sleep( timer)?$/i.test(t) ? 'Sleep off' : t; }
+  var batt = null; try { if (navigator.getBattery) navigator.getBattery().then(function(b){ batt = b; }, function(){}); } catch(e){}
+  function battText(){ return batt ? Math.round(batt.level * 100) + '%' + (batt.charging ? ' charging' : '') : ''; }
+  function leftText(card, pv){
+    if (pv) return '2:14 left';
+    var r = card.querySelector('.bb-seek'), mx = r ? +r.max : 0, v = r ? +r.value : 0;
+    if (!mx || !isFinite(mx) || card.classList.contains('bb-idle')) return '';
+    var s = Math.max(0, Math.round(mx - v)); return Math.floor(s / 60) + ':' + two(s % 60) + ' left';
+  }
+  function infoText(id, card, pv){
+    return id === 'clock' ? clockText() : id === 'date' ? dateText() : id === 'alarm' ? alarmText() : id === 'sleep' ? sleepText() : id === 'battery' ? battText() : id === 'left' ? leftText(card, pv) : '';
+  }
+  function info(card){
+    var pv = !!(card.closest && card.closest('.bbs-stage')), box = card.querySelector('.bb-info');
+    if (box){
+      var items = orderOf('iord', INFO).filter(function(id){ return id !== 'lyrics' && inList('inf', id); })
+        .map(function(id){ return [id, infoText(id, card, pv)]; }).filter(function(x){ return x[1]; });
+      var sig = JSON.stringify(items);
+      if (card._isig !== sig){
+        card._isig = sig;
+        box.innerHTML = items.map(function(x){ return '<span class="bb-chip" data-i="' + x[0] + '">' + chipIcon(x[0]) + '<span>' + esc(x[1]) + '</span></span>'; }).join('');
+      }
+    }
+    var cur = card.querySelector('.bb-ly-cur'), nxt = card.querySelector('.bb-ly-next');
+    if (cur && nxt && inList('inf', 'lyrics')){
+      var L = pv ? { cur:'The line being sung shows here', next:'and the next one under it' } : (window.__ppLyrics && window.__ppLyrics.now ? window.__ppLyrics.now() : null) || {};
+      var c = (L.cur || '').trim() || '♪', n = (L.next || '').trim();
+      if (cur.textContent !== c) cur.textContent = c;
+      if (nxt.textContent !== n) nxt.textContent = n;
+    }
+  }
+
+  // ---------- gestures ----------
+  function actionLabels(){
+    var GA = window.__ppApi && window.__ppApi.gestureActions ? window.__ppApi.gestureActions() : {}, out = {};
+    ACT_ORDER.forEach(function(id){ var l = ACT_OWN[id] || (GA[id] && GA[id].label); if (l) out[id] = l; });
+    return out;
+  }
+  function gkey(side){ return side === 'queue' ? 'gq' : 'gp'; }
+  function gget(side, key){ var m = S[gkey(side)]; return (m && m[key]) || (GDEF[side] && GDEF[side][key]) || 'none'; }
+  function gset(side, key, v){
+    var k = gkey(side), m = S[k] && typeof S[k] === 'object' ? S[k] : {}, d = (GDEF[side] && GDEF[side][key]) || 'none';
+    if (v === d) delete m[key]; else m[key] = v;
+    if (Object.keys(m).length) S[k] = m; else delete S[k];
+  }
+  function runAct(id, ctx){
+    if (id === 'close') ctx.close(); else if (id === 'openPlayer') ctx.full(); else if (id === 'openQueue') ctx.queue();
+    else if (id === 'speedCycle' || id === 'sleepCycle') extra(id === 'speedCycle' ? 'speed' : 'sleep');
+    else { var GA = window.__ppApi && window.__ppApi.gestureActions ? window.__ppApi.gestureActions() : null; if (GA && GA[id] && GA[id].run) GA[id].run(); }
+  }
+  function coverShown(card){ var c = card.querySelector('.bb-cover'); return !!(c && c.offsetParent !== null); }
+  function fire(card, zone, slot){
+    var id = gget(card.dataset.side === 'queue' ? 'queue' : 'play', zone + '.' + slot);
+    if (id === 'none' || !card._bbG) return;
+    var label = actionLabels()[id] || id;
+    try { if (navigator.vibrate && get('haptics') === 'on') navigator.vibrate(8); } catch(e){}
+    try { runAct(id, card._bbG.ctx); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }
+    if (id === 'close' || id === 'openPlayer' || id === 'openQueue') return;
+    try {
+      if (getComputedStyle(card).position === 'static') card.style.position = 'relative';
+      var old = card.querySelector('.bb-flash'); if (old) old.remove();
+      var f = document.createElement('div'); f.className = 'bb-flash'; f.textContent = label; card.appendChild(f);
+      setTimeout(function(){ if (f.parentNode) f.remove(); }, 950);
+    } catch(e){}
+  }
+  // Called each time the bubble opens (and once for the preview); wires the card once, then only refreshes what it can ask for.
+  function attach(card, ctx){
+    if (card._bbG){ card._bbG.ctx = ctx; return; }
+    var st = card._bbG = { ctx: ctx }, d = null, held = false, holdT = 0, tapN = 0, tapT = 0;
+    function zoneOf(t){ return t.closest('.bb-cover') && coverShown(card) ? 'cover' : 'card'; }
+    card.addEventListener('pointerdown', function(e){
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      clearTimeout(holdT); held = false;
+      if (e.target.closest('button, input, select, a')){ d = null; return; }
+      d = { x:e.clientX, y:e.clientY, t:performance.now(), zone:zoneOf(e.target), moved:false };
+      holdT = setTimeout(function(){ if (d && !d.moved){ held = true; fire(card, d.zone, 'hold'); } }, PPTouch.HOLD_MS);
+    });
+    card.addEventListener('pointermove', function(e){
+      if (d && !d.moved && PPTouch.moved(d.x, d.y, e.clientX, e.clientY)){ d.moved = true; clearTimeout(holdT); }
+    });
+    card.addEventListener('pointerup', function(e){
+      clearTimeout(holdT); if (!d) return;
+      var s = d; d = null; if (held){ held = false; return; }
+      var dx = e.clientX - s.x, dy = e.clientY - s.y, ax = Math.abs(dx), ay = Math.abs(dy), now = performance.now();
+      if (s.moved){
+        if (PPTouch.isSwipe(Math.max(ax, ay), now - s.t)) fire(card, s.zone, ax > ay ? (dx < 0 ? 'swipeLeft' : 'swipeRight') : (dy < 0 ? 'swipeUp' : 'swipeDown'));
+        return;
+      }
+      var side = card.dataset.side === 'queue' ? 'queue' : 'play';
+      if (tapN === 1 && now - tapT < PPTouch.MULTI_GAP_MS && st.tapZone === s.zone){ tapN = 0; clearTimeout(st.tapTimer); fire(card, s.zone, 'doubleTap'); return; }
+      tapN = 1; tapT = now; st.tapZone = s.zone; clearTimeout(st.tapTimer);
+      // wait for a possible second tap only when a double-tap does something here
+      st.tapTimer = setTimeout(function(){ tapN = 0; fire(card, s.zone, 'tap'); }, gget(side, s.zone + '.doubleTap') !== 'none' ? PPTouch.MULTI_GAP_MS : 0);
+    });
+    card.addEventListener('pointercancel', function(){ clearTimeout(holdT); d = null; });
+  }
+
   var SPEEDS = [1, 1.25, 1.5, 2, 0.75], SLEEPS = ['15', '30', '60', 'off'], sleepAt = 0;
   // The extras press the player's own controls, so they always agree with it.
   function extra(which){
@@ -177,13 +336,13 @@
     fade: function(){ return get('fade') === 'on'; },
     morph: function(){ return get('morph') === 'on'; },
     haptics: function(){ return get('haptics') === 'on'; },
-    sync: sync, extra: extra,
+    sync: sync, extra: extra, attach: attach, idleOpen: function(){ return get('idle') === 'on'; },
     closed: function(){ if (tryBack){ tryBack = false; setTimeout(openSheet, 60); } }
   };
   window.ppBB = API;
 
   // ---------- the sheet ----------
-  var TABS = [['presets','Presets'],['shape','Shape'],['look','Look'],['motion','Motion'],['bar','Progress bar'],['contents','Contents']], tab = 'shape', tryBack = false;
+  var TABS = [['presets','Presets'],['shape','Shape'],['look','Look'],['motion','Motion'],['bar','Progress bar'],['contents','Contents'],['isl','Island'],['gest','Gestures']], tab = 'shape', tryBack = false, gside = 'play';
   var el = document.createElement('div'); el.id = 'bbs'; el.hidden = true;
   el.innerHTML = '<div class="pw-sheet-card" role="dialog" aria-label="Beat Bubble"><div class="pw-sheet-head"><b>Beat Bubble</b><button type="button" class="pw-sheet-x" data-bbs="x" aria-label="Close">' + svg('x') + '</button></div>' +
     '<div class="bbs-mockwrap"><button type="button" class="bbs-try" data-bbs="try">Try it</button><div class="bbs-stage"></div></div>' +
@@ -220,19 +379,41 @@
       return '<button type="button" data-v="' + c[0] + '"' + (c[0] === v ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + esc(c[1]) + '</button>'; }).join('') + '</div></div>';
   }
   function rowHTML(key, id, name, mv){   // one thing in Contents: its name, show / hide, and up / down when it can move
-    var on = key === 'ex' ? inList('ex', id) : !inList('hide', id);
+    var on = key === 'ex' || key === 'inf' || key === 'iact' ? inList(key, id) : !inList('hide', id);
     return '<div class="ls-orow' + (on ? '' : ' ls-off') + '"><span>' + esc(name) + '</span>' +
       (mv ? '<button type="button" class="ls-ic" data-mv="' + mv[0] + '|' + id + '|-1" aria-label="Move up"' + (mv[1] ? '' : ' disabled') + '>' + svg('up') + '</button>' +
         '<button type="button" class="ls-ic" data-mv="' + mv[0] + '|' + id + '|1" aria-label="Move down"' + (mv[2] ? '' : ' disabled') + '>' + svg('down') + '</button>' : '') +
       '<button type="button" class="ls-ic' + (on ? ' on' : '') + '" data-show="' + key + '|' + id + '" aria-label="' + (on ? 'Hide ' : 'Show ') + esc(name) + '" aria-pressed="' + on + '">' + svg('eye') + '</button></div>';
   }
   function contentsHTML(){
-    var btns = orderOf('ord', BTNS), exs = orderOf('xord', EXTRAS.slice(1)), nm = {};
-    EXTRAS.concat(BTNS, TEXTS).forEach(function(x){ nm[x[0]] = x[1]; });
+    var btns = orderOf('ord', BTNS), exs = orderOf('xord', EXTRAS.slice(1)), inf = orderOf('iord', INFO), nm = {};
+    EXTRAS.concat(BTNS, TEXTS, INFO, ACTS).forEach(function(x){ nm[x[0]] = x[1]; });
     return '<div class="bbs-sub">Text</div><div class="ls-order">' + TEXTS.map(function(t){ return rowHTML('hide', t[0], t[1]); }).join('') + '</div>' +
       '<div class="bbs-sub">Buttons</div><div class="ls-order">' + btns.map(function(id, i){ return rowHTML('hide', id, nm[id], ['ord', i > 0, i < btns.length - 1]); }).join('') + '</div>' +
       '<div class="bbs-sub">Extras</div><p class="ls-note">Extra things to put on the bubble. Cover art goes at the top; the rest sit in a row under the buttons.</p>' +
-      '<div class="ls-order">' + rowHTML('ex', 'cover', nm.cover) + exs.map(function(id, i){ return rowHTML('ex', id, nm[id], ['xord', i > 0, i < exs.length - 1]); }).join('') + '</div>';
+      '<div class="ls-order">' + rowHTML('ex', 'cover', nm.cover) + exs.map(function(id, i){ return rowHTML('ex', id, nm[id], ['xord', i > 0, i < exs.length - 1]); }).join('') + '</div>' +
+      '<div class="bbs-sub">Info</div><p class="ls-note">Things to show on the bubble besides the song. They also show when nothing is playing (with the gesture setting on the Gestures tab, you can open the bubble then too).</p>' +
+      '<div class="ls-order">' + inf.map(function(id, i){ return rowHTML('inf', id, nm[id], ['iord', i > 0, i < inf.length - 1]); }).join('') + '</div>' +
+      GROUPS.filter(function(g){ return g.id === 'info'; })[0].opts.map(segHTML).join('');
+  }
+  function islHTML(){
+    var pr = orderOf('iprio', ACTS), nm = {}; ACTS.forEach(function(a){ nm[a[0]] = a[1]; });
+    return GROUPS.filter(function(g){ return g.id === 'isl'; })[0].opts.map(segHTML).join('') +
+      '<div class="bbs-sub">Activities (top = most important)</div><p class="ls-note">Each can appear in the island. When two run at once they split into two bubbles; the top ones win. Tap the island for details, hold it to open the bubble, swipe sideways to swap, swipe up to hide it.</p>' +
+      '<div class="ls-order">' + pr.map(function(id, i){ return rowHTML('iact', id, nm[id], ['iprio', i > 0, i < pr.length - 1]); }).join('') + '</div>';
+  }
+  function gestHTML(){
+    var labels = actionLabels(), side = gside, h = '<div class="ls-seg" data-gsides="1">' + SIDES.map(function(s){ return '<button type="button" data-gside="' + s[0] + '"' + (s[0] === side ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + s[1] + '</button>'; }).join('') + '</div>' +
+      '<p class="ls-note">' + (side === 'play' ? 'These work when you hold the mini player normally.' : 'These work when you flip the mini player over to Up next first, then hold it.') + ' Gestures on the cover art need Cover art turned on (Contents tab).</p>';
+    ZONES.forEach(function(z){
+      h += '<div class="bbs-sub">' + z[1] + '</div>' + SLOTS.map(function(sl){
+        var key = z[0] + '.' + sl[0], cur = gget(side, key);
+        return '<div class="ls-opt"><label>' + sl[1] + '</label><select class="gesture-map-select" data-gs="' + side + '|' + key + '">' +
+          ACT_ORDER.filter(function(id){ return labels[id]; }).map(function(id){ return '<option value="' + id + '"' + (id === cur ? ' selected' : '') + '>' + esc(labels[id]) + '</option>'; }).join('') + '</select></div>';
+      }).join('');
+    });
+    h += '<div class="ls-foot"><button type="button" data-gsreset="' + side + '"' + (S[gkey(side)] ? '' : ' disabled') + '>Reset ' + (side === 'play' ? 'player side' : 'queue side') + '</button></div>';
+    return h + GROUPS.filter(function(g){ return g.id === 'gest'; })[0].opts.map(segHTML).join('');
   }
   function presetsHTML(){
     var cur = PRESETS.find(function(p){ var a = Object.assign({}, S); delete a._m; return same(a, p.v); });
@@ -244,7 +425,7 @@
   function render(){
     tabsEl.innerHTML = TABS.map(function(t){ return '<button type="button" data-tab="' + t[0] + '"' + (t[0] === tab ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('');
     var top = bodyEl.scrollTop, g = GROUPS.find(function(x){ return x.id === tab; });
-    bodyEl.innerHTML = tab === 'presets' ? presetsHTML() : tab === 'contents' ? contentsHTML() :
+    bodyEl.innerHTML = tab === 'presets' ? presetsHTML() : tab === 'contents' ? contentsHTML() : tab === 'isl' ? islHTML() : tab === 'gest' ? gestHTML() :
       g.opts.filter(visible).map(function(o){ return o.t === 'range' ? rangeHTML(o) : segHTML(o); }).join('');
     bodyEl.scrollTop = top;
   }
@@ -262,7 +443,7 @@
       if (a === 'x') closeSheet();
       else if (a === 'reset'){ S = { _m:1 }; changed(); }
       else if (a === 'try'){
-        if (!document.body.classList.contains('pl-has-track')){ toast('Play something first, then try the bubble.'); return; }
+        if (!document.body.classList.contains('pl-has-track') && get('idle') !== 'on' && !list('inf', INFO).length){ toast('Play something first, or turn on an Info item, then try the bubble.'); return; }
         if (!window.__ppBubble){ toast('The bubble needs the phone layout (Settings > Appearance).'); return; }
         tryBack = true; closeSheet(); window.__ppBubble.show();
       }
@@ -270,13 +451,15 @@
     }
     if (t === el){ closeSheet(); return; }
     if ((b = t.closest('[data-tab]'))){ tab = b.dataset.tab; render(); bodyEl.scrollTop = 0; return; }
+    if ((b = t.closest('[data-gside]'))){ gside = b.dataset.gside; render(); return; }
+    if ((b = t.closest('[data-gsreset]'))){ delete S[gkey(b.dataset.gsreset)]; changed(); return; }
     if ((b = t.closest('[data-preset]'))){ var p = PRESETS.find(function(x){ return x.id === b.dataset.preset; }); if (p){ S = JSON.parse(JSON.stringify(p.v)); S._m = 1; changed(); } return; }
     if ((b = t.closest('.ls-seg[data-k] button'))){ set(b.parentNode.dataset.k, b.dataset.v); changed(); return; }
     if ((b = t.closest('[data-rreset]'))){ set(b.dataset.rreset, OPT[b.dataset.rreset].def); changed(); return; }
     if ((b = t.closest('[data-show]'))){
-      var sp = b.dataset.show.split('|'); toggleIn(sp[0], sp[1], sp[0] === 'ex' ? EXTRAS : TEXTS.concat(BTNS)); changed(); return; }
+      var sp = b.dataset.show.split('|'); toggleIn(sp[0], sp[1], sp[0] === 'ex' ? EXTRAS : sp[0] === 'inf' ? INFO : sp[0] === 'iact' ? ACTS : TEXTS.concat(BTNS)); changed(); return; }
     if ((b = t.closest('[data-mv]'))){
-      var m = b.dataset.mv.split('|'), items = m[0] === 'ord' ? BTNS : EXTRAS.slice(1), a2 = orderOf(m[0], items), i = a2.indexOf(m[1]), j = i + (+m[2]);
+      var m = b.dataset.mv.split('|'), items = m[0] === 'ord' ? BTNS : m[0] === 'iord' ? INFO : m[0] === 'iprio' ? ACTS : EXTRAS.slice(1), a2 = orderOf(m[0], items), i = a2.indexOf(m[1]), j = i + (+m[2]);
       if (j >= 0 && j < a2.length){ var x = a2[i]; a2[i] = a2[j]; a2[j] = x; S[m[0]] = a2; changed(); }
     }
   });
@@ -287,7 +470,11 @@
     var out = r.parentNode.querySelector('output'); if (out) out.textContent = get(o.k) + o.unit;
     var rb = r.parentNode.querySelector('[data-rreset]'); if (rb) rb.disabled = get(o.k) === o.def;
   });
-  el.addEventListener('change', function(e){ if (e.target.closest && e.target.closest('[data-r]')){ save(); render(); } });
+  el.addEventListener('change', function(e){
+    var g = e.target.closest && e.target.closest('[data-gs]');
+    if (g){ var p = g.dataset.gs.split('|'); gset(p[0], p[1], g.value); changed(); return; }
+    if (e.target.closest && e.target.closest('[data-r]')){ save(); render(); }
+  });
   window.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !el.hidden) closeSheet(); });
 
   // ---------- ways in: a button in Customize (Settings) and a row in its Layout panel ----------
@@ -312,7 +499,111 @@
   }
   window.PPBeatBubble = { open: openSheet, close: closeSheet, get: function(){ return JSON.parse(JSON.stringify(S)); } };
 
+  // ---------- the live island (Customize > Beat Bubble > Island) ----------
+  // A pill at the top of the screen that shows what is going on: the next alarm, the Pomodoro, a background job, the sleep
+  // timer, the music. Two at once split into two bubbles. Other code can add a job: ppBBActivity.set('id', { label, pct, text }).
+  var JOBS = {}, isl = null, islSig = '', islRot = 0, islOpen = null, islHide = '', islPrev = '', islTimer = 0;
+  window.ppBBActivity = {
+    set: function(id, o){ JOBS[id] = { label:String(o && o.label || 'Working'), pct:o && o.pct != null ? Math.max(0, Math.min(100, +o.pct)) : null, text:o && o.text || '', at:Date.now() }; islTick(); },
+    clear: function(id){ delete JOBS[id]; islTick(); }
+  };
+  // Stem splitting, tagging and lyric transcription already draw a progress bar (.ppv-pbar > i): read those, once a second.
+  function scanJobs(){
+    var seen = {};
+    document.querySelectorAll('.ppv-pbar > i').forEach(function(i){
+      var p = parseFloat(i.style.width); if (!(p > 0 && p < 100)) return;
+      var c = i.parentNode.className, k = /bar-wh/.test(c) ? 'Transcribing lyrics' : /bar-tag/.test(c) ? 'Tagging songs' : 'Splitting stems';
+      seen['scan:' + k] = 1; JOBS['scan:' + k] = { label:k, pct:p, text:'', at:Date.now() };
+    });
+    Object.keys(JOBS).forEach(function(k){ if (k.indexOf('scan:') === 0 && !seen[k]) delete JOBS[k]; });
+  }
+  function alarmMins(){
+    var al = []; try { al = JSON.parse(localStorage.getItem('ppAlarmsV2')) || []; } catch(e){}
+    var now = new Date(), best = null; if (!Array.isArray(al)) return null;
+    al.forEach(function(a){
+      if (!a || a.on === false || !/^\d{1,2}:\d{2}$/.test(a.time || '')) return;
+      var hm = a.time.split(':'), days = Array.isArray(a.days) ? a.days : [];
+      for (var off = 0; off < 2; off++){
+        var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + off, +hm[0], +hm[1], 0, 0);
+        if (d <= now || (days.length && days.indexOf(d.getDay()) < 0)) continue;
+        if (!best || d < best) best = d; break;
+      }
+    });
+    return best ? Math.ceil((best - now) / 60000) : null;
+  }
+  function mmss(ms){ var s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + two(s % 60); }
+  function actNow(id){   // what an activity shows right now, or null when it has nothing
+    if (id === 'alarm'){ var m = alarmMins(); return m != null && m <= 60 ? { ic:'alarm', lab:'Alarm', val:m + 'm', det:alarmText() } : null; }
+    if (id === 'pomo'){
+      var p = null; try { p = JSON.parse(localStorage.getItem('ppPomoV1')); } catch(e){}
+      if (!p || !p.run || !(p.end > Date.now())) return null;
+      var t = mmss(p.end - Date.now()), f = p.ph === 'focus'; return { ic:'clock', lab:f ? 'Focus' : 'Break', val:t, det:(f ? 'Focus' : 'Break') + ' · ' + t + ' left' };
+    }
+    if (id === 'job'){
+      var k = Object.keys(JOBS).sort(function(a, b){ return JOBS[b].at - JOBS[a].at; })[0]; if (!k) return null; var j = JOBS[k];
+      var v = j.pct != null ? Math.round(j.pct) + '%' : (j.text || '…'); return { ic:'left', lab:j.label, val:v, det:j.label + (j.pct != null ? ' · ' + Math.round(j.pct) + '%' : '') + (j.text ? ' · ' + j.text : ''), pct:j.pct };
+    }
+    if (id === 'sleep'){ var s = sleepText(); return s === 'Sleep off' ? null : { ic:'sleep', lab:'Sleep', val:s, det:'Sleep timer · ' + s }; }
+    if (id === 'music'){
+      var pb = document.getElementById('play-btn'); if (!pb || pb.getAttribute('aria-label') !== 'Pause' || !document.body.classList.contains('pl-has-track')) return null;
+      var T = document.getElementById('np-title'), img = miniImg();
+      return { ic:'music', lab:'Playing', val:'', det:(T && T.textContent.trim()) || 'Playing', art:img && img.getAttribute('src') };
+    }
+    return null;
+  }
+  function pillHTML(a, i){
+    var lead = get('ilead'), trail = get('itrail');
+    var ico = a.ic === 'music' ? (a.art ? '<img class="bbi-art" src="' + esc(a.art) + '" alt="">' : chipIcon('left')) : chipIcon(a.ic);
+    var tr = a.ic === 'music' ? '<span class="bbi-eq"><i></i><i></i><i></i></span>' : (trail === 'value' ? '<b>' + esc(a.val) + '</b>' : '');
+    var ld = lead === 'icon' ? ico : lead === 'label' ? '<em>' + esc(a.lab) + '</em>' : '';
+    return '<div class="bbi-pill' + (islOpen === a.id ? ' open' : '') + '" data-a="' + a.id + '" data-n="' + i + '"><div class="bbi-row">' + ld + tr + '</div>' +
+      '<div class="bbi-det">' + esc(a.det) + (a.pct != null ? '<div class="bbi-bar"><i style="width:' + a.pct + '%"></i></div>' : '') + '</div></div>';
+  }
+  function islTick(){
+    if (get('island') !== 'on'){ if (isl){ isl.remove(); isl = null; islSig = ''; } clearInterval(islTimer); islTimer = 0; return; }
+    if (!islTimer) islTimer = setInterval(islTick, 1000);
+    if (!isl){ isl = document.createElement('div'); isl.id = 'bbi'; document.body.appendChild(isl); islWire(isl); }
+    if (inList('iact', 'job')) scanJobs();
+    var on = orderOf('iprio', ACTS).filter(function(id){ return inList('iact', id); }), acts = [];
+    on.forEach(function(id){ var a = actNow(id); if (a){ a.id = id; acts.push(a); } });
+    if (!acts.length && get('ivis') === 'always') acts.push({ id:'clock', ic:'clock', lab:'Now', val:clockText(), det:dateText() + ' · ' + clockText() });
+    var ids = acts.map(function(a){ return a.id; }).join(',');
+    if (ids !== islPrev){   // something started or ended: a small buzz, and the dismissal is forgotten
+      if (ids.split(',').length > islPrev.split(',').length && ids) try { if (navigator.vibrate && get('haptics') === 'on') navigator.vibrate(10); } catch(e){}
+      islPrev = ids; islHide = ''; islRot = 0; islOpen = null;
+    }
+    var hidden = !acts.length || islHide === ids || document.body.classList.contains('bb-open');
+    if (acts.length > 1 && islRot) acts = acts.slice(islRot % acts.length).concat(acts.slice(0, islRot % acts.length));
+    acts = get('split') === 'split' ? acts.slice(0, 2) : acts.slice(0, 1);
+    var html = acts.map(pillHTML).join(''), sig = html + hidden;
+    if (sig === islSig) return; islSig = sig;
+    isl.classList.toggle('gone', hidden); isl.classList.toggle('two', acts.length > 1); isl.innerHTML = html;
+  }
+  function islWire(el){
+    var d = null, held = false, ht = 0;
+    function clear(){ clearTimeout(ht); d = null; }
+    el.addEventListener('pointerdown', function(e){
+      var p = e.target.closest('.bbi-pill'); if (!p) return;
+      d = { x:e.clientX, y:e.clientY, t:performance.now(), a:p.dataset.a, moved:false }; held = false;
+      ht = setTimeout(function(){ if (d && !d.moved){ held = true; if (window.__ppBubble) window.__ppBubble.show(); } }, PPTouch.HOLD_MS);
+    });
+    el.addEventListener('pointermove', function(e){ if (d && !d.moved && PPTouch.moved(d.x, d.y, e.clientX, e.clientY)){ d.moved = true; clearTimeout(ht); } });
+    el.addEventListener('pointerup', function(e){
+      clearTimeout(ht); if (!d) return; var s = d; d = null; if (held) return;
+      var dx = e.clientX - s.x, dy = e.clientY - s.y, ax = Math.abs(dx), ay = Math.abs(dy);
+      if (s.moved){
+        if (!PPTouch.isSwipe(Math.max(ax, ay), performance.now() - s.t)) return;
+        if (ay > ax && dy < 0) islHide = islPrev; else if (ax >= ay) islRot++;   // sideways swaps the two
+      } else if (s.a === 'music' && window.__ppBubble) window.__ppBubble.show();
+      else islOpen = islOpen === s.a ? null : s.a;
+      islSig = ''; islTick();
+    });
+    el.addEventListener('pointercancel', clear);
+  }
+  new MutationObserver(function(){ islTick(); }).observe(body, { attributes:true, attributeFilter:['class'] });
+
   apply();
+  islTick();
   function boot(){ entryRow(); gridButton(); setTimeout(function(){ entryRow(); gridButton(); }, 1500); watch(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
