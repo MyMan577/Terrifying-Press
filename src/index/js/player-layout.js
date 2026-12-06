@@ -348,12 +348,12 @@
     }
     const card = q('.bb-card'), scrim = q('.bb-scrim');
     let closing = false, quick = false;
-    let guard = 0;
+    let guard = 0, closeGuard = 0;   // two timers: the open one must never clear the close one (Back within 0.7 s left the bubble stuck)
     const settle = () => { clearTimeout(guard); wrap.getAnimations({ subtree:true }).forEach(x => x.cancel()); card.style.overflow = ''; };
-    const done = () => { settle(); wrap.hidden = true; closing = false; document.body.classList.remove('bb-open'); if (!document.body.classList.contains('pl-has-track')) bbBringBack(); if (BB() && BB().closed) BB().closed(); };
+    const done = () => { clearTimeout(closeGuard); settle(); card.hidden = false; wrap.hidden = true; closing = false; document.body.classList.remove('bb-open'); if (!document.body.classList.contains('pl-has-track')) bbBringBack(); if (BB() && BB().closed) BB().closed(); };
     function hide(){
       if (wrap.hidden || closing) return;
-      clearInterval(tick); holding = false;
+      clearInterval(tick); holding = false; clearTimeout(guard);
       const mb = (!BB() || BB().morph()) ? bbMiniBox() : null, cb = bbBoxOf(card);
       if (quick || bbCalm() || !mb || !cb){ quick = false; done(); return; }
       // shrink back into the mini-player, then let the mini-player show again
@@ -365,11 +365,12 @@
         { duration:bbMs(260), easing:bbEase(false), fill:'both' });
       card.style.overflow = 'hidden';
       an.onfinish = done;
-      guard = setTimeout(() => { if (closing) done(); }, bbMs(450));
+      closeGuard = setTimeout(() => { if (closing) done(); }, bbMs(450));
     }
     function close(){ if (history.state && history.state.ppBubble) history.back(); else hide(); }
     function show(){
       if (closing) done();
+      if (!wrap.hidden && (card.hidden || !document.body.classList.contains('bb-open'))) done();   // stuck half-open: reset it, then open fresh
       if (!wrap.hidden) return;
       try { open(); }
       catch(e){ clearInterval(tick); done(); if (typeof ppCaught === 'function') ppCaught(e); if (window.ppToast) window.ppToast('Beat Bubble: ' + (e && e.message)); }
@@ -426,6 +427,8 @@
         hx = e.clientX; hy = e.clientY;
         ht = setTimeout(() => { block = performance.now() + 600; bubble.show(); }, PPTouch.HOLD_MS);
       });
+      tb.addEventListener('contextmenu', e => { if (!document.body.classList.contains('pl-has-track')) e.preventDefault(); });   // Android's own long-press must not steal the hold
+      tb.style.webkitTouchCallout = 'none';
       tb.addEventListener('pointermove', e => { if (ht && PPTouch.moved(hx, hy, e.clientX, e.clientY)){ clearTimeout(ht); ht = 0; } });
       ['pointerup', 'pointercancel'].forEach(ev => tb.addEventListener(ev, () => { clearTimeout(ht); ht = 0; }));
       tb.addEventListener('click', e => { if (performance.now() < block){ e.stopImmediatePropagation(); e.preventDefault(); } }, true);
@@ -516,7 +519,7 @@
       const flick = side ? Math.abs(vx) > PPTouch.FLICK && Math.sign(vx) === Math.sign(dx) && Math.abs(dx) > 24 : vy > PPTouch.FLICK && dy > 18;
       const QB = window.__ppQueueBoard;
       // Swipe up on one side of the info flips just that side to something else that has something to show. Anywhere else (the middle, the song), and when that side has nothing else to show, it goes to Up next as before.
-      if (cell && !side && (dy < -34 || (vy < -PPTouch.FLICK && dy < -16)) && window.ppBB.infoFlip(cell)){
+      if (cell && !side && !(QB && QB.flipped()) && (dy < -34 || (vy < -PPTouch.FLICK && dy < -16)) && window.ppBB.infoFlip(cell)){   // never while on Up next: there, swipe up goes back
         mini.style.transition = 'none'; mini.style.transform = ''; mini.style.opacity = '';
         requestAnimationFrame(() => { mini.style.transition = ''; });
         return;
@@ -525,7 +528,14 @@
       if (QB && !side && (dy < -34 || (vy < -PPTouch.FLICK && dy < -16))){
         mini.style.transition = 'none'; mini.style.transform = ''; mini.style.opacity = '';
         requestAnimationFrame(() => { mini.style.transition = ''; });
-        QB.miniUp(); return;
+        // Swipe up cycles: player -> Up next -> Beat Bubble -> (swipe up on the bubble) -> player.
+        if (QB.flipped()){
+          bubble.show();                                  // opens on the queue side (it reads the flip), growing out of the Up next face
+          setTimeout(() => { try { QB.flip(false); } catch(err){} }, 0);   // so that when the bubble closes, the mini player is back on the player side
+          return;
+        }
+        QB.miniUp();
+        return;
       }
       if (QB && !side && QB.flipped() && (far || flick)){ springBack(); QB.flip(false); return; }
       if (!side && (far || flick) && window.ppBB && window.ppBB.infoSwipeDown && window.ppBB.infoSwipeDown()){ springBack(); return; }   // the info bubbles go first

@@ -13,7 +13,7 @@
     var LAYER_ID = /overlay|modal|dropdown|popover|popup|menu|sheet|panel|dialog|picker|drawer|hub|-ask|-box$|sub-tx|-tester|licences/i;
     // Always-on displays, banners that go by themselves, and layers that close through the history (their popstate handlers).
     var SKIP = '#lyrics-overlay, #subtitle-overlay, #pp-ringscreen, #menu-panel, #pl-home, #main, #sidebar, [id*="banner"], [id*="toast"], ' +
-               '#pq-root, #pq-root *, #pp-games, #pp-games *, #pp-game, #pp-game *, #ppx-hub, #ppx-hub *';
+               '#pq-root, #pq-root *, #pp-games, #pp-games *, #pp-game, #pp-game *, #ppx-hub, #ppx-hub *, #bb-open, #bb-open *';
     // Layers that pushed a history step when they opened: Back must leave that step, or the next press would do nothing.
     var HIST_LAYERS = ['ppx-hub', 'pp-game', 'pp-games'];
     var CLOSE = '[id$="-close"], [id$="-close-btn"], [id$="-cancel"], [id$="-cancel-btn"], [id$="-done"], .modal-close, .close-btn, .pw-sheet-close, ' +
@@ -109,7 +109,7 @@
     // Escape sent to the window only: the studio and widget editor listen there, and nothing on the document sees it.
     function escapeOnWindow(){ window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: false })); }
 
-    var HISTORY_FLAGS = ['ppPlayer', 'ppQueue', 'ppBrowse', 'ppGame', 'ppGames', 'ppHub', 'ppImm'];
+    var HISTORY_FLAGS = ['ppBubble', 'ppPlayer', 'ppQueue', 'ppBrowse', 'ppGame', 'ppGames', 'ppHub', 'ppImm'];
     function historyLayer(){
       var st = history.state;
       if (!st || typeof st !== 'object') return false;
@@ -123,6 +123,9 @@
         // (The on-screen keyboard takes the first Back itself, before it ever reaches the app, so there is no step for it here.)
         var a = document.activeElement;
         if (a && a !== body && a.blur) try { a.blur(); } catch(e){}
+        // The Beat Bubble closes through its own animation (and the history step it pushed). Without this, the card (a role=dialog)
+        // was caught by topLayer() and merely hidden, so the dim and blur stayed on screen.
+        if (body.classList.contains('bb-open') && window.__ppBubble){ window.__ppBubble.close(); return did('bubble'); }
         var queueOpen = body.classList.contains('pq-open');
         var layer = topLayer();
         // The queue board sits above the page's own menus; anything opened from inside it is closed by its Escape.
