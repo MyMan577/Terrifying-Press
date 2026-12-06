@@ -304,6 +304,7 @@
     // The card's contents are shared with the studio's live preview (pp-beat-bubble.js), which draws the same markup.
     const EXI = { speed:'', sleep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg>', queue:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="15" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="10" y2="18"/><polygon points="15 15 21 18.5 15 22 15 15" fill="currentColor"/></svg>' };
     const INNER = '<div class="bb-cover"><img alt=""></div><div class="bb-title"></div><div class="bb-artist"></div>' +
+      '<div class="bb-info"></div><div class="bb-lyrics"><div class="bb-ly-cur"></div><div class="bb-ly-next"></div></div>' +
       '<div class="bb-seekwrap"><input class="bb-seek" type="range" step="0.1" min="0" aria-label="Seek"></div>' +
       '<div class="bb-row">' + ['shuffle-btn', 'prev-btn', 'play-btn', 'next-btn', 'repeat-btn'].map(id => '<button type="button" data-for="' + id + '"></button>').join('') + '</div>' +
       '<div class="bb-ex">' + [['speed', 'Playback speed'], ['sleep', 'Sleep timer'], ['queue', 'Queue']].map(x => '<button type="button" data-ex="' + x[0] + '" aria-label="' + x[1] + '">' + EXI[x[0]] + '<span></span></button>').join('') + '</div>' +
@@ -315,8 +316,10 @@
     let tick = null, holding = false;
     const fillPct = () => range.parentNode.style.setProperty('--seek-pct', (range.max > 0 ? range.value / range.max * 100 : 0) + '%');
     function paint(){
-      q('.bb-title').textContent = miniTitle.textContent;
-      q('.bb-artist').textContent = miniArtist.textContent;
+      const idle = !document.body.classList.contains('pl-has-track');   // opened with nothing loaded: only the info shows
+      card.classList.toggle('bb-idle', idle);
+      q('.bb-title').textContent = idle ? 'Nothing playing' : miniTitle.textContent;
+      q('.bb-artist').textContent = idle ? '' : miniArtist.textContent;
       range.max = seek.max || 100;
       if (!holding) range.value = seek.value;
       fillPct();
@@ -328,8 +331,11 @@
         b.classList.toggle('on', o.classList.contains('active'));
         b.setAttribute('aria-label', o.getAttribute('aria-label') || o.title || '');
       });
-      const Q = window.__ppQueue, A = window.__ppApi, up = Q ? Q.state(1).up[0] : null, t = up && A ? A.tracks()[up.i] : null;
-      q('.bb-next').textContent = t ? 'Up next: ' + (t.title || 'Untitled') : 'Nothing up next';
+      // On the queue side (the mini-player was flipped to Up next when the bubble opened) it lists the next three songs
+      const Q = window.__ppQueue, A = window.__ppApi, qside = card.dataset.side === 'queue';
+      const ups = Q ? ((Q.state(qside ? 3 : 1) || {}).up || []) : [];
+      const names = A ? ups.map(u => A.tracks()[u.i]).filter(Boolean).map(t => t.title || 'Untitled') : [];
+      q('.bb-next').textContent = !names.length ? 'Nothing up next' : qside ? 'Up next:\n' + names.map((n, i) => (i + 1) + '. ' + n).join('\n') : 'Up next: ' + names[0];
       card.classList.toggle('bb-playing', playBtn.getAttribute('aria-label') === 'Pause');
       if (BB()) BB().sync(card);
     }
@@ -363,6 +369,8 @@
     }
     function open(){
       settle();
+      card.dataset.side = (window.__ppQueueBoard && window.__ppQueueBoard.flipped()) ? 'queue' : 'play';   // its gestures are chosen by this
+      if (BB() && BB().attach) BB().attach(card, ctx);
       wrap.hidden = false; paint(); tick = setInterval(paint, 300);
       document.body.classList.add('bb-open');
       if (!bbCalm()) try {
@@ -395,9 +403,26 @@
       else if (b.dataset.ex){ if (BB()) BB().extra(b.dataset.ex); setTimeout(paint, 60); }
       else { quick = true; window.addEventListener('popstate', () => setTimeout(openPlayer, 0), { once: true }); close(); }
     });
-    return { show };
+    // what a gesture on the bubble can ask for besides the player's own actions
+    const goPlayer = () => { quick = true; window.addEventListener('popstate', () => setTimeout(openPlayer, 0), { once: true }); close(); };
+    const goQueue = () => { if (!window.ppOpenQueue) return; quick = true; window.addEventListener('popstate', () => setTimeout(window.ppOpenQueue, 0), { once: true }); close(); };
+    const ctx = { close, full: goPlayer, queue: goQueue };
+    return { show, close };
   })();
-  window.__ppBubble = bubble;   // "Try it" in the Beat Bubble studio opens the real one
+  window.__ppBubble = bubble;
+  // With nothing loaded there is no mini-player to hold, so (when the studio says so) hold the tab bar instead.
+  { const tb = document.getElementById('pl-tabbar'); let ht = 0, hx = 0, hy = 0, block = 0;
+    if (tb){
+      tb.addEventListener('pointerdown', e => {
+        clearTimeout(ht);
+        if (document.body.classList.contains('pl-has-track') || !(BB() && BB().idleOpen && BB().idleOpen())) return;
+        hx = e.clientX; hy = e.clientY;
+        ht = setTimeout(() => { block = performance.now() + 600; bubble.show(); }, PPTouch.HOLD_MS);
+      });
+      tb.addEventListener('pointermove', e => { if (ht && PPTouch.moved(hx, hy, e.clientX, e.clientY)){ clearTimeout(ht); ht = 0; } });
+      ['pointerup', 'pointercancel'].forEach(ev => tb.addEventListener(ev, () => { clearTimeout(ht); ht = 0; }));
+      tb.addEventListener('click', e => { if (performance.now() < block){ e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+    } }   // "Try it" in the Beat Bubble studio opens the real one
   // Swipe the mini-player sideways to skip: left for the next song, right for the previous one. Drag it down and it
   // follows your finger, fading as it goes. Let go far enough (or flick it) and it slides off: playback pauses and the
   // bar stays hidden until something plays again. Short of that it springs back with a small overshoot. Hold it to expand. Dragged up, it flips over to Up next (pp-queue.js). A drag never counts as a tap.
