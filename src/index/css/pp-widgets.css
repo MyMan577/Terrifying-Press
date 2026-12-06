@@ -99,7 +99,7 @@
     --ph-l:max(24px, calc(env(safe-area-inset-left, 0px) + 16px));
     --ph-r:max(24px, calc(env(safe-area-inset-right, 0px) + 16px));
   }
-  body.player-layout.pl-has-track:not([data-pl-player])[data-pw-page] #pw-page{ bottom:calc(var(--pl-bar) + var(--pl-mini) + env(safe-area-inset-bottom, 0px)); }
+  body.player-layout:is(.pl-has-track,.pl-info-only):not([data-pl-player])[data-pw-page] #pw-page{ bottom:calc(var(--pl-bar) + var(--pl-mini) + env(safe-area-inset-bottom, 0px)); }
   body.player-layout[data-pw-page][data-pl-player] #pw-page{ visibility:hidden; pointer-events:none; }
   body.player-layout[data-pw-page] #pl-home, body.player-layout[data-pw-page] #sidebar{ visibility:hidden; pointer-events:none; }
   body.player-layout[data-pw-page] #pw-page .pw-zone > .pw-row:first-child .ph-sec{ margin-top:0; }

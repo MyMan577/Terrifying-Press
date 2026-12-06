@@ -55,7 +55,7 @@
     transition:transform .45s var(--r-spring); }
 
   /* glass mini-player */
-  body.pp-refined.player-layout #pl-mini, body.pp-refined.player-layout.pl-has-track:not([data-pl-player]) #pl-mini{ background:rgba(var(--g-1e1f26-rgb,30,31,38),.78); -webkit-backdrop-filter:blur(22px) saturate(1.5); backdrop-filter:blur(22px) saturate(1.5);
+  body.pp-refined.player-layout #pl-mini, body.pp-refined.player-layout:is(.pl-has-track,.pl-info-only):not([data-pl-player]) #pl-mini{ background:rgba(var(--g-1e1f26-rgb,30,31,38),.78); -webkit-backdrop-filter:blur(22px) saturate(1.5); backdrop-filter:blur(22px) saturate(1.5);
     border:1px solid var(--r-line-strong); border-radius:calc(16px*var(--ui-round,1)); box-shadow:0 1px 0 rgba(255,255,255,.06) inset, 0 14px 34px -10px rgba(0,0,0,.8); }
   body.pp-refined #pl-mini-art{ border-radius:calc(10px*var(--ui-round,1)); border:0; box-shadow:0 0 0 1px rgba(255,255,255,.08) inset, 0 4px 12px rgba(0,0,0,.5); }
   body.pp-refined #pl-mini-title{ font-weight:700; letter-spacing:-.01em; }
@@ -134,8 +134,8 @@
     bottom:calc(var(--pl-bar) + env(safe-area-inset-bottom, 0px) + 6px); height:calc(var(--pl-mini) - 6px); padding:0 6px 0 8px;
     opacity:0; translate:0 20px; pointer-events:none;
     transition:opacity .25s var(--r-ease), translate .42s var(--r-spring), scale .3s var(--r-spring), display .3s allow-discrete; }
-  body.pp-refined.player-layout.pl-has-track:not([data-pl-player]) #pl-mini{ opacity:1; translate:0 0; pointer-events:auto; }
-  @starting-style{ body.pp-refined.player-layout.pl-has-track:not([data-pl-player]) #pl-mini{ opacity:0; translate:0 20px; } }
+  body.pp-refined.player-layout:is(.pl-has-track,.pl-info-only):not([data-pl-player]) #pl-mini{ opacity:1; translate:0 0; pointer-events:auto; }
+  @starting-style{ body.pp-refined.player-layout:is(.pl-has-track,.pl-info-only):not([data-pl-player]) #pl-mini{ opacity:0; translate:0 20px; } }
   body.pp-refined #pl-mini-prog i{ transition:transform .5s linear; }
   body.pp-refined #pl-mini-art img{ transition:opacity .3s; }
 
