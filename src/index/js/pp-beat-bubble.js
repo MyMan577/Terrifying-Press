@@ -27,6 +27,7 @@
   // seg: choices [value, label], the first is the normal look. range: [min, max, step, default, unit]. A default is never stored.
   var SEG = function(k, label, c){ return { k:k, t:'seg', label:label, c:c }; };
   var RNG = function(k, label, min, max, step, def, unit, when){ return { k:k, t:'range', label:label, min:min, max:max, step:step, def:def, unit:unit || '', when:when }; };
+  var BASICSEG = [['auto','Automatic'],['clock','Clock'],['date','Date'],['battery','Battery'],['speed','Speed'],['vol','Volume']];
   var GROUPS = [
     { id:'shape', name:'Shape', opts:[
       RNG('round', 'Corner roundness', 0, 44, 1, 28, 'px'),
@@ -63,9 +64,11 @@
     { id:'isl', name:'Info bubbles', opts:[
       SEG('island', 'Live info in the mini player', [['off','Off'],['on','On']]),
       SEG('iall', 'Show without a song', [['off','Only with a song'],['on','All the time']]),
-      SEG('split', 'Two activities', [['split','Split into two bubbles'],['one','Show only the top one']]),
-      SEG('ilead', 'Left slot', [['icon','Icon'],['label','Label'],['none','Nothing']]),
-      SEG('itrail', 'Right slot', [['value','Time or value'],['none','Nothing']]),
+      SEG('split', 'Sides', [['split','Two sides, divided by a line'],['one','One piece of info']]),
+      SEG('ilead', 'Top line', [['icon','Icon and name'],['label','Name only'],['none','Nothing']]),
+      SEG('itrail', 'Value', [['value','Show it'],['none','Hide it']]),
+      SEG('bleft', 'Basic info, left side', BASICSEG),
+      SEG('bright', 'Basic info, right side', BASICSEG),
       SEG('ivis', 'When to show', [['active','Only when something is active'],['always','Always (clock when idle)']])] },
     { id:'gest', name:'Gestures', opts:[
       SEG('idle', 'Hold the tab bar to open the bubble when nothing is loaded', [['off','Off'],['on','On']])] }
@@ -80,8 +83,10 @@
   // Gestures. Zones: the cover art (when shown), and the rest of the card (not its buttons or sliders).
   // Island activities, in the default priority order (the studio can reorder them). All off until turned on.
   var ACTS = [['alarm','Next alarm'],['pomo','Pomodoro'],['job','Background jobs'],['sleep','Sleep timer'],['music','Music'],
-    ['clock','Clock'],['date','Date'],['battery','Battery'],['timeleft','Time left in the song'],['pos','Position in the song'],['upnext','Up next'],['lyric','Lyric line'],
-    ['speed','Playback speed'],['vol','Volume'],['qpos','Place in the queue']];
+    ['lyric','Lyric line'],['upnext','Up next'],['timeleft','Time left in the song'],['pos','Position in the song'],['qpos','Place in the queue'],
+    ['clock','Clock'],['date','Date'],['battery','Battery'],['speed','Playback speed'],['vol','Volume']];
+  // Three tiers. Things that are really happening come first, then things about the song, then the basics that are always there.
+  var T_EVENT = ['alarm','pomo','job','sleep'], T_SONG = ['lyric','upnext','timeleft','pos','qpos'], T_BASIC = ['clock','date','battery','speed','vol'];
   var ZONES = [['cover','On the cover art'],['card','On the card']];
   var SLOTS = [['tap','Tap'],['doubleTap','Double-tap'],['hold','Hold'],['swipeLeft','Swipe left'],['swipeRight','Swipe right'],['swipeUp','Swipe up'],['swipeDown','Swipe down']];
   var SIDES = [['play','Player side'],['queue','Queue side']];   // the side the mini player was showing when the bubble opened
@@ -351,7 +356,7 @@
     fade: function(){ return get('fade') === 'on'; },
     morph: function(){ return get('morph') === 'on'; },
     haptics: function(){ return get('haptics') === 'on'; },
-    infoToggle: function(){ return infoToggle(); }, openPanel: function(id){ openPanel(id); }, infoPage: function(d){ return infoPage(d); }, infoOwnsSwipe: function(){ return get('island') === 'on' && !infoHidden && body.classList.contains('bb-info-on'); }, infoSwipeDown: function(){ return infoSwipeDown(); },
+    infoToggle: function(){ return infoToggle(); }, openPanel: function(id){ openPanel(id); }, infoPage: function(d, c){ return infoPage(d, c); }, infoFlip: function(c){ return flipSide(c ? +c.dataset.s || 0 : 0, 1); }, infoCellAt: function(x, y){ return cellAt(x, y); }, infoOwnsSwipe: function(){ return get('island') === 'on' && !infoHidden && body.classList.contains('bb-info-on'); }, infoSwipeDown: function(){ return infoSwipeDown(); },
     sync: sync, extra: extra, attach: attach, idleOpen: function(){ return get('idle') === 'on'; },
     closed: function(){ if (tryBack){ tryBack = false; setTimeout(openSheet, 60); } }
   };
@@ -412,11 +417,19 @@
       '<div class="ls-order">' + inf.map(function(id, i){ return rowHTML('inf', id, nm[id], ['iord', i > 0, i < inf.length - 1]); }).join('') + '</div>' +
       GROUPS.filter(function(g){ return g.id === 'info'; })[0].opts.map(segHTML).join('');
   }
+  function tierGroup(id){ return T_EVENT.indexOf(id) >= 0 ? 0 : T_SONG.indexOf(id) >= 0 ? 1 : 2; }
   function islHTML(){
     var pr = orderOf('iprio', ACTS), nm = {}; ACTS.forEach(function(a){ nm[a[0]] = a[1]; });
+    var G = [['Happening now', 0, 'Shown first, and only while they are really going on: an alarm in the next 12 hours, a running timer, a job.'],
+             ['About the song', 1, 'Next in line while a song is loaded.'],
+             ['Basic', 2, 'Always there, so they fill in last. Pick which two show by default with Basic info above.']];
     return GROUPS.filter(function(g){ return g.id === 'isl'; })[0].opts.map(segHTML).join('') +
-      '<div class="bbs-sub">Activities (top = most important)</div><p class="ls-note">Each can appear in the mini player, next to the song. When two run at once they split into two bubbles; the top ones win. Tap them to swap, hold the mini player to open the bubble.</p>' +
-      '<div class="ls-order">' + pr.map(function(id, i){ return rowHTML('iact', id, nm[id], ['iprio', i > 0, i < pr.length - 1]); }).join('') + '</div>';
+      '<p class="ls-note">Nothing is ever shown empty. Swipe up on a side to flip it to the next thing; swipe up in the middle for the queue.</p>' +
+      G.map(function(g){
+        var ids = pr.filter(function(id){ return id !== 'music' && tierGroup(id) === g[1]; });
+        return '<div class="bbs-sub">' + g[0] + '</div><p class="ls-note">' + g[2] + '</p><div class="ls-order">' +
+          ids.map(function(id, i){ return rowHTML('iact', id, nm[id], ['iprio', i > 0, i < ids.length - 1]); }).join('') + '</div>';
+      }).join('');
   }
   function gestHTML(){
     var labels = actionLabels(), side = gside, h = '<div class="ls-seg" data-gsides="1">' + SIDES.map(function(s){ return '<button type="button" data-gside="' + s[0] + '"' + (s[0] === side ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + s[1] + '</button>'; }).join('') + '</div>' +
@@ -476,6 +489,7 @@
       var sp = b.dataset.show.split('|'); toggleIn(sp[0], sp[1], sp[0] === 'ex' ? EXTRAS : sp[0] === 'inf' ? INFO : sp[0] === 'iact' ? ACTS : TEXTS.concat(BTNS)); changed(); return; }
     if ((b = t.closest('[data-mv]'))){
       var m = b.dataset.mv.split('|'), items = m[0] === 'ord' ? BTNS : m[0] === 'iord' ? INFO : m[0] === 'iprio' ? ACTS : EXTRAS.slice(1), a2 = orderOf(m[0], items), i = a2.indexOf(m[1]), j = i + (+m[2]);
+      if (m[0] === 'iprio'){ var tg = tierGroup(m[1]); j = i; do { j += +m[2]; } while (j >= 0 && j < a2.length && tierGroup(a2[j]) !== tg); }   // moves stay inside the tier
       if (j >= 0 && j < a2.length){ var x = a2[i]; a2[i] = a2[j]; a2[j] = x; S[m[0]] = a2; changed(); }
     }
   });
@@ -518,7 +532,8 @@
   // ---------- the live island (Customize > Beat Bubble > Island) ----------
   // A pill at the top of the screen that shows what is going on: the next alarm, the Pomodoro, a background job, the sleep
   // timer, the music. Two at once split into two bubbles. Other code can add a job: ppBBActivity.set('id', { label, pct, text }).
-  var JOBS = {}, islRot = 0, islPrev = '', islTimer = 0, infoHidden = !!S.ihide;
+  var JOBS = {}, islPrev = '', islTimer = 0, infoHidden = !!S.ihide;
+  var manual = [null, null], shown = [], curPool = [], flipDir = [0, 0];   // what each side was flipped to, what shows, what could show
   function setInfoHidden(v){ infoHidden = !!v; if (v) S.ihide = 1; else delete S.ihide; save(); islTick(); }
   function infoToggle(){
     if (get('island') !== 'on'){ toast('Turn on Info bubbles first (Customize > Beat Bubble > Info bubbles).'); return false; }
@@ -579,19 +594,19 @@
     if (id === 'speed'){ var spl = document.getElementById('speed-label'), sv2 = spl ? spl.textContent.trim() : ''; return sv2 ? { ic:'speed', lab:'Speed', val:sv2, det:'Playback speed ' + sv2 } : null; }
     if (id === 'vol'){ var vr = document.getElementById('volume'); if (!vr) return null; var vv = Math.round(+vr.value || 0); return { ic:'vol', lab:'Volume', val:vv + '%', det:'Volume ' + vv + '%', pct:vv }; }
     if (id === 'qpos'){ var A2 = window.__ppApi; if (!hasTrack() || !A2) return null; var n = A2.tracks().length, ci = A2.currentIndex(); return ci >= 0 && n ? { ic:'queue', lab:'Queue', val:(ci + 1) + ' / ' + n, det:'Song ' + (ci + 1) + ' of ' + n } : null; }
-    if (id === 'alarm'){ var at = alarmText(); return { ic:'alarm', lab:'Alarm', val:at === 'No alarm' ? 'None' : at.split(' · ')[0], det:at }; }
+    if (id === 'alarm'){ var at = alarmText(); if (at === 'No alarm') return null; return { ic:'alarm', lab:'Alarm', val:at.split(' · ')[0], det:at }; }
     if (id === 'pomo'){
       var p = null; try { p = JSON.parse(localStorage.getItem('ppPomoV1')); } catch(e){}
       var f = !p || p.ph === 'focus';
       if (p && p.run && p.end > Date.now()){ var t = mmss(p.end - Date.now()); return { ic:'clock', lab:f ? 'Focus' : 'Break', val:t, det:(f ? 'Focus' : 'Break') + ' · ' + t + ' left' }; }
       if (p && p.left != null) return { ic:'clock', lab:f ? 'Focus' : 'Break', val:'Paused', det:(f ? 'Focus' : 'Break') + ' paused · ' + mmss(p.left) + ' left' };
-      return { ic:'clock', lab:'Focus', val:'Start', det:'Pomodoro timer' };
+      return null;   // idle: nothing to show
     }
     if (id === 'job'){
       var k = Object.keys(JOBS).sort(function(a, b){ return JOBS[b].at - JOBS[a].at; })[0]; if (!k) return null; var j = JOBS[k];
       var v = j.pct != null ? Math.round(j.pct) + '%' : (j.text || '…'); return { ic:'left', lab:j.label, val:v, det:j.label + (j.pct != null ? ' · ' + Math.round(j.pct) + '%' : '') + (j.text ? ' · ' + j.text : ''), pct:j.pct };
     }
-    if (id === 'sleep'){ var s = sleepText(); return { ic:'sleep', lab:'Sleep', val:s === 'Sleep off' ? 'Off' : s, det:s === 'Sleep off' ? 'Sleep timer is off' : 'Sleep timer · ' + s }; }
+    if (id === 'sleep'){ var s = sleepText(); if (s === 'Sleep off') return null; return { ic:'sleep', lab:'Sleep', val:s, det:'Sleep timer · ' + s }; }
     if (id === 'music'){
       var pb = document.getElementById('play-btn'); if (!pb || pb.getAttribute('aria-label') !== 'Pause' || !document.body.classList.contains('pl-has-track')) return null;
       var T = document.getElementById('np-title'), img = miniImg();
@@ -605,17 +620,67 @@
   function slotEl(){ return document.getElementById('pl-mini-info'); }
   function makePill(a){
     var p = document.createElement('div'); p.className = 'bbi-pill'; p.dataset.a = a.id;
-    p.innerHTML = '<span class="bbi-lead"></span><span class="bbi-trail"></span><i class="bbi-bar"><i></i></i>';
+    p.innerHTML = '<span class="bbi-lead"></span><span class="bbi-trail"></span><i class="bbi-bar"><i></i></i><span class="bbi-dots"></span>';
     return p;
   }
   function fillPill(p, a){
-    var lead = get('ilead'), trail = get('itrail'), music = a.ic === 'music';
-    var ld = lead === 'icon' ? 'i:' + a.ic : lead === 'label' ? 'l:' + a.lab : 'n', tr = trail === 'value' ? a.val : '';
-    var L = p.firstChild, T = p.children[1], B = p.children[2];
-    if (p._ld !== ld){ p._ld = ld; L.innerHTML = lead === 'icon' ? chipIcon(a.ic) : lead === 'label' ? '<em>' + esc(a.lab) + '</em>' : ''; }
-    if (p._tr !== tr){ p._tr = tr; T.textContent = tr; }
+    var lead = get('ilead'), trail = get('itrail');
+    var ld = lead === 'none' ? 'n' : lead + ':' + a.ic + ':' + a.lab, tr = trail === 'value' ? a.val : '';
+    var L = p.firstChild, T = p.children[1], B = p.children[2], D = p.children[3];
+    if (p._ld !== ld){ p._ld = ld; p.dataset.lead = lead; L.innerHTML = lead === 'none' ? '' : (lead === 'icon' ? chipIcon(a.ic) : '') + '<em>' + esc(a.lab) + '</em>'; }
+    if (p._tr !== tr){ p._tr = tr; T.textContent = tr; p.dataset.long = tr.length > 14 ? '1' : ''; }
     var title = a.det || ''; if (p.title !== title) p.title = title;
     var w = a.pct != null ? a.pct + '%' : ''; if (p._w !== w){ p._w = w; B.style.display = w ? '' : 'none'; B.firstChild.style.width = w || '0'; }
+    // little dots: how many other things this side can flip to, and which one it is on
+    var dk = a.n > 1 ? a.n + ':' + a.i : '';
+    if (p._dk !== dk){
+      p._dk = dk; p.classList.toggle('alt', !!dk);
+      var k = Math.min(a.n, 4), act = a.n <= 4 ? a.i : Math.round(a.i * (k - 1) / (a.n - 1)), h = '';
+      if (dk) for (var q = 0; q < k; q++) h += '<b' + (q === act ? ' class="on"' : '') + '></b>';
+      D.innerHTML = h;
+    }
+  }
+  // ---- what shows, and on which side ----
+  function buzz(){ try { if (navigator.vibrate && get('haptics') === 'on') navigator.vibrate(6); } catch(e){} }
+  // The saved order, but the two basics picked in the studio go first among the basics.
+  function prioOrder(){
+    var base = orderOf('iprio', ACTS).map(function(x){ return x; }), pin = [], bl = get('bleft'), br = get('bright');
+    if (bl !== 'auto') pin.push(bl); if (br !== 'auto' && pin.indexOf(br) < 0) pin.push(br);
+    return pin.concat(base.filter(function(x){ return pin.indexOf(x) < 0; }));
+  }
+  function enabledAct(id){ return inList('iact', id) || id === get('bleft') || id === get('bright'); }
+  function tierOf(id){
+    if (id === 'alarm'){ var m = alarmMins(); return m != null && m <= 720 ? 0 : 2; }   // an alarm is only urgent when it is near
+    return T_EVENT.indexOf(id) >= 0 ? 0 : T_SONG.indexOf(id) >= 0 ? 1 : 2;
+  }
+  function pickSides(pool, n){
+    var ids = pool.map(function(a){ return a.id; }), out = [null, null], s, i;
+    for (s = 0; s < n; s++){ var m = manual[s]; if (m && ids.indexOf(m) >= 0 && m !== out[1 - s]) out[s] = m; }
+    for (s = 0; s < n; s++){ if (out[s]) continue; for (i = 0; i < ids.length; i++){ if (out.indexOf(ids[i]) < 0){ out[s] = ids[i]; break; } } }
+    return out.slice(0, n).filter(Boolean).map(function(id){ return pool[ids.indexOf(id)]; });
+  }
+  // what a side can flip to: everything that has something to show, except what the other side is showing
+  function altIds(s){
+    var other = shown.length > 1 ? shown[1 - s] : null;
+    return curPool.filter(function(a){ return a.id !== other; }).map(function(a){ return a.id; });
+  }
+  function flipSide(s, dir){
+    if (get('island') !== 'on' || infoHidden || !curPool.length) return false;
+    var alts = altIds(s), i = alts.indexOf(shown[s]); if (alts.length < 2 || i < 0) return false;   // nothing else to show: not a flip
+    if (shown.length > 1) manual[1 - s] = shown[1 - s];   // the other side stays exactly as it is
+    manual[s] = alts[(i + (dir < 0 ? -1 : 1) + alts.length) % alts.length]; flipDir[s] = dir < 0 ? -1 : 1;
+    buzz(); islTick(); return true;
+  }
+  function pin(s, id){ var o = 1 - s; if (shown.length > 1 && shown[o] === id) manual[o] = shown[s]; manual[s] = id; }
+  // Which info a finger is on. In the filled bar the outer thirds are the two sides; the middle belongs to the queue flip.
+  function cellAt(x, y){
+    var slot = slotEl(); if (!slot || !shown.length) return null;
+    var pills = slot.querySelectorAll('.bbi-pill'), r = slot.getBoundingClientRect();
+    if (getComputedStyle(slot).flexDirection === 'row'){
+      var f = r.width ? (x - r.left) / r.width : .5; if (f > .38 && f < .62) return null;
+      return pills[f < .5 ? 0 : Math.min(1, pills.length - 1)] || null;
+    }
+    var el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('.bbi-pill') : null;
   }
   function islTick(){
     var slot = slotEl();
@@ -625,37 +690,44 @@
     }
     if (!islTimer) islTimer = setInterval(islTick, 1000);
     if (inList('iact', 'job')) scanJobs();
-    var on = orderOf('iprio', ACTS).filter(function(id){ return id !== 'music' && inList('iact', id); }), acts = [];   // the song is the mini player itself
-    on.forEach(function(id){ var a = actNow(id); if (a){ a.id = id; acts.push(a); } });
-    if (!acts.length && get('ivis') === 'always') acts.push({ id:'clock', ic:'clock', lab:'Now', val:clockText(), det:dateText() + ' · ' + clockText() });
-    var ids = acts.map(function(a){ return a.id; }).join(',');
-    // something new started (an alarm, the timer, a job): bring hidden info back. Steady things like the clock or lyrics never do.
-    var EV = { alarm:1, pomo:1, job:1, sleep:1 }, evs = acts.filter(function(a){ return EV[a.id]; }).map(function(a){ return a.id; }).join(',');
+    var acts = [];
+    prioOrder().forEach(function(id){ if (id === 'music' || !enabledAct(id)) return; var a = actNow(id); if (a){ a.id = id; acts.push(a); } });   // only what has something to say
+    if (acts.some(function(a){ return a.id === 'pos'; })) acts = acts.filter(function(a){ return a.id !== 'timeleft'; });   // the position already says how much is left
+    acts.forEach(function(a, i){ a.t = tierOf(a.id); a.o = i; });
+    acts.sort(function(x, y){ return x.t - y.t || x.o - y.o; });
+    if (!acts.length && get('ivis') === 'always') acts.push({ id:'clock', ic:'clock', lab:'Now', val:clockText(), det:dateText() + ' · ' + clockText(), t:2, o:0 });
+    // something new started (an alarm, the timer, a job): bring hidden info back, and forget what the sides were flipped to. Steady things never do.
+    var EV = { alarm:1, pomo:1, job:1, sleep:1 }, evs = acts.filter(function(a){ return EV[a.id] && a.t === 0; }).map(function(a){ return a.id; }).join(',');
     if (evs !== islPrev){
-      if (evs && infoHidden && evs.split(',').length > (islPrev ? islPrev.split(',').length : 0)){ infoHidden = false; delete S.ihide; save(); }
+      var was = islPrev ? islPrev.split(',') : [];
+      if (evs && evs.split(',').some(function(x){ return was.indexOf(x) < 0; })){ manual = [null, null]; if (infoHidden){ infoHidden = false; delete S.ihide; save(); } }
       islPrev = evs;
     }
     if (infoHidden) acts = [];
-    if (acts.length > 1 && islRot) acts = acts.slice(islRot % acts.length).concat(acts.slice(0, islRot % acts.length));
-    acts = get('split') === 'split' ? acts.slice(0, 2) : acts.slice(0, 1);
+    var pick = pickSides(acts, get('split') === 'split' ? 2 : 1);
+    curPool = acts; shown = pick.map(function(a){ return a.id; });
     var keep = {};
-    acts.forEach(function(a, i){
+    pick.forEach(function(a, s){
       keep[a.id] = 1;
+      var alts = altIds(s); a.n = alts.length; a.i = Math.max(0, alts.indexOf(a.id));
       var p = slot.querySelector('.bbi-pill[data-a="' + a.id + '"]');
-      if (!p){ p = makePill(a); p.classList.add('new'); slot.appendChild(p); setTimeout(function(){ p.classList.remove('new'); }, 600); }
-      fillPill(p, a);
-      if (slot.children[i] !== p) slot.insertBefore(p, slot.children[i] || null);
+      if (!p){
+        p = makePill(a); p.classList.add('new'); if (flipDir[s]) p.classList.add(flipDir[s] > 0 ? 'up' : 'down');
+        slot.appendChild(p); setTimeout(function(){ p.classList.remove('new', 'up', 'down'); }, 600);
+      }
+      flipDir[s] = 0; p.dataset.s = s; fillPill(p, a);
+      if (slot.children[s] !== p) slot.insertBefore(p, slot.children[s] || null);
     });
     Array.prototype.slice.call(slot.children).forEach(function(p){ if (!keep[p.dataset.a]) p.remove(); });
-    slot.classList.toggle('two', acts.length > 1);
+    slot.classList.toggle('two', pick.length > 1);
     panelTick();
-    slot.dataset.n = acts.length;
+    slot.dataset.n = pick.length;
     body.classList.toggle('bb-info-on', acts.length > 0);
     body.classList.toggle('pl-info-only', acts.length > 0 && get('iall') === 'on');
   }
 
   // ---------- the panel that opens from an info bubble: more detail, and things to change ----------
-  var panelRoot = null, panelId = '', panelCtl = '';
+  var panelRoot = null, panelId = '', panelCtl = '', panelSide = 0;
   var PTITLE = { alarm:'Alarms', pomo:'Pomodoro', sleep:'Sleep timer', job:'Background jobs', clock:'Clock', date:'Date', battery:'Battery', timeleft:'Time left', pos:'Position in the song', upnext:'Up next', lyric:'Lyrics', speed:'Playback speed', vol:'Volume', qpos:'Queue' };
   function pad2(n){ return (n < 10 ? '0' : '') + n; }
   function pb(label, op, on, cls){ return '<button type="button" class="bbx-b' + (on ? ' on' : '') + (cls ? ' ' + cls : '') + '" data-bbx="' + op + '">' + label + '</button>'; }
@@ -718,7 +790,7 @@
     if (panelRoot) return panelRoot;
     panelRoot = document.createElement('div'); panelRoot.id = 'bbx'; panelRoot.hidden = true;
     panelRoot.innerHTML = '<div class="bbx-scrim" data-bbx="close"></div><div class="bbx-card" role="dialog" aria-label="Details"><div class="bbx-head"><span class="bbx-ic"></span><b class="bbx-title"></b><span class="bbx-val"></span>' +
-      '<button type="button" class="bbx-x" data-bbx="close" aria-label="Close">' + svg('x') + '</button></div><div class="bbx-det"></div><div class="bbx-ctl"></div></div>';
+      '<button type="button" class="bbx-x" data-bbx="close" aria-label="Close">' + svg('x') + '</button></div><div class="bbx-det"></div><div class="bbx-jump"></div><div class="bbx-ctl"></div></div>';
     body.appendChild(panelRoot);
     panelRoot.addEventListener('click', function(e){
       var b = e.target.closest('[data-bbx]'); if (!b) return; var a = b.dataset.bbx.split('|'), P = window.ppPend, g = function(id){ return document.getElementById(id); };
@@ -737,6 +809,7 @@
         else if (a[0] === 'sk'){ var r = g('seek'); if (r){ var mx = +r.max || 0; r.value = Math.max(0, Math.min(mx, (+r.value || 0) + (+a[1]))); r.dispatchEvent(new Event('input', { bubbles:true })); r.dispatchEvent(new Event('change', { bubbles:true })); } }
         else if (a[0] === 'sp'){ var sl = g('speed-slider'); if (sl){ sl.value = a[1]; sl.dispatchEvent(new Event('input', { bubbles:true })); sl.dispatchEvent(new Event('change', { bubbles:true })); } }
         else if (a[0] === 'vo'){ var vr = g('volume'); if (vr){ if (a[1] === 'mute'){ var GA = window.__ppApi && window.__ppApi.gestureActions ? window.__ppApi.gestureActions() : null; if (GA && GA.mute) GA.mute.run(); } else { vr.value = Math.max(0, Math.min(100, (+vr.value || 0) + (+a[1]))); vr.dispatchEvent(new Event('input', { bubbles:true })); } } }
+        else if (a[0] === 'go'){ pin(panelSide, a[1]); openPanel(a[1], panelSide); islTick(); }   // jump straight to another piece of info
         else if (a[0] === 'btn'){ var rb = g(a[1]); if (rb) rb.click(); }
         else if (a[0] === 'set'){ set(a[1], a[2]); save(); apply(); }
       } catch(err){ if (typeof ppCaught === 'function') ppCaught(err); }
@@ -755,7 +828,8 @@
     window.addEventListener('keydown', function(e){ if (e.key === 'Escape' && panelRoot && !panelRoot.hidden) closePanel(); });
     return panelRoot;
   }
-  function openPanel(id){
+  function openPanel(id, s){
+    panelSide = +s || 0;
     if (!PTITLE[id]) return; var el = panelRootEl(); panelId = id; panelCtl = '\u0000'; el.hidden = false;
     el.querySelector('.bbx-title').textContent = PTITLE[id]; panelTick(true);
   }
@@ -769,6 +843,15 @@
     if (panelId === 'sleep'){ var ss = document.getElementById('sleep-status'); if (ss && ss.textContent.trim()) d = ss.textContent.trim(); }
     if (ic._h !== icon){ ic._h = icon; ic.innerHTML = icon; }
     if (val.textContent !== v) val.textContent = v; if (det.textContent !== d) det.textContent = d;
+    // a row to jump straight to anything else that has something to show; rebuilt only when the set changes, so a tap is never lost to a redraw
+    var jm = el.querySelector('.bbx-jump'), pool = curPool.filter(function(x){ return PTITLE[x.id]; }), jk = pool.map(function(x){ return x.id; }).join(',') + '|' + panelId;
+    function jt(x){ return x.lab; }   // names, not numbers: easier to tell apart
+    if (jm._k !== jk){
+      jm._k = jk;
+      jm.innerHTML = pool.length > 1 ? pool.map(function(x){ return '<button type="button" class="bbx-jc' + (x.id === panelId ? ' on' : '') + '" data-bbx="go|' + x.id + '">' + chipIcon(x.ic) + '<span>' + esc(jt(x)) + '</span></button>'; }).join('') : '';
+    } else {
+      jm.querySelectorAll('.bbx-jc').forEach(function(b, i){ var x = pool[i], t = b.lastChild; if (x && t && t.textContent !== jt(x)) t.textContent = jt(x); });
+    }
     var ctl = el.querySelector('.bbx-ctl'), focus = document.activeElement && ctl.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'range';
     var html = ctlHTML(panelId);
     if ((html !== panelCtl || force === true && !focus) && !focus){ if (html !== panelCtl){ panelCtl = html; ctl.innerHTML = html; } }
@@ -779,19 +862,17 @@
     });
   }
 
-  // Paging: which of the enabled things are showing. Next / previous step through them (a tap, a swipe sideways on the info,
-  // or the 'Show next / previous mini player info' gesture actions). Lands in the page's own slide animation.
-  function infoPage(dir){
-    if (get('island') !== 'on' || infoHidden){ return false; }
-    var slot = slotEl(); islRot += dir < 0 ? -1 : 1; if (islRot < 0) islRot += 1000 * 60;
-    if (slot){ slot.classList.remove('slide-l', 'slide-r'); void slot.offsetWidth; slot.classList.add(dir < 0 ? 'slide-r' : 'slide-l'); }
-    try { if (navigator.vibrate && get('haptics') === 'on') navigator.vibrate(6); } catch(e){}
-    islTick(); return true;
+  // Paging: step a side (or both) to the next / previous thing that has something to show. A swipe up on a side, a swipe sideways
+  // on the info, or the 'Show next / previous mini player info' gesture actions. Returns false when there is nothing else to show.
+  function infoPage(dir, cell){
+    var sides = cell ? [+cell.dataset.s || 0] : shown.map(function(x, i){ return i; }), ok = false;
+    sides.forEach(function(s){ if (flipSide(s, dir)) ok = true; });
+    return ok;
   }
   // Tapping an info bubble opens its panel; swiping sideways on it pages through the others; holding the mini player (as always) opens the bubble.
   (function wire(){
     function go(){ var s = slotEl(); if (!s){ setTimeout(go, 400); return; }
-      s.addEventListener('click', function(e){ e.stopPropagation(); var p = e.target.closest('.bbi-pill'); if (p) openPanel(p.dataset.a); });
+      s.addEventListener('click', function(e){ e.stopPropagation(); var p = e.target.closest('.bbi-pill'); if (p) openPanel(p.dataset.a, p.dataset.s); });
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
   })();

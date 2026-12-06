@@ -426,7 +426,7 @@
   // Swipe the mini-player sideways to skip: left for the next song, right for the previous one. Drag it down and it
   // follows your finger, fading as it goes. Let go far enough (or flick it) and it slides off: playback pauses and the
   // bar stays hidden until something plays again. Short of that it springs back with a small overshoot. Hold it to expand. Dragged up, it flips over to Up next (pp-queue.js). A drag never counts as a tap.
-  { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [], holdT = 0, held = false, onInfo = false, infoSwipe = 0;
+  { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [], holdT = 0, held = false, onInfo = false, infoSwipe = 0, infoCell = null;
     mini.addEventListener('contextmenu', e => e.preventDefault());
     mini.style.touchAction = 'none';
     const band = (d, lim) => Math.sign(d) * lim * (1 - 1 / (Math.abs(d) / lim * 0.6 + 1));   // ~lim px at most
@@ -444,7 +444,7 @@
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       held = false; clearTimeout(holdT);
       if (!e.target.closest('button')) holdT = setTimeout(() => { if (down && !locked){ held = true; bubble.show(); } }, PPTouch.HOLD_MS);
-      onInfo = !!(e.target.closest('#pl-mini-info') && window.ppBB && window.ppBB.infoOwnsSwipe && window.ppBB.infoOwnsSwipe()); infoSwipe = 0;   // a sideways swipe that starts on the info shows other info
+      onInfo = !!(e.target.closest('#pl-mini-info') && window.ppBB && window.ppBB.infoOwnsSwipe && window.ppBB.infoOwnsSwipe()); infoSwipe = 0; infoCell = onInfo && window.ppBB.infoCellAt ? window.ppBB.infoCellAt(e.clientX, e.clientY) : null;   // a sideways swipe that starts on the info shows other info; the finger's side is remembered for a swipe up
       down = true; locked = false; sx = e.clientX; sy = e.clientY; trail = [[performance.now(), e.clientX, e.clientY]];
     });
     mini.addEventListener('pointermove', e => {
@@ -496,8 +496,9 @@
     const end = e => {
       clearTimeout(holdT);
       if (!down) return; down = false;
+      const cell = infoCell; infoCell = null;
       if (held){ held = false; clickBlock = performance.now() + 350; return; }
-      if (infoSwipe && !locked){ const d = infoSwipe; infoSwipe = 0; clickBlock = performance.now() + 350; if (e && e.type === 'pointerup') window.ppBB.infoPage(d); return; }
+      if (infoSwipe && !locked){ const d = infoSwipe; infoSwipe = 0; clickBlock = performance.now() + 350; if (e && e.type === 'pointerup') window.ppBB.infoPage(d, cell); return; }
       if (!locked) return;
       clickBlock = performance.now() + 350;       // the click that follows a drag must not open the player
       if (!e || e.type !== 'pointerup'){ springBack(); return; }
@@ -507,6 +508,12 @@
       const far = side ? Math.abs(dx) > mini.offsetWidth * 0.33 : dy > 55;
       const flick = side ? Math.abs(vx) > PPTouch.FLICK && Math.sign(vx) === Math.sign(dx) && Math.abs(dx) > 24 : vy > PPTouch.FLICK && dy > 18;
       const QB = window.__ppQueueBoard;
+      // Swipe up on one side of the info flips just that side to something else that has something to show. Anywhere else (the middle, the song), and when that side has nothing else to show, it goes to Up next as before.
+      if (cell && !side && (dy < -34 || (vy < -PPTouch.FLICK && dy < -16)) && window.ppBB.infoFlip(cell)){
+        mini.style.transition = 'none'; mini.style.transform = ''; mini.style.opacity = '';
+        requestAnimationFrame(() => { mini.style.transition = ''; });
+        return;
+      }
       // Swipe up: flip over to Up next, or back to the player when already flipped. Swipe down on the flipped side flips back too.
       if (QB && !side && (dy < -34 || (vy < -PPTouch.FLICK && dy < -16))){
         mini.style.transition = 'none'; mini.style.transform = ''; mini.style.opacity = '';
