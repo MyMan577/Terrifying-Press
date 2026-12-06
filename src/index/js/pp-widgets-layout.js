@@ -267,7 +267,7 @@
     var top = pageEl.scrollTop;
     var editingThis = editing === 'page:' + openPageId, empty = !(L.zones['page:' + openPageId] || []).length;
     pageEl.innerHTML = renderZone('page:' + openPageId, null) +
-      (empty && !editingThis ? '<div class="pw-page-empty">' + svg('page') + '<b>This page is empty</b><span>Long-press this page\u2019s tab, or use Your pages in Customize, to add a clock, buttons, rows of videos and more.</span></div>' : '');
+      (empty && !editingThis ? '<div class="pw-page-empty">' + svg('page') + '<b>This page is empty</b><span>Long-press an empty spot here, or use Your pages in Customize, to add a clock, buttons, rows of videos and more.</span></div>' : '');
     pageEl.scrollTop = top;
     if (kit()) kit().observe(pageEl);
     startTick(); liveUpdate();
@@ -1010,26 +1010,30 @@
     else if (t.type === 'player') runAction('player');
     else if (t.type === 'action') runAction(t.action, t);
   }, true);
-  // Long-press a tab: edit that screen, the same way for every tab (Home, Playlists, Library, Settings, Pendulum, pages).
-  var lpTimer = 0, lpFired = false, lpX = 0, lpY = 0;
-  function tabZone(b){
-    if (b.dataset.plView) return ['home', 'playlists', 'library', 'settings'].indexOf(b.dataset.plView) >= 0 ? b.dataset.plView : null;
-    var t = tabList().find(function(x){ return x.id === b.dataset.pwTab; }); if (!t || t.type !== 'page') return null;
-    return t.page === POMO_ID ? 'pendulum' : 'page:' + t.page;
-  }
-  if (bar){
-    bar.addEventListener('pointerdown', function(e){
-      var b = e.target.closest('.pw-tab, button[data-pl-view]'); if (!b) return;
-      var z = tabZone(b); if (!z) return;
-      lpFired = false; clearTimeout(lpTimer); lpX = e.clientX; lpY = e.clientY;
-      lpTimer = setTimeout(function(){ lpFired = true; if (navigator.vibrate) try { navigator.vibrate(15); } catch(err){} startEdit(z); }, PPTouch.HOLD_MS);
-    });
-    bar.addEventListener('pointermove', function(e){ if (PPTouch.moved(lpX, lpY, e.clientX, e.clientY)) clearTimeout(lpTimer); });
-    ['pointerup','pointercancel','pointerleave'].forEach(function(ev){ bar.addEventListener(ev, function(){ clearTimeout(lpTimer); }); });
-    bar.addEventListener('scroll', function(){ clearTimeout(lpTimer); }, { passive:true });
-    bar.addEventListener('click', function(e){ if (lpFired){ lpFired = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
-    bar.addEventListener('contextmenu', function(e){ if (e.target.closest('.pw-tab, button[data-pl-view]')) e.preventDefault(); });
-  }
+  // Holding a tab no longer edits (it is the Beat Bubble's gesture when nothing is loaded); no browser menu either.
+  if (bar) bar.addEventListener('contextmenu', function(e){ if (e.target.closest('.pw-tab, button[data-pl-view]')) e.preventDefault(); });
+  // Long-press an empty spot on a screen (Home, Playlists, Library, Settings, Pendulum, pages): edit that screen.
+  // Anything with a press of its own is left alone, and so are the player and video, which have their own gestures.
+  var SCREEN_HOLD_SKIP = 'button, a, input, select, textarea, label, summary, canvas, video, [contenteditable], [role="button"], [role="slider"], [tabindex], ' +
+    '[draggable="true"], [data-act], [data-idx], [data-pw-act], [data-pw-hold], [data-pw-tap], .ph-card, .ph-row, .ph-trk, .pw-box, .settings-section summary, ' +
+    '#pl-tabbar, #pl-mini, #select-bar, #ph-select-bar, #bb-open, #pw-sheet, #pw-edbar, #ls-studio, .modal-overlay, .modal-open, [role="dialog"], [aria-modal="true"]';
+  var scT = 0, scX = 0, scY = 0, scAte = 0;
+  function scCancel(){ clearTimeout(scT); scT = 0; }
+  document.addEventListener('pointerdown', function(e){
+    scCancel(); scAte = 0;
+    if (editing || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    var t = e.target, K = kit(); if (!t || !t.closest || !K || !K.on() || body.hasAttribute('data-pl-player') || t.closest(SCREEN_HOLD_SKIP)) return;
+    scX = e.clientX; scY = e.clientY;
+    scT = setTimeout(function(){
+      scT = 0; if (editing || body.classList.contains('bb-open')) return;
+      scAte = Date.now(); if (navigator.vibrate) try { navigator.vibrate(15); } catch(err){}
+      startEdit(currentZoneOnScreen());
+    }, PPTouch.HOLD_MS);
+  }, true);
+  document.addEventListener('pointermove', function(e){ if (scT && PPTouch.moved(scX, scY, e.clientX, e.clientY)) scCancel(); }, true);
+  ['pointerup', 'pointercancel', 'scroll'].forEach(function(ev){ document.addEventListener(ev, scCancel, true); });
+  window.addEventListener('click', function(e){ if (scAte && Date.now() - scAte < 1500){ scAte = 0; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  document.addEventListener('contextmenu', function(e){ if (scT || Date.now() - scAte < 700) e.preventDefault(); }, true);
   // Swiping between tabs (player-layout.js) goes through the tab bar as it is laid out: the built-in tabs and the
   // pages, in the bar's order. Tabs that run an action (the player, games, a button) are stepped over.
   window.__ppPwSwipe = {
@@ -1696,7 +1700,7 @@
         '</div></div>';
     }).join('');
     openSheet('Your pages',
-      (L.pages.length ? '<p class="pw-note">Pages are your own screens made of widgets. Tip: long-press a page\u2019s tab to edit it.</p><div class="pw-pg-list">' + rows + '</div>'
+      (L.pages.length ? '<p class="pw-note">Pages are your own screens made of widgets. Tip: long-press an empty spot on a page to edit it.</p><div class="pw-pg-list">' + rows + '</div>'
         : '<p class="pw-note">You have no pages yet. A page is your own screen made of widgets, opened from its own tab.</p>') +
       '<div class="pw-sh-actions"><button type="button" class="pw-mini pw-pg-main" data-pgnew="1">' + svg('plus') + 'New page</button></div>');
     sheetBody.querySelector('[data-pgnew]').addEventListener('click', createAndEditPage);

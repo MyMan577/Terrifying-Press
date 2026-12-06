@@ -169,7 +169,7 @@
   }
   T.pendpart = { name:'Pendulum', icon:'alarm', kind:'block', builtin:true, hidden:true, zones:[], render:function(){ return ''; },
     live:function(w){ var p = w.querySelector('.ppp[data-ppp]'); if (p) poPaintTab(p); if (w.querySelector('.ppa, .ppa-next-pill')) alPaint(); } };
-  // Your own widgets on Pendulum (layout zone 'pend-top', edited with the rest of the tab: Edit layout, or hold its tab).
+  // Your own widgets on Pendulum (layout zone 'pend-top', edited with the rest of the tab: Edit layout, or hold an empty spot on it).
   function pendZoneHTML(){ var has = !!(zoneItems('pend-top', false) || []).length || isEd('pend-top'); if (has) startTick(); return has ? '<div class="pw-pend-zone">' + renderZone('pend-top', null) + '</div>' : ''; }
   function pomoPage(el, copy){
     el.innerHTML = '<div class="ppd" data-sec="' + pendSec + '"><header class="ppp-h"><div><small>Press Play</small><h1>Pendulum</h1></div>' +
