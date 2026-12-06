@@ -748,7 +748,9 @@
   }
 
   // ---------- the panel that opens from an info bubble: more detail, and things to change ----------
-  var panelRoot = null, panelId = '', panelCtl = '', panelSide = 0;
+  var panelRoot = null, panelId = '', panelCtl = '', panelSide = 0, panelAt = 0, lastDown = 0;
+  window.addEventListener('pointerdown', function(){ lastDown = Date.now(); }, true);
+  window.addEventListener('touchstart', function(){ lastDown = Date.now(); }, true);
   var PTITLE = { alarm:'Alarms', pomo:'Pomodoro', sleep:'Sleep timer', job:'Background jobs', clock:'Clock', date:'Date', battery:'Battery', timeleft:'Time left', pos:'Position in the song', upnext:'Up next', lyric:'Lyrics', speed:'Playback speed', vol:'Volume', qpos:'Queue' };
   function pad2(n){ return (n < 10 ? '0' : '') + n; }
   function pb(label, op, on, cls){ return '<button type="button" class="bbx-b' + (on ? ' on' : '') + (cls ? ' ' + cls : '') + '" data-bbx="' + op + '">' + label + '</button>'; }
@@ -858,7 +860,7 @@
     panelRoot.addEventListener('click', function(e){
       var b = e.target.closest('[data-bbx]'); if (!b) return; var a = b.dataset.bbx.split('|'), P = window.ppPend, g = function(id){ return document.getElementById(id); };
       try {
-        if (a[0] === 'close') closePanel();
+        if (a[0] === 'close'){ if (panelAt < lastDown) closePanel(); }   // the click that ends the press that opened the card lands on the scrim: ignore it, however long the hold was
         else if (a[0] === 'al' && P){ if (a[1] === 'tog') P.alarmToggle(a[2]); else if (a[1] === 'shift') P.alarmShift(a[2], +a[3]); else if (a[1] === 'add'){ P.alarmAdd(); toast('New alarm added at 07:30. Set its time here.'); } }
         else if (a[0] === 'po' && P){ if (a[1] === 'phase' && P.pomo().run) toast('Pause first to change the phase.'); else P.pomoDo(a[1], a[2]); }
         else if (a[0] === 'ps' && P){ var pm = P.pomo(); P.pomoSet(a[1], (pm.s[a[1]] || 0) + (+a[2])); }
@@ -903,7 +905,7 @@
   }
   function openPanel(id, s){
     panelSide = +s || 0;
-    if (!PTITLE[id]) return; var el = panelRootEl(); panelId = id; panelCtl = '\u0000'; el.hidden = false;
+    if (!PTITLE[id]) return; panelAt = Date.now(); var el = panelRootEl(); panelId = id; panelCtl = '\u0000'; el.hidden = false;
     el.querySelector('.bbx-title').textContent = PTITLE[id]; panelTick(true);
   }
   function closePanel(){ if (panelRoot) panelRoot.hidden = true; panelId = ''; panelCtl = ''; }
