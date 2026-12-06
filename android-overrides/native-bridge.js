@@ -703,7 +703,8 @@
       var shown = box.checkVisibility ? box.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
         : (bs.visibility !== 'hidden' && +bs.opacity > 0 && bs.display !== 'none');
       var onScreen = b.right > 2 && b.bottom > 2 && b.left < window.innerWidth - 2 && b.top < window.innerHeight - 2;   // a player slid away counts as closed
-      var vis = b.width > 2 && b.height > 2 && onScreen && getComputedStyle(S.raw).display !== 'none' && shown && !document.hidden;
+      var vis = b.width > 2 && b.height > 2 && onScreen && getComputedStyle(S.raw).display !== 'none' && shown && !document.hidden
+        && !document.body.classList.contains('bb-open');   // the Beat Bubble is open: keep the page solid, no see-through video box
       var cs = getComputedStyle(S.raw), vf = (getComputedStyle(wrapBox).getPropertyValue('--vfit') || cs.objectFit || '').trim();
       var m = /matrix\(([^)]+)\)/.exec(cs.transform || ''), mv = m ? m[1].split(',').map(parseFloat) : [1, 0, 0, 1, 0, 0];
       r = { x: Math.round(b.left * dpr), y: Math.round(b.top * dpr), w: Math.round(b.width * dpr), h: Math.round(b.height * dpr), visible: vis,
