@@ -20,6 +20,8 @@
   body[data-bb-bg="glass"] .bb-card{ background:color-mix(in srgb, var(--bg-elev) 52%, transparent); -webkit-backdrop-filter:blur(22px) saturate(1.5); backdrop-filter:blur(22px) saturate(1.5); }
   body[data-bb-bg="accent"] .bb-card{ background:color-mix(in srgb, var(--accent) 24%, var(--bg-elev)); }
   body[data-bb-bg="cover"] .bb-card{ background:color-mix(in srgb, var(--bb-tint, var(--accent)) 40%, var(--bg-elev)); }
+  /* While a video plays, the light-UI modes strip every backdrop-filter, which leaves the glass card as a bare 52% fill over the picture. Make it solid then. */
+  body:is(.video-ui-lite, .perf-light)[data-bb-bg="glass"] .bb-card{ background:var(--bg-elev); }
   body[data-bb-border="none"] .bb-card{ border-color:transparent; }
   body[data-bb-border="accent"] .bb-card{ border-color:var(--accent); }
   body[data-bb-shadow="none"] .bb-card{ box-shadow:none; }
