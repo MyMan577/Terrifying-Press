@@ -690,7 +690,8 @@
     var slot = slotEl();
     if (!islOn() || !slot){
       if (slot && slot.firstChild){ slot.textContent = ''; slot.className = ''; slot.removeAttribute('data-n'); }
-      body.classList.remove('bb-info-on', 'pl-info-only'); clearInterval(islTimer); islTimer = 0; closePanel(); return;
+      ['bb-info-on', 'pl-info-only'].forEach(function(c){ if (body.classList.contains(c)) body.classList.remove(c); });   // removing a class that isn't there still wakes the body observer, which calls this again: an endless loop
+      clearInterval(islTimer); islTimer = 0; closePanel(); return;
     }
     if (!islTimer) islTimer = setInterval(islTick, 1000);
     if (inList('iact', 'job')) scanJobs();
