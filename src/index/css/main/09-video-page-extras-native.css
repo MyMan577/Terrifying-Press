@@ -154,7 +154,7 @@
     body.player-layout #sidebar-header{ display:none; }
     body.player-layout #pl-tabbar button{ flex-direction:row; gap:8px; font-size:12px; }
     body.player-layout #pl-tabbar button svg{ width:18px; height:18px; }
-    body.player-layout.pl-has-track:not([data-pl-player]) #pl-mini{ padding:0 6px 0 6px; gap:8px; }
+    body.player-layout:is(.pl-has-track,.pl-info-only):not([data-pl-player]) #pl-mini{ padding:0 6px 0 6px; gap:8px; }
     body.player-layout #pl-mini-art{ width:32px; height:32px; }
     body.player-layout #pl-mini button{ width:34px; height:34px; }
   }
@@ -164,14 +164,14 @@
      sidebar runs down to the tab bar; bottom padding lets the last row scroll
      clear of the floating mini-player. */
   body.player-layout #sidebar,
-  body.player-layout.pl-has-track:not([data-pl-player]) #sidebar{
+  body.player-layout:is(.pl-has-track,.pl-info-only):not([data-pl-player]) #sidebar{
     /* !important: the portrait drag-resize saves an inline height/max-height on
        #sidebar, which otherwise pins this screen to a small saved box. */
     height:auto !important; max-height:none !important; min-height:0 !important;
     bottom:calc(var(--pl-bar) + env(safe-area-inset-bottom, 0px));
     overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch;
   }
-  body.player-layout.pl-has-track:not([data-pl-player]) #sidebar{
+  body.player-layout:is(.pl-has-track,.pl-info-only):not([data-pl-player]) #sidebar{
     padding-bottom:calc(var(--pl-mini) + 8px);
   }
   body.player-layout #sidebar > *{ flex-shrink:0; }

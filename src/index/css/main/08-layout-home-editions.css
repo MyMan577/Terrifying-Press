@@ -33,7 +33,7 @@
     width:auto; height:auto; max-height:none; min-height:0;
     border:none; display:flex; flex-direction:column; overflow:hidden;
   }
-  body.player-layout.pl-has-track:not([data-pl-player]) #sidebar{
+  body.player-layout:is(.pl-has-track,.pl-info-only):not([data-pl-player]) #sidebar{
     bottom:calc(var(--pl-bar) + var(--pl-mini) + env(safe-area-inset-bottom, 0px));
   }
 
@@ -98,7 +98,7 @@
   body.player-layout #hint{ display:none; }
 
   /* Mini-player: docked above the tab bar once a track is loaded. */
-  body.player-layout.pl-has-track:not([data-pl-player]) #pl-mini{
+  body.player-layout:is(.pl-has-track,.pl-info-only):not([data-pl-player]) #pl-mini{
     display:flex; align-items:center; gap:10px;
     position:fixed; left:8px; right:8px; z-index:55;
     bottom:calc(var(--pl-bar) + env(safe-area-inset-bottom, 0px) + 6px);
@@ -155,8 +155,8 @@
     --ph-l:max(24px, calc(env(safe-area-inset-left, 0px) + 16px));
     --ph-r:max(24px, calc(env(safe-area-inset-right, 0px) + 16px));
   }
-  body.player-layout.pl-has-track:not([data-pl-player])[data-pl-view="home"] #pl-home,
-  body.player-layout.pl-has-track:not([data-pl-player])[data-pl-view="playlists"] #pl-home{
+  body.player-layout:is(.pl-has-track,.pl-info-only):not([data-pl-player])[data-pl-view="home"] #pl-home,
+  body.player-layout:is(.pl-has-track,.pl-info-only):not([data-pl-player])[data-pl-view="playlists"] #pl-home{
     bottom:calc(var(--pl-bar) + var(--pl-mini) + env(safe-area-inset-bottom, 0px));
   }
   #pl-home::-webkit-scrollbar{ width:8px; }
