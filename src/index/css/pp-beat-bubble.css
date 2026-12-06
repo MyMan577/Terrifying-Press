@@ -148,18 +148,18 @@
   @keyframes bbi-up{ from{ opacity:0; transform:translateY(70%); } to{ opacity:1; transform:none; } }
   @keyframes bbi-dn{ from{ opacity:0; transform:translateY(-70%); } to{ opacity:1; transform:none; } }
   /* "All the time": no song loaded, so the mini player is only the info. It fills the bar: one side, or two halves with a line between. */
-  body.pl-info-only:not(.pl-has-track) #pl-mini :is(#pl-mini-art, #pl-mini-text, #pl-mini-prev, #pl-mini-play, #pl-mini-next){ display:none; }
-  body.pl-info-only:not(.pl-has-track) #pl-mini-info{ flex:1; align-self:stretch; flex-direction:row; justify-content:stretch; gap:0; }
-  body.pl-info-only:not(.pl-has-track) #pl-mini-info .bbi-pill{ flex:1 1 0; max-width:none; flex-direction:column; justify-content:center; align-items:center; gap:2px; padding:4px 12px; border-radius:0; background:none; font-size:10.5px; text-align:center; }
-  body.pl-info-only:not(.pl-has-track) #pl-mini-info .bbi-pill.alt{ padding-right:12px; }
-  body.pl-info-only:not(.pl-has-track) .bbi-lead{ gap:4px; opacity:.8; max-width:100%; }
-  body.pl-info-only:not(.pl-has-track) .bbi-lead svg{ width:12px; height:12px; }
-  body.pl-info-only:not(.pl-has-track) .bbi-pill[data-lead="icon"] .bbi-lead em{ display:inline; }
-  body.pl-info-only:not(.pl-has-track) .bbi-trail{ display:block; max-width:100%; font-size:20px; font-weight:700; line-height:1.1; }
-  body.pl-info-only:not(.pl-has-track) .bbi-pill[data-long="1"] .bbi-trail{ font-size:13px; line-height:1.2; white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
-  body.pl-info-only:not(.pl-has-track) .bbi-pill + .bbi-pill::before{ content:''; position:absolute; left:0; top:18%; bottom:18%; width:1px; background:var(--line, rgba(255,255,255,.16)); }
-  body.pl-info-only:not(.pl-has-track) .bbi-dots{ flex-direction:column; top:50%; right:7px; }
-  body.pl-info-only:not(.pl-has-track) .bbi-pill + .bbi-pill .bbi-dots{ right:7px; }
+  body:is(.pl-info-face, .pl-info-only:not(.pl-has-track)) #pl-mini :is(#pl-mini-art, #pl-mini-text, #pl-mini-prev, #pl-mini-play, #pl-mini-next){ display:none; }
+  body:is(.pl-info-face, .pl-info-only:not(.pl-has-track)) #pl-mini-info{ flex:1; align-self:stretch; flex-direction:row; justify-content:stretch; gap:0; }
+  body:is(.pl-info-face, .pl-info-only:not(.pl-has-track)) #pl-mini-info .bbi-pill{ flex:1 1 0; max-width:none; flex-direction:column; justify-content:center; align-items:center; gap:2px; padding:4px 12px; border-radius:0; background:none; font-size:10.5px; text-align:center; }
+  body:is(.pl-info-face, .pl-info-only:not(.pl-has-track)) #pl-mini-info .bbi-pill.alt{ padding-right:12px; }
+  body:is(.pl-info-face, .pl-info-only:not(.pl-has-track)) .bbi-lead{ gap:4px; opacity:.8; max-width:100%; }
+  body:is(.pl-info-face, .pl-info-only:not(.pl-has-track)) .bbi-lead svg{ width:12px; height:12px; }
+  body:is(.pl-info-face, .pl-info-only:not(.pl-has-track)) .bbi-pill[data-lead="icon"] .bbi-lead em{ display:inline; }
+  body:is(.pl-info-face, .pl-info-only:not(.pl-has-track)) .bbi-trail{ display:block; max-width:100%; font-size:20px; font-weight:700; line-height:1.1; }
+  body:is(.pl-info-face, .pl-info-only:not(.pl-has-track)) .bbi-pill[data-long="1"] .bbi-trail{ font-size:13px; line-height:1.2; white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+  body:is(.pl-info-face, .pl-info-only:not(.pl-has-track)) .bbi-pill + .bbi-pill::before{ content:''; position:absolute; left:0; top:18%; bottom:18%; width:1px; background:var(--line, rgba(255,255,255,.16)); }
+  body:is(.pl-info-face, .pl-info-only:not(.pl-has-track)) .bbi-dots{ flex-direction:column; top:50%; right:7px; }
+  body:is(.pl-info-face, .pl-info-only:not(.pl-has-track)) .bbi-pill + .bbi-pill .bbi-dots{ right:7px; }
   @media (prefers-reduced-motion:reduce){ .bbi-pill.new, .bbi-pill.up, .bbi-pill.down, #pl-mini-info.slide-l, #pl-mini-info.slide-r{ animation:none; } }
 
   /* ---------------- 8. Lyric looks ---------------- */
