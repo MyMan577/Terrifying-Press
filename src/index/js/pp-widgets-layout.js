@@ -913,6 +913,68 @@
 
   // ---------- tab bar ----------
   var bar = document.getElementById('pl-tabbar');
+  // ---------- Hold gestures on the main screens: the tab bar, the left half and the right half ----------
+  // Each one runs an action of your choice (Settings > Appearance > Hold gestures). Holding the left or right half of an
+  // empty spot used to always open the layout editor; that is now just the default for both, and it can be switched off.
+  var HOLD_KEY = 'ppHoldMap', HOLD_LAYOUT_KEY = 'ppHoldLayout';
+  var HOLD_DEF = { tab: 'bubble', left: 'editlayout', right: 'editlayout' };
+  function holdRaw(){ var m = {}; try { m = JSON.parse(localStorage.getItem(HOLD_KEY) || '{}') || {}; } catch(e){} return m; }
+  function holdMap(){
+    var m = holdRaw();
+    return { tab: m.tab || HOLD_DEF.tab, left: m.left || HOLD_DEF.left, right: m.right || HOLD_DEF.right };
+  }
+  // An area that is set to Nothing can hand its space to its neighbours (on unless switched off for that area).
+  function holdFill(){ var f = holdRaw().fill || {}; return { tab: f.tab !== false, left: f.left !== false, right: f.right !== false }; }
+  function holdSave(m, f){ try { localStorage.setItem(HOLD_KEY, JSON.stringify({ tab: m.tab, left: m.left, right: m.right, fill: f })); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); } }
+  function holdLayoutOn(){ try { return localStorage.getItem(HOLD_LAYOUT_KEY) !== '0'; } catch(e){ return true; } }
+  window.__ppHoldTab = function(){ return holdMap().tab; };
+  // Is this area in use? (Nothing, or Edit layout while the layout hold is off, is not.)
+  function holdUsed(zone){
+    var a = holdMap()[zone];
+    if (!a || a === 'none') return false;
+    if (a === 'editlayout') return holdLayoutOn();
+    return a === 'bubble' || !!(ACTIONS[a] && ACTIONS[a].run);
+  }
+  // Which area answers a press at x? onTab: the press is on the tab bar. Unused areas lend their space to a neighbour.
+  function holdResolve(x, onTab){
+    var f = holdFill(), half = x < innerWidth / 2 ? 'left' : 'right', other = half === 'left' ? 'right' : 'left';
+    if (onTab){ if (holdUsed('tab')) return 'tab'; if (!f.tab) return null; }
+    if (holdUsed(half)) return half;
+    if (f[half] && holdUsed(other)) return other;
+    return null;
+  }
+  // Does holding this area do anything of its own right now? ('bubble' on the tab bar is the Beat Bubble's own gesture)
+  function holdRuns(zone){
+    if (!zone) return false;
+    var a = holdMap()[zone];
+    if (!a || a === 'none' || a === 'bubble') return false;
+    if (a === 'editlayout') return holdLayoutOn();
+    return !!(ACTIONS[a] && ACTIONS[a].run);
+  }
+  function runHold(zone){
+    if (!holdRuns(zone)) return;
+    var a = holdMap()[zone];
+    if (a === 'editlayout') startEdit(currentZoneOnScreen()); else runAction(a);
+  }
+  if (bar){
+    var tbT = 0, tbX = 0, tbY = 0, tbAte = 0;
+    bar.addEventListener('pointerdown', function(e){
+      clearTimeout(tbT); tbT = 0; tbAte = 0;
+      if (editing || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      var tz = holdResolve(e.clientX, true); if (!holdRuns(tz)) return;
+      tbX = e.clientX; tbY = e.clientY;
+      tbT = setTimeout(function(){
+        tbT = 0; if (editing) return;
+        tbAte = Date.now(); if (navigator.vibrate) try { navigator.vibrate(15); } catch(err){}
+        runHold(tz);
+      }, PPTouch.HOLD_MS);
+    });
+    bar.addEventListener('pointermove', function(e){ if (tbT && PPTouch.moved(tbX, tbY, e.clientX, e.clientY)){ clearTimeout(tbT); tbT = 0; } });
+    ['pointerup', 'pointercancel'].forEach(function(ev){ bar.addEventListener(ev, function(){ clearTimeout(tbT); tbT = 0; }); });
+    // the release after a hold must not also tap the tab under the finger (this runs before the tab bar's own click handler)
+    bar.addEventListener('click', function(e){ if (tbAte && Date.now() - tbAte < 1200){ tbAte = 0; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+    bar.addEventListener('contextmenu', function(e){ if (tbT || Date.now() - tbAte < 700) e.preventDefault(); });
+  }
   var BUILTIN_TABS = ['home','playlists','library','settings'];
   function tabsDefault(){ return BUILTIN_TABS.map(function(v){ return { id:v, type:'view', view:v }; }); }
   function tabList(){ return L.tabs || tabsDefault(); }
@@ -1016,23 +1078,149 @@
   // Anything with a press of its own is left alone, and so are the player and video, which have their own gestures.
   var SCREEN_HOLD_SKIP = 'button, a, input, select, textarea, label, summary, canvas, video, [contenteditable], [role="button"], [role="slider"], [tabindex], ' +
     '[draggable="true"], [data-act], [data-idx], [data-pw-act], [data-pw-hold], [data-pw-tap], .ph-card, .ph-row, .ph-trk, .pw-box, .settings-section summary, ' +
+    // Library rows, group tiles and "New on this phone" bundles start selecting on a hold of their own
+    '.track, .lib-group, .lib-group-head, .found-bundle, .found-item, ' +
     '#pl-tabbar, #pl-mini, #select-bar, #ph-select-bar, #bb-open, #pw-sheet, #pw-edbar, #ls-studio, .modal-overlay, .modal-open, [role="dialog"], [aria-modal="true"]';
   var scT = 0, scX = 0, scY = 0, scAte = 0;
   function scCancel(){ clearTimeout(scT); scT = 0; }
   document.addEventListener('pointerdown', function(e){
     scCancel(); scAte = 0;
     if (editing || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    var t = e.target, K = kit(); if (!t || !t.closest || !K || !K.on() || body.hasAttribute('data-pl-player') || t.closest(SCREEN_HOLD_SKIP)) return;
+    var t = e.target, K = kit(); if (!t || !t.closest || !K || !K.on() || body.hasAttribute('data-pl-player') || body.classList.contains('select-mode') || t.closest(SCREEN_HOLD_SKIP)) return;
     scX = e.clientX; scY = e.clientY;
+    var zone = holdResolve(scX, false);
+    if (!holdRuns(zone)) return;   // nothing is set for this side (or the layout hold is switched off): leave the press alone
     scT = setTimeout(function(){
-      scT = 0; if (editing || body.classList.contains('bb-open')) return;
+      scT = 0; if (editing || body.classList.contains('bb-open') || body.classList.contains('select-mode')) return;
       scAte = Date.now(); if (navigator.vibrate) try { navigator.vibrate(15); } catch(err){}
-      startEdit(currentZoneOnScreen());
+      runHold(zone);
     }, PPTouch.HOLD_MS);
   }, true);
   document.addEventListener('pointermove', function(e){ if (scT && PPTouch.moved(scX, scY, e.clientX, e.clientY)) scCancel(); }, true);
   ['pointerup', 'pointercancel', 'scroll'].forEach(function(ev){ document.addEventListener(ev, scCancel, true); });
   window.addEventListener('click', function(e){ if (scAte && Date.now() - scAte < 1500){ scAte = 0; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  // Settings > Appearance > Hold gestures
+  (function(){
+    var pane = document.getElementById('sidebar-pane-settings'); if (!pane || document.getElementById('hold-zones-section')) return;
+    var ZONES = [['tab', 'Hold the tab bar', 'The bar along the bottom.'], ['left', 'Hold the left side', 'An empty spot on the left half of a screen.'], ['right', 'Hold the right side', 'An empty spot on the right half of a screen.']];
+    function options(zone, cur){
+      var h = '<option value="none"' + (cur === 'none' ? ' selected' : '') + '>Nothing</option>';
+      if (zone === 'tab') h += '<option value="bubble"' + (cur === 'bubble' ? ' selected' : '') + '>Beat Bubble (when nothing is loaded)</option>';
+      Object.keys(ACTIONS).filter(function(a){ return ACTIONS[a].run && a !== 'page' && !ACTIONS[a].games; }).forEach(function(a){
+        h += '<option value="' + a + '"' + (cur === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>';
+      });
+      return h;
+    }
+    var sec = document.createElement('div'); sec.className = 'settings-section'; sec.id = 'hold-zones-section';
+    var html = '<div class="settings-section-label">Hold gestures</div>' +
+      '<div class="settings-row"><div class="settings-row-text"><div class="settings-row-title">Hold to edit the layout</div>' +
+      '<div class="settings-row-sub">Off: holding never opens the layout editor, even where it is chosen below. Edit layout in Customize still works.</div></div>' +
+      '<label class="settings-switch"><input type="checkbox" id="pp-hold-layout"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label></div>';
+    ZONES.forEach(function(z){
+      html += '<div class="settings-row" style="margin-top:12px;"><div class="settings-row-text"><div class="settings-row-title">' + z[1] + '</div>' +
+        '<div class="settings-row-sub">' + z[2] + '</div></div><select data-hold-zone="' + z[0] + '"></select></div>';
+    });
+    html += '<div class="settings-row" style="margin-top:12px;"><div class="settings-row-text"><div class="settings-row-title">Show hold areas</div>' +
+      '<div class="settings-row-sub">Outlines the three areas on the screen. Tap one there to choose what it does, or to let its neighbours use its space when it is set to Nothing.</div></div>' +
+      '<button type="button" id="pp-hold-show" class="settings-btn">Show</button></div>';
+    html += '<div class="settings-row" style="margin-top:12px;"><div class="settings-row-text"><div class="settings-row-sub">Holding a song or a bundle still starts selecting. Reset puts all three back to how they were.</div></div>' +
+      '<button type="button" id="pp-hold-reset" class="settings-btn">Reset</button></div>';
+    sec.innerHTML = html;
+    var anchor = document.getElementById('storage-section');
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(sec, anchor); else pane.appendChild(sec);
+    var sw = sec.querySelector('#pp-hold-layout');
+    function paint(){
+      var m = holdMap(); sw.checked = holdLayoutOn();
+      sec.querySelectorAll('select[data-hold-zone]').forEach(function(s){ s.innerHTML = options(s.dataset.holdZone, m[s.dataset.holdZone]); });
+    }
+    sw.addEventListener('change', function(){ try { localStorage.setItem(HOLD_LAYOUT_KEY, sw.checked ? '1' : '0'); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); } });
+    sec.addEventListener('change', function(e){
+      var s = e.target.closest && e.target.closest('select[data-hold-zone]'); if (!s) return;
+      var m = holdMap(); m[s.dataset.holdZone] = s.value; holdSave(m, holdFill());
+    });
+    sec.querySelector('#pp-hold-reset').addEventListener('click', function(){
+      try { localStorage.removeItem(HOLD_KEY); localStorage.removeItem(HOLD_LAYOUT_KEY); } catch(e){}
+      paint();
+    });
+    paint();
+
+    // ----- the outlines: where each hold area is, what it does, and tap one to change it -----
+    var ov = null, pick = null;
+    var NAMES = { tab: 'Tab bar', left: 'Left side', right: 'Right side' }, COL = { tab: '#b18cff', left: '#3ddc97', right: '#5bb4ff' };
+    function actLabel(a){
+      if (!a || a === 'none') return 'Nothing';
+      if (a === 'bubble') return 'Beat Bubble';
+      if (a === 'editlayout') return holdLayoutOn() ? 'Edit this layout' : 'Edit this layout (switched off)';
+      return ACTIONS[a] ? ACTIONS[a].label : a;
+    }
+    function areas(){
+      var W = innerWidth, H = innerHeight, r = bar && bar.getBoundingClientRect(), top = r && r.height > 8 ? r.top : H - 58;
+      var f = holdFill(), u = { tab: holdUsed('tab'), left: holdUsed('left'), right: holdUsed('right') };
+      var tabShared = !u.tab && f.tab && (u.left || u.right), sideH = tabShared ? H : top;
+      var nat = { tab: { x: 0, y: top, w: W, h: H - top }, left: { x: 0, y: 0, w: W / 2, h: top }, right: { x: W / 2, y: 0, w: W / 2, h: top } };
+      var eff = { tab: u.tab ? nat.tab : null, left: null, right: null };
+      var lAll = !u.right && f.right && u.left, rAll = !u.left && f.left && u.right;
+      if (u.left) eff.left = { x: 0, y: 0, w: lAll ? W : W / 2, h: sideH };
+      if (u.right) eff.right = { x: rAll ? 0 : W / 2, y: 0, w: rAll ? W : W / 2, h: sideH };
+      var who = {};   // for an unused area: who has its space now
+      if (!u.tab) who.tab = tabShared ? (u.left && u.right ? 'given to both sides' : u.left ? 'given to the left side' : 'given to the right side') : null;
+      if (!u.left) who.left = rAll ? 'given to the right side' : null;
+      if (!u.right) who.right = lAll ? 'given to the left side' : null;
+      return { nat: nat, eff: eff, used: u, who: who, W: W, H: H };
+    }
+    function box(r, col, dashed, fill){
+      return '<div style="position:fixed;left:' + r.x + 'px;top:' + r.y + 'px;width:' + r.w + 'px;height:' + r.h + 'px;box-sizing:border-box;pointer-events:none;border:2px ' +
+        (dashed ? 'dashed' : 'solid') + ' ' + col + ';background:' + (fill ? col + '22' : 'transparent') + ';border-radius:10px;"></div>';
+    }
+    function chip(z, a){
+      var r = a.nat[z], used = a.used[z], cur = holdMap()[z], sub = used ? actLabel(cur) : (a.who[z] ? 'Nothing · ' + a.who[z] : 'Nothing · stays empty');
+      var wd = Math.min(r.w - 16, 200), small = r.h < 100, ch = small ? 46 : 56;
+      return '<button type="button" data-chip="' + z + '" style="position:fixed;left:' + (r.x + r.w / 2 - wd / 2) + 'px;top:' + (r.y + r.h / 2 - ch / 2) + 'px;width:' + wd + 'px;height:' + ch + 'px;padding:' + (small ? '4px 8px' : '8px 10px') + ';overflow:hidden;' +
+        'pointer-events:auto;cursor:pointer;border-radius:12px;border:1.5px solid ' + COL[z] + ';background:rgba(14,16,20,.92);color:#fff;font:inherit;text-align:center;line-height:1.25;">' +
+        '<b style="display:block;font-size:13px;color:' + COL[z] + ';">' + NAMES[z] + '</b><span style="display:block;font-size:' + (small ? 11 : 12) + 'px;opacity:' + (used ? 1 : .7) + ';">' + esc(sub) + '</span></button>';
+    }
+    function sheet(z){
+      var cur = holdMap()[z], f = holdFill(), nb = z === 'tab' ? 'the sides' : z === 'left' ? 'the right side' : 'the left side';
+      return '<div data-sheet style="position:fixed;left:12px;right:12px;bottom:' + (areas().H - areas().nat.tab.y + 12) + 'px;pointer-events:auto;padding:14px;border-radius:16px;background:#14171c;border:1.5px solid ' + COL[z] + ';color:#fff;box-shadow:0 8px 30px rgba(0,0,0,.5);">' +
+        '<div style="font-weight:600;margin-bottom:8px;">Hold the ' + NAMES[z].toLowerCase() + '</div>' +
+        '<select data-pick style="width:100%;margin-bottom:10px;">' + options(z, cur) + '</select>' +
+        (cur === 'none' ? '<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px;"><input type="checkbox" data-fill ' + (f[z] ? 'checked' : '') + '> Let ' + nb + ' use this space</label>' : '') +
+        '<button type="button" data-sheet-done style="width:100%;padding:10px;border-radius:12px;border:1.5px solid #fff;background:transparent;color:#fff;font:inherit;font-weight:600;cursor:pointer;">Done</button></div>';
+    }
+    function render(){
+      if (!ov) return;
+      var a = areas(), h = '';
+      ['tab', 'left', 'right'].forEach(function(z){
+        if (a.eff[z]) h += box(a.eff[z], COL[z], false, true);
+        if (!a.eff[z] || a.eff[z] !== a.nat[z]) h += box(a.nat[z], COL[z], true, false);
+      });
+      h += '<div style="position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 54px);text-align:center;pointer-events:none;font-size:12px;color:#fff;text-shadow:0 1px 3px #000;padding:0 16px;">Tap an area to change what holding it does.<br>Buttons, rows and cards keep their own holds.</div>';
+      h += '<button type="button" data-ov-done style="position:fixed;right:10px;top:calc(env(safe-area-inset-top,0px) + 8px);pointer-events:auto;padding:8px 18px;border-radius:999px;border:1.5px solid #fff;background:#14171c;color:#fff;font:inherit;font-weight:600;cursor:pointer;">Done</button>';
+      ['tab', 'left', 'right'].forEach(function(z){ h += chip(z, a); });
+      if (pick) h += sheet(pick);
+      ov.innerHTML = h;
+    }
+    function closeOv(){ if (ov){ ov.remove(); ov = null; pick = null; window.removeEventListener('resize', render); } }
+    function openOv(){
+      if (ov) return;
+      ov = document.createElement('div'); ov.id = 'pp-hold-ov';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.45);font-family:inherit;';
+      ov.addEventListener('click', function(e){
+        var t = e.target; if (!t.closest) return;
+        if (t.closest('[data-ov-done]') || t.closest('[data-sheet-done]')){ if (t.closest('[data-sheet-done]')) { pick = null; render(); } else closeOv(); return; }
+        var c = t.closest('[data-chip]'); if (c){ pick = c.dataset.chip; render(); return; }
+        if (!t.closest('[data-sheet]')){ pick = null; render(); }
+      });
+      ov.addEventListener('change', function(e){
+        var m = holdMap(), f = holdFill();
+        if (e.target.matches('[data-pick]')){ m[pick] = e.target.value; holdSave(m, f); paint(); render(); }
+        else if (e.target.matches('[data-fill]')){ f[pick] = e.target.checked; holdSave(m, f); render(); }
+      });
+      document.body.appendChild(ov); window.addEventListener('resize', render); render();
+    }
+    window.__ppHoldAreas = openOv;
+    sec.querySelector('#pp-hold-show').addEventListener('click', openOv);
+  })();
   document.addEventListener('contextmenu', function(e){ if (scT || Date.now() - scAte < 700) e.preventDefault(); }, true);
   // Swiping between tabs (player-layout.js) goes through the tab bar as it is laid out: the built-in tabs and the
   // pages, in the bar's order. Tabs that run an action (the player, games, a button) are stepped over.

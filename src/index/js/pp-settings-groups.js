@@ -42,7 +42,7 @@
     if(id==='auto-scan-section')return 'lib';
     if(id==='leave-section')return 'play';
     if(id==='downloads-section')return 'dl';
-    if(id==='tab-headers-section')return 'look';
+    if(id==='tab-headers-section'||id==='hold-zones-section')return 'look';
     if(id==='storage-section'||id==='progress-section'||id==='update-section'||id==='errlog-section')return 'data';
     if(id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section')return 'look';
     return 'fun';

@@ -425,6 +425,7 @@
       tb.addEventListener('pointerdown', e => {
         clearTimeout(ht);
         if (document.body.classList.contains('pl-has-track') || !(BB() && BB().idleOpen && BB().idleOpen())) return;
+        if (window.__ppHoldTab && window.__ppHoldTab() !== 'bubble') return;   // Settings > Hold gestures gave the tab bar another job
         hx = e.clientX; hy = e.clientY;
         ht = setTimeout(() => { block = performance.now() + 600; bubble.show(); }, PPTouch.HOLD_MS);
       });
