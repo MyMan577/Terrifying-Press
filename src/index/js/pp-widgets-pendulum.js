@@ -1204,6 +1204,22 @@
       this.alarmTime(id, (m >= 600 ? '' : '0') + Math.floor(m / 60) + ':' + (m % 60 < 10 ? '0' : '') + (m % 60));
     },
     alarmAdd: function(){ var n = AL.length ? alNew() : alNew(); AL.push(n); alSave(); alPaint(); alAccessOnce(); return n.id; },
-    pomo: function(){ return { run:!!PO.run, ph:PO.ph, name:PO_NAME[PO.ph], paused:!PO.run && PO.left != null, round:PO.round, every:+PO.s.every || 4, today:poToday().n, goal:+PO.s.goal || 0, next:PO_NAME[poNext()] }; },
-    pomoDo: function(op){ if (PEND_OFF) return; poDo(op); }
+    pomo: function(){
+      var left = poLeft(), len = poLen(PO.ph), t = poToday(), week = 0;
+      for (var i = 6; i >= 0; i--){ var d = new Date(); d.setDate(d.getDate() - i); week += (PO.log[dayKey(d)] || { ms: 0 }).ms; }
+      return { run:!!PO.run, ph:PO.ph, name:PO_NAME[PO.ph], paused:!PO.run && PO.left != null, round:PO.round, every:+PO.s.every || 4, today:t.n, goal:+PO.s.goal || 0, next:PO_NAME[poNext()],
+        left:left, len:len, pct:Math.max(0, Math.min(100, (1 - left / len) * 100)), task:PO.task || '', streak:poStreak(), todayMs:t.ms, weekMs:week,
+        s:{ focus:+PO.s.focus, short:+PO.s.short, long:+PO.s.long, every:+PO.s.every, goal:+PO.s.goal, auto:!!PO.s.auto } };
+    },
+    pomoDo: function(op, v){ if (PEND_OFF) return; poDo(op, v); },
+    // change one Pomodoro setting (lengths in minutes, rounds before a long break, daily goal, auto-start)
+    pomoSet: function(k, v){
+      if (PEND_OFF || !{ focus:1, short:1, long:1, every:1, goal:1, auto:1 }[k]) return;
+      if (k === 'auto') PO.s.auto = !!v;
+      else { v = Math.round(+v); if (!isFinite(v)) return; PO.s[k] = k === 'goal' ? Math.max(0, Math.min(40, v)) : k === 'every' ? Math.max(1, Math.min(12, v)) : Math.max(1, Math.min(180, v)); }
+      poSave(); poPaint();
+    },
+    pomoTask: function(txt){ if (PEND_OFF) return; PO.task = String(txt || '').slice(0, 80); poSave(); poPaint(); },
+    // open Pendulum's own tab on its alarms or its Pomodoro
+    open: function(sec){ if (!PEND_OFF) pendGo(sec === 'pomo' ? 'pomo' : 'alarms'); }
   };

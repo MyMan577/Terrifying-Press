@@ -356,7 +356,15 @@
     fade: function(){ return get('fade') === 'on'; },
     morph: function(){ return get('morph') === 'on'; },
     haptics: function(){ return get('haptics') === 'on'; },
-    infoToggle: function(){ return infoToggle(); }, openPanel: function(id){ openPanel(id); }, infoPage: function(d, c){ return infoPage(d, c); }, infoFlip: function(c){ return flipSide(c ? +c.dataset.s || 0 : 0, 1); }, infoCellAt: function(x, y){ return cellAt(x, y); }, infoOwnsSwipe: function(){ return islOn() && (!infoHidden || kept()) && body.classList.contains('bb-info-on'); }, infoSwipeDown: function(){ return infoSwipeDown(); },
+    infoToggle: function(){ return infoToggle(); }, openPanel: function(id){ openPanel(id); }, infoPage: function(d, c){ return infoPage(d, c); }, infoFlip: function(c){ return flipSide(c ? +c.dataset.s || 0 : 0, 1); }, infoCellAt: function(x, y){ return cellAt(x, y); },
+    // Hold on one side of the info opens that side's card; hold on the middle (where a swipe up goes to Up next) is left to the Beat Bubble.
+    infoHold: function(x, y){
+      var slot = slotEl(); if (!slot || !shown.length) return false;
+      var r = slot.getBoundingClientRect(), f = r.width ? (x - r.left) / r.width : .5, pills = slot.querySelectorAll('.bbi-pill'), p;
+      if (pills.length > 1){ if (f > .4 && f < .6) return false; p = pills[f < .5 ? 0 : 1]; } else p = pills[0];
+      if (!p || !PTITLE[p.dataset.a]) return false;
+      buzz(); openPanel(p.dataset.a, p.dataset.s); return true;
+    }, infoOwnsSwipe: function(){ return islOn() && (!infoHidden || kept()) && body.classList.contains('bb-info-on'); }, infoSwipeDown: function(){ return infoSwipeDown(); },
     keepTick: function(){ if (kept() !== keptWas){ keptWas = kept(); islTick(); } }, sync: sync, extra: extra, attach: attach, idleOpen: function(){ return get('idle') === 'on'; },
     closed: function(){ if (tryBack){ tryBack = false; setTimeout(openSheet, 60); } }
   };
@@ -680,6 +688,10 @@
   function cellAt(x, y){
     var slot = slotEl(); if (!slot || !shown.length) return null;
     var pills = slot.querySelectorAll('.bbi-pill'), r = slot.getBoundingClientRect();
+    if (pills.length > 1 && r.width){   // two sides: the outer parts are the sides, the middle (the divider) is not a side, in the filled bar and the compact one
+      var horiz = getComputedStyle(slot).flexDirection === 'row';
+      if (horiz){ var fx = (x - r.left) / r.width; if (fx > .38 && fx < .62) return null; return pills[fx < .5 ? 0 : 1]; }
+    }
     if (getComputedStyle(slot).flexDirection === 'row'){
       var f = r.width ? (x - r.left) / r.width : .5; if (f > .38 && f < .62) return null;
       return pills[f < .5 ? 0 : Math.min(1, pills.length - 1)] || null;
@@ -748,6 +760,25 @@
     var sh = document.getElementById('shuffle-btn'), rp = document.getElementById('repeat-btn');
     return '<div class="bbx-row bbx-tr">' + pb('Previous', 'btn|prev-btn') + pb('Next', 'btn|next-btn') + pb('Shuffle', 'btn|shuffle-btn', sh && sh.classList.contains('active')) + pb('Repeat', 'btn|repeat-btn', rp && rp.classList.contains('active')) + '</div>';
   }
+  var calOff = 0;
+  function fmin(ms){ var m = Math.round(ms / 60000); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm'; }
+  function stat(label, v){ return '<div class="bbx-stat"><b>' + esc(v) + '</b><span>' + esc(label) + '</span></div>'; }
+  function step(label, op, val, big){ return '<div class="bbx-row"><span>' + esc(label) + '</span><div class="bbx-seg">' + pb(big ? '-' + big : '-1', op + '|-' + (big || 1)) + '<b class="bbx-n">' + esc(val) + '</b>' + pb(big ? '+' + big : '+1', op + '|' + (big || 1)) + '</div></div>'; }
+  function qlist(){
+    var Q = window.__ppQueue, A = window.__ppApi, ups = Q ? ((Q.state(8) || {}).up || []) : [];
+    return A ? ups.map(function(u, pos){ var t = A.tracks()[u.i]; return t ? { pos:pos, name:t.title || 'Untitled', by:t.artist || '', pick:u.k != null } : null; }).filter(Boolean) : [];
+  }
+  function calHTML(){
+    var n = new Date(), d = new Date(n.getFullYear(), n.getMonth() + calOff, 1), mo = d.getMonth(), yr = d.getFullYear(), first = d.getDay(), days = new Date(yr, mo + 1, 0).getDate(), h = '';
+    var names = ['S','M','T','W','T','F','S'].map(function(x){ return '<i class="h">' + x + '</i>'; }).join('');
+    for (var i = 0; i < first; i++) names += '<i></i>';
+    for (var k = 1; k <= days; k++) names += '<i' + (calOff === 0 && k === n.getDate() ? ' class="t"' : '') + '>' + k + '</i>';
+    var title = ''; try { title = d.toLocaleDateString([], { month:'long', year:'numeric' }); } catch(e){}
+    var doy = Math.floor((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(n.getFullYear(), 0, 0)) / 864e5), left = (new Date(n.getFullYear(), 11, 31).getTime() - new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()) / 864e5;
+    return '<div class="bbx-row bbx-calh">' + pb('Prev', 'cal|-1') + '<b>' + esc(title) + '</b>' + pb('Next', 'cal|1') + '</div><div class="bbx-cal">' + names + '</div>' +
+      '<div class="bbx-stats">' + stat('day of the year', String(doy)) + stat('days left this year', String(Math.round(left))) + '</div>' + (calOff ? '<div class="bbx-row">' + pb('Back to this month', 'cal|0') + '</div>' : '');
+  }
+  function quick(){ return '<div class="bbx-row bbx-q">' + pb('Focus now', 'qk|focus') + pb('Sleep 30m', 'qk|sleep') + pb('New alarm', 'al|add') + '</div>'; }
   function ctlHTML(id){
     var P = window.ppPend, h = '';
     if (id === 'alarm'){
@@ -755,18 +786,26 @@
       var als = P.alarms();
       if (!als.length) h += '<p class="bbx-note">No alarms yet.</p>';
       als.slice(0, 6).forEach(function(a){
-        var q = a.time.split(':'), t = pad2(+q[0] || 0) + ':' + pad2(+q[1] || 0);
-        h += '<div class="bbx-al' + (a.on ? '' : ' off') + '"><input type="time" value="' + t + '" data-bbx-time="' + a.id + '" aria-label="Alarm time"><span class="bbx-aln">' + esc(a.label || a.days) + '</span>' +
-          pb('−5', 'al|shift|' + a.id + '|-5') + pb('+5', 'al|shift|' + a.id + '|5') + pb(a.on ? 'On' : 'Off', 'al|tog|' + a.id, a.on) + '</div>';
+        var q = a.time.split(':'), t = pad2(+q[0] || 0) + ':' + pad2(+q[1] || 0), rin = a.on && a.at ? 'rings in ' + fmin(a.at - Date.now()) : 'off';
+        h += '<div class="bbx-al' + (a.on ? '' : ' off') + '"><input type="time" value="' + t + '" data-bbx-time="' + a.id + '" aria-label="Alarm time"><span class="bbx-aln">' + esc((a.label || a.days) + ' · ' + rin) + '</span>' +
+          pb('-1h', 'al|shift|' + a.id + '|-60') + pb('-5', 'al|shift|' + a.id + '|-5') + pb('+5', 'al|shift|' + a.id + '|5') + pb('+1h', 'al|shift|' + a.id + '|60') + pb(a.on ? 'On' : 'Off', 'al|tog|' + a.id, a.on) + '</div>';
       });
       if (als.length > 6) h += '<p class="bbx-note">+ ' + (als.length - 6) + ' more in the Pendulum tab.</p>';
-      return h + '<div class="bbx-row">' + pb('+ New alarm', 'al|add') + '</div>';
+      return h + '<div class="bbx-row">' + pb('+ New alarm', 'al|add') + pb('Open alarms', 'op|alarms') + pb('Start focus', 'qk|focus') + '</div>';
     }
     if (id === 'pomo'){
       if (!P || P.off) return '<p class="bbx-note">The Pomodoro is switched off in Lite mode.</p>';
-      var q2 = P.pomo();
-      return '<p class="bbx-note">' + esc(q2.name) + ' · round ' + (q2.round % q2.every + 1) + ' of ' + q2.every + ' · ' + q2.today + (q2.goal ? ' of ' + q2.goal : '') + ' done today · next: ' + esc(q2.next.toLowerCase()) + '</p>' +
-        '<div class="bbx-row">' + pb(q2.run ? 'Pause' : q2.paused ? 'Carry on' : 'Start', 'po|go', true) + pb('Skip', 'po|skip') + pb('Reset', 'po|reset') + '</div>';
+      var q2 = P.pomo(), s = q2.s, dots = '';
+      for (var r = 0; r < q2.every; r++) dots += '<i' + (r < q2.round % q2.every + (q2.ph === 'focus' ? 0 : 0) ? ' class="on"' : '') + '></i>';
+      return '<div class="bbx-big" data-lv="pomoT"></div><div class="bbx-prog"><i data-lv="pomoP"></i></div>' +
+        '<div class="bbx-dots" aria-label="Round">' + dots + '<span>' + esc(q2.name) + ', round ' + (q2.round % q2.every + 1) + ' of ' + q2.every + ', then ' + esc(q2.next.toLowerCase()) + '</span></div>' +
+        '<div class="bbx-row">' + [['focus', 'Focus'], ['short', 'Short break'], ['long', 'Long break']].map(function(x){ return pb(x[1], 'po|phase|' + x[0], q2.ph === x[0], q2.run ? 'dis' : ''); }).join('') + '</div>' +
+        '<div class="bbx-row">' + pb(q2.run ? 'Pause' : q2.paused ? 'Carry on' : 'Start', 'po|go', true) + pb('Skip', 'po|skip') + pb('Reset', 'po|reset') + pb('Restart cycle', 'po|cycle') + '</div>' +
+        '<div class="bbx-row"><span>Working on</span><input type="text" maxlength="80" value="' + esc(q2.task) + '" placeholder="What are you focusing on?" data-bbx-task="1" aria-label="Task"></div>' +
+        '<div class="bbx-stats">' + stat('today', q2.today + (q2.goal ? ' / ' + q2.goal : '')) + stat('focused today', fmin(q2.todayMs)) + stat('this week', fmin(q2.weekMs)) + stat('day streak', String(q2.streak)) + '</div>' +
+        step('Focus (min)', 'ps|focus', s.focus, 5) + step('Short break (min)', 'ps|short', s.short) + step('Long break (min)', 'ps|long', s.long, 5) + step('Long break after', 'ps|every', s.every + ' rounds') + step('Daily goal', 'ps|goal', s.goal || 'none') +
+        '<div class="bbx-row"><span>Start next round by itself</span><div class="bbx-seg">' + pb('On', 'pa|1', s.auto) + pb('Off', 'pa|0', !s.auto) + '</div></div>' +
+        '<div class="bbx-row">' + pb('Open Pomodoro tab', 'op|pomo') + '</div>';
     }
     if (id === 'sleep'){
       var on = sleepText() !== 'Sleep off';
@@ -776,23 +815,38 @@
         '<div class="bbx-row"><span>Stop at</span><input type="time" data-bbx-at="1" aria-label="Stop at this time">' + pb('Set', 'sl|at', true) + '</div>';
       return h;
     }
-    if (id === 'clock') return pseg('Format', 'clock24') + pseg('Seconds', 'secs');
-    if (id === 'timeleft' || id === 'pos')
-      return '<input type="range" class="bbx-rng" data-live="seek" min="0" max="100" step="1" aria-label="Position in the song"><div class="bbx-row">' + pb('−30s', 'sk|-30') + pb('−10s', 'sk|-10') + pb('+10s', 'sk|10') + pb('+30s', 'sk|30') + '</div>';
-    if (id === 'upnext' || id === 'qpos'){
-      var Q = window.__ppQueue, A = window.__ppApi, ups = Q ? ((Q.state(3) || {}).up || []) : [];
-      var names = A ? ups.map(function(u){ return A.tracks()[u.i]; }).filter(Boolean).map(function(t){ return t.title || 'Untitled'; }) : [];
-      return (names.length ? '<ol class="bbx-list">' + names.map(function(n){ return '<li>' + esc(n) + '</li>'; }).join('') + '</ol>' : '<p class="bbx-note">Nothing up next.</p>') + transport();
+    if (id === 'clock') return '<div class="bbx-big">' + esc(clockText()) + '</div>' + pseg('Format', 'clock24') + pseg('Seconds', 'secs') + '<div class="bbx-stats">' + stat('next alarm', alarmText()) + stat('sleep timer', sleepText()) + '</div>' + quick();
+    if (id === 'date') return calHTML() + quick();
+    if (id === 'timeleft' || id === 'pos'){
+      var sp = seekPos(), rp = document.getElementById('repeat-btn');
+      return '<input type="range" class="bbx-rng" data-live="seek" min="0" max="100" step="1" aria-label="Position in the song"><div class="bbx-row">' + pb('-30s', 'sk|-30') + pb('-10s', 'sk|-10') + pb('Restart', 'sk|start') + pb('+10s', 'sk|10') + pb('+30s', 'sk|30') + '</div>' +
+        '<div class="bbx-row">' + [0, 25, 50, 75].map(function(x){ return pb(x + '%', 'sk|pct|' + x); }).join('') + '</div>' +
+        (sp ? '<div class="bbx-stats">' + stat('elapsed', mss(sp.v)) + stat('left', mss(sp.mx - sp.v)) + stat('length', mss(sp.mx)) + '</div>' : '') +
+        '<div class="bbx-row">' + pb('Previous', 'btn|prev-btn') + pb('Next', 'btn|next-btn') + pb('Repeat', 'btn|repeat-btn', rp && rp.classList.contains('active')) + '</div>';
     }
-    if (id === 'lyric') return pseg('Size', 'lysz') + pseg('Weight', 'lyw') + pseg('Lines', 'lyr') + pseg('On the player', 'lyo');
+    if (id === 'upnext' || id === 'qpos'){
+      var L = qlist(), A2 = window.__ppApi, n = A2 ? A2.tracks().length : 0, ci = A2 ? A2.currentIndex() : -1;
+      return (ci >= 0 ? '<p class="bbx-note">Song ' + (ci + 1) + ' of ' + n + '. Tap a song to jump to it.</p>' : '') +
+        (L.length ? '<div class="bbx-qs">' + L.slice(0, 8).map(function(x){ return '<button type="button" class="bbx-qi" data-bbx="qj|' + x.pos + '"><b>' + (x.pos + 1) + '</b><span>' + esc(x.name) + (x.by ? '<small>' + esc(x.by) + '</small>' : '') + '</span>' + (x.pick ? '<em>Added by you</em>' : '') + '</button>'; }).join('') + '</div>' : '<p class="bbx-note">Nothing up next.</p>') +
+        transport() + '<div class="bbx-row">' + pb('Open the queue', 'qk|queue') + '</div>';
+    }
+    if (id === 'lyric') return '<div class="bbx-ly"><b data-lv="lyc"></b><span data-lv="lyn"></span></div>' + pseg('Size', 'lysz') + pseg('Weight', 'lyw') + pseg('Lines', 'lyr') + pseg('On the player', 'lyo');
     if (id === 'speed'){
       var sl = document.getElementById('speed-slider'), cur = sl ? +sl.value : 1;
-      return '<div class="bbx-row">' + [0.75, 1, 1.25, 1.5, 2].map(function(v){ return pb(v + 'x', 'sp|' + v, Math.abs(cur - v) < 0.01); }).join('') + '</div>';
+      return '<div class="bbx-big">' + (Math.round(cur * 100) / 100) + 'x</div><div class="bbx-grid">' + [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3].map(function(v){ return pb(v + 'x', 'sp|' + v, Math.abs(cur - v) < 0.01); }).join('') + '</div>' +
+        '<div class="bbx-row">' + pb('-0.05', 'sp|d|-0.05') + pb('-0.25', 'sp|d|-0.25') + pb('Reset 1x', 'sp|1') + pb('+0.25', 'sp|d|0.25') + pb('+0.05', 'sp|d|0.05') + '</div>';
     }
-    if (id === 'vol') return '<input type="range" class="bbx-rng" data-live="vol" min="0" max="100" step="1" aria-label="Volume"><div class="bbx-row">' + pb('−10', 'vo|-10') + pb('Mute', 'vo|mute') + pb('+10', 'vo|10') + '</div>';
-    if (id === 'battery') return '<p class="bbx-note">Shown from the phone. It keeps updating while this is open.</p>';
-    if (id === 'date') return '<p class="bbx-note">' + esc((function(){ try { return new Date().toLocaleDateString([], { weekday:'long', year:'numeric', month:'long', day:'numeric' }); } catch(e){ return ''; } })()) + '</p>';
-    if (id === 'job') return '<p class="bbx-note">These run in the background. Leave this open or close it; they keep going.</p>';
+    if (id === 'vol') return '<input type="range" class="bbx-rng" data-live="vol" min="0" max="100" step="1" aria-label="Volume"><div class="bbx-row">' + [0, 25, 50, 75, 100].map(function(x){ return pb(x + '%', 'vo|set|' + x); }).join('') + '</div><div class="bbx-row">' + pb('-10', 'vo|-10') + pb('Mute', 'vo|mute') + pb('+10', 'vo|10') + '</div>';
+    if (id === 'battery'){
+      if (!batt) return '<p class="bbx-note">The phone does not share its battery here.</p>';
+      var lv = Math.round(batt.level * 100), ft = batt.charging ? batt.chargingTime : batt.dischargingTime;
+      return '<div class="bbx-big">' + lv + '%</div><div class="bbx-prog"><i style="width:' + lv + '%"></i></div><div class="bbx-stats">' + stat('state', batt.charging ? 'Charging' : 'On battery') + stat(batt.charging ? 'until full' : 'time left', isFinite(ft) && ft > 0 ? fmin(ft * 1000) : 'Working it out') + '</div>' +
+        '<p class="bbx-note">It keeps updating while this is open.</p>';
+    }
+    if (id === 'job'){
+      var ks = Object.keys(JOBS);
+      return ks.length ? ks.map(function(k){ var j = JOBS[k], pc = j.pct != null ? Math.round(j.pct) : null; return '<div class="bbx-job"><div><b>' + esc(j.label) + '</b><span>' + (pc != null ? pc + '%' : esc(j.text || 'Working')) + '</span></div>' + (pc != null ? '<div class="bbx-prog"><i style="width:' + pc + '%"></i></div>' : '') + (j.text && pc != null ? '<small>' + esc(j.text) + '</small>' : '') + '</div>'; }).join('') + '<p class="bbx-note">These run in the background. Leave this open or close it; they keep going.</p>' : '<p class="bbx-note">Nothing running.</p>';
+    }
     return '';
   }
   function panelRootEl(){
@@ -806,7 +860,17 @@
       try {
         if (a[0] === 'close') closePanel();
         else if (a[0] === 'al' && P){ if (a[1] === 'tog') P.alarmToggle(a[2]); else if (a[1] === 'shift') P.alarmShift(a[2], +a[3]); else if (a[1] === 'add'){ P.alarmAdd(); toast('New alarm added at 07:30. Set its time here.'); } }
-        else if (a[0] === 'po' && P) P.pomoDo(a[1] === 'go' ? 'go' : a[1]);
+        else if (a[0] === 'po' && P){ if (a[1] === 'phase' && P.pomo().run) toast('Pause first to change the phase.'); else P.pomoDo(a[1], a[2]); }
+        else if (a[0] === 'ps' && P){ var pm = P.pomo(); P.pomoSet(a[1], (pm.s[a[1]] || 0) + (+a[2])); }
+        else if (a[0] === 'pa' && P) P.pomoSet('auto', a[1] === '1');
+        else if (a[0] === 'op' && P){ closePanel(); P.open(a[1]); }
+        else if (a[0] === 'cal') calOff = a[1] === '0' ? 0 : calOff + (+a[1]);
+        else if (a[0] === 'qj'){ var QQ = window.__ppQueue; if (QQ && QQ.jumpAt) QQ.jumpAt(+a[1]); }
+        else if (a[0] === 'qk'){
+          if (a[1] === 'focus' && P){ var pq = P.pomo(); if (pq.ph !== 'focus' && !pq.run) P.pomoDo('phase', 'focus'); if (!pq.run) P.pomoDo('go'); toast('Focus started.'); }
+          else if (a[1] === 'sleep'){ var d3 = document.getElementById('sleep-dropdown'), b3 = d3 && d3.querySelector('[data-sleep="30"]'); if (b3) b3.click(); }
+          else if (a[1] === 'queue'){ var GQ = window.__ppApi && window.__ppApi.gestureActions ? window.__ppApi.gestureActions() : null; closePanel(); if (GQ && GQ.openQueue) GQ.openQueue.run(); }
+        }
         else if (a[0] === 'sl'){
           var dd = document.getElementById('sleep-dropdown'), btn = null;
           if (a[1] === 'ext') btn = dd && dd.querySelector('[data-ext="' + a[2] + '"]');
@@ -815,9 +879,9 @@
           else btn = dd && dd.querySelector('[data-sleep="' + a[1] + '"]');
           if (btn) btn.click();
         }
-        else if (a[0] === 'sk'){ var r = g('seek'); if (r){ var mx = +r.max || 0; r.value = Math.max(0, Math.min(mx, (+r.value || 0) + (+a[1]))); r.dispatchEvent(new Event('input', { bubbles:true })); r.dispatchEvent(new Event('change', { bubbles:true })); } }
-        else if (a[0] === 'sp'){ var sl = g('speed-slider'); if (sl){ sl.value = a[1]; sl.dispatchEvent(new Event('input', { bubbles:true })); sl.dispatchEvent(new Event('change', { bubbles:true })); } }
-        else if (a[0] === 'vo'){ var vr = g('volume'); if (vr){ if (a[1] === 'mute'){ var GA = window.__ppApi && window.__ppApi.gestureActions ? window.__ppApi.gestureActions() : null; if (GA && GA.mute) GA.mute.run(); } else { vr.value = Math.max(0, Math.min(100, (+vr.value || 0) + (+a[1]))); vr.dispatchEvent(new Event('input', { bubbles:true })); } } }
+        else if (a[0] === 'sk'){ var r = g('seek'); if (r){ var mx = +r.max || 0; r.value = a[1] === 'start' ? 0 : a[1] === 'pct' ? mx * (+a[2]) / 100 : Math.max(0, Math.min(mx, (+r.value || 0) + (+a[1]))); r.dispatchEvent(new Event('input', { bubbles:true })); r.dispatchEvent(new Event('change', { bubbles:true })); } }
+        else if (a[0] === 'sp'){ var sl = g('speed-slider'); if (sl){ sl.value = a[1] === 'd' ? Math.max(+sl.min || 0.25, Math.min(+sl.max || 4, (+sl.value || 1) + (+a[2]))).toFixed(2) : a[1]; sl.dispatchEvent(new Event('input', { bubbles:true })); sl.dispatchEvent(new Event('change', { bubbles:true })); } }
+        else if (a[0] === 'vo'){ var vr = g('volume'); if (vr){ if (a[1] === 'set'){ vr.value = a[2]; vr.dispatchEvent(new Event('input', { bubbles:true })); } else if (a[1] === 'mute'){ var GA = window.__ppApi && window.__ppApi.gestureActions ? window.__ppApi.gestureActions() : null; if (GA && GA.mute) GA.mute.run(); } else { vr.value = Math.max(0, Math.min(100, (+vr.value || 0) + (+a[1]))); vr.dispatchEvent(new Event('input', { bubbles:true })); } } }
         else if (a[0] === 'go'){ pin(panelSide, a[1]); openPanel(a[1], panelSide); islTick(); }   // jump straight to another piece of info
         else if (a[0] === 'btn'){ var rb = g(a[1]); if (rb) rb.click(); }
         else if (a[0] === 'set'){ set(a[1], a[2]); save(); apply(); }
@@ -825,7 +889,7 @@
       setTimeout(function(){ islTick(); panelTick(true); }, 60);
     });
     panelRoot.addEventListener('change', function(e){
-      var t = e.target, P = window.ppPend; if (t.dataset && t.dataset.bbxTime && P){ P.alarmTime(t.dataset.bbxTime, t.value); setTimeout(function(){ islTick(); panelTick(true); }, 60); }
+      var t = e.target, P = window.ppPend; if (t.dataset && t.dataset.bbxTask && P){ P.pomoTask(t.value); return; } if (t.dataset && t.dataset.bbxTime && P){ P.alarmTime(t.dataset.bbxTime, t.value); setTimeout(function(){ islTick(); panelTick(true); }, 60); }
     });
     panelRoot.addEventListener('input', function(e){
       var t = e.target, live = t.dataset && t.dataset.live; if (!live) return;
@@ -864,6 +928,12 @@
     var ctl = el.querySelector('.bbx-ctl'), focus = document.activeElement && ctl.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'range';
     var html = ctlHTML(panelId);
     if ((html !== panelCtl || force === true && !focus) && !focus){ if (html !== panelCtl){ panelCtl = html; ctl.innerHTML = html; } }
+    ctl.querySelectorAll('[data-lv]').forEach(function(x){
+      var k = x.dataset.lv, v = '', Pp = window.ppPend;
+      if (k === 'pomoT' || k === 'pomoP'){ var pm = Pp && !Pp.off ? Pp.pomo() : null; if (!pm) return; if (k === 'pomoT') v = mmss(pm.left); else { if (x.style.width !== pm.pct.toFixed(1) + '%') x.style.width = pm.pct.toFixed(1) + '%'; return; } }
+      else if (k === 'lyc' || k === 'lyn'){ var Ly = window.__ppLyrics && window.__ppLyrics.now ? window.__ppLyrics.now() : null; v = (Ly && (k === 'lyc' ? Ly.cur : Ly.next)) || (k === 'lyc' ? 'No lyric right now' : ''); }
+      if (x.textContent !== v) x.textContent = v;
+    });
     ctl.querySelectorAll('[data-live]').forEach(function(r){
       if (r._d) return;
       if (r.dataset.live === 'seek'){ var sp = seekPos(); if (sp){ r.max = sp.mx; r.value = sp.v; } }

@@ -454,7 +454,7 @@
     mini.addEventListener('pointerdown', e => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       held = false; clearTimeout(holdT);
-      if (!e.target.closest('button')) holdT = setTimeout(() => { if (down && !locked){ held = true; bubble.show(); } }, PPTouch.HOLD_MS);
+      if (!e.target.closest('button')) holdT = setTimeout(() => { if (down && !locked){ held = true; if (!(onInfo && window.ppBB.infoHold && window.ppBB.infoHold(sx, sy))) bubble.show(); } }, PPTouch.HOLD_MS);
       onInfo = !!(e.target.closest('#pl-mini-info') && window.ppBB && window.ppBB.infoOwnsSwipe && window.ppBB.infoOwnsSwipe()); infoSwipe = 0; infoCell = onInfo && window.ppBB.infoCellAt ? window.ppBB.infoCellAt(e.clientX, e.clientY) : null;   // a sideways swipe that starts on the info shows other info; the finger's side is remembered for a swipe up
       down = true; locked = false; sx = e.clientX; sy = e.clientY; trail = [[performance.now(), e.clientX, e.clientY]];
     });
@@ -519,16 +519,16 @@
       const far = side ? Math.abs(dx) > mini.offsetWidth * 0.33 : dy > 55;
       const flick = side ? Math.abs(vx) > PPTouch.FLICK && Math.sign(vx) === Math.sign(dx) && Math.abs(dx) > 24 : vy > PPTouch.FLICK && dy > 18;
       const QB = window.__ppQueueBoard;
-      if (!side && document.body.classList.contains('pl-info-face') && (dy < -34 || (vy < -PPTouch.FLICK && dy < -16))){
-        mini.style.transition = 'none'; mini.style.transform = ''; mini.style.opacity = '';
-        requestAnimationFrame(() => { mini.style.transition = ''; });
-        document.body.classList.remove('pl-info-face'); return;
-      }
       // Swipe up on one side of the info flips just that side to something else that has something to show. Anywhere else (the middle, the song), and when that side has nothing else to show, it goes to Up next as before.
       if (cell && !side && (dy < -34 || (vy < -PPTouch.FLICK && dy < -16)) && window.ppBB.infoFlip(cell)){
         mini.style.transition = 'none'; mini.style.transform = ''; mini.style.opacity = '';
         requestAnimationFrame(() => { mini.style.transition = ''; });
         return;
+      }
+      if (!side && document.body.classList.contains('pl-info-face') && (dy < -34 || (vy < -PPTouch.FLICK && dy < -16))){
+        mini.style.transition = 'none'; mini.style.transform = ''; mini.style.opacity = '';
+        requestAnimationFrame(() => { mini.style.transition = ''; });
+        document.body.classList.remove('pl-info-face'); return;
       }
       // Swipe up: flip over to Up next, or back to the player when already flipped. Swipe down on the flipped side flips back too.
       if (QB && !side && (dy < -34 || (vy < -PPTouch.FLICK && dy < -16))){
