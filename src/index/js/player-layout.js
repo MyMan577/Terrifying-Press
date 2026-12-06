@@ -33,15 +33,7 @@
   let miniDismissed = null;
   let bbKeep = false;   // nothing loaded, but the mini-player stays after the Beat Bubble (its studio toggle is on)
   const bbToggle = () => !!(window.ppBB && window.ppBB.idleOpen && window.ppBB.idleOpen());
-  let bbStyled = false;
-  // The mini-player's layout rules also have to cover the kept one: add its class to them, once.
-  function bbStyle(rules){
-    Array.from(rules || []).forEach(r => {
-      if (r.selectorText && r.selectorText.includes('.pl-info-only)')) r.selectorText = r.selectorText.replace(/\.pl-info-only\)/g, '.pl-info-only, .pl-bb-keep)');
-      if (r.cssRules) bbStyle(r.cssRules);
-    });
-  }
-  function bbBringBack(){ if (!bbToggle()) return; if (!bbStyled){ bbStyled = true; Array.from(document.styleSheets).forEach(x => { try { bbStyle(x.cssRules); } catch(e){} }); } bbKeep = true; miniDismissed = null; syncMini(); }
+  function bbBringBack(){ if (!bbToggle()) return; bbKeep = true; miniDismissed = null; syncMini(); }
   const miniKey = () => (npTitle.textContent || '').trim() + '\u0001' + (npArtist.textContent || '').trim();
   function syncMini(){
     const title = (npTitle.textContent || '').trim();
@@ -49,8 +41,9 @@
     body.classList.toggle('pl-has-track', !!title && title !== 'No track selected' && miniKey() !== miniDismissed);
     const idle = bbKeep && bbToggle() && (!title || title === 'No track selected');
     document.body.classList.toggle('pl-bb-keep', idle);
-    miniTitle.textContent = idle ? 'Nothing playing' : title;
-    miniArtist.textContent = idle || artist === '-' ? '' : artist;
+    if (window.ppBB && window.ppBB.keepTick) window.ppBB.keepTick();
+    miniTitle.textContent = title;
+    miniArtist.textContent = artist === '-' ? '' : artist;
     const playing = playBtn.getAttribute('aria-label') === 'Pause';
     miniPlay.innerHTML = playing ? PAUSE : PLAY;
     miniPlay.setAttribute('aria-label', playing ? 'Pause' : 'Play');
@@ -287,7 +280,7 @@
   const bbEase = out => (BB() && BB().ease(out)) || (out ? BB_OUT : BB_IN);
   const bbCalm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches) || !Element.prototype.animate || !!(BB() && BB().off());
   function bbMiniBox(){
-    if (!document.body.matches('.pl-has-track, .pl-bb-keep') || getComputedStyle(mini).display === 'none') return null;
+    if (!document.body.matches('.pl-has-track, .pl-info-only') || getComputedStyle(mini).display === 'none') return null;
     const r = mini.getBoundingClientRect(); if (!r.width || !r.height) return null;
     return { l:r.left, r:document.documentElement.clientWidth - r.right, b:document.documentElement.clientHeight - r.bottom, w:r.width, h:r.height, rad:getComputedStyle(mini).borderTopLeftRadius };
   }

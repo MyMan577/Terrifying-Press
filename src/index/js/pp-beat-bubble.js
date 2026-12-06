@@ -356,8 +356,8 @@
     fade: function(){ return get('fade') === 'on'; },
     morph: function(){ return get('morph') === 'on'; },
     haptics: function(){ return get('haptics') === 'on'; },
-    infoToggle: function(){ return infoToggle(); }, openPanel: function(id){ openPanel(id); }, infoPage: function(d, c){ return infoPage(d, c); }, infoFlip: function(c){ return flipSide(c ? +c.dataset.s || 0 : 0, 1); }, infoCellAt: function(x, y){ return cellAt(x, y); }, infoOwnsSwipe: function(){ return get('island') === 'on' && !infoHidden && body.classList.contains('bb-info-on'); }, infoSwipeDown: function(){ return infoSwipeDown(); },
-    sync: sync, extra: extra, attach: attach, idleOpen: function(){ return get('idle') === 'on'; },
+    infoToggle: function(){ return infoToggle(); }, openPanel: function(id){ openPanel(id); }, infoPage: function(d, c){ return infoPage(d, c); }, infoFlip: function(c){ return flipSide(c ? +c.dataset.s || 0 : 0, 1); }, infoCellAt: function(x, y){ return cellAt(x, y); }, infoOwnsSwipe: function(){ return islOn() && (!infoHidden || kept()) && body.classList.contains('bb-info-on'); }, infoSwipeDown: function(){ return infoSwipeDown(); },
+    keepTick: function(){ if (kept() !== keptWas){ keptWas = kept(); islTick(); } }, sync: sync, extra: extra, attach: attach, idleOpen: function(){ return get('idle') === 'on'; },
     closed: function(){ if (tryBack){ tryBack = false; setTimeout(openSheet, 60); } }
   };
   window.ppBB = API;
@@ -534,6 +534,10 @@
   // timer, the music. Two at once split into two bubbles. Other code can add a job: ppBBActivity.set('id', { label, pct, text }).
   var JOBS = {}, islPrev = '', islTimer = 0, infoHidden = !!S.ihide;
   var manual = [null, null], shown = [], curPool = [], flipDir = [0, 0];   // what each side was flipped to, what shows, what could show
+  // Nothing loaded and the mini player kept after the Beat Bubble: it is the two-sided info, whatever the info settings say.
+  var keptWas = false;
+  function kept(){ return body.classList.contains('pl-bb-keep'); }
+  function islOn(){ return kept() || get('island') === 'on'; }
   function setInfoHidden(v){ infoHidden = !!v; if (v) S.ihide = 1; else delete S.ihide; save(); islTick(); }
   function infoToggle(){
     if (get('island') !== 'on'){ toast('Turn on Info bubbles first (Customize > Beat Bubble > Info bubbles).'); return false; }
@@ -541,7 +545,7 @@
   }
   // The plain swipe down on the mini player: hides the info while it is showing; with nothing to hide it is left alone (it pauses and dismisses, as before).
   function infoSwipeDown(){
-    if (get('island') !== 'on' || infoHidden || !body.classList.contains('bb-info-on')) return false;
+    if (kept() || get('island') !== 'on' || infoHidden || !body.classList.contains('bb-info-on')) return false;
     setInfoHidden(true); toast('Info hidden. Bring it back with a gesture, or when something new starts.'); return true;
   }
   window.ppBBActivity = {
@@ -665,7 +669,7 @@
     return curPool.filter(function(a){ return a.id !== other; }).map(function(a){ return a.id; });
   }
   function flipSide(s, dir){
-    if (get('island') !== 'on' || infoHidden || !curPool.length) return false;
+    if (!islOn() || (infoHidden && !kept()) || !curPool.length) return false;
     var alts = altIds(s), i = alts.indexOf(shown[s]); if (alts.length < 2 || i < 0) return false;   // nothing else to show: not a flip
     if (shown.length > 1) manual[1 - s] = shown[1 - s];   // the other side stays exactly as it is
     manual[s] = alts[(i + (dir < 0 ? -1 : 1) + alts.length) % alts.length]; flipDir[s] = dir < 0 ? -1 : 1;
@@ -684,7 +688,7 @@
   }
   function islTick(){
     var slot = slotEl();
-    if (get('island') !== 'on' || !slot){
+    if (!islOn() || !slot){
       if (slot && slot.firstChild){ slot.textContent = ''; slot.className = ''; slot.removeAttribute('data-n'); }
       body.classList.remove('bb-info-on', 'pl-info-only'); clearInterval(islTimer); islTimer = 0; closePanel(); return;
     }
@@ -703,8 +707,12 @@
       if (evs && evs.split(',').some(function(x){ return was.indexOf(x) < 0; })){ manual = [null, null]; if (infoHidden){ infoHidden = false; delete S.ihide; save(); } }
       islPrev = evs;
     }
-    if (infoHidden) acts = [];
-    var pick = pickSides(acts, get('split') === 'split' ? 2 : 1);
+    if (kept()) ['clock','date','battery'].forEach(function(id){
+      if (acts.length >= 2 && id !== 'clock') return; if (acts.some(function(a){ return a.id === id; })) return;
+      var a = actNow(id); if (a){ a.id = id; acts.push(a); }
+    });
+    if (infoHidden && !kept()) acts = [];
+    var pick = pickSides(acts, kept() || get('split') === 'split' ? 2 : 1);
     curPool = acts; shown = pick.map(function(a){ return a.id; });
     var keep = {};
     pick.forEach(function(a, s){
@@ -723,7 +731,7 @@
     panelTick();
     slot.dataset.n = pick.length;
     body.classList.toggle('bb-info-on', acts.length > 0);
-    body.classList.toggle('pl-info-only', acts.length > 0 && get('iall') === 'on');
+    body.classList.toggle('pl-info-only', acts.length > 0 && (kept() || get('iall') === 'on'));
   }
 
   // ---------- the panel that opens from an info bubble: more detail, and things to change ----------
