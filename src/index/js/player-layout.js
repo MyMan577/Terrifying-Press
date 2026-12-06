@@ -426,7 +426,7 @@
   // Swipe the mini-player sideways to skip: left for the next song, right for the previous one. Drag it down and it
   // follows your finger, fading as it goes. Let go far enough (or flick it) and it slides off: playback pauses and the
   // bar stays hidden until something plays again. Short of that it springs back with a small overshoot. Hold it to expand. Dragged up, it flips over to Up next (pp-queue.js). A drag never counts as a tap.
-  { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [], holdT = 0, held = false;
+  { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [], holdT = 0, held = false, onInfo = false, infoSwipe = 0;
     mini.addEventListener('contextmenu', e => e.preventDefault());
     mini.style.touchAction = 'none';
     const band = (d, lim) => Math.sign(d) * lim * (1 - 1 / (Math.abs(d) / lim * 0.6 + 1));   // ~lim px at most
@@ -444,12 +444,17 @@
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       held = false; clearTimeout(holdT);
       if (!e.target.closest('button')) holdT = setTimeout(() => { if (down && !locked){ held = true; bubble.show(); } }, PPTouch.HOLD_MS);
+      onInfo = !!(e.target.closest('#pl-mini-info') && window.ppBB && window.ppBB.infoOwnsSwipe && window.ppBB.infoOwnsSwipe()); infoSwipe = 0;   // a sideways swipe that starts on the info shows other info
       down = true; locked = false; sx = e.clientX; sy = e.clientY; trail = [[performance.now(), e.clientX, e.clientY]];
     });
     mini.addEventListener('pointermove', e => {
       if (!down || held) return;
       const dx = e.clientX - sx, dy = e.clientY - sy, now = performance.now();
       trail.push([now, e.clientX, e.clientY]); while (trail.length > 2 && now - trail[0][0] > 100) trail.shift();   // the last 0.1 s, for the flick speed
+      if (!locked && onInfo && Math.abs(dx) > Math.abs(dy)){
+        if (PPTouch.moved(0, 0, dx, dy)){ clearTimeout(holdT); infoSwipe = dx < 0 ? 1 : -1; }
+        return;
+      }
       if (!locked){
         if (!PPTouch.moved(0, 0, dx, dy)) return;   // a tap that wobbles a little is still a tap
         locked = true; clearTimeout(holdT); try { mini.setPointerCapture(e.pointerId); } catch(err){}
@@ -492,6 +497,7 @@
       clearTimeout(holdT);
       if (!down) return; down = false;
       if (held){ held = false; clickBlock = performance.now() + 350; return; }
+      if (infoSwipe && !locked){ const d = infoSwipe; infoSwipe = 0; clickBlock = performance.now() + 350; if (e && e.type === 'pointerup') window.ppBB.infoPage(d); return; }
       if (!locked) return;
       clickBlock = performance.now() + 350;       // the click that follows a drag must not open the player
       if (!e || e.type !== 'pointerup'){ springBack(); return; }
@@ -508,6 +514,7 @@
         QB.miniUp(); return;
       }
       if (QB && !side && QB.flipped() && (far || flick)){ springBack(); QB.flip(false); return; }
+      if (!side && (far || flick) && window.ppBB && window.ppBB.infoSwipeDown && window.ppBB.infoSwipeDown()){ springBack(); return; }   // the info bubbles go first
       if (!(far || flick)) springBack(); else if (side) skip(dx < 0); else dismiss(o[0], o[1]);
     };
     mini.addEventListener('pointerup', end);

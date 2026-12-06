@@ -1183,3 +1183,27 @@
       RS.bg = 'custom'; rsSave(); rsCardRefresh(); if (rsOn()) rsRender(); toast('Picture set for the ringing screen.');
     });
   });
+  // ===================== A small control API for the mini player's info panel (pp-beat-bubble.js) =====================
+  // The panel that opens from an alarm or Pomodoro bubble changes them through these, so the alarms list, the ringing
+  // schedule on Android and the Pomodoro timer all stay in step with it (no one writes the saved lists behind their back).
+  window.ppPend = {
+    off: PEND_OFF,
+    alarms: function(){ return AL.map(function(a){ return { id:a.id, on:!!a.on, time:String(a.time || '07:30'), label:a.label || '', days:daysText(a.days), at:alNext(a, Date.now()) }; }); },
+    alarmToggle: function(id){
+      var a = alById(id); if (!a) return; a.on = !a.on; a.snoozeAt = null; a.last = Date.now();
+      if (a.on){ var t = alNext(a, Date.now()); if (t) toast('Alarm in ' + fmtIn(t - Date.now()) + '.'); }
+      alSave(); alPaint();
+    },
+    alarmTime: function(id, hm){
+      var a = alById(id); if (!a || !/^\d{1,2}:\d{2}$/.test(hm)) return;
+      a.time = hm; a.on = true; a.last = Date.now(); a.snoozeAt = null; alSave(); alPaint();
+      var t = alNext(a, Date.now()); if (t) toast('Alarm in ' + fmtIn(t - Date.now()) + '.');
+    },
+    alarmShift: function(id, mins){
+      var a = alById(id); if (!a) return; var q = String(a.time || '07:30').split(':'), m = (((+q[0] * 60 + +q[1] + mins) % 1440) + 1440) % 1440;
+      this.alarmTime(id, (m >= 600 ? '' : '0') + Math.floor(m / 60) + ':' + (m % 60 < 10 ? '0' : '') + (m % 60));
+    },
+    alarmAdd: function(){ var n = AL.length ? alNew() : alNew(); AL.push(n); alSave(); alPaint(); alAccessOnce(); return n.id; },
+    pomo: function(){ return { run:!!PO.run, ph:PO.ph, name:PO_NAME[PO.ph], paused:!PO.run && PO.left != null, round:PO.round, every:+PO.s.every || 4, today:poToday().n, goal:+PO.s.goal || 0, next:PO_NAME[poNext()] }; },
+    pomoDo: function(op){ if (PEND_OFF) return; poDo(op); }
+  };
