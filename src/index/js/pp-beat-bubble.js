@@ -860,7 +860,7 @@
     panelRoot.addEventListener('click', function(e){
       var b = e.target.closest('[data-bbx]'); if (!b) return; var a = b.dataset.bbx.split('|'), P = window.ppPend, g = function(id){ return document.getElementById(id); };
       try {
-        if (a[0] === 'close'){ if (panelAt < lastDown) closePanel(); }   // the click that ends the press that opened the card lands on the scrim: ignore it, however long the hold was
+        if (a[0] === 'close'){ var okc = panelAt < lastDown && Date.now() - panelAt > 600; plog('close tapped on ' + (e.target.className || e.target.tagName) + ' after ' + (Date.now() - panelAt) + 'ms: ' + (okc ? 'closing' : 'IGNORED (same press)')); if (okc) closePanel(); }   // the click that ends the press that opened the card lands on the scrim: ignore it, however long the hold was
         else if (a[0] === 'al' && P){ if (a[1] === 'tog') P.alarmToggle(a[2]); else if (a[1] === 'shift') P.alarmShift(a[2], +a[3]); else if (a[1] === 'add'){ P.alarmAdd(); toast('New alarm added at 07:30. Set its time here.'); } }
         else if (a[0] === 'po' && P){ if (a[1] === 'phase' && P.pomo().run) toast('Pause first to change the phase.'); else P.pomoDo(a[1], a[2]); }
         else if (a[0] === 'ps' && P){ var pm = P.pomo(); P.pomoSet(a[1], (pm.s[a[1]] || 0) + (+a[2])); }
@@ -906,9 +906,23 @@
   function openPanel(id, s){
     panelSide = +s || 0;
     if (!PTITLE[id]) return; panelAt = Date.now(); var el = panelRootEl(); panelId = id; panelCtl = '\u0000'; el.hidden = false;
-    el.querySelector('.bbx-title').textContent = PTITLE[id]; panelTick(true);
+    el.querySelector('.bbx-title').textContent = PTITLE[id]; plog('panel OPEN ' + id + ' side=' + panelSide); panelTick(true);
+    // Opened by a hold: the finger is still down, so the scrim is under it. Keep the scrim from seeing that press (or its release / click)
+    // until the finger is up and a moment has passed, so the same press can never close the card it just opened.
+    var scrim = el.querySelector('.bbx-scrim'), t0 = panelAt;
+    if (scrim){
+      scrim.style.pointerEvents = 'none';
+      var back = function(){ ['pointerup','pointercancel','touchend','touchcancel'].forEach(function(n){ window.removeEventListener(n, onUp, true); }); setTimeout(function(){ scrim.style.pointerEvents = ''; }, 400); };
+      var onUp = function(){ back(); };
+      ['pointerup','pointercancel','touchend','touchcancel'].forEach(function(n){ window.addEventListener(n, onUp, true); });
+      setTimeout(function(){ if (panelAt === t0 && scrim.style.pointerEvents === 'none' && Date.now() - lastDown > 700) back(); }, 1500);   // safety: never leave it dead
+    }
   }
-  function closePanel(){ if (panelRoot) panelRoot.hidden = true; panelId = ''; panelCtl = ''; }
+  function plog(m){ try { if (window.ppErrorLog) window.ppErrorLog.add('hold', m, 'panel'); } catch(e){} }
+  function closePanel(){
+    if (panelRoot && !panelRoot.hidden){ var st = ''; try { st = String(new Error().stack || '').split('\n').slice(2, 5).map(function(x){ return x.trim().replace(/^at\s+/, ''); }).join(' < '); } catch(e){} plog('panel CLOSED after ' + (Date.now() - panelAt) + 'ms by: ' + st); }
+    if (panelRoot) panelRoot.hidden = true; panelId = ''; panelCtl = '';
+  }
   // Runs every second with the ticker: the heading and the sliders follow the player; the controls are redrawn only when they changed.
   function panelTick(force){
     if (!panelRoot || panelRoot.hidden || !panelId) return;

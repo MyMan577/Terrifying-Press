@@ -438,7 +438,10 @@
   // follows your finger, fading as it goes. Let go far enough (or flick it) and it slides off: playback pauses and the
   // bar stays hidden until something plays again. Short of that it springs back with a small overshoot. Hold it to expand. Dragged up, it flips over to Up next (pp-queue.js). A drag never counts as a tap.
   { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [], holdT = 0, held = false, onInfo = false, infoSwipe = 0, infoCell = null;
-    mini.addEventListener('contextmenu', e => e.preventDefault());
+    // Hold diagnostics: every step of a press on the mini player goes to the error log (Settings > copy), so a hold that only buzzes can be traced.
+    let t0 = 0, dWhere = '';
+    const HL = m => { try { if (window.ppErrorLog) window.ppErrorLog.add('hold', '+' + Math.round(performance.now() - t0) + 'ms ' + m, 'mini'); } catch(err){} };
+    mini.addEventListener('contextmenu', e => { HL('contextmenu (blocked) on ' + dWhere); e.preventDefault(); });
     mini.style.touchAction = 'none';
     const band = (d, lim) => Math.sign(d) * lim * (1 - 1 / (Math.abs(d) / lim * 0.6 + 1));   // ~lim px at most
     const offset = (dx, dy) => {
@@ -454,21 +457,29 @@
     mini.addEventListener('pointerdown', e => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       held = false; clearTimeout(holdT);
-      if (!e.target.closest('button')) holdT = setTimeout(() => { if (down && !locked){ held = true; if (!(onInfo && window.ppBB.infoHold && window.ppBB.infoHold(sx, sy))) bubble.show(); } }, PPTouch.HOLD_MS);
+      t0 = performance.now(); dWhere = (e.target.className && e.target.className.baseVal === undefined ? e.target.className : e.target.tagName) + (e.target.closest('button') ? ' [in button: no hold]' : '');
+      if (!e.target.closest('button')) holdT = setTimeout(() => {
+        if (down && !locked){
+          held = true; const r = !!(onInfo && window.ppBB.infoHold && window.ppBB.infoHold(sx, sy));
+          HL('HOLD fired at ' + Math.round(sx) + ',' + Math.round(sy) + ' onInfo=' + onInfo + ' cell=' + (infoCell ? infoCell.dataset.a + '/s' + infoCell.dataset.s : 'none') + ' infoHold=' + r + (r ? ' (panel opened)' : ' -> bubble.show()'));
+          if (!r) bubble.show();
+        } else HL('HOLD timer fired but skipped: down=' + down + ' locked=' + locked);
+      }, PPTouch.HOLD_MS);
       onInfo = !!(e.target.closest('#pl-mini-info') && window.ppBB && window.ppBB.infoOwnsSwipe && window.ppBB.infoOwnsSwipe()); infoSwipe = 0; infoCell = onInfo && window.ppBB.infoCellAt ? window.ppBB.infoCellAt(e.clientX, e.clientY) : null;   // a sideways swipe that starts on the info shows other info; the finger's side is remembered for a swipe up
       down = true; locked = false; sx = e.clientX; sy = e.clientY; trail = [[performance.now(), e.clientX, e.clientY]];
+      if (onInfo) HL('press on info: ' + dWhere + ' type=' + e.pointerType + ' cell=' + (infoCell ? infoCell.dataset.a : 'none (middle)'));
     });
     mini.addEventListener('pointermove', e => {
       if (!down || held) return;
       const dx = e.clientX - sx, dy = e.clientY - sy, now = performance.now();
       trail.push([now, e.clientX, e.clientY]); while (trail.length > 2 && now - trail[0][0] > 100) trail.shift();   // the last 0.1 s, for the flick speed
       if (!locked && onInfo && Math.abs(dx) > Math.abs(dy)){
-        if (PPTouch.moved(0, 0, dx, dy)){ clearTimeout(holdT); infoSwipe = dx < 0 ? 1 : -1; }
+        if (PPTouch.moved(0, 0, dx, dy)){ if (holdT) HL('hold cancelled: sideways move dx=' + Math.round(dx) + ' dy=' + Math.round(dy)); clearTimeout(holdT); infoSwipe = dx < 0 ? 1 : -1; }
         return;
       }
       if (!locked){
         if (!PPTouch.moved(0, 0, dx, dy)) return;   // a tap that wobbles a little is still a tap
-        locked = true; clearTimeout(holdT); try { mini.setPointerCapture(e.pointerId); } catch(err){}
+        locked = true; if (onInfo) HL('hold cancelled: drag started dx=' + Math.round(dx) + ' dy=' + Math.round(dy)); clearTimeout(holdT); try { mini.setPointerCapture(e.pointerId); } catch(err){}
         mini.style.transition = 'none';
       }
       const o = offset(dx, dy); show(o[0], o[1]);
@@ -506,6 +517,7 @@
     };
     const end = e => {
       clearTimeout(holdT);
+      if (onInfo && (performance.now() - t0 > 250 || (e && e.type === 'pointercancel'))) HL('end: ' + (e ? e.type : 'none') + ' held=' + held + ' down=' + down + ' locked=' + locked);
       if (!down) return; down = false;
       const cell = infoCell; infoCell = null;
       if (held){ held = false; clickBlock = performance.now() + 350; return; }
