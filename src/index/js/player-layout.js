@@ -31,13 +31,26 @@
 
   // Dismissing the mini-player (Delete key) hides it for the current track; it comes back when another track loads.
   let miniDismissed = null;
+  let bbKeep = false;   // nothing loaded, but the mini-player stays after the Beat Bubble (its studio toggle is on)
+  const bbToggle = () => !!(window.ppBB && window.ppBB.idleOpen && window.ppBB.idleOpen());
+  let bbStyled = false;
+  // The mini-player's layout rules also have to cover the kept one: add its class to them, once.
+  function bbStyle(rules){
+    Array.from(rules || []).forEach(r => {
+      if (r.selectorText && r.selectorText.includes('.pl-info-only)')) r.selectorText = r.selectorText.replace(/\.pl-info-only\)/g, '.pl-info-only, .pl-bb-keep)');
+      if (r.cssRules) bbStyle(r.cssRules);
+    });
+  }
+  function bbBringBack(){ if (!bbToggle()) return; if (!bbStyled){ bbStyled = true; Array.from(document.styleSheets).forEach(x => { try { bbStyle(x.cssRules); } catch(e){} }); } bbKeep = true; miniDismissed = null; syncMini(); }
   const miniKey = () => (npTitle.textContent || '').trim() + '\u0001' + (npArtist.textContent || '').trim();
   function syncMini(){
     const title = (npTitle.textContent || '').trim();
     const artist = (npArtist.textContent || '').trim();
     body.classList.toggle('pl-has-track', !!title && title !== 'No track selected' && miniKey() !== miniDismissed);
-    miniTitle.textContent = title;
-    miniArtist.textContent = artist === '-' ? '' : artist;
+    const idle = bbKeep && bbToggle() && (!title || title === 'No track selected');
+    document.body.classList.toggle('pl-bb-keep', idle);
+    miniTitle.textContent = idle ? 'Nothing playing' : title;
+    miniArtist.textContent = idle || artist === '-' ? '' : artist;
     const playing = playBtn.getAttribute('aria-label') === 'Pause';
     miniPlay.innerHTML = playing ? PAUSE : PLAY;
     miniPlay.setAttribute('aria-label', playing ? 'Pause' : 'Play');
@@ -77,6 +90,7 @@
 
   // ----- Player page -----
   function openPlayer(){
+    bbBringBack();
     if (!on || body.hasAttribute('data-pl-player')) return;
     body.setAttribute('data-pl-player', '1');
     syncVideoMode();
@@ -273,7 +287,7 @@
   const bbEase = out => (BB() && BB().ease(out)) || (out ? BB_OUT : BB_IN);
   const bbCalm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches) || !Element.prototype.animate || !!(BB() && BB().off());
   function bbMiniBox(){
-    if (!document.body.classList.contains('pl-has-track') || getComputedStyle(mini).display === 'none') return null;
+    if (!document.body.matches('.pl-has-track, .pl-bb-keep') || getComputedStyle(mini).display === 'none') return null;
     const r = mini.getBoundingClientRect(); if (!r.width || !r.height) return null;
     return { l:r.left, r:document.documentElement.clientWidth - r.right, b:document.documentElement.clientHeight - r.bottom, w:r.width, h:r.height, rad:getComputedStyle(mini).borderTopLeftRadius };
   }
@@ -343,7 +357,7 @@
     let closing = false, quick = false;
     let guard = 0;
     const settle = () => { clearTimeout(guard); wrap.getAnimations({ subtree:true }).forEach(x => x.cancel()); card.style.overflow = ''; };
-    const done = () => { settle(); wrap.hidden = true; closing = false; document.body.classList.remove('bb-open'); if (BB() && BB().closed) BB().closed(); };
+    const done = () => { settle(); wrap.hidden = true; closing = false; document.body.classList.remove('bb-open'); if (!document.body.classList.contains('pl-has-track')) bbBringBack(); if (BB() && BB().closed) BB().closed(); };
     function hide(){
       if (wrap.hidden || closing) return;
       clearInterval(tick); holding = false;
@@ -475,7 +489,7 @@
       try { if (navigator.vibrate) navigator.vibrate(12); } catch(err){}
       setTimeout(() => {
         if (playBtn.getAttribute('aria-label') === 'Pause') playBtn.click();
-        miniDismissed = miniKey(); syncMini();
+        bbKeep = false; miniDismissed = miniKey(); syncMini();
         mini.style.transition = 'none'; mini.style.transform = ''; mini.style.opacity = '';
         requestAnimationFrame(() => { mini.style.transition = ''; });
         if (window.ppToast) window.ppToast('Paused. Play something to bring the mini player back.');
@@ -527,7 +541,7 @@
     mini.addEventListener('pointerup', end);
     mini.addEventListener('pointercancel', end);
     mini.addEventListener('click', e => { if (performance.now() < clickBlock){ e.stopImmediatePropagation(); e.preventDefault(); } }, true);
-    mini.addEventListener('keydown', e => { if ((e.key === 'Delete' || e.key === 'Backspace') && e.target === mini){ e.preventDefault(); miniDismissed = miniKey(); syncMini(); } });
+    mini.addEventListener('keydown', e => { if ((e.key === 'Delete' || e.key === 'Backspace') && e.target === mini){ e.preventDefault(); bbKeep = false; miniDismissed = miniKey(); syncMini(); } });
   }
   miniPlay.addEventListener('click', () => playBtn.click());
   miniPrev.addEventListener('click', () => prevBtn.click());
