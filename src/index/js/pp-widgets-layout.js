@@ -951,10 +951,12 @@
   var SH = shLoad();
   function shSave(){ try { localStorage.setItem(SH_KEY, JSON.stringify(SH)); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); } }
   window.__ppHoldTab = function(){ return SH.tab; };   // player-layout.js: only 'bubble' lets the Beat Bubble take the hold
-  function shUsable(a){ return a === 'editlayout' || !!(ACTIONS[a] && ACTIONS[a].run && a !== 'page' && !ACTIONS[a].games); }
+  // Can be put on the wheel / the tab bar (shChoosable), and can run right now (shUsable: Edit layout follows its switch).
+  function shChoosable(a){ return a === 'editlayout' || !!(ACTIONS[a] && ACTIONS[a].run && a !== 'page' && !ACTIONS[a].games); }
+  function shUsable(a){ return shChoosable(a) && (a !== 'editlayout' || window.PPHoldWheel.allowed('layout')); }
   function shRun(a){ if (a === 'editlayout') startEdit(currentZoneOnScreen()); else runAction(a); }
   // The Beat Bubble answers a tab bar hold itself when nothing is loaded (player-layout.js).
-  function bubbleTakesTab(){ return SH.tab === 'bubble' && !body.classList.contains('pl-has-track') && !!(window.ppBB && window.ppBB.idleOpen && window.ppBB.idleOpen()); }
+  function bubbleTakesTab(){ return SH.tab === 'bubble' && window.PPHoldWheel.allowed('bubble') && !body.classList.contains('pl-has-track') && !!(window.ppBB && window.ppBB.idleOpen && window.ppBB.idleOpen()); }
   // What a hold on the tab bar (onTab) or on a screen does right now: 'wheel', an action, or null for nothing.
   function shWhat(onTab){
     if (onTab){
@@ -1120,11 +1122,19 @@
     function options(cur, extra){
       var h = extra || '';
       h += '<option value="none">Nothing</option>';
-      Object.keys(ACTIONS).filter(shUsable).forEach(function(a){ h += '<option value="' + a + '">' + esc(ACTIONS[a].label) + '</option>'; });
+      Object.keys(ACTIONS).filter(shChoosable).forEach(function(a){ h += '<option value="' + a + '">' + esc(ACTIONS[a].label) + '</option>'; });
       return h;
     }
     var sec = document.createElement('div'); sec.className = 'settings-section'; sec.id = 'hold-zones-section';
+    var SWITCHES = [['layout', 'Edit layout', 'Edit this layout can open from a hold (the wheel). Off: only from Customize.'],
+      ['select', 'Mass select', 'Holding a song, card or row starts selecting.'],
+      ['bubble', 'Beat Bubble pop-up', 'Holding the mini player (or the tab bar with nothing loaded) opens the Beat Bubble.']];
     var html = '<div class="settings-section-label">Hold gestures</div>' +
+      SWITCHES.map(function(w){
+        return '<div class="settings-row" style="margin-top:10px;"><div class="settings-row-text"><div class="settings-row-title">' + w[1] + '</div><div class="settings-row-sub">' + w[2] + '</div></div>' +
+          '<label class="settings-switch"><input type="checkbox" data-hold-switch="' + w[0] + '"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label></div>';
+      }).join('') +
+      '<div class="settings-section-label" style="margin-top:14px;">Hold an empty spot</div>' +
       '<div class="settings-row-sub" style="margin:2px 0 10px;">Hold an empty spot on any screen and a ring of six commands opens under your finger. Slide toward one and lift, or lift in place and tap one. Songs, cards and buttons keep their own holds. The player and videos have their own (Tap &amp; gesture controls).</div>' +
       '<div class="memc-mode-row" id="sh-mode-row"><button type="button" class="memc-mode-btn" data-sh-mode="wheel">Command wheel</button><button type="button" class="memc-mode-btn" data-sh-mode="off">Off</button></div>' +
       '<div id="sh-wheel-list"></div>' +
@@ -1142,9 +1152,10 @@
         return '<div class="gesture-map-row"><span class="gesture-map-label"><i class="hold-dir" style="--deg:' + (d.deg + 90) + 'deg"></i>' + d.label + '</span>' +
           '<select class="gesture-map-select" data-sh-dir="' + d.id + '">' + options() + '</select></div>';
       }).join('');
-      list.querySelectorAll('select[data-sh-dir]').forEach(function(s){ var v = SH.wheel[s.dataset.shDir]; s.value = shUsable(v) ? v : 'none'; });
+      list.querySelectorAll('select[data-sh-dir]').forEach(function(s){ var v = SH.wheel[s.dataset.shDir]; s.value = shChoosable(v) ? v : 'none'; });
+      sec.querySelectorAll('[data-hold-switch]').forEach(function(c){ c.checked = window.PPHoldWheel.allowed(c.dataset.holdSwitch); });
       tabSel.innerHTML = options(null, '<option value="bubble">Beat Bubble / wheel</option><option value="wheel">Command wheel</option>');
-      tabSel.value = SH.tab === 'bubble' || SH.tab === 'wheel' || SH.tab === 'none' || shUsable(SH.tab) ? SH.tab : 'bubble';
+      tabSel.value = SH.tab === 'bubble' || SH.tab === 'wheel' || SH.tab === 'none' || shChoosable(SH.tab) ? SH.tab : 'bubble';
     }
     sec.addEventListener('click', function(e){
       var b = e.target.closest && e.target.closest('[data-sh-mode]'); if (!b) return;
@@ -1152,11 +1163,13 @@
     });
     sec.addEventListener('change', function(e){
       var s = e.target;
+      if (s.dataset && s.dataset.holdSwitch){ window.PPHoldWheel.setAllowed(s.dataset.holdSwitch, s.checked); return; }
       if (s.dataset && s.dataset.shDir){ SH.wheel[s.dataset.shDir] = s.value; shSave(); }
       else if (s === tabSel){ SH.tab = s.value; shSave(); }
     });
     sec.querySelector('#pp-hold-reset').addEventListener('click', function(){
       try { localStorage.removeItem(SH_KEY); localStorage.removeItem('ppHoldMap'); localStorage.removeItem('ppHoldLayout'); } catch(e){}
+      window.PPHoldWheel.resetAllowed();
       SH = shLoad(); shSave(); paint();
     });
     paint();
