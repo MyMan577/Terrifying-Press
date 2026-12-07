@@ -70,6 +70,10 @@
       SEG('bleft', 'Basic info, left side', BASICSEG),
       SEG('bright', 'Basic info, right side', BASICSEG),
       SEG('ivis', 'When to show', [['active','Only when something is active'],['always','Always (clock when idle)']])] },
+    { id:'island', name:'Island', opts:[
+      SEG('grow', 'Swipe up on the mini player', [['grow','Grows the Beat Bubble'],['flip','Flips to Up next']]),
+      SEG('pulse', 'Beats with the music', [['soft','Softly'],['strong','Strongly'],['off','Off']]),
+      SEG('upq', 'Up next', [['chips','Song chips (tap, flick up, hold and slide)'],['line','One line']])] },
     { id:'gest', name:'Gestures', opts:[
       SEG('idle', 'Hold the tab bar to open the bubble when nothing is loaded', [['off','Off'],['on','On']])] }
   ];
@@ -102,6 +106,7 @@
     { id:'default', name:'Default', v:{} },
     { id:'minimal', name:'Minimal', v:{ round:16, pad:'compact', border:'none', shadow:'none', dim:20, ease:'smooth', thumb:'none', thick:3, hide:['artist','upnext','shuffle-btn','repeat-btn','open'] } },
     { id:'glass', name:'Glass', v:{ round:34, bg:'glass', shadow:'soft', dim:30, blur:10, thumb:'dot', thick:3 } },
+    { id:'island', name:'Island', v:{ round:34, bg:'cover', border:'none', shadow:'glow', pulse:'strong', bar:'wavy', flow:'on', thumb:'pill', fill:'cover', ex:['cover'], qa:['shuffle','repeat','sleepCycle','openQueue'] } },
     { id:'bold', name:'Bold', v:{ round:20, btn:'large', pad:'roomy', bg:'accent', border:'accent', shadow:'glow', bar:'wavy', thick:5, wh:8, flow:'on', thumb:'pill', ex:['cover'] } }
   ];
 
@@ -189,7 +194,7 @@
     var card = root === document ? document.querySelector('#bb-open .bb-card') : root; if (!card) return;
     var img = miniImg(), src = img && img.getAttribute('src'), ci = card.querySelector('.bb-cover img');
     if (ci && ci.getAttribute('src') !== (src || null)){ if (src) ci.setAttribute('src', src); else ci.removeAttribute('src'); }
-    if (get('bg') === 'cover' || get('fill') === 'cover'){ var t = tintOf(img); if (t) card.style.setProperty('--bb-tint', t); else card.style.removeProperty('--bb-tint'); body.style.setProperty('--bb-tint', t || 'var(--accent)'); }
+    if (get('bg') === 'cover' || get('fill') === 'cover' || get('pulse') !== 'off'){ var t = tintOf(img); if (t) card.style.setProperty('--bb-tint', t); else card.style.removeProperty('--bb-tint'); body.style.setProperty('--bb-tint', t || 'var(--accent)'); }
     var sp = document.getElementById('speed-label'), sl = document.getElementById('sleep-label');
     var a = card.querySelector('[data-ex="speed"] span'), b = card.querySelector('[data-ex="sleep"] span'), c = card.querySelector('[data-ex="queue"] span');
     if (a) a.textContent = sp ? sp.textContent : '1x';
@@ -347,6 +352,38 @@
       var b = document.querySelector('#sleep-dropdown [data-sleep="' + SLEEPS[sleepAt % SLEEPS.length] + '"]'); sleepAt++; if (b) b.click();
     }
   }
+  // ---------- quick actions: a row of up to four buttons, each one any action from the gesture list ----------
+  var QA_N = 4;
+  var QA_IC = {
+    shuffle:'<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',
+    repeat:'<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+    sleepCycle:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>', speedCycle:'<circle cx="12" cy="13" r="8"/><path d="M12 13l4-3"/>',
+    openQueue:'<line x1="3" y1="6" x2="15" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="10" y2="18"/>',
+    openPlayer:'<rect x="4" y="4" width="16" height="16" rx="3"/><polygon points="10 8 16 12 10 16"/>',
+    mute:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',
+    volUp:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>',
+    volDown:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>',
+    nextEqPreset:'<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>'
+  };
+  var QA_SHORT = { shuffle:'Shuffle', repeat:'Repeat', sleepCycle:'Sleep', speedCycle:'Speed', openQueue:'Queue', openPlayer:'Player', mute:'Mute', volUp:'Vol +', volDown:'Vol \u2212',
+    nextEqPreset:'EQ', playPause:'Play', next:'Next', prev:'Previous', seekFwd10:'+10 s', seekBack10:'\u221210 s', seekFwd30:'+30 s', seekBack30:'\u221230 s', speedUp:'Faster', speedDown:'Slower',
+    infoToggle:'Info', infoNext:'Info \u203a', infoPrev:'\u2039 Info' };
+  function qaList(){ var a = Array.isArray(S.qa) ? S.qa : []; var ok = actionLabels(); return a.slice(0, QA_N).filter(function(x){ return x && x !== 'none' && x !== 'close' && ok[x]; }); }
+  function qaPaint(box){
+    if (!box) return;
+    var ids = qaList(), lb = actionLabels(), sig = ids.join(',');
+    if (box._sig === sig) return; box._sig = sig;
+    box.innerHTML = ids.map(function(id){
+      var ic = QA_IC[id] || '<circle cx="12" cy="12" r="3"/>';
+      return '<button type="button" data-qa="' + id + '" aria-label="' + esc(lb[id]) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ic + '</svg><span>' + esc(QA_SHORT[id] || lb[id]) + '</span></button>';
+    }).join('');
+  }
+  function qaState(box){   // shuffle and repeat light up like the player's own buttons
+    if (!box) return;
+    [['shuffle','shuffle-btn'],['repeat','repeat-btn']].forEach(function(p){
+      var b = box.querySelector('[data-qa="' + p[0] + '"]'), o = document.getElementById(p[1]); if (b && o) b.classList.toggle('on', o.classList.contains('active'));
+    });
+  }
   var API = {
     get: get,
     n: function(k){ return get(k); },
@@ -356,6 +393,10 @@
     fade: function(){ return get('fade') === 'on'; },
     morph: function(){ return get('morph') === 'on'; },
     haptics: function(){ return get('haptics') === 'on'; },
+    grow: function(){ return get('grow') === 'grow'; },
+    pulse: function(){ var p = get('pulse'); return p === 'off' ? 0 : p === 'strong' ? 1.6 : .8; },
+    run: function(id, ctx){ try { runAct(id, ctx); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); } },
+    qaPaint: function(box){ qaPaint(box); qaState(box); },
     infoToggle: function(){ return infoToggle(); }, openPanel: function(id){ openPanel(id); }, infoPage: function(d, c){ return infoPage(d, c); }, infoFlip: function(c){ return flipSide(c ? +c.dataset.s || 0 : 0, 1); }, infoCellAt: function(x, y){ return cellAt(x, y); },
     // Hold on one side of the info opens that side's card; hold on the middle (where a swipe up goes to Up next) is left to the Beat Bubble.
     infoHold: function(x, y){
@@ -371,7 +412,7 @@
   window.ppBB = API;
 
   // ---------- the sheet ----------
-  var TABS = [['presets','Presets'],['shape','Shape'],['look','Look'],['motion','Motion'],['bar','Progress bar'],['contents','Contents'],['isl','Info bubbles'],['gest','Gestures']], tab = 'shape', tryBack = false, gside = 'play';
+  var TABS = [['presets','Presets'],['island','Island'],['shape','Shape'],['look','Look'],['motion','Motion'],['bar','Progress bar'],['contents','Contents'],['isl','Info bubbles'],['gest','Gestures']], tab = 'shape', tryBack = false, gside = 'play';
   var el = document.createElement('div'); el.id = 'bbs'; el.hidden = true;
   el.innerHTML = '<div class="pw-sheet-card" role="dialog" aria-label="Beat Bubble"><div class="pw-sheet-head"><b>Beat Bubble</b><button type="button" class="pw-sheet-x" data-bbs="x" aria-label="Close">' + svg('x') + '</button></div>' +
     '<div class="bbs-mockwrap"><button type="button" class="bbs-try" data-bbs="try">Try it</button><div class="bbs-stage"></div></div>' +
@@ -388,6 +429,9 @@
     var artist = A && A.textContent.trim() && A.textContent.trim() !== '-' ? A.textContent.trim() : 'The Neon Hours';
     card.querySelector('.bb-title').textContent = title; card.querySelector('.bb-artist').textContent = artist;
     card.querySelector('.bb-next').textContent = 'Up next: Afterglow';
+    card.querySelector('.bb-chips').innerHTML = get('upq') === 'line' ? '' : '<div class="bb-chips-h">Up next</div><div class="bb-chips-row">' +
+      [['Afterglow','The Neon Hours'],['Low Tide','Marlow'],['Static Bloom','Juno Vale']].map(function(x){ return '<button type="button" class="bb-chip-s"><b>' + x[0] + '</b><small>' + x[1] + '</small></button>'; }).join('') + '</div>';
+    qaPaint(card.querySelector('.bb-qa'));
     var rng = card.querySelector('.bb-seek'); rng.max = 100; rng.value = 38; card.querySelector('.bb-seekwrap').style.setProperty('--seek-pct', '38%');
     rng.addEventListener('input', function(){ card.querySelector('.bb-seekwrap').style.setProperty('--seek-pct', rng.value + '%'); });
     card.querySelectorAll('[data-for]').forEach(function(b){
@@ -452,6 +496,16 @@
     h += '<div class="ls-foot"><button type="button" data-gsreset="' + side + '"' + (S[gkey(side)] ? '' : ' disabled') + '>Reset ' + (side === 'play' ? 'player side' : 'queue side') + '</button></div>';
     return h + GROUPS.filter(function(g){ return g.id === 'gest'; })[0].opts.map(segHTML).join('');
   }
+  function islandHTML(){
+    var labels = actionLabels(), cur = Array.isArray(S.qa) ? S.qa : [], h = GROUPS.filter(function(g){ return g.id === 'island'; })[0].opts.map(segHTML).join('');
+    h += '<div class="bbs-sub">Quick actions</div><p class="ls-note">Up to four buttons in a row on the bubble, under the play controls. Pick any action for each.</p>';
+    for (var i = 0; i < QA_N; i++){
+      var v = cur[i] || 'none';
+      h += '<div class="ls-opt"><label>Button ' + (i + 1) + '</label><select class="gesture-map-select" data-qa-slot="' + i + '">' +
+        ACT_ORDER.filter(function(id){ return labels[id] && id !== 'close'; }).map(function(id){ return '<option value="' + id + '"' + (id === v ? ' selected' : '') + '>' + esc(id === 'none' ? 'Empty' : labels[id]) + '</option>'; }).join('') + '</select></div>';
+    }
+    return h + '<p class="ls-note">With "Grows the Beat Bubble", swipe up on the mini player and the bubble comes out under your finger. Let go part way and it opens; pull on past the top and the full player opens.</p>';
+  }
   function presetsHTML(){
     var cur = PRESETS.find(function(p){ var a = Object.assign({}, S); delete a._m; return same(a, p.v); });
     return '<div class="bbs-sub">Presets</div><div class="ls-seg" data-presets="1">' + PRESETS.map(function(p){
@@ -462,7 +516,7 @@
   function render(){
     tabsEl.innerHTML = TABS.map(function(t){ return '<button type="button" data-tab="' + t[0] + '"' + (t[0] === tab ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('');
     var top = bodyEl.scrollTop, g = GROUPS.find(function(x){ return x.id === tab; });
-    bodyEl.innerHTML = tab === 'presets' ? presetsHTML() : tab === 'contents' ? contentsHTML() : tab === 'isl' ? islHTML() : tab === 'gest' ? gestHTML() :
+    bodyEl.innerHTML = tab === 'presets' ? presetsHTML() : tab === 'island' ? islandHTML() : tab === 'contents' ? contentsHTML() : tab === 'isl' ? islHTML() : tab === 'gest' ? gestHTML() :
       g.opts.filter(visible).map(function(o){ return o.t === 'range' ? rangeHTML(o) : segHTML(o); }).join('');
     bodyEl.scrollTop = top;
   }
@@ -472,7 +526,7 @@
     el.hidden = false; buildMock(); render();
   }
   function closeSheet(){ el.hidden = true; save(); }
-  function changed(){ save(); apply(); render(); sync(stage.firstChild || document); }
+  function changed(){ save(); apply(); render(); if (!el.hidden) buildMock(); else sync(stage.firstChild || document); }
   el.addEventListener('click', function(e){
     var t = e.target, b;
     if ((b = t.closest('[data-bbs]'))){
@@ -509,6 +563,9 @@
     var rb = r.parentNode.querySelector('[data-rreset]'); if (rb) rb.disabled = get(o.k) === o.def;
   });
   el.addEventListener('change', function(e){
+    var qs = e.target.closest && e.target.closest('[data-qa-slot]');
+    if (qs){ var a = Array.isArray(S.qa) ? S.qa.slice(0, QA_N) : []; while (a.length < QA_N) a.push('none'); a[+qs.dataset.qaSlot] = qs.value;
+      while (a.length && a[a.length - 1] === 'none') a.pop(); if (a.length) S.qa = a; else delete S.qa; changed(); var st = stage.querySelector('.bb-qa'); if (st){ st._sig = null; qaPaint(st); } return; }
     var g = e.target.closest && e.target.closest('[data-gs]');
     if (g){ var p = g.dataset.gs.split('|'); gset(p[0], p[1], g.value); changed(); return; }
     if (e.target.closest && e.target.closest('[data-r]')){ save(); render(); }
