@@ -117,7 +117,20 @@
     return ctl;
   }
 
+  // Settings > Hold gestures, the three main switches: what a hold may start anywhere in the app.
+  //  layout: Edit this layout (from the wheel)   select: selecting songs, cards and rows   bubble: the Beat Bubble pop-up
+  var TKEY = 'ppHoldToggles';
+  function toggles(){
+    var o = {}; try { o = JSON.parse(localStorage.getItem(TKEY) || '{}') || {}; } catch(e){}
+    var oldLayout = true; try { oldLayout = localStorage.getItem('ppHoldLayout') !== '0'; } catch(e){}   // the old "Hold to edit the layout"
+    return { layout: o.layout != null ? o.layout !== false : oldLayout, select: o.select !== false, bubble: o.bubble !== false };
+  }
+
   window.PPHoldWheel = {
+    /** May a hold start this ('layout', 'select' or 'bubble')? */
+    allowed: function(name){ return toggles()[name] !== false; },
+    setAllowed: function(name, on){ var t = toggles(); t[name] = !!on; try { localStorage.setItem(TKEY, JSON.stringify(t)); } catch(e){} },
+    resetAllowed: function(){ try { localStorage.removeItem(TKEY); } catch(e){} },
     DIRS: DIRS,
     open: open,
     buzz: buzz,

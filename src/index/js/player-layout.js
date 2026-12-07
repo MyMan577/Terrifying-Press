@@ -426,6 +426,7 @@
         clearTimeout(ht);
         if (document.body.classList.contains('pl-has-track') || !(BB() && BB().idleOpen && BB().idleOpen())) return;
         if (window.__ppHoldTab && window.__ppHoldTab() !== 'bubble') return;   // Settings > Hold gestures gave the tab bar another job
+        if (!PPHoldWheel.allowed('bubble')) return;                          // Settings > Hold gestures > Beat Bubble pop-up off
         hx = e.clientX; hy = e.clientY;
         ht = setTimeout(() => { block = performance.now() + 600; bubble.show(); }, PPTouch.HOLD_MS);
       });
@@ -463,7 +464,7 @@
         if (down && !locked){
           held = true; const r = !!(onInfo && window.ppBB.infoHold && window.ppBB.infoHold(sx, sy));
           HL('HOLD fired at ' + Math.round(sx) + ',' + Math.round(sy) + ' onInfo=' + onInfo + ' cell=' + (infoCell ? infoCell.dataset.a + '/s' + infoCell.dataset.s : 'none') + ' infoHold=' + r + (r ? ' (panel opened)' : ' -> bubble.show()'));
-          if (!r) bubble.show();
+          if (!r && PPHoldWheel.allowed('bubble')) bubble.show();   // Settings > Hold gestures > Beat Bubble pop-up
         } else HL('HOLD timer fired but skipped: down=' + down + ' locked=' + locked);
       }, PPTouch.HOLD_MS);
       onInfo = !!(e.target.closest('#pl-mini-info') && window.ppBB && window.ppBB.infoOwnsSwipe && window.ppBB.infoOwnsSwipe()); infoSwipe = 0; infoCell = onInfo && window.ppBB.infoCellAt ? window.ppBB.infoCellAt(e.clientX, e.clientY) : null;   // a sideways swipe that starts on the info shows other info; the finger's side is remembered for a swipe up
@@ -1135,6 +1136,7 @@
     const A = window.__ppApi; if (!A || A.sel.active()) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const el = e.target.closest('.ph-card[data-idx], .ph-trk[data-idx]'); if (!el) return;
+    if (!PPHoldWheel.allowed('select')) return;   // Settings > Hold gestures > Mass select
     selCancel(); selFired = false; selX = e.clientX; selY = e.clientY;
     selTimer = setTimeout(() => {
       selTimer = null;

@@ -101,6 +101,7 @@
     row.addEventListener('pointerdown', (e) => {
       if (selectMode) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (!PPHoldWheel.allowed('select')) return;   // Settings > Hold gestures > Mass select
       if (e.target.closest('.track-drag-handle, .track-remove, .track-pl-btn, .track-edit-btn, .track-thumb-btn, .track-convert-btn, .track-revert-btn')) return;
       cancel();
       fired = false;
