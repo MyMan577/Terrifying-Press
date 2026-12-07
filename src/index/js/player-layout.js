@@ -316,12 +316,12 @@
       '<div class="bb-seekwrap"><input class="bb-seek" type="range" step="0.1" min="0" aria-label="Seek"></div>' +
       '<div class="bb-row">' + ['shuffle-btn', 'prev-btn', 'play-btn', 'next-btn', 'repeat-btn'].map(id => '<button type="button" data-for="' + id + '"></button>').join('') + '</div>' +
       '<div class="bb-ex">' + [['speed', 'Playback speed'], ['sleep', 'Sleep timer'], ['queue', 'Queue']].map(x => '<button type="button" data-ex="' + x[0] + '" aria-label="' + x[1] + '">' + EXI[x[0]] + '<span></span></button>').join('') + '</div>' +
-      '<div class="bb-next"></div><button type="button" class="bb-full">Open player</button>';
+      '<div class="bb-qa"></div><div class="bb-next"></div><div class="bb-chips"></div><button type="button" class="bb-full">Open player</button>';
     window.__ppBBInner = INNER;
     wrap.innerHTML = '<div class="bb-scrim"></div><div class="bb-card" role="dialog" aria-modal="true" aria-label="Beat Bubble">' + INNER + '</div>';
     document.body.appendChild(wrap);
     const q = s => wrap.querySelector(s), range = q('.bb-seek');
-    let tick = null, holding = false;
+    let holding = false;
     const fillPct = () => range.parentNode.style.setProperty('--seek-pct', (range.max > 0 ? range.value / range.max * 100 : 0) + '%');
     function paint(){
       const idle = !document.body.classList.contains('pl-has-track');   // opened with nothing loaded: only the info shows
@@ -344,8 +344,110 @@
       const ups = Q ? ((Q.state(qside ? 3 : 1) || {}).up || []) : [];
       const names = A ? ups.map(u => A.tracks()[u.i]).filter(Boolean).map(t => t.title || 'Untitled') : [];
       q('.bb-next').textContent = !names.length ? 'Nothing up next' : qside ? 'Up next:\n' + names.map((n, i) => (i + 1) + '. ' + n).join('\n') : 'Up next: ' + names[0];
+      paintChips();
+      if (BB() && BB().qaPaint) BB().qaPaint(q('.bb-qa'));
       card.classList.toggle('bb-playing', playBtn.getAttribute('aria-label') === 'Pause');
       if (BB()) BB().sync(card);
+    }
+    // Up next as chips: the next songs, each a button. Tap one to play it, flick it up to take it out of the queue,
+    // hold it and slide it sideways to move it. Rebuilt only when the queue itself changes.
+    let chipSig = '', chipDrag = null;
+    const escH = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    function paintChips(){
+      const box = q('.bb-chips'), Q = window.__ppQueue, A = window.__ppApi;
+      if (chipDrag) return;
+      const ups = Q && A && !(BB() && BB().get && BB().get('upq') === 'line') ? ((Q.state(8) || {}).up || []) : [];
+      const all = A ? A.tracks() : [];
+      const items = ups.map((u, pos) => ({ pos, t: all[u.i] })).filter(x => x.t);
+      const sig = items.map(x => (x.t.dbId != null ? x.t.dbId : x.t.title) + '').join('|');
+      if (sig === chipSig) return; chipSig = sig;
+      box.innerHTML = items.length ? '<div class="bb-chips-h">Up next</div><div class="bb-chips-row">' + items.map(x =>
+        '<button type="button" class="bb-chip-s" data-pos="' + x.pos + '"><b>' + esc(x.t.title || 'Untitled') + '</b><small>' + esc(x.t.artist || '') + '</small></button>').join('') + '</div>' : '';
+    }
+    {
+      const box = q('.bb-chips');
+      let d = null;
+      box.addEventListener('pointerdown', e => {
+        const c = e.target.closest('.bb-chip-s'); if (!c) return;
+        e.stopPropagation();   // the card's own gestures must not read a chip press
+        d = { c, x: e.clientX, y: e.clientY, t: performance.now(), moved: false, held: false, id: e.pointerId };
+        try { c.setPointerCapture(e.pointerId); } catch(err){}
+        d.timer = setTimeout(() => {
+          if (!d || d.moved) return;
+          d.held = true; chipDrag = d; c.classList.add('drag');
+          try { c.setPointerCapture(d.id); } catch(err){}
+          try { if (navigator.vibrate) navigator.vibrate(10); } catch(err){}
+        }, PPTouch.HOLD_MS);
+      });
+      box.addEventListener('pointermove', e => {
+        if (!d) return;
+        const dx = e.clientX - d.x, dy = e.clientY - d.y;
+        if (d.held){
+          d.c.style.transform = 'translateX(' + dx + 'px) scale(1.06)';
+          // the chip it would land on
+          const row = d.c.parentNode, kids = [...row.children], mid = d.c.getBoundingClientRect();
+          const cx = mid.left + mid.width / 2;
+          let to = kids.indexOf(d.c);
+          kids.forEach((k, i) => { if (k === d.c) return; const r = k.getBoundingClientRect(); if (cx > r.left && cx < r.right) to = i; k.classList.toggle('drop', cx > r.left && cx < r.right); });
+          d.to = to;
+          // near the edges the row scrolls with the finger
+          const rr = row.getBoundingClientRect();
+          if (e.clientX < rr.left + 30) row.scrollLeft -= 8; else if (e.clientX > rr.right - 30) row.scrollLeft += 8;
+          e.preventDefault(); return;
+        }
+        if (!d.moved && PPTouch.moved(d.x, d.y, e.clientX, e.clientY)){ d.moved = true; clearTimeout(d.timer); }
+        if (d.moved && dy < 0 && Math.abs(dy) > Math.abs(dx)){ d.up = true; d.c.style.transform = 'translateY(' + Math.max(dy, -60) + 'px)'; d.c.style.opacity = String(Math.max(.2, 1 + dy / 80)); }
+        else if (d.moved && !d.up){ box.querySelector('.bb-chips-row').scrollLeft -= (e.clientX - (d.lx || d.x)); }
+        d.lx = e.clientX;
+      });
+      const end = e => {
+        if (!d) return; clearTimeout(d.timer);
+        const s = d; d = null; chipDrag = null;
+        const Q = window.__ppQueue, pos = +s.c.dataset.pos;
+        box.querySelectorAll('.drop').forEach(k => k.classList.remove('drop'));
+        if (s.held){
+          s.c.classList.remove('drag'); s.c.style.transform = '';
+          const kids = [...s.c.parentNode.children], from = kids.indexOf(s.c);
+          if (Q && s.to != null && s.to !== from){ Q.moveAt(+kids[from].dataset.pos, +kids[s.to].dataset.pos, 8); chipSig = null; paintChips(); }
+          return;
+        }
+        if (s.up && e.type === 'pointerup' && e.clientY - s.y < -40){
+          s.c.style.transition = 'transform .18s ease-in, opacity .18s'; s.c.style.transform = 'translateY(-90px)'; s.c.style.opacity = '0';
+          setTimeout(() => { if (Q) Q.removeAt(pos); chipSig = null; paintChips(); if (window.ppToast) window.ppToast('Taken out of the queue'); }, 180);
+          return;
+        }
+        s.c.style.transform = ''; s.c.style.opacity = '';
+        if (!s.moved && e.type === 'pointerup' && Q){ Q.jumpAt(pos); chipSig = null; setTimeout(paint, 60); try { if (navigator.vibrate) navigator.vibrate(8); } catch(err){} }
+      };
+      box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+      box.addEventListener('click', e => { if (e.target.closest('.bb-chip-s')){ e.stopPropagation(); e.preventDefault(); } }, true);
+    }
+    // The live part while the bubble shows: the seek bar every frame, and the beat. Everything else repaints when the
+    // player's own controls change (live() below), with a slow fallback for the queue.
+    let raf = 0, pulseV = 0, mo = null, slow = 0;
+    function frame(){
+      raf = requestAnimationFrame(frame);
+      if (!holding && range.value !== seek.value){ range.max = seek.max || 100; range.value = seek.value; fillPct(); }
+      const k = BB() && BB().pulse ? BB().pulse() : 0;
+      let p = 0;
+      if (k && playBtn.getAttribute('aria-label') === 'Pause' && window.__ppVizLevels){
+        window.__ppVizWant = performance.now();
+        try { p = (window.__ppVizLevels().pulse || 0) * k; } catch(e){}
+      }
+      pulseV = Math.max(p, pulseV * 0.86);
+      const v = pulseV < 0.01 ? '0' : pulseV.toFixed(3);
+      if (card._pv !== v){ card._pv = v; card.style.setProperty('--bb-pulse', v); }
+    }
+    function live(on){
+      cancelAnimationFrame(raf); clearInterval(slow); if (mo){ mo.disconnect(); mo = null; }
+      if (!on){ card.style.setProperty('--bb-pulse', '0'); card._pv = '0'; pulseV = 0; return; }
+      raf = requestAnimationFrame(frame);
+      let due = 0; const soon = () => { if (!due) due = requestAnimationFrame(() => { due = 0; paint(); }); };
+      mo = new MutationObserver(soon);
+      ['play-btn', 'shuffle-btn', 'repeat-btn', 'np-title', 'np-artist', 'speed-label', 'sleep-label'].forEach(id => {
+        const o = document.getElementById(id); if (o) mo.observe(o, { attributes: true, childList: true, subtree: true, characterData: true });
+      });
+      slow = setInterval(paint, 1000);
     }
     const card = q('.bb-card'), scrim = q('.bb-scrim');
     let closing = false, quick = false;
@@ -354,7 +456,7 @@
     const done = () => { clearTimeout(closeGuard); settle(); card.hidden = false; wrap.hidden = true; closing = false; document.body.classList.remove('bb-open'); if (!document.body.classList.contains('pl-has-track')) bbBringBack(); if (BB() && BB().closed) BB().closed(); };
     function hide(){
       if (wrap.hidden || closing) return;
-      clearInterval(tick); holding = false; clearTimeout(guard);
+      live(false); holding = false; clearTimeout(guard);
       const mb = (!BB() || BB().morph()) ? bbMiniBox() : null, cb = bbBoxOf(card);
       if (quick || bbCalm() || !mb || !cb){ quick = false; done(); return; }
       // shrink back into the mini-player, then let the mini-player show again
@@ -374,13 +476,13 @@
       if (!wrap.hidden && (card.hidden || !document.body.classList.contains('bb-open'))) done();   // stuck half-open: reset it, then open fresh
       if (!wrap.hidden) return;
       try { open(); }
-      catch(e){ clearInterval(tick); done(); if (typeof ppCaught === 'function') ppCaught(e); if (window.ppToast) window.ppToast('Beat Bubble: ' + (e && e.message)); }
+      catch(e){ live(false); done(); if (typeof ppCaught === 'function') ppCaught(e); if (window.ppToast) window.ppToast('Beat Bubble: ' + (e && e.message)); }
     }
     function open(){
       settle();
       card.dataset.side = (window.__ppQueueBoard && window.__ppQueueBoard.flipped()) ? 'queue' : 'play';   // its gestures are chosen by this
       if (BB() && BB().attach) BB().attach(card, ctx);
-      wrap.hidden = false; paint(); tick = setInterval(paint, 300);
+      wrap.hidden = false; paint(); live(true);
       document.body.classList.add('bb-open');
       if (!bbCalm()) try {
         // grow out of the mini-player: its box to the card's own box, the contents fading in as it opens
@@ -410,13 +512,73 @@
       if (b.dataset.for){ document.getElementById(b.dataset.for).click(); setTimeout(paint, 30); }
       else if (b.dataset.ex === 'queue' && window.ppOpenQueue){ quick = true; window.addEventListener('popstate', () => setTimeout(window.ppOpenQueue, 0), { once: true }); close(); }
       else if (b.dataset.ex){ if (BB()) BB().extra(b.dataset.ex); setTimeout(paint, 60); }
+      else if (b.dataset.qa){ if (BB() && BB().run) BB().run(b.dataset.qa, ctx); setTimeout(paint, 60); }
       else { quick = true; window.addEventListener('popstate', () => setTimeout(openPlayer, 0), { once: true }); close(); }
     });
     // what a gesture on the bubble can ask for besides the player's own actions
     const goPlayer = () => { quick = true; window.addEventListener('popstate', () => setTimeout(openPlayer, 0), { once: true }); close(); };
     const goQueue = () => { if (!window.ppOpenQueue) return; quick = true; window.addEventListener('popstate', () => setTimeout(window.ppOpenQueue, 0), { once: true }); close(); };
     const ctx = { close, full: goPlayer, queue: goQueue };
-    return { show, close };
+    // Drag to grow: swipe up on the mini-player and the bubble comes out of it under the finger. Let go past
+    // about 40 % (or flick) and it opens; short of that it shrinks back. Pull on past its full height and it
+    // offers the full player instead.
+    let g = null;
+    function growStart(){
+      if (!wrap.hidden || closing) return false;
+      const mb = bbMiniBox(); if (!mb) return false;
+      settle();
+      card.dataset.side = 'play';
+      if (BB() && BB().attach) BB().attach(card, ctx);
+      wrap.hidden = false; paint();
+      document.body.classList.add('bb-open', 'bb-growing');
+      const cb = bbBoxOf(card); if (!cb){ done(); document.body.classList.remove('bb-growing'); return false; }
+      g = { mb, cb, h: mb.h, over: false };
+      card.style.overflow = 'hidden';
+      growTo(0);
+      return true;
+    }
+    function growTo(px){
+      if (!g) return;
+      const span = Math.max(1, g.cb.h - g.mb.h);
+      let h = g.mb.h + Math.max(0, px);
+      const extra = h - g.cb.h;
+      if (extra > 0) h = g.cb.h + extra * 0.35;   // past full height it only gives a little
+      const p = Math.min(1, (h - g.mb.h) / span);
+      g.h = h; g.p = p; g.over = extra > 160;
+      card.style.height = h + 'px';
+      card.style.maxWidth = (g.mb.w + (g.cb.w - g.mb.w) * p) + 'px';
+      card.style.borderRadius = p < 0.5 ? g.mb.rad : g.cb.rad;
+      scrim.style.opacity = String(p);
+      Array.prototype.forEach.call(card.children, c => { c.style.opacity = String(Math.max(0, (p - 0.15) / 0.6)); });
+      if (card.classList.contains('bb-over') !== g.over){ card.classList.toggle('bb-over', g.over); if (g.over) try { if (navigator.vibrate) navigator.vibrate(10); } catch(e){} }
+    }
+    function growClean(){
+      card.style.height = ''; card.style.maxWidth = ''; card.style.borderRadius = ''; card.style.overflow = '';
+      scrim.style.opacity = ''; Array.prototype.forEach.call(card.children, c => { c.style.opacity = ''; });
+      card.classList.remove('bb-over'); document.body.classList.remove('bb-growing');
+    }
+    function growEnd(vy){
+      if (!g) return; const s = g; g = null;
+      const ms = bbMs(260);
+      if (s.over){ growClean(); done(); openPlayer(); return; }
+      const open = vy < -PPTouch.FLICK || (s.p > 0.4 && vy < PPTouch.FLICK);
+      const to = open ? s.cb : s.mb;
+      const an = card.animate([{ height: s.h + 'px' }, { height: to.h + 'px' }], { duration: ms, easing: bbEase(open) });
+      scrim.animate([{ opacity: s.p }, { opacity: open ? 1 : 0 }], { duration: ms, fill: 'forwards' });
+      Array.prototype.forEach.call(card.children, c => c.animate([{ opacity: c.style.opacity || 0 }, { opacity: open ? 1 : 0 }], { duration: ms, fill: 'forwards' }));
+      card.style.height = to.h + 'px'; card.style.maxWidth = to.w + 'px';
+      let fin = false;
+      const finish = () => {
+        if (fin) return; fin = true;
+        growClean(); wrap.getAnimations({ subtree: true }).forEach(x => x.cancel());
+        if (!open){ done(); return; }
+        live(true);
+        try { history.pushState({ ppBubble: 1 }, ''); } catch(e){}
+        try { if (navigator.vibrate && (!BB() || BB().haptics())) navigator.vibrate(12); } catch(e){}
+      };
+      an.onfinish = finish; setTimeout(finish, ms + 200);
+    }
+    return { show, close, growStart, growTo, growEnd, growing: () => !!g };
   })();
   window.__ppBubble = bubble;
   // With nothing loaded there is no mini-player to hold, so (when the studio says so) hold the tab bar instead.
@@ -439,7 +601,11 @@
   // Swipe the mini-player sideways to skip: left for the next song, right for the previous one. Drag it down and it
   // follows your finger, fading as it goes. Let go far enough (or flick it) and it slides off: playback pauses and the
   // bar stays hidden until something plays again. Short of that it springs back with a small overshoot. Hold it to expand. Dragged up, it flips over to Up next (pp-queue.js). A drag never counts as a tap.
-  { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [], holdT = 0, held = false, onInfo = false, infoSwipe = 0, infoCell = null;
+  { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [], holdT = 0, held = false, onInfo = false, infoSwipe = 0, infoCell = null, growing = false;
+    // Swipe up grows the Beat Bubble (Customize > Beat Bubble > Island), unless the swipe belongs to something else:
+    // a side of the info, the info face, or the flipped Up next side.
+    const growOk = () => !!(BB() && BB().grow && BB().grow()) && !infoCell && document.body.classList.contains('pl-has-track') &&
+      !document.body.classList.contains('pl-info-face') && !(window.__ppQueueBoard && window.__ppQueueBoard.flipped()) && PPHoldWheel.allowed('bubble');
     // Hold diagnostics: every step of a press on the mini player goes to the error log (Settings > copy), so a hold that only buzzes can be traced.
     let t0 = 0, dWhere = '';
     const HL = m => { try { if (window.ppErrorLog) window.ppErrorLog.add('hold', '+' + Math.round(performance.now() - t0) + 'ms ' + m, 'mini'); } catch(err){} };
@@ -483,7 +649,9 @@
         if (!PPTouch.moved(0, 0, dx, dy)) return;   // a tap that wobbles a little is still a tap
         locked = true; if (onInfo) HL('hold cancelled: drag started dx=' + Math.round(dx) + ' dy=' + Math.round(dy)); clearTimeout(holdT); try { mini.setPointerCapture(e.pointerId); } catch(err){}
         mini.style.transition = 'none';
+        growing = dy < 0 && Math.abs(dy) > Math.abs(dx) && growOk() && bubble.growStart();
       }
+      if (growing){ bubble.growTo(-dy); return; }
       const o = offset(dx, dy); show(o[0], o[1]);
     });
     const springBack = () => {
@@ -522,6 +690,12 @@
       if (onInfo && (performance.now() - t0 > 250 || (e && e.type === 'pointercancel'))) HL('end: ' + (e ? e.type : 'none') + ' held=' + held + ' down=' + down + ' locked=' + locked);
       if (!down) return; down = false;
       const cell = infoCell; infoCell = null;
+      if (growing){
+        growing = false; clickBlock = performance.now() + 350;
+        const a = trail[0], z = trail[trail.length - 1], dt = Math.max(16, z[0] - a[0]), fresh = performance.now() - z[0] < 80;
+        bubble.growEnd(e && e.type === 'pointerup' && fresh ? (z[2] - a[2]) / dt : (e && e.type === 'pointerup' ? 0 : 99));
+        return;
+      }
       if (held){ held = false; clickBlock = performance.now() + 350; return; }
       if (infoSwipe && !locked){ const d = infoSwipe; infoSwipe = 0; clickBlock = performance.now() + 350; if (e && e.type === 'pointerup') window.ppBB.infoPage(d, cell); return; }
       if (!locked) return;

@@ -215,3 +215,38 @@
   .bbx-row.bbx-q .bbx-b{ flex:1; }
   @media (prefers-reduced-motion:reduce){ .bbx-card{ animation:none; } .bbx-prog i{ transition:none; } }
   .bbx-al{ flex-wrap:wrap; } .bbx-al .bbx-aln{ flex:1 0 100%; order:-1; } .bbx-al input[type="time"]{ flex:1 1 90px; min-width:0; } .bbx-seg{ align-items:center; }
+
+  /* ---------------- 8. The island: quick actions, Up next chips, the beat ---------------- */
+  .bb-qa:empty, .bb-chips:empty{ display:none; }
+  .bb-qa{ display:flex; gap:8px; justify-content:center; margin:10px 0 2px; }
+  .bb-qa button{ flex:1 1 0; max-width:96px; min-width:0; display:flex; flex-direction:column; align-items:center; gap:4px; padding:8px 4px; border:none; cursor:pointer; font:600 10.5px inherit; font-family:inherit;
+    color:var(--text); background:color-mix(in srgb, var(--text) 8%, transparent); border-radius:calc(16px*var(--ui-round,1)); }
+  .bb-qa button svg{ width:20px; height:20px; }
+  .bb-qa button span{ max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; opacity:.8; }
+  .bb-qa button:active{ transform:scale(.94); }
+  .bb-card:has(.bb-chips-row) .bb-next{ display:none; }
+  body[data-bb-hide~="upnext"] .bb-chips{ display:none; }
+  .bb-card.bb-idle .bb-chips, .bb-card.bb-idle .bb-qa{ display:none !important; }
+  .bb-chips{ margin:10px -16px 6px; text-align:left; }
+  .bb-chips-h{ font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--text-dim); padding:0 18px 6px; }
+  .bb-chips-row{ display:flex; gap:8px; overflow-x:auto; padding:2px 16px 6px; scrollbar-width:none; touch-action:none; }
+  .bb-chips-row::-webkit-scrollbar{ display:none; }
+  .bb-chip-s{ flex:0 0 auto; max-width:150px; display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:8px 12px; border:1px solid var(--line); cursor:pointer;
+    background:color-mix(in srgb, var(--bb-tint, var(--accent)) 12%, transparent); color:var(--text); border-radius:calc(14px*var(--ui-round,1)); font-family:inherit; text-align:left;
+    transition:transform .2s cubic-bezier(.3,1.4,.5,1), box-shadow .2s; }
+  .bb-chip-s b{ font-size:12.5px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bb-chip-s small{ font-size:11px; color:var(--text-dim); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bb-chip-s.drag{ transition:none; z-index:2; box-shadow:0 8px 24px rgba(0,0,0,.5); border-color:var(--accent); }
+  .bb-chip-s.drop{ border-color:var(--accent); border-style:dashed; }
+  /* the beat: a glow in the cover's colour and a small kick on the cover and play button */
+  .bb-card::after{ content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none; opacity:var(--bb-pulse, 0);
+    box-shadow:0 0 calc(10px + var(--bb-pulse, 0)*34px) calc(var(--bb-pulse, 0)*6px) color-mix(in srgb, var(--bb-tint, var(--accent)) 75%, transparent); }
+  .bb-cover img{ transform:scale(calc(1 + var(--bb-pulse, 0)*.045)); }
+  .bb-row [data-for="play-btn"]{ box-shadow:0 0 0 calc(var(--bb-pulse, 0)*7px) color-mix(in srgb, var(--bb-tint, var(--accent)) 35%, transparent); }
+  body[data-bb-pulse="off"] .bb-card::after{ display:none; }
+  /* growing under the finger: no transitions fight the drag; past the top it offers the full player */
+  body.bb-growing .bb-card{ transition:none !important; }
+  .bb-card.bb-over::before{ content:'Let go for the full player'; position:absolute; left:50%; top:10px; transform:translateX(-50%); z-index:3; padding:4px 12px; border-radius:99px;
+    font-size:12px; font-weight:700; white-space:nowrap; color:#0b0c0e; background:var(--accent); }
+  @media (prefers-reduced-motion:reduce){ .bb-cover img{ transform:none; } .bb-card::after{ display:none; } }
+  .bb-qa button.on{ color:var(--accent); background:color-mix(in srgb, var(--accent) 18%, transparent); }

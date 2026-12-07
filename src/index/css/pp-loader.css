@@ -37,3 +37,39 @@
 @keyframes ppLdPulse{0%,100%{transform:scale(.55);opacity:.8}50%{transform:scale(1);opacity:1}}
 @keyframes ppLdBar{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
 @media (prefers-reduced-motion:reduce){#pp-loader .pp-ld-bars i,#pp-loader .pp-ld-spin svg,#pp-loader .pp-ld-premium i,#pp-loader .pp-ld-premium b{animation:none}#pp-loader .pp-ld-bars i{transform:scaleY(.6)}}
+/* Scenes (pp-loader-scenes.js): the whole screen moves behind the name, transform and opacity only. Sizes are in
+   container units so the same scene works full screen and in the small previews of Customize > Loading screen. */
+.pp-ldx{position:absolute;inset:0;overflow:hidden;pointer-events:none;container-type:size;--ac:var(--accent,#5eead4)}
+#pp-loader > :not(.pp-ldx){position:relative;z-index:1}
+#pp-loader[data-ldx] .pp-ld-bars,#pp-loader[data-ldx] .pp-ld-spin{display:none!important}
+#pp-loader[data-ldx] .pp-ld-title,#pp-loader[data-ldx] .pp-ld-sub{text-shadow:0 2px 14px rgba(0,0,0,.65)}
+#pp-loader[data-ldx] .pp-ld-title{font-size:24px}
+.ldx-eq{position:absolute;left:0;right:0;bottom:0;height:74%;display:flex;align-items:flex-end;gap:1.1%;padding:0 1%;opacity:.6}
+.ldx-eq i{flex:1;height:calc(var(--h)*100%);border-radius:6px 6px 0 0;background:linear-gradient(to top,var(--ac),color-mix(in srgb,var(--ac) 8%,transparent));transform-origin:bottom;animation:ldxEq var(--d) ease-in-out var(--w) infinite alternate;will-change:transform}
+@keyframes ldxEq{0%{transform:scaleY(.1)}100%{transform:scaleY(1)}}
+.ldx-w{position:absolute;left:0;bottom:0;width:200%;height:calc(62% - var(--i)*12%);fill:var(--ac);opacity:calc(.12 + var(--i)*.07);animation:ldxWave calc(9s - var(--i)*1.6s) linear infinite;will-change:transform}
+.ldx-w:nth-child(even){animation-direction:reverse}
+@keyframes ldxWave{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.ldx-aurora{position:absolute;inset:-25%;opacity:.55}
+.ldx-aurora i{position:absolute;left:var(--x);top:var(--y);width:75%;height:55%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--ac) 70%,transparent),transparent);animation:ldxAur var(--d) ease-in-out infinite alternate;will-change:transform}
+.ldx-aurora i:nth-child(2){filter:hue-rotate(70deg)}.ldx-aurora i:nth-child(3){filter:hue-rotate(-60deg)}.ldx-aurora i:nth-child(4){filter:hue-rotate(150deg)}
+@keyframes ldxAur{0%{transform:translate(0,0) scale(1)}50%{transform:translate(35%,22%) scale(1.35)}100%{transform:translate(-25%,38%) scale(.85)}}
+.ldx-rise i{position:absolute;left:var(--x);bottom:-6%;font-style:normal;font-size:calc(20px*var(--s));line-height:1;color:var(--ac);opacity:0;animation:ldxRise var(--d) linear var(--w) infinite;will-change:transform,opacity}
+@keyframes ldxRise{0%{transform:translate(0,0) rotate(0);opacity:0}12%{opacity:.85}50%{transform:translate(var(--sw),-58cqh) rotate(12deg)}85%{opacity:.5}100%{transform:translate(0,-116cqh) rotate(-8deg);opacity:0}}
+.ldx-grid{position:absolute;inset:0;background:linear-gradient(to bottom,transparent 40%,color-mix(in srgb,var(--ac) 22%,transparent) 54%,transparent 56%)}
+.ldx-sun{position:absolute;left:50%;top:16%;width:52cqw;height:52cqw;margin-left:-26cqw;border-radius:50%;background:linear-gradient(to bottom,#ffd36e,var(--ac) 55%,#ff3d9a);opacity:.85;
+  -webkit-mask:linear-gradient(#000 0 52%,transparent 52% 56%,#000 56% 64%,transparent 64% 69%,#000 69% 78%,transparent 78% 84%,#000 84%);mask:linear-gradient(#000 0 52%,transparent 52% 56%,#000 56% 64%,transparent 64% 69%,#000 69% 78%,transparent 78% 84%,#000 84%);animation:ldxSun 3s ease-in-out infinite alternate}
+@keyframes ldxSun{from{transform:translateY(0) scale(1)}to{transform:translateY(-2cqh) scale(1.04)}}
+.ldx-floor{position:absolute;left:0;right:0;bottom:0;height:45%;perspective:40cqh;perspective-origin:50% 0;overflow:hidden}
+.ldx-lines{position:absolute;left:-120%;right:-120%;top:0;height:400%;transform-origin:50% 0;transform:rotateX(75deg);
+  background-image:linear-gradient(var(--ac) 2px,transparent 2px),linear-gradient(90deg,var(--ac) 2px,transparent 2px);background-size:9cqw 9cqw;opacity:.75;animation:ldxGrid .9s linear infinite;will-change:transform}
+@keyframes ldxGrid{from{transform:rotateX(75deg) translateY(0)}to{transform:rotateX(75deg) translateY(9cqw)}}
+.ldx-liq{position:absolute;left:0;right:0;bottom:0;height:100%;background:color-mix(in srgb,var(--ac) 28%,transparent);transform:translateY(100%);animation:ldxFill 7s cubic-bezier(.45,0,.3,1) infinite;will-change:transform}
+.ldx-liq svg{position:absolute;left:0;bottom:calc(100% - 1px);width:200%;height:5cqh;fill:color-mix(in srgb,var(--ac) 28%,transparent);animation:ldxWave 2.4s linear infinite}
+@keyframes ldxFill{0%{transform:translateY(100%)}70%{transform:translateY(28%)}86%{transform:translateY(26%)}100%{transform:translateY(100%)}}
+.ldx-tiles{position:absolute;inset:0;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(15,1fr);gap:1cqw;padding:1cqw}
+.ldx-tiles i{border-radius:calc(2cqw*var(--ui-round,1));background:var(--ac);opacity:.05;animation:ldxTile 2.6s ease-in-out calc(var(--k)*.08s) infinite;will-change:transform,opacity}
+@keyframes ldxTile{0%,100%{opacity:.05;transform:scale(.84)}18%{opacity:.5;transform:scale(1)}40%{opacity:.07;transform:scale(.88)}}
+.ldx-rings i{position:absolute;left:var(--x);top:var(--y);width:160cqmax;height:160cqmax;margin:-80cqmax 0 0 -80cqmax;border-radius:50%;border:3px solid var(--ac);opacity:0;animation:ldxRing 3.6s cubic-bezier(.2,.6,.4,1) var(--w) infinite;will-change:transform,opacity}
+@keyframes ldxRing{0%{transform:scale(.01);opacity:1}100%{transform:scale(1);opacity:0}}
+@media (prefers-reduced-motion:reduce){.pp-ldx *{animation:none!important}.ldx-liq{transform:translateY(40%)}}

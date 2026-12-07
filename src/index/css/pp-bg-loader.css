@@ -1,0 +1,31 @@
+  /* ===================== App background everywhere (Customize > App background > Everywhere) ===================== */
+  /* The panels that would cover it (Library and Settings in the sidebar, your own pages) let it show through, and the
+     Settings cards turn to frosted glass on it, so the words stay easy to read. A panel with its own background keeps it. */
+  body.pp-bg-all #sidebar:not(.custom-bg-active){ background:transparent; }
+  body.pp-bg-all #pw-page{ background:transparent; }
+  body.pp-bg-all #track-search{ background:color-mix(in srgb, var(--bg, #0c0d10) 55%, transparent); }
+  body.pp-bg-all:not([data-lss-style="flat"]):not([data-lss-style="float"]) .pp-sg-card.pp-sg-card{
+    background:color-mix(in srgb, var(--g-1a1b20, #1a1b20) 66%, transparent); -webkit-backdrop-filter:blur(14px) saturate(1.3); backdrop-filter:blur(14px) saturate(1.3); }
+  body.pp-bg-all:is(.perf-light, .video-ui-lite):not([data-lss-style="flat"]):not([data-lss-style="float"]) .pp-sg-card.pp-sg-card{
+    background:color-mix(in srgb, var(--g-1a1b20, #1a1b20) 84%, transparent); -webkit-backdrop-filter:none; backdrop-filter:none; }
+  #customize-everywhere-row{ display:block; margin:-4px 0 12px; font-size:12.5px; }
+
+  /* ===================== Customize > Loading screen ===================== */
+  #ldp{ position:fixed; inset:0; z-index:9000; display:flex; align-items:flex-end; justify-content:center; background:rgba(0,0,0,.35); }
+  #ldp[hidden]{ display:none; }
+  #ldp .pw-sheet-card{ max-height:88dvh; }
+  #ldp .ldp-body{ overflow-y:auto; padding:4px 16px 18px; }
+  #ldp .ldp-grid{ display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
+  #ldp .ldp-t{ display:flex; flex-direction:column; gap:6px; padding:0; border:none; background:none; color:var(--text); font:600 12px inherit; font-family:inherit; cursor:pointer; text-align:center; }
+  #ldp .ldp-scr{ position:relative; aspect-ratio:9/16; border-radius:calc(14px*var(--ui-round,1)); overflow:hidden; background:var(--bg, #0b0c0e); border:2px solid var(--line); }
+  #ldp .ldp-t.on .ldp-scr{ border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+  #ldp .ldp-t.on{ color:var(--accent); }
+  #ldp .ldp-name{ position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); font:700 9px inherit; font-family:inherit; color:var(--text); text-shadow:0 1px 6px rgba(0,0,0,.7); }
+  #ldp .ldp-classic{ position:absolute; left:50%; top:38%; transform:translateX(-50%); display:flex; align-items:flex-end; gap:2px; height:14px; }
+  #ldp .ldp-classic i{ width:3px; height:100%; border-radius:2px; background:var(--accent); transform-origin:bottom; animation:ppLdBar 1s ease-in-out infinite; }
+  #ldp .ldp-classic i:nth-child(2){ animation-delay:.12s } #ldp .ldp-classic i:nth-child(3){ animation-delay:.24s } #ldp .ldp-classic i:nth-child(4){ animation-delay:.36s }
+  #ldp .ldp-rand{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:28px; color:var(--accent); }
+  #ldp .ldp-foot{ display:flex; gap:10px; margin-top:14px; }
+  #ldp .ldp-foot button{ flex:1; }
+  #ldp .ls-note{ font-size:12px; color:var(--text-dim); margin:12px 2px 0; line-height:1.45; }
+  @media (max-width:340px){ #ldp .ldp-grid{ grid-template-columns:repeat(2, 1fr); } }
