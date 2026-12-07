@@ -1298,7 +1298,6 @@
     { id:'tripleLeft',   zone:'left',   label:'Triple-tap left' },
     { id:'tripleCenter', zone:'center', label:'Triple-tap center' },
     { id:'tripleRight',  zone:'right',  label:'Triple-tap right' },
-    { id:'longPress',    zone:'any',    label:'Long-press' },
     { id:'pinchOut',     zone:'any',    label:'Pinch out (spread)' },
     { id:'pinchIn',      zone:'any',    label:'Pinch in' },
     { id:'twoFingerTap', zone:'any',    label:'Two-finger tap' },
@@ -1314,7 +1313,6 @@
   const PM_DEFAULTS = {
     doubleLeft:'seekBack10', doubleCenter:'playPause', doubleRight:'seekFwd10',
     tripleLeft:'prev', tripleCenter:'mute', tripleRight:'next',
-    longPress:'fullscreen',
     pinchOut:'zoomIn', pinchIn:'zoomOut', twoFingerTap:'playPause',
     twoSwipeUp:'speedUp', twoSwipeDown:'speedDown', twoSwipeLeft:'seekBack60', twoSwipeRight:'seekFwd60',
     swipeUp:'volUp', swipeDown:'volDown', swipeLeft:'prev', swipeRight:'next'

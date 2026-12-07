@@ -104,8 +104,9 @@
 
   // ---------- Gesture / tap controls ----------
   // Tap zones split each surface (disc / video) into left / center / right
-  // thirds. Every zone independently recognizes: single tap, double tap,
-  // long-press, and the four swipe directions. Actions are looked up from
+  // thirds. Every zone independently recognizes single, double and triple
+  // taps; swipes, pinches and two-finger gestures act on the whole surface.
+  // Holding the screen has settings of its own (see "Holding the screen"). Actions are looked up from
   // GESTURE_MAP, which presets fill in and "Custom" lets the user edit
   // per-slot via the settings dropdowns.
   const GESTURE_ACTIONS = {
@@ -164,7 +165,7 @@
   };
 
   // Slots: which zone/gesture combos are configurable. "zone" is left/
-  // center/right (ignored for swipe & longPress, which act on the whole
+  // center/right (ignored for swipes and two-finger gestures, which act on the whole
   // surface no matter where they start).
   const GESTURE_SLOTS = [
     { id: 'tapLeft',      zone: 'left',   kind: 'tap',        label: 'Tap left' },
@@ -176,7 +177,6 @@
     { id: 'tripleLeft',   zone: 'left',   kind: 'tripletap',  label: 'Triple-tap left' },
     { id: 'tripleCenter', zone: 'center', kind: 'tripletap',  label: 'Triple-tap center' },
     { id: 'tripleRight',  zone: 'right',  kind: 'tripletap',  label: 'Triple-tap right' },
-    { id: 'longPress',    zone: 'any',    kind: 'longpress',  label: 'Long-press' },
     { id: 'pinchOut',     zone: 'any',    kind: 'pinchout',   label: 'Pinch out (spread)' },
     { id: 'pinchIn',      zone: 'any',    kind: 'pinchin',    label: 'Pinch in' },
     { id: 'twoFingerTap', zone: 'any',    kind: 'twotap',     label: 'Two-finger tap' },
@@ -195,7 +195,6 @@
       tapLeft: 'none', tapCenter: 'playPause', tapRight: 'none',
       doubleLeft: 'seekBack10', doubleCenter: 'playPause', doubleRight: 'seekFwd10',
       tripleLeft: 'prev', tripleCenter: 'mute', tripleRight: 'next',
-      longPress: 'fullscreen',
       pinchOut: 'zoomIn', pinchIn: 'zoomOut', twoFingerTap: 'playPause',
       twoSwipeUp: 'speedUp', twoSwipeDown: 'speedDown', twoSwipeLeft: 'seekBack60', twoSwipeRight: 'seekFwd60',
       swipeUp: 'volUp', swipeDown: 'volDown', swipeLeft: 'prev', swipeRight: 'next'
@@ -204,7 +203,6 @@
       tapLeft: 'none', tapCenter: 'playPause', tapRight: 'none',
       doubleLeft: 'none', doubleCenter: 'none', doubleRight: 'none',
       tripleLeft: 'none', tripleCenter: 'none', tripleRight: 'none',
-      longPress: 'none',
       pinchOut: 'none', pinchIn: 'none', twoFingerTap: 'none',
       twoSwipeUp: 'none', twoSwipeDown: 'none', twoSwipeLeft: 'none', twoSwipeRight: 'none',
       swipeUp: 'none', swipeDown: 'none', swipeLeft: 'none', swipeRight: 'none'
@@ -213,7 +211,6 @@
       tapLeft: 'prev', tapCenter: 'playPause', tapRight: 'next',
       doubleLeft: 'seekBack10', doubleCenter: 'mute', doubleRight: 'seekFwd10',
       tripleLeft: 'seekBack30', tripleCenter: 'fullscreen', tripleRight: 'seekFwd30',
-      longPress: 'immersive',
       pinchOut: 'zoomIn', pinchIn: 'zoomOut', twoFingerTap: 'mute',
       twoSwipeUp: 'speedUp', twoSwipeDown: 'speedDown', twoSwipeLeft: 'prev', twoSwipeRight: 'next',
       swipeUp: 'volUp', swipeDown: 'volDown', swipeLeft: 'seekBack30', swipeRight: 'seekFwd30'
@@ -316,6 +313,190 @@
   }
   restoreGestureSettings();
 
+  // ---------- Holding the screen ----------
+  // Hold a finger still on the video or the disc and one of these happens (Settings > Tap & gesture controls > Hold):
+  //  wheel:  a ring of six commands opens around the finger. Slide toward one and lift to run it; lift in the middle
+  //          and the ring stays open so a command can be tapped instead (a tap outside closes it).
+  //  boost:  plays faster for as long as the finger stays down (slide up or down to change how much); lifting puts the
+  //          speed back.
+  //  action: one command, as the old long-press did.
+  //  off:    nothing.
+  // The same hold settings apply in every layout. The ring itself is shared with the screens' hold (pp-hold-wheel.js).
+  const HOLD_KEY = 'ppHoldV1';
+  const HOLD_DIRS = window.PPHoldWheel.DIRS;   // clockwise from the top (pp-hold-wheel.js)
+  const HOLD_WHEEL_DEFAULT = { n: 'fullscreen', ne: 'next', se: 'seekFwd30', s: 'queue', sw: 'seekBack30', nw: 'prev' };
+  const HOLD_BOOSTS = [1.5, 2, 3];
+  const HOLD_SHORT = {   // what fits under an icon on the wheel
+    none: '', playPause: 'Play / pause', next: 'Next', prev: 'Previous', queue: 'Queue', seekFwd10: '+10 s', seekBack10: '−10 s',
+    seekFwd30: '+30 s', seekBack30: '−30 s', seekFwd60: '+60 s', seekBack60: '−60 s', volUp: 'Louder', volDown: 'Quieter',
+    mute: 'Mute', fullscreen: 'Fullscreen', immersive: 'Immersive', nextFilter: 'Filter', nextEqPreset: 'EQ preset',
+    frameBack: 'Frame −1', frameFwd: 'Frame +1', cycleFit: 'Fit', cycleZoom: 'Zoom', shuffle: 'Shuffle', repeat: 'Repeat',
+    infoNext: 'Info →', infoPrev: '← Info', infoToggle: 'Info', zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomReset: 'Reset view',
+    speedUp: 'Faster', speedDown: 'Slower', speedReset: '1× speed', restart: 'Restart'
+  };
+  let holdCfg = { mode: 'wheel', wheel: Object.assign({}, HOLD_WHEEL_DEFAULT), action: 'fullscreen', boost: 2 };
+  (function loadHold(){
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(HOLD_KEY)); } catch(e){}
+    if (s && typeof s === 'object'){
+      if (['wheel', 'boost', 'action', 'off'].includes(s.mode)) holdCfg.mode = s.mode;
+      if (s.wheel && typeof s.wheel === 'object') HOLD_DIRS.forEach(d => { if (typeof s.wheel[d.id] === 'string') holdCfg.wheel[d.id] = s.wheel[d.id]; });
+      if (typeof s.action === 'string') holdCfg.action = s.action;
+      if (HOLD_BOOSTS.includes(s.boost)) holdCfg.boost = s.boost;
+      return;
+    }
+    // First run after the old single long-press: keep its command for "One action", and "Nothing" stays off.
+    const old = loadGestureSettings().gestureMap;
+    if (old && typeof old.longPress === 'string'){
+      if (old.longPress === 'none') holdCfg.mode = 'off';
+      else holdCfg.action = old.longPress;
+    }
+  })();
+  function saveHold(){ try { localStorage.setItem(HOLD_KEY, JSON.stringify(holdCfg)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+  const holdBuzz = ms => window.PPHoldWheel.buzz(ms);
+  function holdIcon(key){
+    const p = GESTURE_ICONS[key] || HOLD_ICONS_EXTRA[key] || '<circle cx="12" cy="12" r="3"/>';
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+  }
+  const HOLD_ICONS_EXTRA = {
+    queue: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="15" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+    frameBack: '<polygon points="15 18 7 12 15 6"/><line x1="18" y1="6" x2="18" y2="18"/>',
+    frameFwd: '<polygon points="9 6 17 12 9 18"/><line x1="6" y1="6" x2="6" y2="18"/>',
+    cycleFit: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10v4M17 10v4"/>',
+    cycleZoom: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/>',
+    infoNext: '<polyline points="9 6 15 12 9 18"/>', infoPrev: '<polyline points="15 6 9 12 15 18"/>'
+  };
+  // Runs a command picked on the wheel or bound to the hold, with the same callout as any other gesture.
+  function holdRun(surfaceEl, key){
+    const a = GESTURE_ACTIONS[key];
+    if (!a || key === 'none') return;
+    showGestureToast(surfaceEl, key);
+    try { a.run(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+  }
+
+  const holdPill = document.createElement('div');
+  holdPill.id = 'hold-boost'; holdPill.hidden = true;
+  document.body.appendChild(holdPill);
+
+  // Per surface: what the current hold is doing. Created by setupGestureSurface.
+  function makeHold(surfaceEl){
+    let kind = null;             // null | 'wheel' | 'boost'
+    let wheel = null;
+    let boostRate = 1, boostY = 0, boostBase = 1;
+
+    function openWheel(x, y){
+      const keys = HOLD_DIRS.map(d => holdCfg.wheel[d.id] || 'none');
+      const items = keys.map(k => (k === 'none' || !GESTURE_ACTIONS[k]) ? null :
+        { label: GESTURE_ACTIONS[k].label, short: HOLD_SHORT[k] != null ? HOLD_SHORT[k] : GESTURE_ACTIONS[k].label, icon: holdIcon(k) });
+      wheel = window.PPHoldWheel.open({ x, y, items, onPick: i => holdRun(surfaceEl, keys[i]), onClose: () => { wheel = null; if (kind === 'wheel') kind = null; } });
+      if (!wheel) return false;
+      kind = 'wheel';
+      return true;
+    }
+
+    function showBoost(){
+      holdPill.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="4 5 12 12 4 19"/><polygon points="12 5 20 12 12 19"/></svg>' +
+        `<b>${boostRate}×</b><small>slide up / down</small>`;
+    }
+    function startBoost(y){
+      const m = media();
+      if (!m || currentIndex === -1) return false;
+      boostBase = playbackSpeed || 1;
+      boostRate = holdCfg.boost; boostY = y;
+      try { m.playbackRate = boostRate; } catch(e){}
+      showBoost(); holdPill.hidden = false;
+      requestAnimationFrame(() => holdPill.classList.add('open'));
+      holdBuzz(12);
+      kind = 'boost';
+      return true;
+    }
+    function moveBoost(y){
+      // 40 px per quarter step: up is faster, down is slower, from 1.25× to 4×.
+      const steps = Math.round((boostY - y) / 40);
+      const r = Math.min(4, Math.max(1.25, holdCfg.boost + steps * 0.25));
+      if (r === boostRate) return;
+      boostRate = r; holdBuzz(5);
+      try { media().playbackRate = r; } catch(e){}
+      showBoost();
+    }
+    function endBoost(){
+      // Back to the speed the app is set to (the boost never touches the saved speed).
+      try { media().playbackRate = playbackSpeed || boostBase; } catch(e){}
+      holdPill.classList.remove('open');
+      setTimeout(() => { if (!holdPill.classList.contains('open')) holdPill.hidden = true; }, 180);
+      kind = null;
+    }
+
+    return {
+      /** The finger has been still long enough. */
+      begin(x, y){
+        if (!gesturesEnabled) return;
+        if (holdCfg.mode === 'wheel') openWheel(x, y);
+        else if (holdCfg.mode === 'boost') startBoost(y);
+        else if (holdCfg.mode === 'action' && holdCfg.action !== 'none'){ flashZone(surfaceEl, 'any'); holdRun(surfaceEl, holdCfg.action); holdBuzz(12); }
+      },
+      /** Finger moved while the hold is on. */
+      move(x, y){
+        if (kind === 'wheel' && wheel) wheel.move(x, y);
+        else if (kind === 'boost') moveBoost(y);
+      },
+      /** Finger lifted. */
+      end(x, y){
+        if (kind === 'wheel' && wheel) wheel.end(x, y);
+        else if (kind === 'boost') endBoost();
+      },
+      cancel(){
+        if (kind === 'wheel' && wheel) wheel.cancel();
+        else if (kind === 'boost') endBoost();
+      }
+    };
+  }
+  window.addEventListener('blur', () => { if (!holdPill.hidden){ try { media().playbackRate = playbackSpeed || 1; } catch(e){} holdPill.hidden = true; holdPill.classList.remove('open'); } });
+
+  // ---------- Hold settings ----------
+  const holdModeRow = document.getElementById('hold-mode-row');
+  const holdWheelList = document.getElementById('hold-wheel-list');
+  const holdActionSel = document.getElementById('hold-action-select');
+  const holdBoostRow = document.getElementById('hold-boost-row');
+  const holdPanes = document.getElementById('hold-panes');
+  function holdOptions(sel, value){
+    sel.innerHTML = '';
+    Object.keys(GESTURE_ACTIONS).forEach(k => {
+      const o = document.createElement('option'); o.value = k; o.textContent = GESTURE_ACTIONS[k].label; sel.appendChild(o);
+    });
+    sel.value = GESTURE_ACTIONS[value] ? value : 'none';
+  }
+  function renderHoldSettings(){
+    if (!holdModeRow) return;
+    holdModeRow.querySelectorAll('[data-hold-mode]').forEach(b => b.classList.toggle('toggled', b.dataset.holdMode === holdCfg.mode));
+    holdPanes.dataset.mode = holdCfg.mode;
+    holdWheelList.innerHTML = '';
+    HOLD_DIRS.forEach(d => {
+      const row = document.createElement('div');
+      row.className = 'gesture-map-row';
+      row.innerHTML = `<span class="gesture-map-label"><i class="hold-dir" style="--deg:${d.deg + 90}deg"></i>${d.label}</span><select class="gesture-map-select"></select>`;
+      const sel = row.querySelector('select');
+      holdOptions(sel, holdCfg.wheel[d.id]);
+      sel.addEventListener('change', () => { holdCfg.wheel[d.id] = sel.value; saveHold(); });
+      holdWheelList.appendChild(row);
+    });
+    holdOptions(holdActionSel, holdCfg.action);
+    holdBoostRow.querySelectorAll('[data-hold-boost]').forEach(b => b.classList.toggle('active', +b.dataset.holdBoost === holdCfg.boost));
+  }
+  if (holdModeRow){
+    holdModeRow.querySelectorAll('[data-hold-mode]').forEach(b => b.addEventListener('click', () => {
+      holdCfg.mode = b.dataset.holdMode; saveHold(); renderHoldSettings();
+    }));
+    holdActionSel.addEventListener('change', () => { holdCfg.action = holdActionSel.value; saveHold(); });
+    holdBoostRow.querySelectorAll('[data-hold-boost]').forEach(b => b.addEventListener('click', () => {
+      holdCfg.boost = +b.dataset.holdBoost; saveHold(); renderHoldSettings();
+    }));
+    document.getElementById('hold-wheel-reset').addEventListener('click', () => {
+      holdCfg.wheel = Object.assign({}, HOLD_WHEEL_DEFAULT); saveHold(); renderHoldSettings();
+    });
+    renderHoldSettings();
+  }
+
   // ---------- Gesture recognition ----------
   // Small icon set for the toast, reusing the same stroke style as the
   // rest of the transport icons.
@@ -389,6 +570,7 @@
   function setupGestureSurface(wrapEl){
     const layer = wrapEl.querySelector('.gesture-layer');
     if (!layer) return;
+    const hold = makeHold(wrapEl);
 
     // Double / triple taps. The gap is timed from one tap's release to the
     // next finger landing (not release to release), and the timer is paused
@@ -497,9 +679,9 @@
       panBegin(x, y);
       longPressFired = false;
       longPressTimer = setTimeout(() => {
-        longPressFired = true;
+        longPressFired = true;        // even when the hold does nothing, this press is no longer a tap
         cancelTapSequence();
-        runGesture(wrapEl, 'longPress', 'any');
+        hold.begin(startX, startY);
       }, LONGPRESS_MS);
     }
 
@@ -512,10 +694,10 @@
     function onEnd(x, y){
       clearTimeout(longPressTimer);
       if (startedOnControl) return;
+      if (longPressFired){ panEnd(); hold.end(x, y); return; }   // the hold owns this press
       if (panEnd()) return; // it was a pan drag, not a swipe/tap
       const dx = x - startX, dy = y - startY;
       const dist = Math.hypot(dx, dy);
-      if (longPressFired) return; // already handled on the timer
 
       // Same rule as swiping between tabs: long enough, or short but quick. A slow, short drag is nothing.
       if (TOUCH.isSwipe(dist, performance.now() - startT)){

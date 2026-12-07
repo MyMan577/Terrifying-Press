@@ -7,6 +7,7 @@
     function beginMulti(e){
       multi = true;
       clearTimeout(longPressTimer);
+      if (longPressFired) hold.cancel();
       cancelTapSequence();
       const p = pts(e);
       mStartDist = mRefDist = p.d;
@@ -72,6 +73,7 @@
     }, { passive: true });
     layer.addEventListener('touchmove', (e) => {
       if (multi){ moveMulti(e); return; }
+      if (longPressFired && e.touches.length === 1){ hold.move(e.touches[0].clientX, e.touches[0].clientY); return; }
       if (!startedOnControl && e.touches.length === 1 && panMove(e.touches[0].clientX, e.touches[0].clientY)) return;
       // Real movement cancels a pending long-press so a swipe doesn't also
       // fire the press action. A resting finger always jitters a few pixels,
@@ -80,6 +82,7 @@
     }, { passive: true });
     layer.addEventListener('touchcancel', () => {
       multi = false; clearTimeout(longPressTimer); panEnd(); cancelTapSequence();
+      if (longPressFired) hold.cancel();
     }, { passive: true });
     // iOS Safari reports pinches as proprietary gesture events and would
     // otherwise zoom the whole page.
@@ -124,6 +127,7 @@
       onEnd(e.clientX, e.clientY);
     });
     layer.addEventListener('mousemove', (e) => {
+      if (mouseDown && longPressFired){ hold.move(e.clientX, e.clientY); return; }
       if (mouseDown && panMove(e.clientX, e.clientY)) return;
       if (mouseDown && !longPressFired && movedPastTap(e.clientX, e.clientY)) clearTimeout(longPressTimer);
     });
