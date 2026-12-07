@@ -505,6 +505,34 @@
           </label>
         </div>
         <div id="gestures-config" data-gm="std">
+          <div class="settings-section-label" style="margin-top:10px;">Hold the screen</div>
+          <div class="memc-mode-row" id="hold-mode-row">
+            <button type="button" class="memc-mode-btn" data-hold-mode="wheel">Command wheel</button>
+            <button type="button" class="memc-mode-btn" data-hold-mode="boost">Speed boost</button>
+            <button type="button" class="memc-mode-btn" data-hold-mode="action">One action</button>
+            <button type="button" class="memc-mode-btn" data-hold-mode="off">Off</button>
+          </div>
+          <div id="hold-panes" data-mode="wheel">
+            <div class="hold-pane" data-for="wheel">
+              <div class="settings-row-sub" style="margin:8px 0 2px;">Hold still and a ring of commands opens under your finger. Slide toward one and lift. Lift without sliding and the ring stays open so you can tap one.</div>
+              <div id="hold-wheel-list"></div>
+              <button type="button" class="full-row" id="hold-wheel-reset" style="margin-top:8px;">Reset the wheel</button>
+            </div>
+            <div class="hold-pane" data-for="boost">
+              <div class="settings-row-sub" style="margin:8px 0 6px;">Plays faster while your finger stays down, and goes back to your speed when you lift. Slide up or down while holding to change it.</div>
+              <div class="tool-dropdown-row" id="hold-boost-row">
+                <button type="button" data-hold-boost="1.5">1.5×</button>
+                <button type="button" data-hold-boost="2">2×</button>
+                <button type="button" data-hold-boost="3">3×</button>
+              </div>
+            </div>
+            <div class="hold-pane" data-for="action">
+              <div class="gesture-map-row"><span class="gesture-map-label">Holding runs</span><select class="gesture-map-select" id="hold-action-select"></select></div>
+            </div>
+            <div class="hold-pane" data-for="off">
+              <div class="settings-row-sub" style="margin:8px 0 2px;">Holding the screen does nothing.</div>
+            </div>
+          </div>
           <div class="memc-mode-row" id="gesture-mode-tabs" role="tablist">
             <button type="button" class="memc-mode-btn toggled" data-gm-tab="std" role="tab">Standard</button>
             <button type="button" class="memc-mode-btn" data-gm-tab="pm" role="tab">Media player mode</button>
