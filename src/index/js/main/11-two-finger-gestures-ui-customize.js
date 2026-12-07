@@ -264,7 +264,11 @@
 
   function applyStyleTo(el, cfg){
     setOledVars(el, !!(cfg && cfg.type === 'oled' && cfg.panels !== false));
-    if (el === document.body) syncOledChrome();
+    if (el === document.body){
+      syncOledChrome();
+      // Everywhere: the panels that cover the app background (Settings, Library, pages) let it show through.
+      el.classList.toggle('pp-bg-all', !!(cfg && cfg.type !== 'default' && cfg.everywhere !== false && buildBackgroundCSS(cfg)));
+    }
     if (el === sidebarEl && window.__ppOnCustomize) window.__ppOnCustomize();
     clearCustomStyle(el);
     const css = buildBackgroundCSS(cfg);
@@ -392,6 +396,8 @@
     customizeImageUploadLabel.textContent = cfg.dataUrl ? 'Change image…' : 'Choose image…';
 
     customizeButtonColorRow.style.display = customizeActiveTab === 'controls' ? '' : 'none';
+    const evRow = document.getElementById('customize-everywhere-row'), ev = document.getElementById('customize-everywhere');
+    if (evRow){ evRow.style.display = customizeActiveTab === 'app' && cfg.type !== 'default' ? '' : 'none'; ev.checked = cfg.everywhere !== false; }
     customizeButtonColorInput.value = uiCustomization.controls.buttonColor || '#6ee7d0';
 
     refreshCustomizePreview();
@@ -406,6 +412,8 @@
     refreshCustomizePreview();
   }
 
+  { const ev = document.getElementById('customize-everywhere');
+    if (ev) ev.addEventListener('change', () => { uiCustomization.app.everywhere = ev.checked; if (customizeActiveTab === 'app') applyActiveTabLive(); else { applyStyleTo(document.body, uiCustomization.app); saveCustomization(); } }); }
   customizeBtn.addEventListener('click', () => {
     customizeModalOverlay.classList.add('open');
     refreshCustomizeControls();
@@ -437,6 +445,7 @@
       customizeGroupImage.classList.toggle('show', type === 'image');
       customizeGroupOled.classList.toggle('show', type === 'oled');
       if (type === 'oled') refreshCustomizeControls();
+      { const evRow = document.getElementById('customize-everywhere-row'); if (evRow) evRow.style.display = customizeActiveTab === 'app' && type !== 'default' ? '' : 'none'; }
       applyActiveTabLive();
     });
   });
