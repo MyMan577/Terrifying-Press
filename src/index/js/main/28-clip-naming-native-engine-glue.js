@@ -598,6 +598,30 @@
     } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     PPNative.queueNext(n);
   }
+  // The songs the Next and Previous buttons would pick from here, handed to the native player so the notification,
+  // a headset or the car can move through them while the app is hidden (Android holds this page's scripts then).
+  // Each list stops at the first song the native player cannot open by itself; past it the page decides.
+  const PP_NAV_N = 25;
+  function ppQueueNav(){
+    const next = [], prev = [];
+    try {
+      if (currentIndex !== -1 && tracks[currentIndex]){
+        const ni = nextTrackIndex();
+        let up = upcomingEntries(PP_NAV_N).map(e => e.i);
+        if (!up.length || up[0] !== ni) up = ni >= 0 ? [ni] : [];   // end of the queue: Next starts it again
+        for (const i of up){ if (i === currentIndex || !PPNative.canNative(tracks[i])) break; next.push(tracks[i]); }
+        let i = prevTrackIndex();
+        const q = shuffleOn ? shuffleOrder : activeQueue();
+        let p = q.indexOf(i);
+        while (prev.length < PP_NAV_N && i >= 0 && i !== currentIndex && tracks[i] && PPNative.canNative(tracks[i])){
+          prev.push(tracks[i]);
+          if (p < 0) break;
+          p = (p - 1 + q.length) % q.length; i = q[p];
+        }
+      }
+    } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    PPNative.queueNav(next, prev);
+  }
   if (window.PPNative && PPNative.available){
     PPNative.hooks.getBlob = (t) => dbGet(t.dbId);
     PPNative.hooks.toast = (m, k) => showToast(m, k);
@@ -661,7 +685,7 @@
     window.ppMigrateLibrary = () => PPNative.migrateAll(tracks);   // run once from the console, or hook to a button
     PPNative.hooks.tick = () => {
       const sig = [currentIndex, shuffleOn, repeatMode, sleepTimer && sleepTimer.mode, tracks.length, queueVer].join('|');
-      if (sig !== ppNextSig){ ppNextSig = sig; syncAudioLoop(); ppQueueNext(); }
+      if (sig !== ppNextSig){ ppNextSig = sig; syncAudioLoop(); ppQueueNext(); ppQueueNav(); }
       ppCatalogCheck();
     };
     PPNative.setFxProvider(() => ({

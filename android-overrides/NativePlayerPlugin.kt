@@ -95,7 +95,81 @@ class NativePlayerPlugin : Plugin() {
         svc = null
         if (instance === this) instance = null
     }
-    private val onCmd: (String) -> Unit = { c -> if (!(c == "next" && skipToQueued())) notifyListeners("cmd", JSObject().put("name", c)) }
+    private val onCmd: (String) -> Unit = { c ->
+        val done = when (c) { "next" -> navStep(1) || skipToQueued(); "prev" -> navStep(-1); else -> false }
+        if (!done) notifyListeners("cmd", JSObject().put("name", c))
+    }
+
+    // ---------- Next / Previous while the app is hidden ----------
+    // The page hands over the songs its own Next and Previous buttons would pick (setNav): [... prev2, prev1, current,
+    // next1, next2 ...]. Off-screen, a press moves along that list here, without the page, which Android may be holding
+    // (every press used to wait there and run at once when the app was opened). The page is told with "external" and
+    // lines itself up with what is playing when it runs again; then it sends a fresh list.
+    private var nav: List<JSObject> = emptyList()
+    private var navIdx = -1               // where in [nav] the player is; -1: no usable list
+    private fun navInvalidate() { nav = emptyList(); navIdx = -1 }
+
+    @PluginMethod
+    fun setNav(call: PluginCall) {
+        val forUri = call.getString("forUri") ?: ""
+        fun list(key: String): List<JSObject> {
+            val a = call.data.optJSONArray(key) ?: return emptyList()
+            val out = ArrayList<JSObject>()
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: break
+                if (o.optString("uri", "").isEmpty()) break
+                out.add(try { JSObject.fromJSONObject(o) } catch (_: Exception) { break })
+            }
+            return out
+        }
+        val cur = call.data.optJSONObject("cur")?.let { try { JSObject.fromJSONObject(it) } catch (_: Exception) { null } }
+        val next = list("next"); val prev = list("prev")
+        main.post {
+            // Only for the song that is loaded: a list for an older one (the player has moved on since) is dropped.
+            if (cur == null || forUri.isEmpty() || forUri != srcOrig || AlarmRing.owns) { call.resolve(); return@post }
+            nav = prev.reversed() + listOf(cur) + next
+            navIdx = prev.size
+            call.resolve()
+        }
+    }
+
+    /** Main thread. Moves [dir] songs along the page's list while the app is hidden. False: the page decides. */
+    private fun navStep(dir: Int): Boolean {
+        if (!inBackground || AlarmRing.owns || navIdx < 0) return false
+        val s = svc ?: return false
+        if (s.sessionPlayer() is WebMirrorPlayer) return false   // a video in the web engine: only the page can move it
+        val to = navIdx + dir
+        if (to < 0 || to >= nav.size) return false
+        val d = nav[to]
+        val orig = d.optString("uri", "")
+        if (orig.isEmpty()) return false
+        navIdx = to
+        val k = if (d.optString("kind", "") == "video") "video" else "audio"
+        val gen = ++loadGen
+        nextGen++                                   // anything queued as "next" belonged to the song being left
+        s.cancelCrossfade()
+        srcOrig = orig; probedDurMs = -1L
+        runBg {
+            val file = cueFile(orig)
+            val play = try { SourceResolver.playable(context, file) } catch (e: Exception) { file }
+            main.post {
+                if (gen != loadGen) return@post        // a newer press (or a load from the page) came first
+                val item = buildItem(orig, play, d)
+                currentItem = item; nextUri = null
+                probeAsync(orig, play)
+                kind = k
+                s.setMediaAudio(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
+                    .setContentType(if (k == "video") C.AUDIO_CONTENT_TYPE_MOVIE else C.AUDIO_CONTENT_TYPE_MUSIC).build())
+                applyVideoTrack(s.player)
+                s.player.setMediaItem(item, 0L)
+                s.player.prepare()
+                s.player.playWhenReady = true         // the app's Next and Previous always play the song they move to
+                MainActivity.instance?.showVideoLayer(kind == "video")
+                notifyListeners("external", snapshot("external"))
+            }
+        }
+        return true
+    }
 
     /**
      * Notification / headset / car "next" while the app is off-screen. Android can hold the page's scripts until it
@@ -272,6 +346,7 @@ class NativePlayerPlugin : Plugin() {
                 if (u != null && u != currentItem?.localConfiguration?.uri?.toString()) {
                     currentItem = item; nextUri = null
                     srcOrig = origOf(item); probeAsync(srcOrig)
+                    navInvalidate()
                     kind = if (item.mediaMetadata.mediaType == MediaMetadata.MEDIA_TYPE_VIDEO) "video" else "audio"
                     svc?.player?.let { applyVideoTrack(it) }
                     main.post { MainActivity.instance?.showVideoLayer(kind == "video") }
@@ -288,6 +363,9 @@ class NativePlayerPlugin : Plugin() {
                 currentItem = p.currentMediaItem
                 nextUri = null
                 srcOrig = origOf(currentItem); probeAsync(srcOrig)
+                // The song ended into the next one on the list: keep the place, so Next and Previous still work off-screen.
+                if (navIdx >= 0 && navIdx + 1 < nav.size && nav[navIdx + 1].optString("uri", "") == srcOrig) navIdx++
+                else navInvalidate()
                 // The queued item may be the other kind (a song after a video): switch the picture with it.
                 val k = currentItem?.mediaMetadata?.extras?.getString("kind") ?: ""
                 if (k.isNotEmpty() && k != kind && (k != "video" || MainActivity.nativeVideo)) {
@@ -428,6 +506,7 @@ class NativePlayerPlugin : Plugin() {
         if (!companion) main.post { PlaybackService.instance?.clearMirror() }     // ExoPlayer owns the notification again
         val gen = ++loadGen
         nextGen++                                   // any queued "next" belongs to the previous track
+        main.post { navInvalidate() }               // the page picked a song: it sends the Next / Previous list for it
         if (!companion) main.post { PlaybackService.instance?.cancelCrossfade() }   // a new song was picked: the old one's fade-out stops
         srcOrig = orig; probedDurMs = -1L
         runBg {
