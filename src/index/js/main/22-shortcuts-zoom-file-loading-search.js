@@ -325,7 +325,7 @@
       v.addEventListener('seeked', () => {
         try {
           const c = document.createElement('canvas');
-          c.width = Math.min(480, v.videoWidth || 480);   // 480 px: sharp on the big cards and the player (was 160)
+          c.width = Math.min(1920, v.videoWidth || 1280);   // the video's own size, up to 1920 px: sharp on the player at full width
           c.height = Math.round(c.width * (v.videoHeight / v.videoWidth || 1));
           const cctx = c.getContext('2d');
           cctx.drawImage(v, 0, 0, c.width, c.height);
@@ -336,7 +336,7 @@
             }
             cleanup();
             resolve();
-          }, 'image/jpeg', 0.82);
+          }, 'image/jpeg', 0.9);
           return;
         } catch(e) { /* tainted canvas or decode issue, skip thumbnail */ }
         cleanup();

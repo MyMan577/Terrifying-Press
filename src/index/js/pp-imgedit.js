@@ -11,14 +11,14 @@
 (function(){
   'use strict';
   if (window.PPImageEdit) return;
-  var MAX_SRC = 2048, PAD = 26;
+  var MAX_SRC = 3000, PAD = 26;
 
   function portraitR(){ var w = innerWidth || 360, h = innerHeight || 640; return Math.min(w, h) / Math.max(w, h); }
   function presetOf(name){
     var pr = portraitR();
-    if (name === 'track') return { aspects:[['Square', 1]], out:800, guide:'circle',
+    if (name === 'track') return { aspects:[['Square', 1]], out:2048, guide:'circle',
       previews:[['Player', 'circle', 1, 64], ['Library', 'list', 1, 44], ['Grid', 'r14', 1, 64], ['Square', 'sq', 1, 52], ['Hexagon', 'hex', 1, 58]] };
-    if (name === 'playlist') return { aspects:[['16:9', 16 / 9]], out:480,
+    if (name === 'playlist') return { aspects:[['16:9', 16 / 9]], out:960,
       previews:[['Card', 'r8', 16 / 9, 72], ['Small', 'r6', 16 / 9, 40]] };
     if (name === 'screen') return { aspects:[['Screen', (innerWidth || 360) / (innerHeight || 640)], ['Portrait', pr], ['Sideways', 1 / pr], ['Square', 1], ['Original', 0]], out:1600,
       previews:[['Phone', 'r10', pr, 96], ['Sideways', 'r10', 1 / pr, 60], ['Tablet', 'r10', 4 / 3, 60]] };

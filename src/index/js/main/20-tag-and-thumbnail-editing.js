@@ -219,17 +219,18 @@
   }
 
   // ---------- Batch covers (select bar > Cover) ----------
-  // One picture for every selected song, or their custom covers removed. The picture is scaled down once (longest side
-  // 640 px, JPEG) so a big photo is not stored again for every song.
+  // One picture for every selected song, or their custom covers removed. The picture is kept as it is (full resolution);
+  // only a huge photo (over 3000 px) is scaled down to 3000 px, as a JPEG.
   async function shrinkCoverImage(file){
     try {
       const bmp = await createImageBitmap(file);
-      const k = Math.min(1, 640 / Math.max(bmp.width, bmp.height));
+      if (Math.max(bmp.width, bmp.height) <= 3000 && /^image\/(jpeg|png|webp)$/.test(file.type || '')){ if (bmp.close) bmp.close(); return file; }
+      const k = Math.min(1, 3000 / Math.max(bmp.width, bmp.height));
       const c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
       c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
       if (bmp.close) bmp.close();
-      const out = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.88));
+      const out = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.92));
       return out || file;
     } catch (e){ return file; }
   }
