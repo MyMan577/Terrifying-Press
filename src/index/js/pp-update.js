@@ -59,6 +59,7 @@
   }
   function check(manual){
     if (busy) return;
+    if (window.ppNet && !window.ppNet.ok('update')) { if (manual) status(window.ppNet.offline() ? 'Offline mode is on (Settings, Privacy & internet).' : 'Update checks are off.'); return; }
     if (!build && !manual) return;                       // a local build has nothing to compare against
     busy = true;
     if (manual) status('Checking…');

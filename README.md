@@ -108,14 +108,15 @@ Press Play is built so that your library is your business.
 - Voice features, including the optional wake word and talking to the assistant, are processed on the device.
 - The AI models you download live on your phone, and you can delete them whenever you like.
 
-The app does use the internet in a few specific situations, so you know exactly where the line is:
+The app does use the internet in a few specific situations, so you know exactly where the line is. Every one of them has a switch under **Settings, Privacy & internet**, and **Offline mode** there blocks them all at once. Your music, downloaded AI models and servers on your own Wi-Fi keep working in Offline mode.
 
-- **Downloading AI models.** Each model is a one-time download. Once it is on your phone it works offline. You choose which ones to get.
-- **Lyrics lookup (optional).** If you turn on background lyric fetching, song titles are sent to lrclib.net and lyrics.ovh to find lyrics, which are then saved so they work offline. This is a single toggle in the lyrics settings. Turn it off and nothing is sent. You can also generate lyrics yourself with the on-device transcriber, which never sends anything anywhere.
-- **Translation language packs.** About 30 MB per language, downloaded the first time you use that language. After that, translation runs offline.
-- **Checking for updates (optional).** Once a day the app asks GitHub whether a newer build has been released, and offers it if so. Only the public release list is read, and nothing about you or your library is sent. Switch it off under Settings, App updates.
-- **Network shares and streams (optional).** When you browse network shares, Press Play looks for servers on your own Wi-Fi and talks only to them, or to the server addresses and links you enter. Logins for shares are saved on the phone only.
-- **Playing a game together (optional).** Obby Builder, Weapon Ball, Bastion Brawl and Kitchen Rush can link two phones by scanning QR codes. The phones then talk to each other directly, and only game data (positions, moves, the course) goes between them. To find each other, the phones ask a public STUN server (stun.l.google.com) for their network addresses. Nothing about your library is sent.
+- **Downloading AI models.** Each model and translation language pack is a one-time download from Hugging Face or Essentia (sometimes through a public download relay: corsproxy.io, AllOrigins or codetabs). Only the file name is sent. Once a model is on your phone it works offline. Switch: *AI model and language downloads*.
+- **Lyrics lookup.** When you search for lyrics, the song title and artist are sent to LRCLIB, Lyrics.ovh or Textyl. *Fetch lyrics in the background* (off by default) does this on its own for your library and saves the lyrics for offline use. Switches: *Lyrics lookup* and *Fetch lyrics in the background*. You can also make lyrics with the on-device transcriber, which never sends anything.
+- **Song background lookup (off by default).** Before an AI summary or Song Talk, the song title and artist are looked up on Wikipedia, and on Genius if you add your own Genius token, so the AI knows what the song is about. *Look up my library in the background* (off by default) does this slowly for your whole library while you are online, and saves the results on the phone so summaries have them offline later. Your Genius token is stored only on the phone and only sent to api.genius.com.
+- **Checking for updates.** Once a day the app asks GitHub whether a newer build has been released. Only the public release list is read; nothing about you or your library is sent. Switch: *Check for updates* (also under Settings, App updates).
+- **Playing a game together.** Obby Builder, Weapon Ball, Bastion Brawl and Kitchen Rush can link two phones. To find each other, the phones use the PeerJS broker (0.peerjs.com) and public STUN servers (Google and Cloudflare), then talk directly. Only game data goes between them. Switch: *Playing games together*.
+- **Network shares and streams.** When you browse network shares, Press Play looks for servers on your own Wi-Fi and talks only to them, or to the server addresses and links you enter. Logins for shares are saved on the phone only.
+- **Code libraries.** A few libraries (for example the AI engine and the media toolkit) and the game music are fetched from jsDelivr or cdnjs the first time a feature needs them.
 
 ## AI features, all on your device
 
@@ -157,6 +158,15 @@ Bloopy is a small chat assistant that lives inside the player. It can explain ho
 | Qwen2.5 1.5B | about 1.6 GB | Stronger phones |
 | Gemma 4 E2B | about 2.4 GB | High-end phones |
 | Gemma 4 E4B | about 3.7 GB | Flagship phones |
+
+**AI summaries and Song Talk**
+
+Ask for a summary of the playing song (under Lyrics & subtitles, or by asking Bloopy) and the chat model explains what it means, from its lyrics. Song Talk lets you ask follow-up questions about one song. They are written to name dark subjects plainly, quote the lines that matter, and not hedge.
+
+- **Close reading** (on by default) has the model first read the lyrics carefully in private notes: who is really speaking and whether the song is on their side, what actually happens, double meanings, twisted sayings, coded slang and allusions. It then writes from those notes. It takes about twice as long the first time; the notes are kept per song.
+- **What it's about**: your own note for a song (in the box under Lyrics & subtitles, or say "this song is about ..." in Song Talk). The AI treats it as fact. Use it for what a small model cannot know.
+- **Song background lookup** (optional, see Privacy) adds what Wikipedia and Genius say about the song.
+- Tempos and timestamps the model gets wrong are corrected against the song's real ones before you see them.
 
 Bloopy is entirely optional. If you do not want it, turn off the mascot and the assistant button in settings and the rest of the player works exactly the same.
 
