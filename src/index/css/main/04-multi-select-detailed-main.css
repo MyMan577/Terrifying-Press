@@ -160,6 +160,15 @@
   #viz-gl, #viz-front{ position:absolute; inset:-10%; width:120%; height:120%; pointer-events:none; display:none; z-index:1; }
   #viz-wrap.viz-3d #viz-gl, #viz-wrap.viz-scope #viz-front{ display:block; }
   #viz-wrap.viz-3d #art-ring{ opacity:0; }
+  /* Visualizer > Cover: Square and Bars below show the whole cover, uncropped (two ids: beats the Layout Studio
+     cover shapes, which then only apply to Ring). Off: no visualizer, the cover takes the whole box. */
+  #viz-wrap.pres-square, #viz-wrap.pres-below{ border-radius:0; }
+  #viz-wrap:is(.pres-square, .pres-below) .gesture-layer{ border-radius:0; }
+  #viz-wrap.pres-square #art-ring{ inset:14%; border-radius:6%; clip-path:none; }
+  #viz-wrap.pres-below #art-ring{ inset:0 13% 26% 13%; border-radius:6%; clip-path:none; }
+  #viz-wrap.viz-off #art-ring{ inset:0; }
+  #viz-wrap.viz-off :is(#viz, #viz-gl, #viz-front){ display:none; }
+  #viz-wrap:is(.pres-square, .pres-below) #art-img{ object-fit:contain; }
   /* "Back to video" on a video that was switched to audio: top-left, mirroring the CC button */
   #to-video-btn{ position:absolute; top:-6px; left:-6px; z-index:6; width:34px; height:34px; border-radius:50%; border:1px solid var(--line); background:var(--bg-elev); color:var(--text); padding:0; cursor:pointer; display:flex; align-items:center; justify-content:center; }
   #to-video-btn svg{ width:17px; height:17px; }
