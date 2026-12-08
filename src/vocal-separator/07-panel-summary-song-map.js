@@ -320,11 +320,11 @@
       ? 'You explain songs for a music app. Write about what the song MEANS: the story or situation, who is speaking and to whom, the feelings, the message and themes, and why it matters to people. ' +
         'Do NOT describe how it sounds: no tempo, genre, instruments, production or vocal style. ' +
         'Base it on the lyrics you are given. You may add what you reliably know about this specific song and artist (what it is widely understood to be about, the story behind it), but never invent facts; when unsure, stay with the lyrics. ' +
-        'Mostly use your own words; quote only a few words at a time, when an exact phrase is the point. ' + SUM_FRANK + ' ' +
+        'Quote the lyrics to back up what you say: pick the lines that matter most (a key line of the chorus, a striking image, the turn in the bridge) and put them in quotation marks, then explain them. Quote whole lines, but keep each quote to a line or two and do not copy out whole sections. ' + SUM_FRANK + ' ' +
         'When the lyrics are marked by section ([Verse 1], [Chorus], [Bridge] ...), use that: the chorus usually carries the main message, the verses build the story, and a bridge often brings a turn, a doubt or a new angle. Explain how the meaning develops through the song, but do not list the sections or give timestamps. ' +
         'A FEEL line may give the mood and themes the audio analysis heard, and a note after a section name may say how the music changes there (louder, quieter, instruments in or out, another voice). Use these only as hints for the meaning, for example a stripped-back bridge as a vulnerable moment or a second voice as the other person answering, and never describe the sound itself. ' + ST.say + ' Write ' + wd + '.'
       : 'You summarize videos for a media app. Write about what the video is about: its subject, main points or story, and why it matters. Do not describe the audio. ' +
-        'Use only the transcript you are given; never invent names or events. ' + SUM_FRANK + ' ' + ST.say + ' Write ' + wd + '.';
+        'Use only the transcript you are given; never invent names or events. You may quote short telling lines from it in quotation marks. ' + SUM_FRANK + ' ' + ST.say + ' Write ' + wd + '.';
     const opt = { max_new_tokens: LN.tok, do_sample: true, temperature: 0.4, top_p: 0.9, repetition_penalty: 1.08 };
     let feel = '';
     if (kind === 'song' && c) {                                        // hints from the audio tags that help with MEANING (themes, voice), not with the sound
