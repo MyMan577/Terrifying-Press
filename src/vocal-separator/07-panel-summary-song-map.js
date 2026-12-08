@@ -313,6 +313,8 @@
     document.querySelectorAll('select[data-sync="' + sel.dataset.sync + '"]').forEach(o => { if (o !== sel) o.value = sel.value; });
   });
   // A summary that hit the token cap ends mid-sentence: cut back to the last full sentence.
+  // The first n words of a streaming reply, with its line breaks (n = 0: all of it).
+  const ppvWordCut = (x, n) => { x = String(x); if (!n) return x; let c = 0; const m = /\S+/g; let r; while ((r = m.exec(x))) { if (++c > n) return x.slice(0, r.index).replace(/\s+$/, '') + ' \u2026'; } return x; };
   const sumTrim = r => {
     r = String(r).trim(); if (!r || /[.!?…)"'”’]$/.test(r)) return r;
     let end = -1, m; const re = /[.!?…](?=["'”’)]*(?:\s|$))/g; while ((m = re.exec(r))) end = m.index + 1;
@@ -497,7 +499,7 @@
     say('Reading the lyrics closely…');
     const r = String(await ask([{ role: 'system', content: CLOSE_SYS + (web ? '\n' + WEB_USE : '') }, { role: 'user', content: 'Song: "' + t.title + '"' + (who ? ' by ' + who : '') + (hintLine(t.dbId) ? '\n' + hintLine(t.dbId) : '') +
       (web ? '\nBACKGROUND FROM THE WEB:\n' + web : '') + '\nLyrics (automatic transcript, may contain mistakes):\n' + lines.join('\n') + '\n\nWrite your notes, points 1 to 9.' }],
-      { max_new_tokens: 380, do_sample: true, temperature: 0.3, top_p: 0.9, repetition_penalty: 1.05 }, say) || '').trim();
+      { max_new_tokens: 380, do_sample: true, temperature: 0.3, top_p: 0.9, repetition_penalty: 1.05, ppQuiet: 'Reading the lyrics closely\u2026' }, say) || '').trim();
     if (SUM_REFUSE.test(r) || !sumOk(r)) return '';
     return sumUnpreach(r).slice(0, 1800);
   }
@@ -523,7 +525,11 @@
         'A FEEL line may give the mood and themes the audio analysis heard, and a note after a section name may say how the music changes there (louder, quieter, instruments in or out, another voice). Use these only as hints for the meaning, for example a stripped-back bridge as a vulnerable moment or a second voice as the other person answering, and never describe the sound itself. ' + ST.say + ' Write ' + wd + '.'
       : 'You summarize videos for a media app. Write about what the video is about: its subject, main points or story, and why it matters. Do not describe the audio. ' +
         'Use only the transcript you are given; never invent names or events. You may quote short telling lines from it in quotation marks. ' + SUM_FRANK + ' ' + ST.say + ' Write ' + wd + '.';
-    const opt = { max_new_tokens: LN.tok, do_sample: true, temperature: 0.4, top_p: 0.9, repetition_penalty: 1.08 };
+    const capW = LN.max, capB = ST.bul ? LN.nb : 0;
+    const overCap = x => (String(x).match(/\S+/g) || []).length > capW + 8 || (capB && (String(x).match(/^\s*[-*\u2022]/gm) || []).length > capB);
+    // ppStop ends generation as soon as the reply is past the length you chose (it is then cut back to whole sentences);
+    // ppMaxWords keeps the live text on screen from running past it meanwhile.
+    const opt = { max_new_tokens: LN.tok, do_sample: true, temperature: 0.4, top_p: 0.9, repetition_penalty: 1.08, ppStop: overCap, ppMaxWords: capW };
     let feel = '';
     if (kind === 'song' && c) {                                        // hints from the audio tags that help with MEANING (themes, voice), not with the sound
       const th = ((c.hm || {}).theme || []).map(x => String(x[0]).replace(/_/g, ' ')), gv = ((c.hm || {}).gender || [])[0];
@@ -570,7 +576,7 @@
       const parts = [];
       for (let i = 0; i < chunks.length; i++) {
         say('Reading part ' + (i + 1) + ' of ' + chunks.length + '…');
-        const r = await ask([{ role: 'system', content: sys }, { role: 'user', content: 'Part ' + (i + 1) + ' of ' + chunks.length + ' of a ' + kind + ' transcript (automatic, may contain mistakes):\n' + chunks[i] + '\n\nIn one or two sentences, what happens or is said in this part?' }], Object.assign({}, opt, { max_new_tokens: LN.part }), say);
+        const r = await ask([{ role: 'system', content: sys }, { role: 'user', content: 'Part ' + (i + 1) + ' of ' + chunks.length + ' of a ' + kind + ' transcript (automatic, may contain mistakes):\n' + chunks[i] + '\n\nIn one or two sentences, what happens or is said in this part?' }], Object.assign({}, opt, { max_new_tokens: LN.part, ppStop: null, ppMaxWords: 0, ppQuiet: 'Reading part ' + (i + 1) + ' of ' + chunks.length + '\u2026' }), say);
         if (sumOk(r)) parts.push(r.replace(/\s+/g, ' '));
       }
       if (!parts.length) return '';

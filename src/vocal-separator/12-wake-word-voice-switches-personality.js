@@ -313,11 +313,12 @@
       const g = async (msgs, opts) => {
         opts = opts || {};
         const prompt = Array.from(tok.apply_chat_template(msgs, { add_generation_prompt: true, tokenize: true, return_tensor: false }), Number);
-        const ids = [], cb = opts.streamer && opts.streamer.callback_function; let shown = 0;
+        const ids = [], cb = opts.streamer && opts.streamer.callback_function, stop = opts.ppStop; let shown = 0, stopped = false;
         const h = await NP.addListener('llmToken', e => {
-          ids.push(e.id); if (!cb) return;
+          ids.push(e.id); if (!cb && !stop) return;
           const t = tok.decode(ids, { skip_special_tokens: true });
-          if (t.length > shown && !t.endsWith('\ufffd')) { cb(t.slice(shown)); shown = t.length; }
+          if (cb && t.length > shown && !t.endsWith('\ufffd')) { cb(t.slice(shown)); shown = t.length; }
+          if (stop && !stopped && stop(t)) { stopped = true; NP.llmCancel().catch(() => {}); }   // long enough: stop now, keep what is written
         });
         let out;
         try { out = await NP.llmGenerate({ prompt, eos, maxNew: opts.max_new_tokens || 60, sample: opts.do_sample !== false, temp: opts.temperature == null ? 0.5 : opts.temperature, topP: opts.top_p == null ? 0.9 : opts.top_p, rep: opts.repetition_penalty || 1.1 }); }
@@ -341,7 +342,11 @@
         const rest = msgs.filter(x => x.role !== 'system'), last = rest.pop();
         const history = rest.map(x => ({ role: x.role === 'assistant' ? 'assistant' : 'user', text: String(x.content) }));
         const cb = opts.streamer && opts.streamer.callback_function, greedy = opts.do_sample === false;
-        const h = await NP.addListener('lmText', e => { if (cb && e && e.text) cb(e.text); });
+        let lmAcc = '', lmStopped = false;
+        const h = await NP.addListener('lmText', e => {
+          if (!e || !e.text) return; if (cb) cb(e.text);
+          if (opts.ppStop && !lmStopped) { lmAcc += e.text; if (opts.ppStop(lmAcc)) { lmStopped = true; NP.lmCancel().catch(() => {}); } }   // long enough: stop now
+        });
         let out;
         try { out = await NP.lmChat({ system: sys, history, user: last ? String(last.content) : '', maxNew: opts.max_new_tokens || 60, temp: greedy ? 0 : (opts.temperature == null ? 0.5 : opts.temperature), topK: greedy ? 1 : (opts.top_k || 40), topP: opts.top_p == null ? 0.9 : opts.top_p, rep: opts.repetition_penalty || 1.1 }); }
         finally { h.remove(); }
@@ -369,6 +374,7 @@
         const pcb = p => { if (p && p.status === 'progress' && p.file) say('Downloading ' + p.file.split('/').pop() + ' ' + Math.round(p.progress || 0) + '%'); };
         try { gen = await tfMod.pipeline('text-generation', CHAT_MODEL, { dtype: gpuOn ? 'fp16' : 'q8', device: gpuOn ? 'webgpu' : 'wasm', progress_callback: pcb }); }   // q4 is too lossy for a 135M model: it prints garbage
         catch (e) { if (!gpuOn) throw e; gen = await tfMod.pipeline('text-generation', CHAT_MODEL, { dtype: 'q8', device: 'wasm', progress_callback: pcb }); }
+        { const pipe = gen; gen = new Proxy(pipe, { apply: (f, th, a) => { const o = Object.assign({}, a[1] || {}); delete o.ppStop; delete o.ppMaxWords; delete o.ppQuiet; return f.call(th, a[0], o); } }); }   // the app's own options are for the native engines only
         lsSet('ppvChatDl', '1');
         try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // ask the browser not to evict the downloaded model files
         return gen;
