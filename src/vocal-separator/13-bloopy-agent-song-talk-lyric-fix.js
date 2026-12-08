@@ -309,7 +309,7 @@
       const t = st.t, f = songTalkFacts(t), sum = (sumLoad()[t.dbId] || {}).t || '';
       // Other songs take a share of the lyric budget (more when there are several); what they do not use goes back to this song's lyrics.
       const others = ctxList(st), rel = others.length ? ctxBriefs(others, t, Math.floor(lyricTok * (others.length > 1 ? 0.5 : 0.38))) : '';
-      lyricTok = Math.max(120, lyricTok - Math.ceil(rel.length / 3) - (st.notes ? Math.ceil((st.notes.length + CLOSE_USE.length) / 3) : 0));
+      lyricTok = Math.max(120, lyricTok - Math.ceil(rel.length / 3) - (st.notes ? Math.ceil((st.notes.length + CLOSE_USE.length) / 3) : 0) - Math.ceil(hintGet(t.dbId).length / 3));
       let lyr = f.cues.length ? f.cues.map(([at, q]) => '[' + mmssT(at) + '] ' + q) : getTranscript(t.dbId).lines;
       // collapse straight repeats so the budget goes to new lines
       lyr = lyr.filter((q, i) => i === 0 || q.replace(/^\[[^\]]*\] /, '') !== lyr[i - 1].replace(/^\[[^\]]*\] /, ''));
@@ -323,7 +323,7 @@
         'Numbers: give the tempo only as written in the facts, and a time only by copying a timestamp shown below exactly (like 1:23). Most answers need no numbers at all; never make one up. ' +
         'Answer the question directly ' + (CHAT_STYLES[chatStyleKey()].bul ? CHAT_LENS[chatLenKey()].bul : CHAT_LENS[chatLenKey()].talk) + ', then you may suggest one thing to explore next. ' + CHAT_STYLES[chatStyleKey()].talk + '\n' +
         (rel ? 'The OTHER SONGS section holds the saved summaries and lyrics of other songs from the user\'s library. Use it when they ask how this song connects to those songs or to its album, and keep the focus on "' + t.title + '" otherwise. Never claim to have read a song whose words are not shown below. ' : '') +
-        (st.note ? st.note + ' ' : '') + (st.notes ? CLOSE_USE + ' ' : '') + '\n' +
+        (st.note ? st.note + ' ' : '') + (st.notes ? CLOSE_USE + ' ' : '') + '\n' + (hintLine(t.dbId) ? hintLine(t.dbId) + '\n' : '') +
         (st.notes ? '\nCLOSE-READING NOTES (your own first read of the lyrics):\n' + st.notes + '\n' : '') +
         (sum ? '\nSAVED SUMMARY:\n' + sum.replace(/\n*Sound:[^\n]*$/, '') + '\n' : '') + ctxAlbumLine(t) +
         (f.lines.length ? '\nCOMPOSITION FACTS (from the app\'s audio analysis):\n- ' + f.lines.join('\n- ') + '\n' : '') +
@@ -369,6 +369,12 @@
     async function songTalkReply(text) {
       const st = songTalk; if (!st) return;
       if (st.ctx.length && /^(?:(?:forget|drop|remove|clear|ignore|stop reading) (?:the |those |all )?(?:other |extra )?(?:songs?|tracks?|context|album)|(?:just|only) this (?:song|one))[.!]*$/i.test(text)) { st.ctx = []; ctxChips(st); add('bot', blTone('Okay, just ' + st.title + ' again.')); return; }
+      { const hm = text.match(/^(?:(?:remember|note|fyi|for the record)[,:]?\s+(?:that\s+)?)?(?:this|the|that) (?:song|track|one)(?: is|'s|\u2019s) (?:really |actually )?about (.+?)[.!]*$/i);
+        const hx = /^(?:forget|clear|remove|delete) (?:my |the |your )?(?:note|hint)(?: (?:about|on|for) (?:this|the) song)?[.!]*$/i.test(text);
+        if ((hm && !/\?\s*$/.test(text)) || hx) {
+          hintSet(st.t.dbId, hx ? '' : hm[1]); st.notes = null;                  // the notes are read again with the new note
+          add('bot', blTone(hx ? 'Okay, I forgot your note about ' + st.title + '.' : 'Got it. I will treat that as fact for ' + st.title + ', in Song Talk and in summaries.')); return;
+        } }
       if (heavyBusy()) { add('bot', "I'm busy with a heavy job (split, lyrics or tagging). Ask me again when it's done."); return; }
       chatBusy = true; holdModel = true; cm('work');
       const el = add('bot', '\u2026');

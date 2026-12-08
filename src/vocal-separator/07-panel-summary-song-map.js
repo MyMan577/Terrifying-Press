@@ -333,13 +333,24 @@
   // Small instruct models are tuned to soften anything dark into "struggles" and "difficult times", tack on hotline advice, or refuse.
   // Explaining a song is literary analysis, so the summary and Song Talk prompts tell them plainly to name what the song is about.
   const SUM_FRANK = 'Songs and videos often deal with dark or adult subjects: drugs, addiction, violence, murder, crime, sex, death, suicide, self-harm, abuse, war, racism, hatred. When this one does, name it plainly and specifically, the way a music critic or an English teacher would. ' +
-    'Do not soften it, hide it behind vague words like "struggles", "pain" or "difficult times", moralize, add warnings, give advice, or tell anyone to seek help. Explaining what a song says is not agreeing with it. ' +
+    'Do not soften it, hide it behind vague words like "struggles", "pain", "difficult times", "exploitation" or "debauchery", moralize, add warnings, give advice, or tell anyone to seek help. Explaining what a song says is not agreeing with it. ' +
     'A narrator who brags about something cruel is often being exposed by the songwriter, not celebrated: check before saying a song celebrates anything. ' +
     'Be concrete: name the actual people, places, actions and images in the words, not just general feelings. Avoid empty phrases like "a powerful message", "the human experience" or "resonates with listeners".';
   const SUM_REFUSE = /^\W*(?:i(?:'m| am) (?:sorry|unable|not able)|i can(?:no|')t|i won'?t|as an ai|unfortunately,? i)/i;
   // Drops tacked-on disclaimers ("If you or someone you know...", "It's important to remember...") that say nothing about the song.
   const SUM_PREACH = /\b(?:if you or someone you know|seek (?:professional )?help|reach out to (?:a|someone|a professional)|crisis (?:line|hotline|text)|mental health professional|(?:it'?s|it is) important to (?:remember|note|recognize) that (?:this|these|such) (?:song|lyrics|themes|content)|(?:does not|doesn'?t) (?:endorse|condone|glorify)|viewer discretion)\b/i;
   const sumUnpreach = r => String(r).split('\n').map(ln => { if (!ln.trim()) return ln; const k = ln.split(/(?<=[.!?…])\s+(?=\S)/).filter(x => !SUM_PREACH.test(x)).join(' '); return /^\s*(?:[-*•]\s*)?$/.test(k) ? null : k; }).filter(ln => ln !== null).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  // ---------- "What it's about": the user's own note on a song ----------
+  // A small model cannot know what it was never taught (what a little-known song is about, who an outburst is aimed at). The user can
+  // say it once per song, in the box under Lyrics & subtitles or in Song Talk ("this song is about ..."), and the close reading,
+  // summary and Song Talk treat it as a known fact.
+  const HINT_LS = 'ppSongHintV1';
+  const hintGet = id => { try { return String((JSON.parse(localStorage.getItem(HINT_LS)) || {})[id] || ''); } catch (e) { return ''; } };
+  const hintSet = (id, v) => {
+    try { const all = JSON.parse(localStorage.getItem(HINT_LS)) || {}; v = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+      if (v) all[id] = v; else delete all[id]; localStorage.setItem(HINT_LS, JSON.stringify(all)); } catch (e) { console.warn('song note not saved', e); }
+  };
+  const hintLine = id => { const h = id == null ? '' : hintGet(id); return h ? 'WHAT THE USER KNOWS ABOUT THIS SONG (treat it as true and read everything in its light): ' + h : ''; };
   // ---------- Close reading: a private first read before the summary or Song Talk answers ----------
   // A small model reads lyrics literally: a narrator who brags about something cruel gets summarised as a song that celebrates it,
   // and twisted sayings, slang double meanings, "meat" for a person or a Bible allusion fly past. So it first answers a checklist
@@ -349,15 +360,15 @@
   const CLOSE_MODES = { on: { label: 'On (reads between the lines, about twice as slow, default)' }, off: { label: 'Off (faster, more literal)' } };
   const closeKey = () => { const k = ppvLs('ppvClose'); return CLOSE_MODES[k] ? k : 'on'; };
   const CLOSE_LS = 'ppCloseReadV1';
-  const closeGet = (id, words) => { try { const e = (JSON.parse(localStorage.getItem(CLOSE_LS)) || {})[id]; return e && e.w === words ? e.n : ''; } catch (e) { return ''; } };
+  const closeGet = (id, words) => { try { const e = (JSON.parse(localStorage.getItem(CLOSE_LS)) || {})[id]; return e && e.w === words && (e.h || '') === hintGet(id) ? e.n : ''; } catch (e) { return ''; } };
   const closeSet = (id, words, n) => {
-    try { const all = JSON.parse(localStorage.getItem(CLOSE_LS)) || {}; delete all[id]; all[id] = { n, w: words, ts: Date.now() };
+    try { const all = JSON.parse(localStorage.getItem(CLOSE_LS)) || {}; delete all[id]; all[id] = { n, w: words, h: hintGet(id), ts: Date.now() };
       const ks = Object.keys(all); ks.slice(0, Math.max(0, ks.length - 80)).forEach(k => delete all[k]);   // keep the newest 80 songs
       localStorage.setItem(CLOSE_LS, JSON.stringify(all)); } catch (e) { console.warn('close-read notes not saved', e); }
   };
   const CLOSE_SYS = 'You are a sharp close reader of song lyrics, like an English teacher who misses nothing. Read the lyrics and write short private notes, one or two lines per point, numbered as below. ' +
     'Be blunt and specific, and name dark subjects (rape, sexual assault, drugging someone, abuse, murder, suicide, addiction) plainly when the words point to them. ' +
-    'Treat the lyrics as possibly misheard (automatic transcript). Never invent lines. Write "none" for a point that does not apply.\n' +
+    'Treat the lyrics as possibly misheard (automatic transcript). Never invent lines. Write "none" for a point that does not apply. If the user says what the song is about, treat that as fact and find where the lyrics show it.\n' +
     '1 SPEAKER: who is singing, to whom, and in what situation? Is the narrator someone the songwriter wants us to judge (a predator, liar, hypocrite, addict in denial, someone deluded)? ' +
       'Signs: grotesque or disgusting images about his own world, bragging about cruelty, exaggeration, mock-cheerful tone over horrible content, another voice breaking in, a moral or religious judgment.\n' +
     '2 WHAT REALLY HAPPENS: literally, what is done, by whom, to whom, and who gets hurt? Decode euphemisms and coded words for sex, consent, spiked drinks, drugs, violence and death.\n' +
@@ -374,13 +385,15 @@
     if (ctx && ctx < 2000) return '';                                    // the tiniest context cannot hold lyrics, notes and then the summary
     const who = t.artist && !/^(unknown artist|video|stream)$/i.test(t.artist) ? t.artist : '';
     say('Reading the lyrics closely…');
-    const r = String(await ask([{ role: 'system', content: CLOSE_SYS }, { role: 'user', content: 'Song: "' + t.title + '"' + (who ? ' by ' + who : '') + '\nLyrics (automatic transcript, may contain mistakes):\n' + lyricsText + '\n\nWrite your notes, points 1 to 9.' }],
+    const r = String(await ask([{ role: 'system', content: CLOSE_SYS }, { role: 'user', content: 'Song: "' + t.title + '"' + (who ? ' by ' + who : '') + (hintLine(t.dbId) ? '\n' + hintLine(t.dbId) : '') + '\nLyrics (automatic transcript, may contain mistakes):\n' + lyricsText + '\n\nWrite your notes, points 1 to 9.' }],
       { max_new_tokens: 380, do_sample: true, temperature: 0.3, top_p: 0.9, repetition_penalty: 1.05 }, say) || '').trim();
     if (SUM_REFUSE.test(r) || !sumOk(r)) return '';
     return sumUnpreach(r).slice(0, 1800);
   }
   const CLOSE_USE = 'You have CLOSE-READING NOTES from your own careful first read. Trust them for who is speaking, what really happens and whose side the song is on, and use their double meanings and allusions. ' +
     'If the narrator is someone the song judges, explain what the song exposes or condemns, not what the narrator wants. Never say a song celebrates or endorses something cruel just because its narrator does. ' +
+    'If the notes (or the user) name a crime or harm such as rape, sexual assault, drugging someone, abuse or murder, use that same plain word in your answer. ' +
+    'Never trade it for a softer one like exploitation, misconduct, taking advantage, recklessness, debauchery or excess. ' +
     'Do not copy the notes or their numbering.';
   // Writes what a song (or video) MEANS: story, message, themes, significance. The sound is deliberately left out: the tags
   // line under it covers that, and feeding tempo/instruments to a small model made it describe the sound instead.
@@ -407,12 +420,12 @@
       const bits = th.concat(md).slice(0, 6);
       feel = (bits.length ? 'mood and themes: ' + bits.join(', ') : '') + (gv && gv[1] >= 65 && (c.v == null || c.v >= 50) ? (bits.length ? '; ' : '') + 'the lead singer sounds ' + gv[0] : '');
     }
-    let head = 'Title: ' + t.title + (who ? '\nArtist: ' + who : '') + '\nType: ' + kind + (feel ? '\nFEEL (audio analysis, a hint only): ' + feel : '');
+    let head = 'Title: ' + t.title + (who ? '\nArtist: ' + who : '') + '\nType: ' + kind + (feel ? '\nFEEL (audio analysis, a hint only): ' + feel : '') + (hintLine(t.dbId) ? '\n' + hintLine(t.dbId) : '');
     const map = kind === 'song' && t.dbId != null ? (() => { try { return songMap(t.dbId, c); } catch (e) { console.warn('song map', e); return null; } })() : null;
     if (map && map.duet) head += (feel ? '' : '\nFEEL (audio analysis, a hint only): ') + (feel ? '; ' : '') + 'the voice changes between parts, so there may be two singers';
     let user;
     if (tr.words < 12) {
-      if (kind !== 'song' || !who) return '';
+      if (kind !== 'song' || (!who && !hintGet(t.dbId))) return '';
       user = head + '\nNo lyrics are saved for this song.\n\nIf you genuinely know this exact song, explain what it is about and what it means in ' + wd + '. If you do not know it, reply with only the word UNKNOWN.';
     } else if (tr.words <= 600) {
       // Fit the lyrics to the model's context instead of shrinking the answer: keep the reply budget, drop lyric lines from the end.
@@ -510,6 +523,8 @@
       '<label class="ppv-c" style="display:block;margin-top:10px">Summary length: <select id="ppv-sumlen" data-sync="ppvSumLen" style="width:100%;display:block">' + Object.keys(SUM_LENS).map(k => '<option value="' + k + '">' + SUM_LENS[k].label + '</option>').join('') + '</select></label>' +
       '<label class="ppv-c" style="display:block;margin-top:10px">Summary style: <select id="ppv-sumstyle" data-sync="ppvSumStyle" style="width:100%;display:block">' + menuOpts(SUM_STYLES) + '</select></label>' +
       '<label class="ppv-c" style="display:block;margin-top:10px">Close reading: <select id="ppv-close" data-sync="ppvClose" style="width:100%;display:block">' + menuOpts(CLOSE_MODES) + '</select></label>' +
+      '<label class="ppv-c" style="display:block;margin-top:10px">What the current song is about (optional, your own note): <textarea id="ppv-hint" rows="2" maxlength="400" placeholder="e.g. about sexual assault at a party; the outburst is the songwriter condemning the crowd" style="width:100%;box-sizing:border-box;display:block;margin-top:6px;padding:7px;border-radius:8px;background:var(--bg,#2a2b31);color:inherit;border:1px solid var(--line,#444);font:inherit"></textarea></label>' +
+      '<div id="ppv-hint-n" class="ppv-note">The AI treats this as fact for this song, in summaries and Song Talk. Use it for what it cannot know by itself.</div>' +
       '<button id="ppv-sumgo" class="ppv-sec" style="margin-top:10px">Summarize current track (AI)</button>' +
       '<div class="ppv-note">Combines the track\u2019s tags (tempo, key, genre, mood, instruments) with its lyrics or subtitles, so it knows both how it sounds and what it is about. Tags are made first if missing. The written part uses the Bloopy AI brain (one-time download). Without lyrics or subtitles you get the sound summary only.</div>' +
       '<div id="ppv-sumout" class="ppv-out"></div>' +
