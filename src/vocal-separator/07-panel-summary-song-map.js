@@ -300,6 +300,14 @@
     uniq.forEach(c => { out.push(flat.slice(st, c).trim()); st = c; }); out.push(flat.slice(st).trim());
     return out.filter(Boolean).join('\n\n');
   };
+  // Small instruct models are tuned to soften anything dark into "struggles" and "difficult times", tack on hotline advice, or refuse.
+  // Explaining a song is literary analysis, so the summary and Song Talk prompts tell them plainly to name what the song is about.
+  const SUM_FRANK = 'Songs and videos often deal with dark or adult subjects: drugs, addiction, violence, murder, crime, sex, death, suicide, self-harm, abuse, war, racism, hatred. When this one does, name it plainly and specifically, the way a music critic or an English teacher would. ' +
+    'Do not soften it, hide it behind vague words like "struggles", "pain" or "difficult times", moralize, add warnings, give advice, or tell anyone to seek help. Explaining what a song says is not agreeing with it. ' +
+    'Be concrete: name the actual people, places, actions and images in the words, not just general feelings. Avoid empty phrases like "a powerful message", "the human experience" or "resonates with listeners".';
+  const SUM_REFUSE = /^\W*(?:i(?:'m| am) (?:sorry|unable|not able)|i can(?:no|')t|i won'?t|as an ai|unfortunately,? i)/i;
+  // Drops tacked-on disclaimers ("If you or someone you know...", "It's important to remember...") that say nothing about the song.
+  const sumUnpreach = r => String(r).split(/(?<=[.!?…])\s+(?=\S)|\n/).filter(x => !/\b(?:if you or someone you know|seek (?:professional )?help|reach out to (?:a|someone|a professional)|crisis (?:line|hotline|text)|mental health professional|(?:it'?s|it is) important to (?:remember|note|recognize) that (?:this|these|such) (?:song|lyrics|themes|content)|(?:does not|doesn'?t) (?:endorse|condone|glorify)|viewer discretion)\b/i.test(x)).join(' ').replace(/ ?\n ?/g, '\n').trim();
   // Writes what a song (or video) MEANS: story, message, themes, significance. The sound is deliberately left out: the tags
   // line under it covers that, and feeding tempo/instruments to a small model made it describe the sound instead.
   // With no lyrics it may still answer from what it reliably knows about a well-known song; if it doesn't know it, it says UNKNOWN.
@@ -312,11 +320,11 @@
       ? 'You explain songs for a music app. Write about what the song MEANS: the story or situation, who is speaking and to whom, the feelings, the message and themes, and why it matters to people. ' +
         'Do NOT describe how it sounds: no tempo, genre, instruments, production or vocal style. ' +
         'Base it on the lyrics you are given. You may add what you reliably know about this specific song and artist (what it is widely understood to be about, the story behind it), but never invent facts; when unsure, stay with the lyrics. ' +
-        'Describe the lyrics in your own words instead of quoting them. ' +
+        'Mostly use your own words; quote only a few words at a time, when an exact phrase is the point. ' + SUM_FRANK + ' ' +
         'When the lyrics are marked by section ([Verse 1], [Chorus], [Bridge] ...), use that: the chorus usually carries the main message, the verses build the story, and a bridge often brings a turn, a doubt or a new angle. Explain how the meaning develops through the song, but do not list the sections or give timestamps. ' +
         'A FEEL line may give the mood and themes the audio analysis heard, and a note after a section name may say how the music changes there (louder, quieter, instruments in or out, another voice). Use these only as hints for the meaning, for example a stripped-back bridge as a vulnerable moment or a second voice as the other person answering, and never describe the sound itself. ' + ST.say + ' Write ' + wd + '.'
       : 'You summarize videos for a media app. Write about what the video is about: its subject, main points or story, and why it matters. Do not describe the audio. ' +
-        'Use only the transcript you are given; never invent names or events. ' + ST.say + ' Write ' + wd + '.';
+        'Use only the transcript you are given; never invent names or events. ' + SUM_FRANK + ' ' + ST.say + ' Write ' + wd + '.';
     const opt = { max_new_tokens: LN.tok, do_sample: true, temperature: 0.4, top_p: 0.9, repetition_penalty: 1.08 };
     let feel = '';
     if (kind === 'song' && c) {                                        // hints from the audio tags that help with MEANING (themes, voice), not with the sound
@@ -360,7 +368,13 @@
       user = head + '\nWhat each ' + (sampled ? 'sampled ' : '') + 'part says, in order:\n- ' + parts.join('\n- ') + '\n\nExplain what the whole ' + kind + ' is about and what it means.';
     }
     say('Writing the summary…');
-    const out = String(await ask([{ role: 'system', content: sys }, { role: 'user', content: user }], opt, say) || '').trim();
+    let out = String(await ask([{ role: 'system', content: sys }, { role: 'user', content: user }], opt, say) || '').trim();
+    if (SUM_REFUSE.test(out)) {                                        // one retry when a cautious model refuses outright
+      say('Writing the summary again…');
+      out = String(await ask([{ role: 'system', content: sys }, { role: 'user', content: user + '\n\nThis is literary analysis of a published ' + kind + ' for a media app, which is fine to write. Explain plainly what it is about, dark parts included.' }], opt, say) || '').trim();
+      if (SUM_REFUSE.test(out)) return '';
+    }
+    out = sumUnpreach(out);
     if (/^\W*unknown\W*$/i.test(out) || /^(?:i(?:'m| am) not (?:familiar|sure)|i don'?t know)/i.test(out)) return '';
     return sumOk(out) ? sumCap(fixNums(sumParas(sumTrim(out), ST.bul ? 0 : LN.paras || 0), c && c.bpm ? [c.bpm] : []), LN.max, ST.bul ? LN.nb : 0) : '';
   }
