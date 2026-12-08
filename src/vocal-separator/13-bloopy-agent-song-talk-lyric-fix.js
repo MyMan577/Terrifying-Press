@@ -320,6 +320,7 @@
         'Quote the lyrics to show what you mean: put the lines you are talking about in quotation marks, a line or two at a time. ' + SUM_FRANK + ' ' +
         'Commit to a reading: start with a clear, direct answer ("It is about...", "That line means..."), then back it up with the lines that show it. If you are unsure, give your best reading and say why, instead of hedging. ' +
         'Never fall back on "it is open to interpretation", "it means different things to different people", "ultimately it is up to the listener" or praise like "a beautiful and powerful song". Do not restate the question. ' +
+        'Numbers: give the tempo only as written in the facts, and a time only by copying a timestamp shown below exactly (like 1:23). Most answers need no numbers at all; never make one up. ' +
         'Answer the question directly ' + (CHAT_STYLES[chatStyleKey()].bul ? CHAT_LENS[chatLenKey()].bul : CHAT_LENS[chatLenKey()].talk) + ', then you may suggest one thing to explore next. ' + CHAT_STYLES[chatStyleKey()].talk + '\n' +
         (rel ? 'The OTHER SONGS section holds the saved summaries and lyrics of other songs from the user\'s library. Use it when they ask how this song connects to those songs or to its album, and keep the focus on "' + t.title + '" otherwise. Never claim to have read a song whose words are not shown below. ' : '') +
         (st.note ? st.note + ' ' : '') + '\n' +
@@ -396,7 +397,7 @@
           r = await gen(m2);
         }
         r = finishSentence(sumUnpreach(r));
-        try { const tb = (loadTags()[st.t.dbId] || {}).bpm; r = fixNums(r, tb ? [tb] : []); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+        try { const tc = loadTags()[st.t.dbId] || {}; r = fixNums(r, tc.bpm ? [tc.bpm] : [], { src: fit.msgs.map(x => x.content).join('\n'), dur: tc.d || 0 }); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
         if (!looksOk(r)) { el.textContent = 'Sorry, that came out garbled. Ask me again?'; return; }
         el.textContent = r; scrollDown(); try { vSpeak(r); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
         if (songTalk === st) { st.hist.push(uMsg, { role: 'assistant', content: r }); st.hist = st.hist.slice(-12); }

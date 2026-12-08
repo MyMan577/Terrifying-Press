@@ -56,21 +56,51 @@
   // Small models garble numbers they copy ("98 BPM" + "78%" came out as "9878 BPM"). Fix what is clearly wrong:
   // a tempo that does not match the real one (allowing half/double time) becomes the real one, an impossible one is dropped,
   // and percentages over 100 are removed.
-  function fixNums(text, bpms) {
+  // Small models garble numbers they copy: the repetition penalty hits every digit already in the prompt (the lyric timestamps are
+  // full of them), so a copied "120" or "1:23" drifts off partway and runs on ("120004 BPM", "1:2345"). The reply is checked against
+  // what the model was given: tempos against the tagged BPM, times against every m:ss in the prompt (src) and the track length (dur).
+  // A number that has the right start is cut back to it; one that cannot be repaired is taken out.
+  function fixNums(text, bpms, tm) {
     const known = (bpms || []).filter(b => b > 0);
-    let out = String(text || '').replace(/\b(\d[\d,]*(?:\.\d+)?)\s*(BPM|bpm|beats per minute)\b/g, (all, num, unit) => {
+    const bpmFix = (all, num, unit, pre) => {
       const raw = num.replace(/,/g, ''), n = +raw;
       const near = b => [b, b / 2, b * 2].some(x => Math.abs(n - x) <= 3);
       if (known.some(near)) return all;
-      const inside = known.find(b => raw.includes(String(b)));
-      if (inside) return inside + ' ' + unit;
-      if (known.length === 1) return known[0] + ' ' + unit;
+      const inside = known.find(b => raw.startsWith(String(b))) || known.find(b => raw.includes(String(b)));
+      if (inside) return (pre || '') + inside + unit;
+      if (known.length === 1) return (pre || '') + known[0] + unit;
       if (n >= 40 && n <= 250 && !known.length) return all;
-      return 'an unclear tempo';
+      return pre ? pre.replace(/\s*(?:of|is|at|around|about|near|roughly)?\s*$/i, ' ') + 'that is hard to pin down' : 'an unclear tempo';
+    };
+    let out = String(text || '').replace(/\b(\d[\d,]*(?:\.\d+)?)(\s*(?:BPM|bpm|beats per minute|beats a minute))\b/g, (all, num, unit) => bpmFix(all, num, unit));
+    // a tempo given without the unit: "a tempo of 12000"
+    out = out.replace(/(\b(?:tempo|pace)\s+(?:of\s+|is\s+|at\s+|sits at\s+)?(?:around\s+|about\s+|roughly\s+|near\s+)?)(\d{2,}(?:\.\d+)?)(?!\s*(?:BPM|bpm|beats|%|:\d))/gi, (all, pre, num) => {
+      if (!known.length && +num >= 40 && +num <= 250) return all;
+      const r = bpmFix(all, num, '', pre); return r === all || /\d/.test(r) ? r : 'a tempo that is hard to pin down';
+    });
+    // times: m:ss (or h:mm:ss)
+    const src = String((tm && tm.src) || ''), dur = tm && tm.dur > 0 ? tm.dur : 0, seen = new Set();
+    src.replace(/\b(\d{1,2}):([0-5]\d)\b/g, (m, a, b) => { seen.add(a + ':' + b); return m; });
+    const okTime = (m, ss) => ss < 60 && (!dur || m * 60 + ss <= dur + 2) && (dur || m < 60);
+    const timeFix = t => {
+      if (seen.has(t)) return t;
+      const p = t.split(':'), m = +p[0], ss = p.length === 2 ? +p[1] : NaN;
+      if (p.length === 2 && p[1].length === 2 && okTime(m, ss)) return t;
+      const dg = t.replace(/\D/g, ''); let best = '';
+      seen.forEach(k => { if (dg.startsWith(k.replace(':', '')) && k.length > best.length) best = k; });
+      if (best) return best;
+      if (p.length >= 2 && p[1].length > 2) { const s2 = +p[1].slice(0, 2); if (okTime(m, s2)) return p[0] + ':' + p[1].slice(0, 2); }
+      return '';
+    };
+    if (tm) out = out.replace(/(\s*[\[(]?\s*(?:(?:at|around|about|near|by|from|until|till|to|after|before)\s+(?:about\s+|around\s+|roughly\s+)?)?)\b(\d{1,6}(?::\d{2,6}){1,2})\b(\s*[\])])?/gi, (all, pre, t, post) => {
+      post = post || ''; const f = timeFix(t); if (f === t) return all; if (f) return pre + f + post;
+      const lead = (pre.match(/^\s*/) || [''])[0], word = pre.replace(/^\s*[\[(]?\s*/, '');
+      if (/[\[(]/.test(pre) && post) return '';                                         // "(2:4777)" / "[9:99]" -> nothing
+      return word ? lead + (/^[A-Z]/.test(word) ? 'At' : 'at') + ' one point' : lead;   // "at 47:59" -> "at one point"
     });
     out = out.replace(/\s*\(\s*(\d+(?:\.\d+)?)\s*%\s*\)/g, (all, n) => +n > 100 ? '' : all)
       .replace(/\b(\d+(?:\.\d+)?)\s*%/g, (all, n) => +n > 100 ? '' : all)
-      .replace(/\b([Aa])bout an unclear tempo/g, '$1n unclear tempo').replace(/[ \t]{2,}/g, ' ').replace(/ ([,.;:])/g, '$1');
+      .replace(/\b([Aa])bout an unclear tempo/g, '$1n unclear tempo').replace(/[ \t]{2,}/g, ' ').replace(/ ([,.;:!?])/g, '$1').replace(/\(\s*\)/g, '').replace(/^ +| +$/gm, '');
     return out;
   }
   // ---------- Song map: where the song changes (intro, verse, chorus, bridge, outro), from the lyrics AND the sound ----------
@@ -377,7 +407,7 @@
     }
     out = sumUnpreach(out);
     if (/^\W*unknown\W*$/i.test(out) || /^(?:i(?:'m| am) not (?:familiar|sure)|i don'?t know)/i.test(out)) return '';
-    return sumOk(out) ? sumCap(fixNums(sumParas(sumTrim(out), ST.bul ? 0 : LN.paras || 0), c && c.bpm ? [c.bpm] : []), LN.max, ST.bul ? LN.nb : 0) : '';
+    return sumOk(out) ? sumCap(fixNums(sumParas(sumTrim(out), ST.bul ? 0 : LN.paras || 0), c && c.bpm ? [c.bpm] : [], { src: sys + '\n' + user, dur: (c && c.d) || 0 }), LN.max, ST.bul ? LN.nb : 0) : '';
   }
   function smartUI(p, h) {
     const css = document.createElement('style');
