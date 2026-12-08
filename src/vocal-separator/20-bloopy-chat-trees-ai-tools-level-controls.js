@@ -449,7 +449,7 @@
       '<label id="ppv-c-spinl" class="ppv-c" style="display:none;margin-top:6px"><input type="checkbox" id="ppv-c-spin"> Keep threads busy between steps (faster, hotter, uses more battery)</label></div>' +
       '<div id="ppv-stems"></div>' +
       '<div style="margin-top:8px">Mute vocal gaps</div><select id="ppv-gate"><option value="0">Off</option><option value="1">Gentle</option><option value="2">Normal</option><option value="3">Strong</option></select><div style="opacity:.6;font-size:11px;margin-top:4px">Silences leftover noise between sung lines. Vocals stem only.</div>' +
-      '<label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-agree"> Keep only real vocals (AIs check the Vocals stem)</label><div style="opacity:.6;font-size:11px;margin-top:4px">After the split, three taggers listen to the Vocals stem 2 seconds at a time and say voice or instrument. Parts with no voice (solos, synths) move to Instrumental / Other, and you are told what was moved. Parts they are unsure about are listed for you to hear and keep or cut.</div>' +
+      '<label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-agree"> Keep only real vocals (AIs check the Vocals stem)</label><div style="opacity:.6;font-size:11px;margin-top:4px">After the split, three taggers listen to the Vocals stem 2 seconds at a time and say voice or instrument. Parts with no voice (solos, synths) move to Instrumental / Other, and you are told what was moved. Parts they are unsure about are listed for you to hear and keep or cut, and so are parts that sound like a cut part elsewhere in the song (repeats of the same solo or synth line) or a cut part that sounds like the singing.</div>' +
       '<div id="ppv-spl" style="margin-top:8px">Strength: <span id="ppv-sv">1</span><input id="ppv-sl" type="range" min="1" max="4" step="0.5" value="1" style="width:100%"><div style="opacity:.6;font-size:11px">Higher = less bleed, more watery artifacts</div><div style="margin-top:8px">Quality</div><select id="ppv-q"><option value="0">Standard</option><option value="1">Better (smooth seams, ~1.3x time)</option><option value="2">Best (+ averaged 2nd pass, ~2.7x time)</option></select></div>' +
       '<label id="ppv-gpu" class="ppv-c" style="display:none;margin-top:8px"><input type="checkbox" id="ppv-gpuc"> Use GPU (faster, experimental)</label>' +
       '<label id="ppv-nn" class="ppv-c" style="display:none;margin-top:8px"><input type="checkbox" id="ppv-nnc"> Phone GPU/NPU (experimental). Demucs: Snapdragon NPU only, CPU on other phones</label>' +
@@ -704,7 +704,7 @@
         const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
         const fmt1 = s0 => { const m = Math.floor(s0 / 60), r = s0 - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(r % 1 ? 1 : 0); };
         // each part is a row of blocks, each kept or cut; Keep / Cut set them all
-        const C = clips.map(c => { const len = c.b - c.a, B = len <= 6 ? 0.5 : 1, n = Math.max(1, Math.round(len / B)); return { c, B: len / n, n, keep: new Array(n).fill(c.v * 2 > nJ), open: false }; });
+        const C = clips.map(c => { const len = c.b - c.a, B = len <= 6 ? 0.5 : 1, n = Math.max(1, Math.round(len / B)); return { c, B: len / n, n, keep: Array.from({ length: n }, (_, i) => c.d && c.d.length ? !!c.d[Math.min(c.d.length - 1, Math.floor((i + 0.5) * c.d.length / n))] : c.v * 2 > nJ), open: false }; });   // c.d: starting Keep/Cut per second
         const state = k => k.keep.every(Boolean) ? 'keep' : k.keep.some(Boolean) ? 'mix' : 'cut';
         const box = document.createElement('div'); box.className = 'ppv-rv';
         let ctx = null, src = null, playing = -1, t0 = 0, off = 0, raf = 0;
@@ -735,12 +735,12 @@
         function draw() {
           const nMix = C.filter(k => state(k) === 'mix').length;
           box.innerHTML = (cutMsg ? '<div class="rv-msg">' + cutMsg + '</div>' : '') +
-            '<div class="rv-head">' + clips.length + ' part' + (clips.length > 1 ? 's' : '') + ' the taggers were not sure about. Play each one and keep what is singing. Nothing is cut until you press Done.</div>' +
+            '<div class="rv-head">' + clips.length + ' part' + (clips.length > 1 ? 's' : '') + ' to check: the taggers were not sure, or the part sounds like one they cut (or like the singing). Each starts on the AIs\' best guess. Play each one and keep what is singing. Nothing is cut until you press Done.</div>' +
             '<div class="rv-list">' + C.map((k, i) => {
               const c = k.c, st = state(k), kept = k.keep.filter(Boolean).length * k.B;
               return '<div class="rv-row" data-i="' + i + '"><div class="rv-top">' +
                 '<button type="button" class="rv-play' + (playing === i ? ' on' : '') + '" data-p="' + i + '" aria-label="' + (playing === i ? 'Stop' : 'Play this part') + '">' + (playing === i ? '■' : '▶') + '</button>' +
-                '<div class="rv-t"><b>' + fmt(c.a) + '–' + fmt(c.b) + '</b><small>' + (st === 'mix' ? 'Mixed: ' + kept.toFixed(kept % 1 ? 1 : 0) + ' of ' + (c.b - c.a).toFixed(0) + ' s kept' : c.v + ' of ' + nJ + ' heard a voice') + '</small></div>' +
+                '<div class="rv-t"><b>' + fmt(c.a) + '–' + fmt(c.b) + '</b><small>' + (st === 'mix' ? 'Mixed: ' + kept.toFixed(kept % 1 ? 1 : 0) + ' of ' + (c.b - c.a).toFixed(0) + ' s kept' : c.v + ' of ' + nJ + ' heard a voice') + (c.why ? ' · ' + c.why : '') + '</small></div>' +
                 '<div class="rv-seg"><button type="button" data-k="' + i + '" class="' + (st === 'keep' ? 'on' : st === 'mix' ? 'mix' : '') + '">Keep</button><button type="button" data-c="' + i + '" class="' + (st === 'cut' ? 'on' : st === 'mix' ? 'mix' : '') + '">Cut</button></div></div>' +
                 (k.n > 1 ? (k.open
                   ? '<div class="rv-strip">' + k.keep.map((v, b) => '<button type="button" data-i="' + i + '" data-b="' + b + '" class="' + (v ? '' : 'cut') + '" aria-label="' + fmt1(c.a + b * k.B) + (v ? ' kept' : ' cut') + '">' + (b % (k.B < 1 ? 2 : 1) ? '' : Math.round(c.a + b * k.B) % 60) + '</button>').join('') + '</div>' +

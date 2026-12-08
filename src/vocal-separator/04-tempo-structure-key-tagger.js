@@ -515,10 +515,90 @@
   }
 
   // ---------- Vocal check after a split: do the taggers hear a voice in the Vocals stem? ----------
+  // The verdict, from what the taggers said about each ~2 s patch (one a second). Pure, so it can be tested on its own.
+  //   yes[p]: how many taggers heard a voice; loud[p]: the patch was judged; near[p]: how close the taggers came to "voice"
+  //   (each adds up to 1); feat[p]: the patch's sound fingerprint (EffNet embedding) or null; what[p]: the instrument heard.
+  // On top of the vote, sound-alikes are compared across the song, so one wrong verdict does not stand alone:
+  //  - Innocent by association: a cut patch that sounds like the singing elsewhere (and not like the other cut parts) is not cut;
+  //    it goes to the review list, set to Keep. So do cut patches the taggers nearly called a voice.
+  //  - Guilty by association: a kept or unsure patch (or a quieter one nobody judged) that sounds like a cut part, and not like the
+  //    singing, goes to the review list set to Cut. So if a synth line is caught once, its repeats are caught too.
+  // Neither ever cuts on its own: the person hears every such part. Patches next to each other overlap and sound alike anyway,
+  // so a patch is only compared with patches at least 4 s away, and not with its own run of the same verdict.
+  // Returns { keep: [[a,b]...], unsure: [{a,b,v,d,why}], cut: [{a,b,what}], rescued, suspects } in seconds.
+  // d: Keep (true) or Cut (false) per second of the part, the review list's starting choice.
+  function stemVerdict(o) {
+    const { yes, loud, near, feat, what, nP, nJ, nS, HOP } = o;
+    const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
+    const nm = p => String(what[p] || '').replace(/,.*$/, '').toLowerCase();
+    const cls = new Array(nP), lean = new Int8Array(nP), why = new Array(nP).fill('');
+    for (let p = 0; p < nP; p++) cls[p] = !loud[p] ? 'q' : yes[p] === 0 ? 'c' : yes[p] >= nJ ? 'k' : 'u';
+    let rescued = 0, suspects = 0;
+    // near misses: nobody said voice, but on average they got at least halfway there
+    for (let p = 0; p < nP; p++) if (cls[p] === 'c' && near && near[p] >= nJ * 0.5) { cls[p] = 'u'; lean[p] = 1; why[p] = 'the taggers nearly heard a voice'; rescued++; }
+    const fp = []; for (let p = 0; p < nP; p++) if (feat && feat[p]) fp.push(p);
+    const N0 = fp.filter(p => cls[p] === 'c'), V0 = fp.filter(p => cls[p] === 'k');
+    if (fp.length >= 8 && V0.length >= 6) {
+      const D = feat[fp[0]].length, mu = new Float64Array(D), U = new Array(nP);
+      for (const p of fp) { const f = feat[p]; for (let d = 0; d < D; d++) mu[d] += f[d]; }
+      for (let d = 0; d < D; d++) mu[d] /= fp.length;
+      for (const p of fp) { const f = feat[p], u = new Float32Array(D); let s = 0; for (let d = 0; d < D; d++) { u[d] = f[d] - mu[d]; s += u[d] * u[d]; } s = Math.sqrt(s) || 1; for (let d = 0; d < D; d++) u[d] /= s; U[p] = u; }
+      const cos = (a, b) => { let s = 0; for (let d = 0; d < D; d++) s += a[d] * b[d]; return s; };
+      const run = new Int32Array(nP); for (let p = 1, r = 0; p < nP; p++) { if ((cls[p] === 'c') !== (cls[p - 1] === 'c')) r++; run[p] = r; }
+      const far = (p, q) => Math.abs(q - p) > 3 && (run[q] !== run[p] || Math.abs(q - p) > 8);
+      const best = (p, set, ok) => { let s = -2, at = -1; for (const q of set) if (ok(p, q)) { const c = cos(U[p], U[q]); if (c > s) { s = c; at = q; } } return [s, at]; };
+      // How alike the singing is to the rest of the singing sets the bar for "sounds like". A sung patch that is not like the
+      // rest of the singing (a quarter of them, the least alike) is no proof of singing: it may be a missed repeat of a cut solo.
+      const tv = new Map(V0.map(p => [p, best(p, V0, far)[0]])), nn = [...tv.values()].filter(x => x > -2).sort((a, b) => a - b);
+      if (nn.length >= 4) {
+        const tau = nn[Math.floor(nn.length * 0.25)], VT = V0.filter(p => tv.get(p) >= tau);
+        for (const p of N0) {                                               // innocent: sounds like the singing, more than like the other cuts
+          const [sv, qv] = best(p, VT, far), [sn] = best(p, N0, (a, b) => run[a] !== run[b]);
+          if (qv >= 0 && sv >= tau && sv > sn) { cls[p] = 'u'; lean[p] = 1; why[p] = 'sounds like the singing at ' + fmt(qv * HOP); rescued++; }
+        }
+        const NR = N0.filter(p => cls[p] === 'c');
+        if (NR.length) for (const p of fp) {                                // guilty: sounds like a cut part, and not like the singing
+          if (N0.includes(p)) continue;
+          const [sn, qn] = best(p, NR, far), [sv] = best(p, VT, far);
+          if (qn >= 0 && sn >= tau && sn > sv && sv < tau) {
+            cls[p] = 'u'; lean[p] = -1; suspects++;
+            why[p] = 'sounds like the cut ' + (nm(qn) || 'part') + ' at ' + fmt(qn * HOP) + (loud[p] ? '' : ' (quieter, not checked)');
+          }
+        }
+      }
+    }
+    // a second is covered by up to two patches: the more voice-like verdict wins; quiet seconds stay as they are
+    const R = { c: 0, u: 1, k: 2 }, st = new Array(nS), vs = new Float32Array(nS), dk = new Array(nS), ws = new Array(nS).fill(''), lab = new Array(nS).fill('');
+    for (let s = 0; s < nS; s++) {
+      let at = -1;
+      for (const p of [s, s - 1]) if (p >= 0 && p < nP && cls[p] !== 'q' && (at < 0 || R[cls[p]] > R[cls[at]] || (cls[p] === cls[at] && yes[p] > yes[at]))) at = p;
+      if (at < 0) { st[s] = 'k'; vs[s] = nJ; dk[s] = true; continue; }
+      st[s] = cls[at]; vs[s] = loud[at] ? Math.min(nJ, yes[at]) : 0; ws[s] = why[at];
+      dk[s] = lean[at] ? lean[at] > 0 : yes[at] * 2 > nJ;
+      if (st[s] === 'c') lab[s] = nm(at);
+    }
+    for (let s = 1; s < nS - 1; s++) if (st[s] !== 'u' && st[s - 1] === 'u' && st[s + 1] === 'u') st[s] = 'u';   // a 1 s gap joins two unsure parts
+    const keep = [], unsure = [], cut = [];
+    for (let s = 0; s < nS;) {
+      const k = st[s]; let e = s; while (e < nS && st[e] === k) e++;
+      if (k === 'k') keep.push([s * HOP, e * HOP]);
+      else if (k === 'c') {
+        const names = {}; for (let q = s; q < e; q++) if (lab[q]) names[lab[q]] = (names[lab[q]] || 0) + 1;
+        const top = Object.keys(names).sort((a, b) => names[b] - names[a])[0];
+        cut.push({ a: s * HOP, b: e * HOP, what: top || 'no voice' });
+      } else {
+        let m = 0, w = ''; for (let q = s; q < e; q++) { m += vs[q]; if (!w && ws[q]) w = ws[q]; }
+        unsure.push({ a: s * HOP, b: e * HOP, v: Math.round(m / (e - s) * 10) / 10, d: dk.slice(s, e), why: w });
+      }
+      s = e;
+    }
+    return { keep, unsure, cut, rescued, suspects };
+  }
   // "Keep only real vocals" in Stems. The finished Vocals stem (32 kHz mono) is cut into the tagger's own ~2 s patches (one a second).
   // Three taggers vote on every patch that has sound in it: the vocal head (voice or instrumental), the instrument head's "voice"
   // score, and the AudioSet tagger's singing/speech classes (5 s around the patch). A tagger that cannot load sits the vote out.
-  // Quiet patches are left alone. Returns { keep: [[a,b]...], unsure: [{a,b,v}], cut: [{a,b,what}], nJ, x16, note } in seconds.
+  // Quiet patches are not voted on, but their fingerprints are kept for stemVerdict's sound-alike check.
+  // Returns { keep: [[a,b]...], unsure: [{a,b,v,d,why}], cut: [{a,b,what}], nJ, x16, note } in seconds.
   async function judgeStem(x32, status, lv) {
     await loadOrt();
     const low = !!(lv && lv.blob);
@@ -528,78 +608,76 @@
     status('Checking the Vocals stem: reading the sound…'); await tick();
     const mel = await effnetMel(x16, parseNpy(await getPart('tg_mel'))), nF = mel.length / 96;
     const nP = nF >= 128 ? Math.floor((nF - 128) / 62) + 1 : 1;
-    // which patches have sound in them (the same rule as the word vote: 12% of a loud patch)
+    // which patches have sound in them (the same rule as the word vote: 12% of a loud patch); quieter ones down to 4% get a fingerprint only
     const rms = new Float32Array(nP);
     for (let i = 0; i < nP; i++) { const a = Math.floor(i * HOP * 16000), b = Math.min(x16.length, a + 32768); let s = 0; for (let j = a; j < b; j++) s += x16[j] * x16[j]; rms[i] = Math.sqrt(s / Math.max(1, b - a)); }
-    const ref = Array.from(rms).sort((p, q) => p - q)[Math.floor(nP * 0.95)] || 0, thr = Math.max(1e-3, ref * 0.12);
-    const loud = Array.from(rms, v => v >= thr), idx = []; loud.forEach((l, i) => { if (l) idx.push(i); });
-    const yes = new Uint8Array(nP), what = new Array(nP).fill('');
+    const ref = Array.from(rms).sort((p, q) => p - q)[Math.floor(nP * 0.95)] || 0, thr = Math.max(1e-3, ref * 0.12), thrQ = Math.max(1e-3, ref * 0.04);
+    const loud = Array.from(rms, v => v >= thr), idx = [], aud = []; rms.forEach((v, i) => { if (v >= thr) idx.push(i); if (v >= thrQ) aud.push(i); });
+    const yes = new Uint8Array(nP), what = new Array(nP).fill(''), near = new Float32Array(nP), feat = new Array(nP).fill(null);
     let nJ = 0, note = '';
     const own = [];
     try {
-      // judges 1 and 2: the vocal head and the instrument head, on the Discogs-EffNet embedding
+      // judges 1 and 2: the vocal head and the instrument head, on the Discogs-EffNet embedding (also the patch's fingerprint)
       let eff = null, hI = null, hV = null;
       try { eff = await makeSession('tg_effnet', false, lv); own.push(eff); } catch (e) { note += ' The sound model would not load (' + errText(e) + ').'; }
       if (eff) {
         try { hV = await makeSession('tg_hvoice', false, lv); own.push(hV); nJ++; } catch (e) { note += ' The vocal tagger sat out.'; }
         try { hI = await makeSession('tg_hinst', false, lv); own.push(hI); nJ++; } catch (e) { note += ' The instrument tagger sat out.'; }
         const one = async (s, E, i, n) => { const row = E.subarray(i * 1280, i * 1280 + 1280); const o = (await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', row, [1, 1280]) }))[s.outputNames[0]]; return o.data.length >= n ? o.data : null; };
-        for (let b = 0; b < idx.length && (hV || hI); b += 64) {
-          const cnt = Math.min(64, idx.length - b), X = new Float32Array(64 * 128 * 96);
-          for (let i = 0; i < cnt; i++) { const s0 = idx[b + i] * 62 * 96; X.set(mel.subarray(s0, Math.min(mel.length, s0 + 128 * 96)), i * 128 * 96); }
-          status('Checking the Vocals stem… ' + Math.min(b + 64, idx.length) + ' of ' + idx.length); await tick();
+        for (let b = 0; b < aud.length; b += 64) {
+          const cnt = Math.min(64, aud.length - b), X = new Float32Array(64 * 128 * 96);
+          for (let i = 0; i < cnt; i++) { const s0 = aud[b + i] * 62 * 96; X.set(mel.subarray(s0, Math.min(mel.length, s0 + 128 * 96)), i * 128 * 96); }
+          status('Checking the Vocals stem… ' + Math.min(b + 64, aud.length) + ' of ' + aud.length); await tick();
           const res = await eff.run({ [eff.inputNames[0]]: new ort.Tensor('float32', X, [64, 128, 96]) });
           let emb = null; for (const n of eff.outputNames) { const o = res[n]; if (o.dims[o.dims.length - 1] === 1280) emb = o.data; }
           if (!emb) throw new Error('embedding output not found');
+          for (let i = 0; i < cnt; i++) feat[aud[b + i]] = Float32Array.from(emb.subarray(i * 1280, i * 1280 + 1280));
+          if (!hV && !hI) continue;
           const E = new ort.Tensor('float32', emb, [64, 1280]);
           // heads answer per patch, or (some exports) one row for the whole batch: then ask them one patch at a time
           const batch = async (s, n) => { const o = (await s.run({ [s.inputNames[0]]: E }))[s.outputNames[0]]; return o.data.length >= 64 * n ? o.data : null; };
           const pv = hV ? await batch(hV, 2) : null, pi = hI ? await batch(hI, 40) : null;
           for (let i = 0; i < cnt; i++) {
-            const p = idx[b + i];
-            if (hV) { const d = pv ? pv.subarray(i * 2, i * 2 + 2) : await one(hV, emb, i, 2); if (d && d[1] >= 0.5) yes[p]++; }
+            const p = aud[b + i]; if (!loud[p]) continue;
+            if (hV) { const d = pv ? pv.subarray(i * 2, i * 2 + 2) : await one(hV, emb, i, 2); if (d) { if (d[1] >= 0.5) yes[p]++; near[p] += Math.min(1, d[1] / 0.5); } }
             if (hI) {
               const d = pi ? pi.subarray(i * 40, i * 40 + 40) : await one(hI, emb, i, 40);
-              if (d) { if (d[39] >= 0.2) yes[p]++; let t = -1, tv = 0; for (let c = 0; c < 39; c++) if (d[c] > tv) { tv = d[c]; t = c; } if (t >= 0 && tv >= 0.2) what[p] = INST40[t]; }
+              if (d) { if (d[39] >= 0.2) yes[p]++; near[p] += Math.min(1, d[39] / 0.2); let t = -1, tv = 0; for (let c = 0; c < 39; c++) if (d[c] > tv) { tv = d[c]; t = c; } if (t >= 0 && tv >= 0.2) what[p] = INST40[t]; }
             }
           }
         }
       }
-      // judge 3: the AudioSet tagger, 5 s around each patch
+      // judge 3: the AudioSet tagger, 5 s around each patch. Its votes count only if it answers for every patch.
       if (asOk) {
         let as = null; try { as = await makeSession('tg_mn10', false, lv); own.push(as); } catch (e) { note += ' The AudioSet tagger sat out.'; }
         if (as) {
-          nJ++;
           const VOX = [0, 1, 2, 3, 5, 27, 28, 29, 30, 32, 33, 34, 35, 36, 37, 254], W = 160000;
+          const aYes = new Uint8Array(nP), aNear = new Float32Array(nP), aWhat = new Array(nP).fill(''), aFeat = new Array(nP).fill(null); let ok = true;
           for (let k = 0; k < idx.length; k++) {
             const p = idx[k], mid = Math.round((p * HOP + 1.024) * 32000), st = Math.max(0, Math.min(x32.length - W, mid - W / 2));
             const wav = new Float32Array(W); wav.set(x32.subarray(Math.max(0, st), Math.max(0, st) + W));
             const res = await as.run({ [as.inputNames[0]]: new ort.Tensor('float32', wav, [1, W]) });
             let y = null; for (const n of as.outputNames) { const o = res[n]; if (o && o.data && o.data.length === 527) { y = Float32Array.from(o.data); break; } }
-            if (!y) { nJ--; note += ' The AudioSet tagger gave no answer.'; break; }
+            if (!y) { ok = false; note += ' The AudioSet tagger gave no answer.'; break; }
             let lo = Infinity, hi = -Infinity; for (let c = 0; c < 527; c++) { lo = Math.min(lo, y[c]); hi = Math.max(hi, y[c]); }
             if (lo < 0 || hi > 1) for (let c = 0; c < 527; c++) y[c] = 1 / (1 + Math.exp(-y[c]));
-            let v = 0; for (const c of VOX) v = Math.max(v, y[c]); if (v >= 0.15) yes[p]++;
-            let t = -1, tv = 0; for (let c = 0; c < 527; c++) if (asInst(c) && y[c] > tv) { tv = y[c]; t = c; } if (t >= 0 && tv >= 0.2) what[p] = AUDIOSET[t];
+            let v = 0; for (const c of VOX) v = Math.max(v, y[c]); if (v >= 0.15) aYes[p] = 1; aNear[p] = Math.min(1, v / 0.15);
+            let t = -1, tv = 0; for (let c = 0; c < 527; c++) if (asInst(c) && y[c] > tv) { tv = y[c]; t = c; } if (t >= 0 && tv >= 0.2) aWhat[p] = AUDIOSET[t];
+            aFeat[p] = y;
             if (k % 8 === 7) { status('Checking the Vocals stem (AudioSet)… ' + (k + 1) + ' of ' + idx.length); await tick(); }
+          }
+          if (ok) {
+            nJ++;
+            for (let p = 0; p < nP; p++) { yes[p] += aYes[p]; near[p] += aNear[p]; if (aWhat[p]) what[p] = aWhat[p]; }
+            if (!eff) for (let p = 0; p < nP; p++) feat[p] = aFeat[p];      // no EffNet: AudioSet's answers are the fingerprint
           }
         }
       }
     } finally { own.forEach(s => { try { s.release && s.release(); } catch (e) {} }); }
     if (!nJ) throw new Error('none of the taggers could run.' + note);
-    // a vote per second: a second is covered by up to two patches; quiet seconds count as voice (they are left as they are)
-    const nS = Math.max(1, Math.ceil(x16.length / 16000 / HOP)), votes = new Uint8Array(nS), label = new Array(nS).fill('');
-    for (let s = 0; s < nS; s++) {
-      let best = -1, at = -1; for (const p of [s, s - 1]) if (p >= 0 && p < nP && loud[p] && yes[p] > best) { best = yes[p]; at = p; }
-      votes[s] = best < 0 ? nJ : Math.min(nJ, best);
-      if (best === 0) label[s] = what[at] || '';
-    }
-    const vc = voteClips(votes, nJ, HOP), cut = [];
-    for (let s = 0; s < nS;) {
-      if (votes[s] !== 0) { s++; continue; }
-      let e = s; const names = {}; while (e < nS && votes[e] === 0) { if (label[e]) names[label[e]] = (names[label[e]] || 0) + 1; e++; }
-      const top = Object.keys(names).sort((a, b) => names[b] - names[a])[0];
-      cut.push({ a: s * HOP, b: e * HOP, what: top ? String(top).replace(/,.*$/, '').toLowerCase() : 'no voice' }); s = e;
-    }
-    return { keep: vc.keep, unsure: vc.unsure, cut, nJ, x16, note: note.trim() };
+    const nS = Math.max(1, Math.ceil(x16.length / 16000 / HOP));
+    const v = stemVerdict({ yes, loud, near, feat, what, nP, nJ, nS, HOP });
+    if (v.rescued) note += ' ' + v.rescued + ' second' + (v.rescued > 1 ? 's' : '') + ' the taggers would have cut sounded like singing, so ' + (v.rescued > 1 ? 'they were' : 'it was') + ' listed for you instead.';
+    if (v.suspects) note += ' ' + v.suspects + ' second' + (v.suspects > 1 ? 's' : '') + ' sounded like a part that was cut, so ' + (v.suspects > 1 ? 'they were' : 'it was') + ' listed for you, set to Cut.';
+    return { keep: v.keep, unsure: v.unsure, cut: v.cut, nJ, x16, note: note.trim() };
   }
