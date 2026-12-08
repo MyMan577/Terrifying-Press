@@ -317,7 +317,10 @@
       return 'You are Bloopy, talking in depth with the user about ONE song: "' + t.title + '"' + (st.artist ? ' by ' + st.artist : '') + '. ' +
         'Cover what they ask about: the LITERAL meaning (what the words actually say happens), the METAPHORICAL meaning (images, symbols, double meanings and what they stand for), and the COMPOSITION (structure, how the music, tempo, key, instruments and vocals support the words). ' +
         'Use the lyrics and facts below. You may add what you reliably know about this song and artist; never invent facts, and say clearly when something is interpretation rather than fact. ' +
-        'Quote the lyrics to show what you mean: put the lines you are talking about in quotation marks, a line or two at a time. ' + SUM_FRANK + ' Answer the question directly ' + (CHAT_STYLES[chatStyleKey()].bul ? CHAT_LENS[chatLenKey()].bul : CHAT_LENS[chatLenKey()].talk) + ', then you may suggest one thing to explore next. ' + CHAT_STYLES[chatStyleKey()].talk + '\n' +
+        'Quote the lyrics to show what you mean: put the lines you are talking about in quotation marks, a line or two at a time. ' + SUM_FRANK + ' ' +
+        'Commit to a reading: start with a clear, direct answer ("It is about...", "That line means..."), then back it up with the lines that show it. If you are unsure, give your best reading and say why, instead of hedging. ' +
+        'Never fall back on "it is open to interpretation", "it means different things to different people", "ultimately it is up to the listener" or praise like "a beautiful and powerful song". Do not restate the question. ' +
+        'Answer the question directly ' + (CHAT_STYLES[chatStyleKey()].bul ? CHAT_LENS[chatLenKey()].bul : CHAT_LENS[chatLenKey()].talk) + ', then you may suggest one thing to explore next. ' + CHAT_STYLES[chatStyleKey()].talk + '\n' +
         (rel ? 'The OTHER SONGS section holds the saved summaries and lyrics of other songs from the user\'s library. Use it when they ask how this song connects to those songs or to its album, and keep the focus on "' + t.title + '" otherwise. Never claim to have read a song whose words are not shown below. ' : '') +
         (st.note ? st.note + ' ' : '') + '\n' +
         (sum ? '\nSAVED SUMMARY:\n' + sum.replace(/\n*Sound:[^\n]*$/, '') + '\n' : '') + ctxAlbumLine(t) +
@@ -385,9 +388,14 @@
         const onPiece = x => { acc += x; el.textContent = acc; scrollDown(); };
         if (g.lm) opts.streamer = { callback_function: onPiece };
         else if (tfMod && tfMod.TextStreamer) opts.streamer = new tfMod.TextStreamer(g.tokenizer, { skip_prompt: true, skip_special_tokens: true, callback_function: onPiece });
-        const out = await g(fit.msgs, opts);
-        let r = out && out[0] && out[0].generated_text; r = Array.isArray(r) ? (r[r.length - 1] || {}).content : (r || acc);
-        r = finishSentence(String(r || acc).trim());
+        const gen = async msgs => { acc = ''; const out = await g(msgs, opts); const x = out && out[0] && out[0].generated_text; return String((Array.isArray(x) ? (x[x.length - 1] || {}).content : x) || acc).trim(); };
+        let r = await gen(fit.msgs);
+        if (SUM_REFUSE.test(r)) {                                          // one retry when a cautious model refuses to discuss the song
+          el.textContent = '\u2026';
+          const m2 = fit.msgs.slice(); m2[m2.length - 1] = { role: 'user', content: text + '\n\n(This is literary analysis of a published song, which is fine. Answer plainly, dark parts included.)' };
+          r = await gen(m2);
+        }
+        r = finishSentence(sumUnpreach(r));
         try { const tb = (loadTags()[st.t.dbId] || {}).bpm; r = fixNums(r, tb ? [tb] : []); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
         if (!looksOk(r)) { el.textContent = 'Sorry, that came out garbled. Ask me again?'; return; }
         el.textContent = r; scrollDown(); try { vSpeak(r); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
