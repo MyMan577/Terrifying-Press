@@ -348,17 +348,35 @@
     if (!track) return;
     applyMarquee(container, track.scrollWidth - container.clientWidth);
   }
+  // Rests on the start (2 s), slides to the end at an even ~26 px/s, rests there (1.5 s), fades out, comes back at
+  // the start and fades in. The old CSS loop rested only at the end and slid straight back past the start.
+  const marqueeCalm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   function applyMarquee(container, overflow){
-    if (overflow > 2){
-      const distance = overflow + 4; // small buffer past the edge
-      const duration = Math.max(4, distance / 22); // ~22px/sec, floor for short overflows
-      container.style.setProperty('--marquee-shift', `-${distance}px`);
-      container.style.setProperty('--marquee-duration', `${duration}s`);
+    const track = container.querySelector('.marquee-track');
+    if (overflow > 2 && track && !(marqueeCalm && marqueeCalm.matches)){
+      const distance = Math.round(overflow + 4), key = distance + '|' + track.textContent;
       container.classList.add('marquee-active');
+      if (track.__mq && track.__mqKey === key && track.__mq.playState !== 'idle') return;   // same title: keep its place
+      if (track.__mq) track.__mq.cancel();
+      const hold0 = 2000, move = Math.max(1500, distance / 26 * 1000), hold1 = 1500, fade = 320;
+      const total = hold0 + move + hold1 + fade * 2;
+      let t = 0; const at = (ms) => (t += ms) / total;
+      const end = 'translateX(-' + distance + 'px)';
+      try {
+        track.__mq = track.animate([
+          { offset: 0, transform: 'translateX(0)', opacity: 1 },
+          { offset: at(hold0), transform: 'translateX(0)', opacity: 1, easing: 'cubic-bezier(.45,0,.55,1)' },
+          { offset: at(move), transform: end, opacity: 1 },
+          { offset: at(hold1), transform: end, opacity: 1 },
+          { offset: at(fade), transform: end, opacity: 0 },
+          { offset: t / total, transform: 'translateX(0)', opacity: 0 },
+          { offset: 1, transform: 'translateX(0)', opacity: 1 }
+        ], { duration: total, iterations: Infinity });
+        track.__mqKey = key;
+      } catch(e){ track.__mq = null; }
     } else {
       container.classList.remove('marquee-active');
-      container.style.removeProperty('--marquee-shift');
-      container.style.removeProperty('--marquee-duration');
+      if (track && track.__mq){ track.__mq.cancel(); track.__mq = null; }
     }
   }
 

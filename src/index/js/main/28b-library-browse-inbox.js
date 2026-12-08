@@ -335,6 +335,7 @@
     if (ttl) ttl.textContent = name;
     const ov = document.getElementById('found-overlay');
     if (ov && ov.classList.contains('open')) ppFoundRender();
+    if (window.__ppOnChange) window.__ppOnChange();   // Home's New widget shows the count
   }
   // Move finds into the library (not into any playlist), or dismiss them so rescans stop offering them.
   function ppFoundTake(items, add){
