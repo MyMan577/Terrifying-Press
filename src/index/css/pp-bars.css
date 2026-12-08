@@ -1,0 +1,75 @@
+/* ===== Progress bars (Settings > Progress bars) =====
+   One look for every bar that shows work being done: Stems, tagging, Whisper, the cutter's export, storage, and the
+   jobs in the beat bubble. The app still sets each bar's inner element width as before; that element is hidden, and
+   the bar draws its own fill from --ppb-p (0..1), which pp-bars.js moves smoothly toward the real value, so the bar
+   slides instead of jumping from step to step. Size, look, colour and the percentage come from Settings. */
+:root{
+  --ppb-h: 10px; --ppb-r: 999px;
+  --ppb-c1: var(--accent, #6ee7d0);
+  --ppb-c2: color-mix(in srgb, var(--ppb-c1) 45%, #ffffff);
+}
+html[data-ppb-size="s"]{ --ppb-h: 6px; }
+html[data-ppb-size="l"]{ --ppb-h: 16px; }
+html[data-ppb-size="xl"]{ --ppb-h: 22px; }
+html[data-ppb-shape="square"]{ --ppb-r: 3px; }
+
+:is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo){
+  height: var(--ppb-h) !important; border-radius: var(--ppb-r) !important; position: relative !important; overflow: hidden !important;
+  background: color-mix(in srgb, var(--text, #e8e8ea) 9%, transparent) !important;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.35) !important; counter-reset: ppb var(--ppb-n, 0);
+  transition: height .25s ease;
+}
+/* the app's own fill keeps its width (other code reads it) but is not drawn */
+:is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo) > *{ opacity: 0 !important; }
+/* the drawn fill */
+:is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo)::after{
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--ppb-p, 0) * 100%);
+  border-radius: inherit; pointer-events: none;
+  background: linear-gradient(90deg, var(--ppb-c1), var(--ppb-c2));
+  /* the colours span the whole bar, so the fill uncovers them instead of squeezing them */
+  background-size: calc(100% / max(var(--ppb-p, 0), .001)) 100%;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(0,0,0,.15);
+}
+html[data-ppb-look="solid"] :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo)::after{ background: var(--ppb-c1); }
+html[data-ppb-look="glow"] :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo){ overflow: visible !important; }
+html[data-ppb-look="glow"] :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo)::after{
+  background: var(--ppb-c1); box-shadow: 0 0 10px 1px color-mix(in srgb, var(--ppb-c1) 70%, transparent), 0 0 22px color-mix(in srgb, var(--ppb-c1) 35%, transparent);
+}
+@keyframes ppbStripes{ from{ background-position: 0 0, 0 0; } to{ background-position: 32px 0, 0 0; } }
+html[data-ppb-look="striped"] :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo)::after{
+  background: repeating-linear-gradient(-45deg, rgba(255,255,255,.22) 0 8px, transparent 8px 16px), linear-gradient(90deg, var(--ppb-c1), var(--ppb-c2));
+  background-size: 32px 100%, calc(100% / max(var(--ppb-p, 0), .001)) 100%;
+  animation: ppbStripes .9s linear infinite;
+}
+html[data-ppb-color="rainbow"] :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo)::after{
+  background-image: linear-gradient(90deg, #f87171, #fbbf24, #34d399, #60a5fa, #a78bfa);
+}
+html[data-ppb-color="rainbow"][data-ppb-look="striped"] :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo)::after{
+  background-image: repeating-linear-gradient(-45deg, rgba(255,255,255,.22) 0 8px, transparent 8px 16px), linear-gradient(90deg, #f87171, #fbbf24, #34d399, #60a5fa, #a78bfa);
+}
+/* storage keeps its warning colours */
+#storage-usage-bar:has(.storage-warn){ --ppb-c1: #e0b95f; --ppb-c2: #f3d58f; }
+#storage-usage-bar:has(.storage-danger){ --ppb-c1: var(--danger, #ef5b5b); --ppb-c2: #ff9b9b; }
+
+/* the percentage, inside the bar (Large and Extra large only: there is no room in a thin bar) */
+html[data-ppb-pct="1"]:is([data-ppb-size="l"], [data-ppb-size="xl"]) :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, .bbx-prog, .ppb-demo)::before{
+  content: counter(ppb) '%'; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); z-index: 1;
+  font: 700 10.5px/1 'Inter', system-ui, sans-serif; letter-spacing: .02em; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.85);
+  font-variant-numeric: tabular-nums; pointer-events: none;
+}
+html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, .bbx-prog, .ppb-demo)::before{ font-size: 12px; }
+
+@media (prefers-reduced-motion: reduce){
+  :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo)::after{ animation: none !important; }
+}
+
+/* Settings: the live preview and the colour picker */
+#ppb-section .ppb-demo{ margin: 10px 0 4px; }
+#ppb-section select{
+  -webkit-appearance: none; appearance: none; flex: none; max-width: 52%; min-height: 36px; padding: 0 32px 0 12px;
+  border-radius: 10px; border: 1px solid var(--line, #2b2d35); color: var(--text, #e8e8ea); font: 600 13px 'Inter', system-ui, sans-serif;
+  background: var(--bg, #0c0d10) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238b8c93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center;
+}
+#ppb-custom{ width: 44px; height: 32px; padding: 0; border: 1px solid var(--line, #2b2d35); border-radius: 8px; background: none; cursor: pointer; }
+#ppb-custom-row[hidden]{ display: none !important; }
+#ppb-pct-row.ppb-off{ opacity:.45; }
