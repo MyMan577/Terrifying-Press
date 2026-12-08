@@ -253,6 +253,60 @@
           </label>
         </div>
       </div>
+      <div class="settings-section" id="ppb-section">
+        <div class="settings-section-label">Progress bars</div>
+        <div class="settings-row-sub">For splitting, tagging, Whisper, exports and storage. The bar below shows how they will look.</div>
+        <div class="ppb-demo" aria-hidden="true"><i></i></div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Size</div>
+            <div class="settings-row-sub">How thick the bars are.</div>
+          </div>
+          <select data-ppb="size" aria-label="Progress bar size"><option value="s">Thin</option><option value="m">Medium</option><option value="l">Large</option><option value="xl">Extra large</option></select>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Look</div>
+            <div class="settings-row-sub">Gradient, solid, moving stripes or a glow.</div>
+          </div>
+          <select data-ppb="look" aria-label="Progress bar look"><option value="gradient">Gradient</option><option value="solid">Solid</option><option value="striped">Stripes</option><option value="glow">Glow</option></select>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Colour</div>
+            <div class="settings-row-sub">Theme follows your accent colour.</div>
+          </div>
+          <select data-ppb="color" aria-label="Progress bar colour"><option value="accent">Theme</option><option value="teal">Teal</option><option value="blue">Blue</option><option value="violet">Violet</option><option value="pink">Pink</option><option value="amber">Amber</option><option value="green">Green</option><option value="rainbow">Rainbow</option><option value="custom">Pick a colour…</option></select>
+        </div>
+        <div class="settings-row" id="ppb-custom-row" hidden>
+          <div class="settings-row-text">
+            <div class="settings-row-title">Your colour</div>
+            <div class="settings-row-sub">Tap to choose.</div>
+          </div>
+          <input type="color" id="ppb-custom" data-ppb="custom" aria-label="Progress bar colour">
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Corners</div>
+            <div class="settings-row-sub">Rounded or square ends.</div>
+          </div>
+          <select data-ppb="shape" aria-label="Progress bar corners"><option value="round">Rounded</option><option value="square">Square</option></select>
+        </div>
+        <div class="settings-row" id="ppb-pct-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Show the percentage</div>
+            <div class="settings-row-sub">Written inside the bar. Large and Extra large only.</div>
+          </div>
+          <label class="settings-switch" aria-label="Show the percentage"><input type="checkbox" data-ppb="pct"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Smooth sliding</div>
+            <div class="settings-row-sub">The bar glides forward between updates instead of jumping. Off shows each step as it comes.</div>
+          </div>
+          <label class="settings-switch" aria-label="Smooth sliding"><input type="checkbox" data-ppb="smooth"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label>
+        </div>
+      </div>
       <div class="settings-section">
         <div class="settings-row">
           <div class="settings-row-text">
