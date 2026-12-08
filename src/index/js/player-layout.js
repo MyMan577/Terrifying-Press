@@ -1072,7 +1072,7 @@
       const head = '<div class="ph-title-row"><h1 class="ph-app-title">Press Play Media<span class="ed-slot"></span></h1>' +
         '<button type="button" class="pp-games-btn" data-pp-games aria-label="Games"><span class="pp-gi"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M7.6 6.5h8.8a5.2 5.2 0 0 1 5.1 4.2l.9 4.9a2.7 2.7 0 0 1-4.7 2.3l-2.1-2.4H8.4l-2.1 2.4a2.7 2.7 0 0 1-4.7-2.3l.9-4.9a5.2 5.2 0 0 1 5.1-4.2z"/><path fill="#5a3fc4" d="M6.6 9.3h1.6v1.6h1.6v1.6H8.2v1.6H6.6v-1.6H5v-1.6h1.6z"/><circle cx="16.2" cy="10.2" r="1.15" fill="#5a3fc4"/><circle cx="18" cy="12.3" r="1.15" fill="#5a3fc4"/></svg></span><span>Games</span></button></div>' +
         (ed ? '<div class="ph-tag">' + TAGLINES[ed] + '</div>' : '');
-      if (window.PPWidgets && window.PPWidgets.has('home')){
+      if (window.PPWidgets && (window.PPWidgets.homeWidgets ? window.PPWidgets.homeWidgets() : window.PPWidgets.has('home'))){
         // Customize > Layout: the user's own arrangement. The built-in parts are handed over ready-made.
         homeEl.innerHTML = window.PPWidgets.renderHome({ ed, head, hero, tabs, vidIdx, audIdx, histAll, cur, audSub,
           chips: vidIdx.length ? '<div class="ph-chips"><button type="button" class="ph-chip" data-act="shuffle-all">' + IC_SHUF + 'Shuffle all</button>' +

@@ -10,21 +10,8 @@
     white-space:nowrap;
     will-change:transform;
   }
-  .marquee.marquee-active .marquee-track{
-    animation: marquee-scroll linear infinite;
-    animation-duration: var(--marquee-duration, 6s);
-    animation-delay: 0.6s;
-  }
-  @keyframes marquee-scroll{
-    0%   { transform:translateX(0); }
-    45%  { transform:translateX(var(--marquee-shift, 0px)); }
-    55%  { transform:translateX(var(--marquee-shift, 0px)); }
-    100% { transform:translateX(0); }
-  }
-  @media (prefers-reduced-motion: reduce){
-    .marquee.marquee-active .marquee-track{ animation:none; }
-  }
-
+  /* the scroll itself is a Web Animation (applyMarquee): it rests on the start, slides to the end, rests there,
+     fades back to the start and rests again, so the start of the title is always readable */
   .sort-tile-title{
     font-size:11px;
     color:var(--text-dim);

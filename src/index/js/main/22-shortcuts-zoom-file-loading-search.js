@@ -439,6 +439,7 @@
         width: null,
         height: null,
         fileName: file.name,
+        folder: (file.webkitRelativePath || '').split('/').slice(0, -1).join('/'),   // picked as a folder: keep where it sat
         playlistIds: targetPlaylistId ? [targetPlaylistId] : []
       };
       if (stemInfo){ track.stem = true; track.stemOf = stemInfo.srcId || null; track.stemSrc = stemInfo.srcTitle || null; }

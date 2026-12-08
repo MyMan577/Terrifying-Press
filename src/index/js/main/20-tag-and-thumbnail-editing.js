@@ -527,6 +527,10 @@
   // Small bridge for the media-player layout (Home screen).
   window.__ppApi = {
     tracks: () => tracks,
+    // Home's Folders and New widgets: where each file sits, and what waits in New on this phone
+    trackFolder: t => ppTrackFolder(t),
+    found: () => ppFoundList(),
+    openFound: () => ppFoundShow(),
     playlists: () => playlists,
     pickPlaylistThumb: id => pickPlaylistThumb(id),
     clearPlaylistThumb: id => clearPlaylistThumb(id),
