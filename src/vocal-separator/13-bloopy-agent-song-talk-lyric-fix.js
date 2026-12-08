@@ -140,8 +140,8 @@
         // The words appear as they are written (native models stream), so there is something to read straight away.
         const ask2 = async (msgs, opts, say) => {
           const g = await ensureModel(say || (x => { live.textContent = '\ud83d\udcdd ' + label + '\n\n' + x; }));
-          let acc = ''; opts = Object.assign({}, opts || {});
-          if (g.lm) opts.streamer = { callback_function: x => { acc += x; live.textContent = '\ud83d\udcdd ' + label + '\n\n' + acc; scrollDown(); } };
+          let acc = ''; opts = Object.assign({}, opts || {}); const q = opts.ppQuiet, mw = opts.ppMaxWords;
+          if (g.lm) opts.streamer = { callback_function: x => { acc += x; live.textContent = '\ud83d\udcdd ' + label + '\n\n' + (q ? q + ' ' + (acc.match(/\S+/g) || []).length + ' words' : ppvWordCut(acc, mw)); scrollDown(); } };
           const o = await g(msgs, opts); const gt = o[0].generated_text; return String(Array.isArray(gt) ? gt[gt.length - 1].content : gt).trim();
         };
         const ai = await aiSummary(t, c, tr, ask2, x => { live.textContent = '\ud83d\udcdd ' + label + '\n\n' + x; }, sumLenKey(), ctxOf());
