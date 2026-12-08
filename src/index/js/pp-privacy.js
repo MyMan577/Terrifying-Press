@@ -11,6 +11,8 @@
     lyrics:   { key: 'ppNetLyrics',   def: '1', label: 'Lyrics lookup', hosts: [/^lrclib\.net$/, /^api\.lyrics\.ovh$/, /^api\.textyl\.co$/] },
     update:   { key: 'ppUpdateCheck', def: '1', label: 'Check for updates', hosts: [/^api\.github\.com$/] },
     models:   { key: 'ppNetModels',   def: '1', label: 'AI model and language downloads', hosts: [/(^|\.)huggingface\.co$/, /(^|\.)hf\.co$/, /^essentia\.upf\.edu$/, /^corsproxy\.io$/, /^api\.allorigins\.win$/, /^api\.codetabs\.com$/] },
+    songauto: { key: 'ppNetSongAuto', def: '0', label: 'Background song lookup', hosts: [] },
+    lyauto:   { key: 'ppvLyAuto',     def: '0', label: 'Background lyrics fetching', hosts: [] },
     play:     { key: 'ppNetPlay',     def: '1', label: 'Playing games together', hosts: [/(^|\.)peerjs\.com$/] }
   };
   var offline = function(){ return get('ppNetOffline') === '1'; };
@@ -28,7 +30,8 @@
     if (offline() || (c && !on(c))) { var e = new Error('Blocked: ' + why(c || 'net')); e.ppBlocked = true; throw e; }
   };
   window.ppNet = { ok: ok, on: on, offline: offline, why: why, check: check, cats: CATS,
-    setOn: function(cat, v){ if (cat === 'offline') set('ppNetOffline', v ? '1' : '0'); else if (CATS[cat]) set(CATS[cat].key, v ? '1' : '0'); } };
+    setOn: function(cat, v){ if (cat === 'offline') set('ppNetOffline', v ? '1' : '0'); else if (CATS[cat]) set(CATS[cat].key, v ? '1' : '0');
+      try { window.dispatchEvent(new CustomEvent('pp-net-changed', { detail: { cat: cat, on: !!v } })); } catch(e){} } };
   if (window.fetch && !window.fetch.ppGuard) {
     var f0 = window.fetch;
     var g = function(input, init){

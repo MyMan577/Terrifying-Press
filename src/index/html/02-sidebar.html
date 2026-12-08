@@ -328,11 +328,31 @@
         </div>
         <div class="settings-row">
           <div class="settings-row-text">
+            <div class="settings-row-title">Look up my library in the background</div>
+            <div class="settings-row-sub">While the phone is online, slowly looks up the songs in your library and saves what it finds on this phone, so AI summaries and Song Talk have it offline later. Needs Song background lookup. Off by default.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-songauto" data-net="songauto">
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
             <div class="settings-row-title">Lyrics lookup</div>
-            <div class="settings-row-sub">Searching LRCLIB, Lyrics.ovh and Textyl for lyrics, by hand or in the background. Sends the song title and artist. The background fetch also has its own switch under Smart features.</div>
+            <div class="settings-row-sub">Searching LRCLIB, Lyrics.ovh and Textyl for lyrics. Sends the song title and artist.</div>
           </div>
           <label class="settings-switch">
             <input type="checkbox" id="privacy-lyrics" data-net="lyrics" checked>
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Fetch lyrics in the background</div>
+            <div class="settings-row-sub">Looks up lyrics and subtitles for your songs and music videos on its own and saves them for offline use. Needs Lyrics lookup. Off by default.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-lyauto" data-net="lyauto">
             <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
           </label>
         </div>

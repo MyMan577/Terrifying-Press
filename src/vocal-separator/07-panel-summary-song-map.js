@@ -358,9 +358,9 @@
   // not as gospel. Every failure (offline, switched off, no match, bad token) just means no background.
   const WEB_LS = 'ppSongWebV1';
   const webNorm = x => String(x || '').toLowerCase().replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '').replace(/&/g, 'and').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const webGet = id => { try { const e = (JSON.parse(localStorage.getItem(WEB_LS)) || {})[id]; return e && Date.now() - e.ts < 60 * 86400000 ? e : null; } catch (e) { return null; } };
+  const webGet = id => { try { const e = (JSON.parse(localStorage.getItem(WEB_LS)) || {})[id]; return e && Date.now() - e.ts < 365 * 86400000 ? e : null; } catch (e) { return null; } };
   const webSet = (id, v) => { try { const all = JSON.parse(localStorage.getItem(WEB_LS)) || {}; delete all[id]; all[id] = Object.assign({ ts: Date.now() }, v);
-    const ks = Object.keys(all); ks.slice(0, Math.max(0, ks.length - 150)).forEach(k => delete all[k]); localStorage.setItem(WEB_LS, JSON.stringify(all)); } catch (e) { console.warn('song lookup not saved', e); } };
+    const ks = Object.keys(all); ks.slice(0, Math.max(0, ks.length - 400)).forEach(k => delete all[k]); localStorage.setItem(WEB_LS, JSON.stringify(all)); } catch (e) { console.warn('song lookup not saved', e); } };
   // JSON over the internet. In the app, Capacitor's native HTTP is used (Genius does not allow browser requests); in a browser, fetch.
   async function webJson(url, headers) {
     if (window.ppNet) ppNet.check(url, 'songinfo');
@@ -421,6 +421,31 @@
     webSet(t.dbId, { t: txt, g: !!token });
     return txt;
   }
+  // Background lookup for the whole library (switch: Settings, Privacy & internet), so the saved results work offline later.
+  // One song every few seconds, only while online; songs already looked up (found or not) are skipped.
+  let webRunning = false;
+  async function songWebPrefetch() {
+    const A = window.__ppApi;
+    if (webRunning || !A || !A.tracks || !window.ppNet || !ppNet.ok('songinfo') || !ppNet.ok('songauto')) return;
+    webRunning = true;
+    try {
+      let token = ''; try { token = (localStorage.getItem('ppGeniusToken') || '').trim(); } catch (e) {}
+      const todo = A.tracks().filter(t => t && !t.stem && t.kind !== 'video' && t.dbId != null && t.title && t.artist && !/^(unknown artist|video|stream)$/i.test(t.artist))
+        .filter(t => { const e = webGet(t.dbId); return !e || (token && !e.g); });
+      for (const t of todo.slice(0, 400)) {
+        if (!navigator.onLine || !ppNet.ok('songinfo') || !ppNet.ok('songauto')) break;
+        const before = webGet(t.dbId);
+        try { await songWeb(t, null); } catch (e) { console.warn('background song lookup', e); }
+        if (webGet(t.dbId) === null && !before) break;                    // nothing saved: offline or blocked, try again later
+        await new Promise(r => setTimeout(r, 4000));
+      }
+    } catch (e) { console.warn('background song lookup', e); }
+    webRunning = false;
+  }
+  setTimeout(songWebPrefetch, 45000);
+  window.addEventListener('online', () => setTimeout(songWebPrefetch, 6000));
+  window.addEventListener('pp-net-changed', () => setTimeout(songWebPrefetch, 2000));
+  window.addEventListener('pp-library-saved', () => { clearTimeout(songWebPrefetch.tm); songWebPrefetch.tm = setTimeout(songWebPrefetch, 5000); });
   const WEB_USE = 'BACKGROUND FROM THE WEB is what Wikipedia and Genius say about this song. Use it for facts and for what lines or names refer to (who someone is, what a nickname or slang word stands for, the story behind the song), ' +
     'but check it against the lyrics, and prefer the lyrics and the user\'s own note when they disagree. Never quote it as if it were the lyrics.';
   // ---------- Close reading: a private first read before the summary or Song Talk answers ----------

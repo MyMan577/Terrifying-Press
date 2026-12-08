@@ -671,5 +671,6 @@
   }
   let lyStarted = false;
   function lyStart(enabled) { if (lyStarted) return; lyStarted = true;
-    lyTitlesChanged(enabled); window.addEventListener('pp-library-saved', () => lyTitlesChanged(enabled)); setTimeout(() => lyPrefetch(enabled), 20000); window.addEventListener('online', () => setTimeout(() => lyPrefetch(enabled), 4000)); }
+    lyTitlesChanged(enabled); window.addEventListener('pp-library-saved', () => lyTitlesChanged(enabled)); setTimeout(() => lyPrefetch(enabled), 20000); window.addEventListener('online', () => setTimeout(() => lyPrefetch(enabled), 4000));
+    window.addEventListener('pp-net-changed', () => setTimeout(() => { if (enabled()) lyPrefetch(enabled); }, 2000)); }
 
