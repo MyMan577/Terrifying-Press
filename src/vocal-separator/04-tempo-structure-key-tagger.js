@@ -525,9 +525,9 @@
   //    singing, goes to the review list set to Cut. So if a synth line is caught once, its repeats are caught too.
   // Neither ever cuts on its own: the person hears every such part. Patches next to each other overlap and sound alike anyway,
   // so a patch is only compared with patches at least 4 s away, and not with its own run of the same verdict.
-  // Returns { keep: [[a,b]...], unsure: [{a,b,v,d,why}], cut: [{a,b,what}], rescued, suspects } in seconds.
+  // Returns { keep: [[a,b]...], unsure: [{a,b,v,d,why}], cut: [{a,b,what}], rescued, suspects, long } in seconds (long: too long to compare).
   // d: Keep (true) or Cut (false) per second of the part, the review list's starting choice.
-  function stemVerdict(o) {
+  async function stemVerdict(o, status) {
     const { yes, loud, near, feat, what, nP, nJ, nS, HOP } = o;
     const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
     const nm = p => String(what[p] || '').replace(/,.*$/, '').toLowerCase();
@@ -537,16 +537,25 @@
     // near misses: nobody said voice, but on average they got at least halfway there
     for (let p = 0; p < nP; p++) if (cls[p] === 'c' && near && near[p] >= nJ * 0.5) { cls[p] = 'u'; lean[p] = 1; why[p] = 'the taggers nearly heard a voice'; rescued++; }
     const fp = []; for (let p = 0; p < nP; p++) if (feat && feat[p]) fp.push(p);
-    const N0 = fp.filter(p => cls[p] === 'c'), V0 = fp.filter(p => cls[p] === 'k');
-    if (fp.length >= 8 && V0.length >= 6) {
+    const N0 = fp.filter(p => cls[p] === 'c'), V0 = fp.filter(p => cls[p] === 'k'), inN0 = new Set(N0);
+    let long = false;
+    if (fp.length > 2400) long = true;                                      // over ~40 min: comparing every pair would take too long
+    else if (fp.length >= 8 && V0.length >= 6) {
       const D = feat[fp[0]].length, mu = new Float64Array(D), U = new Array(nP);
       for (const p of fp) { const f = feat[p]; for (let d = 0; d < D; d++) mu[d] += f[d]; }
       for (let d = 0; d < D; d++) mu[d] /= fp.length;
       for (const p of fp) { const f = feat[p], u = new Float32Array(D); let s = 0; for (let d = 0; d < D; d++) { u[d] = f[d] - mu[d]; s += u[d] * u[d]; } s = Math.sqrt(s) || 1; for (let d = 0; d < D; d++) u[d] /= s; U[p] = u; }
-      const cos = (a, b) => { let s = 0; for (let d = 0; d < D; d++) s += a[d] * b[d]; return s; };
+      // every pair is compared once, a few rows at a time so the screen keeps moving
+      const n = fp.length, at = new Int32Array(nP).fill(-1), G = new Float32Array(n * n); fp.forEach((p, k) => { at[p] = k; });
+      for (let a = 0; a < n; a++) {
+        const ua = U[fp[a]]; G[a * n + a] = 1;
+        for (let b = a + 1; b < n; b++) { const ub = U[fp[b]]; let s = 0; for (let d = 0; d < D; d++) s += ua[d] * ub[d]; G[a * n + b] = G[b * n + a] = s; }
+        if (status && a % 24 === 23) { status('Comparing the parts of the song… ' + Math.round((1 - (1 - a / n) ** 2) * 100) + '%'); await tick(); }
+      }
+      const cos = (p, q) => G[at[p] * n + at[q]];
       const run = new Int32Array(nP); for (let p = 1, r = 0; p < nP; p++) { if ((cls[p] === 'c') !== (cls[p - 1] === 'c')) r++; run[p] = r; }
       const far = (p, q) => Math.abs(q - p) > 3 && (run[q] !== run[p] || Math.abs(q - p) > 8);
-      const best = (p, set, ok) => { let s = -2, at = -1; for (const q of set) if (ok(p, q)) { const c = cos(U[p], U[q]); if (c > s) { s = c; at = q; } } return [s, at]; };
+      const best = (p, set, ok) => { let s = -2, at = -1; for (const q of set) if (ok(p, q)) { const c = cos(p, q); if (c > s) { s = c; at = q; } } return [s, at]; };
       // How alike the singing is to the rest of the singing sets the bar for "sounds like". A sung patch that is not like the
       // rest of the singing (a quarter of them, the least alike) is no proof of singing: it may be a missed repeat of a cut solo.
       const tv = new Map(V0.map(p => [p, best(p, V0, far)[0]])), nn = [...tv.values()].filter(x => x > -2).sort((a, b) => a - b);
@@ -558,7 +567,7 @@
         }
         const NR = N0.filter(p => cls[p] === 'c');
         if (NR.length) for (const p of fp) {                                // guilty: sounds like a cut part, and not like the singing
-          if (N0.includes(p)) continue;
+          if (inN0.has(p)) continue;
           const [sn, qn] = best(p, NR, far), [sv] = best(p, VT, far);
           if (qn >= 0 && sn >= tau && sn > sv && sv < tau) {
             cls[p] = 'u'; lean[p] = -1; suspects++;
@@ -592,7 +601,7 @@
       }
       s = e;
     }
-    return { keep, unsure, cut, rescued, suspects };
+    return { keep, unsure, cut, rescued, suspects, long };
   }
   // "Keep only real vocals" in Stems. The finished Vocals stem (32 kHz mono) is cut into the tagger's own ~2 s patches (one a second).
   // Three taggers vote on every patch that has sound in it: the vocal head (voice or instrumental), the instrument head's "voice"
@@ -676,7 +685,8 @@
     } finally { own.forEach(s => { try { s.release && s.release(); } catch (e) {} }); }
     if (!nJ) throw new Error('none of the taggers could run.' + note);
     const nS = Math.max(1, Math.ceil(x16.length / 16000 / HOP));
-    const v = stemVerdict({ yes, loud, near, feat, what, nP, nJ, nS, HOP });
+    const v = await stemVerdict({ yes, loud, near, feat, what, nP, nJ, nS, HOP }, status);
+    if (v.long) note += ' The track is too long to compare its parts with each other, so only the taggers\' votes were used.';
     if (v.rescued) note += ' ' + v.rescued + ' second' + (v.rescued > 1 ? 's' : '') + ' the taggers would have cut sounded like singing, so ' + (v.rescued > 1 ? 'they were' : 'it was') + ' listed for you instead.';
     if (v.suspects) note += ' ' + v.suspects + ' second' + (v.suspects > 1 ? 's' : '') + ' sounded like a part that was cut, so ' + (v.suspects > 1 ? 'they were' : 'it was') + ' listed for you, set to Cut.';
     return { keep: v.keep, unsure: v.unsure, cut: v.cut, nJ, x16, note: note.trim() };
