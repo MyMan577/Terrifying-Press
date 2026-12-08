@@ -312,7 +312,8 @@
   }
 
   // ---------- Playlist thumbnails ----------
-  // A custom image is shrunk to a 16:9 JPEG (about 20-40 KB) so it fits comfortably in storage and backups.
+  // A custom image becomes a 960x540 JPEG (about 60-90 KB): sharp on a phone, and still small enough for the playlist list,
+  // which is kept in the browser's small key-value storage along with everything else.
   // Without one, the playlist shows its first video's thumbnail.
   let plThumbTarget = null;
   const plThumbInput = document.createElement('input');
@@ -323,10 +324,10 @@
       const url = URL.createObjectURL(file), img = new Image();
       img.onload = () => {
         try {
-          const W = 480, H = 270, c = document.createElement('canvas'); c.width = W; c.height = H;
+          const W = 960, H = 540, c = document.createElement('canvas'); c.width = W; c.height = H;
           const sc = Math.max(W / img.naturalWidth, H / img.naturalHeight), w = img.naturalWidth * sc, h = img.naturalHeight * sc;
           c.getContext('2d').drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
-          resolve(c.toDataURL('image/jpeg', 0.82));
+          resolve(c.toDataURL('image/jpeg', 0.85));
         } catch(e){ reject(e); }
         finally { URL.revokeObjectURL(url); }
       };

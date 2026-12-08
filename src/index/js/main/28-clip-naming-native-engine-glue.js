@@ -696,7 +696,7 @@
       bitcrush: bitcrushAmount, echo: echoMix, tremolo: tremoloAmount
     }));
     PPNative.hooks.mediaChanged = () => ppAutoScanSoon(6000);   // the phone's media library changed (a download, a transfer)
-    libP.then(() => { PPNative.boot(); return ppAutoScan(); }).then(ppBackfillDetails, ppBackfillDetails);
+    libP.then(() => { PPNative.boot(); return ppAutoScan(); }).then(ppBackfillDetails, ppBackfillDetails).then(ppRefreshArt, ppRefreshArt);
     { const b = document.getElementById('add-device-btn'); if (b && PPNative.enabled) b.style.display = 'block'; }
   }
   loadCustomization();

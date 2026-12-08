@@ -297,18 +297,14 @@ class LibraryPlugin : Plugin() {
             extraTags(r, o)
             val dur = md(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             if (dur > 0) o.put("durationSec", dur / 1000.0)
-            var art: Bitmap? = null
             if (kind == "video") {
                 var w = md(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                 var h = md(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                 val rot = md(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
                 if (rot == 90 || rot == 270) { val t = w; w = h; h = t }
                 if (w > 0) o.put("width", w); if (h > 0) o.put("height", h)
-                art = r.getFrameAtTime(minOf(dur * 100, 10_000_000L), MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            } else {
-                r.embeddedPicture?.let { b -> art = decodeScaled(b, 512) }
             }
-            art?.let { saveArt(uri, it)?.let { p -> o.put("artPath", p) } }
+            artFor(uri, kind, r, dur)?.let { p -> o.put("artPath", p) }
         } catch (_: Exception) {
             // Unreadable tags are fine: the entry still plays, JS falls back to the file name.
         } finally { try { r.release() } catch (_: Exception) {} }
@@ -407,16 +403,78 @@ class LibraryPlugin : Plugin() {
         return BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inSampleSize = s })
     }
 
-    private fun saveArt(uri: Uri, bmp: Bitmap): String? = try {
+    // ---------- cover art, at full resolution ----------
+    // A song's embedded picture is saved as its own bytes: no shrinking, no second JPEG pass. Only a picture over 3000 px is
+    // scaled (to 3000). A video's frame is saved up to 1920 px on its long side. Pictures saved by older versions were cut
+    // to 512 px wide; those count as stale and are made again from the file (same path, so the library needs no change).
+    private val ART_MAX = 3000
+    private val FRAME_MAX = 1920
+    private fun artFile(uri: Uri): File {
         val dir = File(context.filesDir, "art").apply { mkdirs() }
         val h = MessageDigest.getInstance("SHA-1").digest(uri.toString().toByteArray()).joinToString("") { "%02x".format(it) }
-        val f = File(dir, "$h.jpg")
-        if (!f.exists()) {
-            val sc = if (bmp.width > 512) Bitmap.createScaledBitmap(bmp, 512, (bmp.height * 512f / bmp.width).toInt().coerceAtLeast(1), true) else bmp
-            f.outputStream().use { sc.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        return File(dir, "$h.jpg")
+    }
+    private fun artStale(f: File): Boolean {
+        if (!f.exists() || f.length() == 0L) return true
+        val bo = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(f.absolutePath, bo)
+        return bo.outWidth <= 0 || bo.outWidth == 512
+    }
+    private fun writeAtomic(f: File, write: (java.io.OutputStream) -> Unit) {
+        val tmp = File(f.parentFile, f.name + ".tmp")
+        tmp.outputStream().use { write(it) }
+        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+    }
+    private fun scaledTo(bmp: Bitmap, max: Int): Bitmap {
+        val big = maxOf(bmp.width, bmp.height); if (big <= max) return bmp
+        val k = max.toFloat() / big
+        return Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt().coerceAtLeast(1), (bmp.height * k).toInt().coerceAtLeast(1), true)
+    }
+    /** The saved cover for this file, made (or made again, when stale or forced) from an open retriever. */
+    private fun artFor(uri: Uri, kind: String, r: MediaMetadataRetriever, durMs: Long, force: Boolean = false): String? = try {
+        val f = artFile(uri)
+        if (force || artStale(f)) {
+            if (kind == "video") {
+                val bmp = r.getFrameAtTime(minOf(durMs * 100, 10_000_000L), MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                if (bmp != null) writeAtomic(f) { scaledTo(bmp, FRAME_MAX).compress(Bitmap.CompressFormat.JPEG, 92, it) }
+            } else {
+                val b = r.embeddedPicture
+                if (b != null) {
+                    val bo = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(b, 0, b.size, bo)
+                    if (bo.outWidth > 0) {
+                        if (maxOf(bo.outWidth, bo.outHeight) <= ART_MAX) writeAtomic(f) { it.write(b) }
+                        else decodeScaled(b, ART_MAX)?.let { bmp -> writeAtomic(f) { o -> scaledTo(bmp, ART_MAX).compress(Bitmap.CompressFormat.JPEG, 95, o) } }
+                    }
+                }
+            }
         }
-        f.absolutePath
+        if (f.exists() && f.length() > 0L) f.absolutePath else null
     } catch (_: Exception) { null }
+
+    /** Covers for files already in the library: made again at full size where the saved one is from an older version. */
+    @PluginMethod
+    fun refreshArt(call: PluginCall) {
+        val items = ArrayList<Pair<String, String>>()
+        call.data.optJSONArray("items")?.let { a -> for (k in 0 until a.length()) { val x = a.optJSONObject(k) ?: continue; items.add(Pair(x.optString("uri"), x.optString("kind", "audio"))) } }
+        detailPool.execute {
+            val out = JSArray()
+            for ((s, kind) in items) {
+                try {
+                    val uri = Uri.parse(s)
+                    if (!artStale(artFile(uri))) { out.put(JSObject().put("uri", s).put("artPath", artFile(uri).absolutePath).put("changed", false)); continue }
+                    val r = MediaMetadataRetriever()
+                    try {
+                        r.setDataSource(context, uri)
+                        val dur = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                        val p = artFor(uri, kind, r, dur, true)
+                        out.put(JSObject().put("uri", s).put("artPath", p).put("changed", p != null))
+                    } finally { try { r.release() } catch (_: Exception) {} }
+                } catch (_: Exception) {}
+            }
+            call.resolve(JSObject().put("items", out))
+        }
+    }
 
     // ---------- opened-from-outside ("Open with", "Share to") ----------
     /** Keep access across restarts; if the sender didn't offer a persistable grant, copy into app storage. */

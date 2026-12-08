@@ -474,6 +474,29 @@
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && Date.now() - ppAutoScanAt > 10 * 60 * 1000) ppAutoScanSoon(1500);
   });
+  // Covers saved by older versions were cut to 512 px. Once, in the background, the phone makes them again at full size
+  // (same files, so nothing in the library changes but the picture). Runs again on the next start if it was cut short.
+  async function ppRefreshArt(){
+    if (!(window.PPNative && PPNative.enabled && PPNative.lib && PPNative.lib.refreshArt)) return;
+    try { if (localStorage.getItem('ppArtFullV1') === '1') return; } catch(e){ return; }
+    const todo = tracks.filter(t => t.nativeUri && !/#pp-cue=/.test(t.nativeUri));
+    let changed = 0;
+    for (let i = 0; i < todo.length; i += 40){
+      const chunk = todo.slice(i, i + 40);
+      let r; try { r = await PPNative.lib.refreshArt(chunk.map(t => ({ uri: t.nativeUri, kind: t.kind === 'video' ? 'video' : 'audio' }))); } catch(e){ return; }
+      const by = new Map(((r && r.items) || []).map(o => [o.uri, o]));
+      chunk.forEach(t => {
+        const o = by.get(t.nativeUri); if (!o || !o.artPath || !o.changed) return;
+        t.nativeArt = o.artPath;
+        if (!t.artDbId || !t.artUrl || /_capacitor_file_/.test(t.artUrl)) t.artUrl = PPNative.lib.fileSrc(o.artPath) + '?v=' + Date.now().toString(36);
+        changed++;
+      });
+      if (changed && i % 200 === 0) renderPlaylist();
+      await new Promise(res => setTimeout(res, 150));   // leave the phone room to play music meanwhile
+    }
+    try { localStorage.setItem('ppArtFullV1', '1'); } catch(e){}
+    if (changed){ saveLibraryMeta(); renderPlaylist(); if (typeof updateMediaSession === 'function') try { updateMediaSession(); } catch(e){} }
+  }
   // Tracks added before folders, genres and track numbers were read: fetch those once, in the background.
   async function ppBackfillDetails(){
     if (!(window.PPNative && PPNative.enabled && PPNative.lib && PPNative.lib.mediaDetails)) return;

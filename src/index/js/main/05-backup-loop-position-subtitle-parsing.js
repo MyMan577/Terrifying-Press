@@ -184,7 +184,7 @@
         }
         if (m.nativeUri){   // lives on the device (SAF reference or app storage), no IndexedDB copy
           let artUrl = null, artBlobN = null;
-          if (m.nativeArt && window.PPNative && PPNative.lib) artUrl = PPNative.lib.fileSrc(m.nativeArt);
+          if (m.nativeArt && window.PPNative && PPNative.lib) artUrl = PPNative.lib.fileSrc(m.nativeArt) + '?v=2';   // v=2: the full-size covers, not a cached 512 px copy
           else if (m.artDbId) artBlobN = dbGet(m.artDbId);   // its URL is made when first shown
           const vx = videoExtOf(m);
           const lost = !m.convertedFromVideo && m.kind === 'audio' && m.ext === 'mp3' && !!vx && !m.stem;   // stuck by the old bug

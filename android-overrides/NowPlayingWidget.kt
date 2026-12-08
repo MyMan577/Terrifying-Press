@@ -44,6 +44,15 @@ class NowPlayingWidget : AppWidgetProvider() {
             ctx, req, Intent(ctx, NowPlayingWidget::class.java).setAction(ACT).putExtra("cmd", name), FLAGS
         )
 
+        /** Covers are saved at full size now: read only as many pixels as the widget needs. */
+        private fun decodeSmall(path: String?): Bitmap? {
+            if (path == null) return null
+            val bo = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bo)
+            var s = 1; while (maxOf(bo.outWidth, bo.outHeight) / (s * 2) >= 256) s *= 2
+            return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = s })
+        }
+
         private fun small(b: Bitmap?): Bitmap? {
             if (b == null) return null
             val max = maxOf(b.width, b.height)
@@ -69,7 +78,7 @@ class NowPlayingWidget : AppWidgetProvider() {
                     val data = md.artworkData
                     val uri = md.artworkUri
                     art = if (data != null) small(BitmapFactory.decodeByteArray(data, 0, data.size))
-                    else if (uri != null && (uri.scheme == null || uri.scheme == "file")) small(BitmapFactory.decodeFile(uri.path))
+                    else if (uri != null && (uri.scheme == null || uri.scheme == "file")) small(decodeSmall(uri.path))
                     else null
                 } catch (_: Throwable) { art = null }
             } else {
