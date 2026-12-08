@@ -107,6 +107,7 @@
     return fromB64Slow(b64);
   };
   async function nativeFetch(key, file, status) {
+    if (window.ppNet && !ppNet.ok('models')) throw new Error('Cannot download ' + String(file).split('/').pop() + '. ' + ppNet.why('models'));
     const urls = /^https?:/.test(file) ? [file] : [HF_BASE + file, SP4 + file];   // same fallback as the web path
     let last = null;
     for (const url of urls) {

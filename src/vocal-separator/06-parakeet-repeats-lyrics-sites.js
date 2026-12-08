@@ -573,6 +573,7 @@
   };
   async function lyEnsure(it) { if (it.load) { const f = it.load; it.load = null; try { await f(); } catch (e) { it.plainLyrics = ''; throw e; } } }
   async function lySearch(q, keys) {
+    if (window.ppNet && !ppNet.ok('lyrics')) return { items: [], failed: keys.map(k => LY_SRC[k].name), blocked: true };   // Settings, Privacy & internet
     const rs = await Promise.allSettled(keys.map(k => LY_SRC[k].find(q))), items = [], failed = [];
     rs.forEach((r, i) => { if (r.status === 'fulfilled') items.push(...r.value); else failed.push(LY_SRC[keys[i]].name); });
     return { items, failed };

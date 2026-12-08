@@ -218,6 +218,7 @@
           const q = w.querySelector('#e-nq').value.trim(); if (!q) return; res.textContent = 'Searching…';
           const sv = w.querySelector('#e-nsrc').value, lg = w.querySelector('#e-nlang').value; ls('ppvLySrc', sv); ls('ppvLyLang', lg);
           const m = media(), du = m && isFinite(m.duration) ? m.duration : 0;
+          if (window.ppNet && !ppNet.ok('lyrics')) { res.textContent = 'Lyrics lookup is off: ' + ppNet.why('lyrics'); return; }
           let { items: j, failed } = await lySearch(q, sv === 'all' ? Object.keys(LY_SRC) : [sv]);
           j = j.filter(it => it.load || it.plainLyrics || it.syncedLyrics); if (du) j.sort((a, b) => Math.abs((a.duration || 1e4) - du) - Math.abs((b.duration || 1e4) - du)); j = j.slice(0, lg ? 12 : 8);
           if (lg) { res.textContent = 'Checking languages…'; await Promise.all(j.map(it => lyEnsure(it).catch(() => {}))); j = j.filter(it => (it.plainLyrics || it.syncedLyrics) && guessLang(lyText(it)) === lg); }

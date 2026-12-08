@@ -296,6 +296,78 @@
           <select id="open-keep-select" aria-label="Files opened from other apps"><option value="ask">Ask</option><option value="keep">Keep</option><option value="remove">Remove</option></select>
         </div>
       </div>
+      <div class="settings-section" id="privacy-section">
+        <div class="settings-section-label">Privacy &amp; internet</div>
+        <div class="settings-row-sub" style="padding:4px 0 8px">Your music, videos, chats and AI all stay on this phone. These are the only things Press Play ever sends over the internet, and each one can be switched off.</div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Offline mode</div>
+            <div class="settings-row-sub" id="privacy-offline-sub">Blocks everything below, and any other internet request the app makes. Music, downloaded AI models and servers on your own Wi-Fi keep working.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-offline" data-net="offline">
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Song background lookup (AI)</div>
+            <div class="settings-row-sub">Before an AI summary or Song Talk, looks the song up on Wikipedia (and Genius, with a token below) so the AI knows what it is about. Sends the song title and artist. Off by default.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-songinfo" data-net="songinfo">
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Genius token (optional)</div>
+            <div class="settings-row-sub">Adds Genius song explanations and line-by-line annotations to the lookup. Get a free Client Access Token at genius.com/api-clients. Kept on this phone and only sent to api.genius.com.</div>
+            <input type="password" id="privacy-genius-token" autocomplete="off" spellcheck="false" placeholder="Paste your Genius token" style="width:100%;box-sizing:border-box;margin-top:6px;padding:7px;border-radius:8px;background:var(--bg,#2a2b31);color:inherit;border:1px solid var(--line,#444);font:inherit">
+          </div>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Lyrics lookup</div>
+            <div class="settings-row-sub">Searching LRCLIB, Lyrics.ovh and Textyl for lyrics, by hand or in the background. Sends the song title and artist. The background fetch also has its own switch under Smart features.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-lyrics" data-net="lyrics" checked>
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Check for updates</div>
+            <div class="settings-row-sub">Asks GitHub once a day whether a newer build is out. Nothing about you or your library is sent. Same switch as under App updates.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-update" data-net="update" checked>
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">AI model and language downloads</div>
+            <div class="settings-row-sub">Downloads AI models and translation language packs from Hugging Face and Essentia when you first use a feature (sometimes through a public download relay). Only the file name is sent. Models you already have keep working when this is off.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-models" data-net="models" checked>
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Playing games together</div>
+            <div class="settings-row-sub">Linking two phones in a game. The phones find each other through the PeerJS broker and public STUN servers, then talk directly. Only game data is sent.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-play" data-net="play" checked>
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row-sub" style="padding:6px 0 2px">The app has no accounts, analytics or tracking. Streams, links and network shares you open yourself go only to the addresses you choose.</div>
+      </div>
       <div class="settings-section" id="update-section">
         <div class="settings-section-label">App updates</div>
         <div class="settings-row">
