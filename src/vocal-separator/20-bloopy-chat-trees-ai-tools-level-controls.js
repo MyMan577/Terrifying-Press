@@ -623,11 +623,11 @@
         const judge = async url => {
           status('Checking the Vocals stem…');
           const j = await judgeStem(await decodeMono(url, 32000), status, LV());
-          const ref = { cut: [], left: j.unsure, note: '' }; let kept = [];   // unsure parts go straight to you (transcriber referees were too slow)
+          const ref = { cut: [], left: j.unsure, note: j.note ? ' ' + j.note : '' }; let kept = [];   // unsure parts go straight to you (transcriber referees were too slow)
           const msgs = [];
           if (j.cut.length) msgs.push('The taggers heard no voice in ' + j.cut.length + ' part' + (j.cut.length > 1 ? 's' : '') + ' of the Vocals stem, so ' + (j.cut.length > 1 ? 'they were' : 'it was') + ' moved out: ' + j.cut.map(c => fmt(c.a) + '–' + fmt(c.b) + ' (' + c.what + ')').join(', ') + '.');
           const cutMsg = msgs.join(' ');
-          if (ref.left.length) { status((cutMsg ? cutMsg + ' ' : '') + ref.left.length + ' part' + (ref.left.length > 1 ? 's' : '') + ' still unclear: listen and choose below.'); kept = await reviewClips(ref.left, j.x16, 3, cutMsg); }
+          if (ref.left.length) { status((cutMsg ? cutMsg + ' ' : '') + ref.left.length + ' part' + (ref.left.length > 1 ? 's' : '') + ' still unclear: listen and choose below.'); kept = await reviewClips(ref.left, j.x16, j.nJ, cutMsg); }
           else if (cutMsg) status(cutMsg);
           const sp = mergeSpans(j.keep.concat(kept));
           maskNote = ' Vocal check: ' + (j.cut.length + ref.cut.length ? cutMsg : 'every noisy part of the Vocals stem sounded like a voice.') + (ref.left.length ? ' You judged ' + ref.left.length + ' unclear part' + (ref.left.length > 1 ? 's' : '') + '.' : '') + ref.note;
@@ -641,7 +641,9 @@
         pcm = null;
         if (agree.checked && !judgedNative && res.Vocals) {               // in-page engines: judge the finished Vocals, then move the cut parts
           const toUrl = e => URL.createObjectURL(e.blob || encode(e).blob);
-          const vu = toUrl(res.Vocals), spans = await judge(vu), m = makeMask(spans, 3);
+          const vu = toUrl(res.Vocals); let spans = null;
+          try { spans = await judge(vu); } catch (e) { console.warn('vocal check failed', e); maskNote = ' Vocal check failed (' + errText(e) + '), so the stems were left as they came out.'; }
+          const m = spans ? makeMask(spans, 3) : null;
           const V = await decode(vu); URL.revokeObjectURL(vu);
           const ex = []; for (const n of ['Instrumental', 'Other']) if (res[n]) { const u = toUrl(res[n]); ex.push([n, await decode(u)]); URL.revokeObjectURL(u); }
           if (m) { status('Moving the cut parts out of Vocals…'); m.process(V[0], V[1], ex.map(q => q[1])); }

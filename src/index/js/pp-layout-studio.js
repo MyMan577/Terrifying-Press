@@ -172,15 +172,16 @@
           sk:[[2,3,12,2,1,'a'],[2,8,16,2,1,'t'],[2,12,24,1.5,1],[2,16,32,.6],[2,19,16,2,1,'t'],[2,23,24,1.5,1],[2,30,12,2,1,'a'],[2,35,16,2,1,'t']] },
         { id:'tiles', name:'Tiles', v:{ style:'float', heads:'big' },
           sk:[[2,2,16,3,1,'t'],[1,7,34,10,3,'c'],[1,19,34,10,3,'c'],[1,31,34,10,3,'c'],[1,43,34,10,3,'c']] },
-        { id:'tidy', name:'Folded', v:{ fold:'on', jump:'on', heads:'big', desc:'off' },
+        { id:'tidy', name:'Folded', v:{ nav:'list', fold:'on', jump:'on', heads:'big', desc:'off' },
           sk:[[2,3,8,3,1.5,'a'],[11,3,8,3,1.5],[20,3,8,3,1.5],[2,10,20,3,1,'t'],[2,17,20,3,1,'t'],[2,24,20,3,1,'t'],[2,31,20,3,1,'t']] }
       ],
       parts:[
         { name:'Groups', opts:[
+          { k:'nav', label:'Layout', c:[['menu','A menu, one group at a time'],['list','One long list']] },
           { k:'style', label:'Look', c:[['cards','One card per group'],['float','A card per section'],['flat','Flat, no cards']] },
           { k:'heads', label:'Group headings', c:[['normal','Normal'],['big','Big'],['accent','Small accent caps']] },
-          { k:'fold', label:'Fold groups', c:[['off','Always open'],['on','Tap a heading to fold']] },
-          { k:'jump', label:'Jump bar', c:[['off','None'],['on','Group buttons on top']] }] },
+          { k:'fold', label:'Fold groups (long list)', c:[['off','Always open'],['on','Tap a heading to fold']] },
+          { k:'jump', label:'Jump bar (long list)', c:[['off','None'],['on','Group buttons on top']] }] },
         { name:'Rows', opts:[
           { k:'dens', label:'Room', c:[['normal','Normal'],['compact','Tight'],['roomy','Roomy']] },
           { k:'desc', label:'Descriptions', c:[['short','Two lines, More for the rest'],['full','In full'],['off','Hidden']] }] }
