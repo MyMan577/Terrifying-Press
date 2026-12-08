@@ -61,17 +61,39 @@
     return Object.keys(node.kids).map(function(k){ return node.kids[k]; })
       .sort(function(a, b){ return a.name.localeCompare(b.name, undefined, { numeric:true, sensitivity:'base' }); });
   }
-  function mosaic(arts, icon){
-    if (!arts.length) return '<div class="pwf-mo pwf-mo-0">' + svg(icon || 'folder') + '</div>';
-    if (arts.length < 4) return '<div class="pwf-mo pwf-mo-1"><img alt="" loading="lazy" decoding="async" src="' + esc(arts[0]) + '"></div>';
-    return '<div class="pwf-mo pwf-mo-4">' + arts.map(function(a){ return '<img alt="" loading="lazy" decoding="async" src="' + esc(a) + '">'; }).join('') + '</div>';
+  // ---------- how a folder looks (the widget's "Folder look", "Folder colour", "Size" settings) ----------
+  // folder: a real folder, covers peeking out of it. open: the same, opened up with the covers fanned out.
+  // stack: the covers piled up like records. square / circle: the covers as a grid.
+  var SHAPES = [['folder','Folder'],['open','Open folder'],['stack','Stack'],['square','Square'],['circle','Circle']];
+  function hue(s){ var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h % 360; }
+  function tint(o, name){
+    if (o.tint === 'accent') return 'var(--accent)';
+    if (o.tint === 'custom' && okCol(o.color)) return o.color;
+    return 'hsl(' + hue(name.toLowerCase()) + ' 58% 54%)';   // each folder its own colour, the same every time
   }
-  function tileHTML(wid, node, hidden){
-    return '<button type="button" class="pwf-tile' + (hidden ? ' pwf-hid' : '') + '" data-pwf-open="' + esc(node.path) + '" data-pwf-w="' + esc(wid) + '">' + mosaic(node.arts) +
+  function artHTML(o, arts, name, icon, n){
+    var shape = SHAPES.some(function(x){ return x[0] === o.shape; }) ? o.shape : 'folder', pics = o.pics === false ? [] : arts;
+    var count = o.count === false || n == null ? '' : '<span class="pwf-cnt">' + svg(icon === 'sparkle' ? 'sparkle' : 'music') + n + '</span>';
+    if (shape === 'folder' || shape === 'open'){
+      var paper = pics.length ? pics.slice(0, 3).map(function(a, i){ return '<img class="pwf-p pwf-p' + i + '" alt="" loading="lazy" decoding="async" src="' + esc(a) + '">'; }).join('')
+        : '<i class="pwf-p pwf-p0"></i><i class="pwf-p pwf-p1"></i>';
+      return '<div class="pwf-art pwf-fd pwf-' + shape + (pics.length ? '' : ' pwf-nopics') + '"><div class="pwf-fd-back"></div><div class="pwf-fd-pap">' + paper + '</div>' +
+        '<div class="pwf-fd-front">' + (icon === 'sparkle' ? svg('sparkle') : '') + count + '</div></div>';
+    }
+    if (shape === 'stack'){
+      var st = (pics.length ? pics.slice(0, 3) : [null, null, null]).map(function(a, i){ return a ? '<img class="pwf-s pwf-s' + i + '" alt="" loading="lazy" decoding="async" src="' + esc(a) + '">' : '<i class="pwf-s pwf-s' + i + '">' + (i === 0 ? svg(icon || 'music') : '') + '</i>'; }).reverse().join('');
+      return '<div class="pwf-art pwf-stack">' + st + count + '</div>';
+    }
+    var inner = !pics.length ? svg(icon || 'folder') : pics.length < 4 ? '<img alt="" loading="lazy" decoding="async" src="' + esc(pics[0]) + '">'
+      : pics.map(function(a){ return '<img alt="" loading="lazy" decoding="async" src="' + esc(a) + '">'; }).join('');
+    return '<div class="pwf-art pwf-mo pwf-mo-' + (!pics.length ? 0 : pics.length < 4 ? 1 : 4) + (shape === 'circle' ? ' pwf-round' : '') + '">' + inner + count + '</div>';
+  }
+  function tileHTML(o, wid, node, hidden){
+    return '<button type="button" class="pwf-tile' + (hidden ? ' pwf-hid' : '') + '" style="--pwf-c:' + esc(tint(o, node.name)) + '" data-pwf-open="' + esc(node.path) + '" data-pwf-w="' + esc(wid) + '">' + artHTML(o, node.arts, node.name, 'folder', node.n) +
       '<span class="pwf-tn">' + esc(node.name) + '</span><span class="pwf-ts">' + node.n + (node.n === 1 ? ' file' : ' files') + (hidden ? ' · hidden' : '') + '</span></button>';
   }
-  function newTileHTML(wid, n, w){
-    return '<button type="button" class="pwf-tile pwf-new" data-pwf-open="' + NEW_KEY + '" data-pwf-w="' + esc(wid) + '"><div class="pwf-mo pwf-mo-0">' + svg('sparkle') + '</div>' +
+  function newTileHTML(o, wid, n, w, arts){
+    return '<button type="button" class="pwf-tile pwf-new" style="--pwf-c:var(--accent)" data-pwf-open="' + NEW_KEY + '" data-pwf-w="' + esc(wid) + '">' + artHTML(o, arts, 'New', 'sparkle', n) +
       '<span class="pwf-tn">New</span><span class="pwf-ts">' + (n ? n + ' added lately' : 'Nothing lately') + (w ? ' · ' + w + ' waiting' : '') + '</span></button>';
   }
   function waitingHTML(w){
@@ -101,13 +123,15 @@
     if (at && (!node || (home.path && at.toLowerCase().indexOf(home.path.toLowerCase()) !== 0))){ node = null; delete foldAt[wid]; }
     if (!node) node = home;
     var showHid = !!foldShowHidden[wid], kids = kidsOf(node), hidN = 0;
-    var tiles = kids.map(function(k){ var h = isHiddenPath(k.path, hid); if (h){ hidN++; if (!showHid) return ''; } return tileHTML(wid, k, h); }).join('');
+    var tiles = kids.map(function(k){ var h = isHiddenPath(k.path, hid); if (h){ hidN++; if (!showHid) return ''; } return tileHTML(o, wid, k, h); }).join('');
     var isHome = node === home, songs = isHome && !pinned && !home.path ? [] : node.songs, look = o.look || 'grid';
     if (isHome && !pinned && home.songs.length) songs = home.songs;
     var head;
     if (isHome){
       var newN = !pinned && o.newin ? newIdx({ days: o.days, kind: kind }).length : 0, w = !pinned && o.newin ? waitingN() : 0;
-      if (!pinned && o.newin) tiles = newTileHTML(wid, newN, w) + tiles;
+      if (!pinned && o.newin){ var nq = newIdx({ days: o.days, kind: kind }), ta = A.tracks(), na = [];
+        nq.forEach(function(i){ if (ta[i].artUrl && na.length < 4) na.push(ta[i].artUrl); });
+        tiles = newTileHTML(o, wid, newN, w, na) + tiles; }
       head = '<div class="ph-sec-head"><h2>' + esc(title) + '</h2><span class="ph-count">' + (kids.length - (showHid ? 0 : hidN) || '') + '</span><span class="ph-spacer"></span>' +
         (hidN ? '<button type="button" class="ph-link dim" data-pwf-showhid="' + esc(wid) + '">' + (showHid ? 'Done' : 'Hidden (' + hidN + ')') + '</button>' : '') +
         (pinned ? folderBtns(wid, node, isHiddenPath(node.path, hid), true) : '') + '</div>';
@@ -120,7 +144,7 @@
         '<button type="button" class="pwf-cr" data-pwf-open="" data-pwf-w="' + esc(wid) + '">' + esc(title) + '</button>' + crumbs.join('') + '<span>›</span><b>' + esc(node.name) + '</b></div>' +
         '<div class="pwf-bar"><span class="pwf-n">' + node.n + (node.n === 1 ? ' file' : ' files') + (kids.length ? ' · ' + kids.length + ' folder' + (kids.length === 1 ? '' : 's') : '') + '</span>' + folderBtns(wid, node, isHiddenPath(node.path, hid), false) + '</div>';
     }
-    var body = (tiles ? '<div class="pwf-tiles pwf-' + look + '">' + tiles + '</div>' : '') + songsHTML(wid, songs);
+    var body = (tiles ? '<div class="pwf-tiles pwf-' + look + ' pwf-sz-' + (o.size || 'm') + '">' + tiles + '</div>' : '') + songsHTML(wid, songs);
     if (!tiles && !songs.length) body = '<div class="ph-empty">' + (A.tracks().length ? 'No ' + (kind === 'video' ? 'videos' : kind === 'all' ? 'files' : 'songs') + ' here.' : 'Add files from the Library tab and they are sorted into their folders here.') + '</div>';
     return '<section class="ph-sec pwf">' + head + body + '</section>';
   }
@@ -136,11 +160,15 @@
   var KINDS = [['audio','Music'],['video','Videos'],['all','Everything']];
   var DAYS = [['7','A week'],['30','A month'],['90','3 months']];
   T.folders = { name:'Folders', icon:'folder', kind:'block', zones:['home','page'], desc:'All your songs in the folders they came from. Open them right here, hide the ones you don’t want',
-    fields:[['title','Heading','text',''],['kind','Show','seg',KINDS],['look','Look','seg',[['grid','Tiles'],['row','Scrolling row'],['list','List']]],
+    fields:[['title','Heading','text',''],['kind','Show','seg',KINDS],['look','Layout','seg',[['grid','Grid'],['row','Scrolling row'],['list','List']]],
+            ['shape','Folder look','seg',SHAPES],['tint','Folder colour','seg',[['auto','Each its own'],['accent','Accent'],['custom','My colour']]],['color','My colour','color',''],
+            ['size','Size','seg',[['s','Small'],['m','Medium'],['l','Large']]],['pics','Covers on the folders','toggle',true],['count','Show how many files','toggle',true],
             ['newin','“New” as the first folder','toggle',false],['days','New means added within','seg',DAYS]],
     render:function(o, c, ctx, it){ return foldersHTML(o, it, false); } };
   T.folder = { name:'A folder', icon:'folder', kind:'block', zones:['home','page'], desc:'One folder (pin it from the Folders widget)',
-    fields:[['path','Folder','text',''],['title','Heading','text',''],['kind','Show','seg',KINDS],['look','Look','seg',[['grid','Tiles'],['row','Scrolling row'],['list','List']]]],
+    fields:[['path','Folder','text',''],['title','Heading','text',''],['kind','Show','seg',KINDS],['look','Layout','seg',[['grid','Grid'],['row','Scrolling row'],['list','List']]],
+            ['shape','Folder look','seg',SHAPES],['tint','Folder colour','seg',[['auto','Each its own'],['accent','Accent'],['custom','My colour']]],['color','My colour','color',''],
+            ['size','Size','seg',[['s','Small'],['m','Medium'],['l','Large']]],['pics','Covers on the folders','toggle',true],['count','Show how many files','toggle',true]],
     render:function(o, c, ctx, it){ return foldersHTML(o, it, true); } };
   T.newsongs = { name:'New', icon:'sparkle', kind:'block', zones:['home','page'], desc:'What you added lately, and new files waiting on this phone',
     fields:[['title','Heading','text',''],['days','Added within','seg',DAYS],['kind','Show','seg',[['all','Everything'],['audio','Music'],['video','Videos']]],['style','Look','seg',ROW_STYLES],
