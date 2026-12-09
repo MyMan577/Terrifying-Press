@@ -200,7 +200,7 @@ The Games tab holds ten games that play offline, right inside the app. Your musi
 | Blob Barrage | Turn-based blob battles with silly weapons |
 | Bastion Brawl | Send troops in and knock down the towers |
 | Kitchen Rush | Cook every order before the clock runs out |
-| Dashcube Knight | Tap to dash through stages of monsters. Over 130 knights (100 only from Mystery Boxes, Common to Mythic, with duplicates ranking them up), 30 weapons, 170+ accessories with 9 sets, pets and a daily free chest |
+| Dashcube Knight | Tap to dash through stages of monsters. Over 130 knights (100 only from Mystery Boxes, Common to Mythic, with duplicates ranking them up), 52 weapons, 119 accessories with 9 sets, pets and a daily free chest |
 
 **Press Play Points.** Daily and weekly quests and each game's achievements earn points. Spend them in the shop on game currencies, boosts and Press Play exclusives: characters, cosmetics and emotes you can't get inside the games themselves. The shop also sells the Playground, an extra app mode with a daily wheel, a beat sequencer, a rhythm game and a card album of characters from every game.
 
