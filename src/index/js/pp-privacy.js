@@ -13,7 +13,9 @@
     models:   { key: 'ppNetModels',   def: '1', label: 'AI model and language downloads', hosts: [/(^|\.)huggingface\.co$/, /(^|\.)hf\.co$/, /^essentia\.upf\.edu$/, /^corsproxy\.io$/, /^api\.allorigins\.win$/, /^api\.codetabs\.com$/] },
     songauto: { key: 'ppNetSongAuto', def: '0', label: 'Background song lookup', hosts: [] },
     lyauto:   { key: 'ppvLyAuto',     def: '0', label: 'Background lyrics fetching', hosts: [] },
-    play:     { key: 'ppNetPlay',     def: '1', label: 'Playing games together', hosts: [/(^|\.)peerjs\.com$/] }
+    play:     { key: 'ppNetPlay',     def: '1', label: 'Playing games together', hosts: [/(^|\.)peerjs\.com$/] },
+    // Campaign Table (a game) checks this itself, in its own frame: accounts and shared tables through Firebase
+    campaign: { key: 'ppNetCampaign', def: '1', label: 'Campaign Table online', hosts: [] }
   };
   var offline = function(){ return get('ppNetOffline') === '1'; };
   var on = function(cat){ var c = CATS[cat]; if (!c) return !offline(); var v = get(c.key); return (v == null ? c.def : v) !== '0'; };
