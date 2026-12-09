@@ -107,6 +107,7 @@
     return fromB64Slow(b64);
   };
   async function nativeFetch(key, file, status) {
+    if (window.ppNet && !ppNet.ok('models')) throw new Error('Cannot download ' + String(file).split('/').pop() + '. ' + ppNet.why('models'));
     const urls = /^https?:/.test(file) ? [file] : [HF_BASE + file, SP4 + file];   // same fallback as the web path
     let last = null;
     for (const url of urls) {
@@ -1788,6 +1789,218 @@
     return L.join('\n') || 'Nothing found.';
   }
 
+  // ---------- Vocal check after a split: do the taggers hear a voice in the Vocals stem? ----------
+  // The verdict, from what the taggers said about each ~2 s patch (one a second). Pure, so it can be tested on its own.
+  //   yes[p]: how many taggers heard a voice; loud[p]: the patch was judged; near[p]: how close the taggers came to "voice"
+  //   (each adds up to 1); feat[p]: the patch's sound fingerprint (EffNet embedding) or null; what[p]: the instrument heard.
+  // On top of the vote, sound-alikes are compared across the song, so one wrong verdict does not stand alone:
+  //  - Innocent by association: a cut patch that sounds like the singing elsewhere (and not like the other cut parts) is not cut;
+  //    it goes to the review list, set to Keep. So do cut patches the taggers nearly called a voice.
+  //  - Guilty by association: a kept or unsure patch (or a quieter one nobody judged) that sounds like a cut part, and not like the
+  //    singing, goes to the review list set to Cut. So if a synth line is caught once, its repeats are caught too.
+  // Neither ever cuts on its own: the person hears every such part. Patches next to each other overlap and sound alike anyway,
+  // so a patch is only compared with patches at least 4 s away, and not with its own run of the same verdict.
+  // Returns { keep: [[a,b]...], unsure: [{a,b,v,d,why}], cut: [{a,b,what}], rescued, suspects, nearCut, long } in seconds (long: too long to compare).
+  // d: Keep (true) or Cut (false) per second of the part, the review list's starting choice.
+  async function stemVerdict(o, status) {
+    const { yes, loud, near, feat, what, nP, nJ, nS, HOP } = o;
+    const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
+    const nm = p => String(what[p] || '').replace(/,.*$/, '').toLowerCase();
+    const cls = new Array(nP), lean = new Int8Array(nP), why = new Array(nP).fill('');
+    for (let p = 0; p < nP; p++) cls[p] = !loud[p] ? 'q' : yes[p] === 0 ? 'c' : yes[p] >= nJ ? 'k' : 'u';
+    let rescued = 0, suspects = 0, nearCut = 0;
+    let likeCut = null;                                                     // (p, cut patches) => does p sound more like them than like the singing?
+    const typ = new Int8Array(nP).fill(-1);                                 // 1: sounds like the song's singing, 0: does not, -1: unknown
+    // near misses: nobody said voice, but on average they got at least halfway there
+    for (let p = 0; p < nP; p++) if (cls[p] === 'c' && near && near[p] >= nJ * 0.5) { cls[p] = 'u'; lean[p] = 1; why[p] = 'the taggers nearly heard a voice'; rescued++; }
+    const fp = []; for (let p = 0; p < nP; p++) if (feat && feat[p]) fp.push(p);
+    const N0 = fp.filter(p => cls[p] === 'c'), V0 = fp.filter(p => cls[p] === 'k'), inN0 = new Set(N0);
+    let long = false;
+    if (fp.length > 2400) long = true;                                      // over ~40 min: comparing every pair would take too long
+    else if (fp.length >= 8 && V0.length >= 6) {
+      const D = feat[fp[0]].length, mu = new Float64Array(D), U = new Array(nP);
+      for (const p of fp) { const f = feat[p]; for (let d = 0; d < D; d++) mu[d] += f[d]; }
+      for (let d = 0; d < D; d++) mu[d] /= fp.length;
+      for (const p of fp) { const f = feat[p], u = new Float32Array(D); let s = 0; for (let d = 0; d < D; d++) { u[d] = f[d] - mu[d]; s += u[d] * u[d]; } s = Math.sqrt(s) || 1; for (let d = 0; d < D; d++) u[d] /= s; U[p] = u; }
+      // every pair is compared once, a few rows at a time so the screen keeps moving
+      const n = fp.length, at = new Int32Array(nP).fill(-1), G = new Float32Array(n * n); fp.forEach((p, k) => { at[p] = k; });
+      for (let a = 0; a < n; a++) {
+        const ua = U[fp[a]]; G[a * n + a] = 1;
+        for (let b = a + 1; b < n; b++) { const ub = U[fp[b]]; let s = 0; for (let d = 0; d < D; d++) s += ua[d] * ub[d]; G[a * n + b] = G[b * n + a] = s; }
+        if (status && a % 24 === 23) { status('Comparing the parts of the song… ' + Math.round((1 - (1 - a / n) ** 2) * 100) + '%'); await tick(); }
+      }
+      const cos = (p, q) => G[at[p] * n + at[q]];
+      const run = new Int32Array(nP); for (let p = 1, r = 0; p < nP; p++) { if ((cls[p] === 'c') !== (cls[p - 1] === 'c')) r++; run[p] = r; }
+      const far = (p, q) => Math.abs(q - p) > 3 && (run[q] !== run[p] || Math.abs(q - p) > 8);
+      const best = (p, set, ok) => { let s = -2, at = -1; for (const q of set) if (ok(p, q)) { const c = cos(p, q); if (c > s) { s = c; at = q; } } return [s, at]; };
+      // How alike the singing is to the rest of the singing sets the bar for "sounds like". A sung patch that is not like the
+      // rest of the singing (a quarter of them, the least alike) is no proof of singing: it may be a missed repeat of a cut solo.
+      const tv = new Map(V0.map(p => [p, best(p, V0, far)[0]])), nn = [...tv.values()].filter(x => x > -2).sort((a, b) => a - b);
+      if (nn.length >= 4) {
+        const tau = nn[Math.floor(nn.length * 0.25)], VT = V0.filter(p => tv.get(p) >= tau);
+        const tauLo = nn[Math.floor(nn.length * 0.05)];                    // for the neighbour rule: unlike all but the oddest 5% of the singing
+        for (const p of fp) typ[p] = best(p, VT, far)[0] >= tauLo ? 1 : 0;
+        likeCut = (p, rs) => { if (!U[p]) return false; let sc = -2; for (const r of rs) if (U[r] && Math.abs(r - p) >= 2) sc = Math.max(sc, cos(p, r)); return sc > best(p, VT, far)[0]; };
+        for (const p of N0) {                                               // innocent: sounds like the singing, more than like the other cuts
+          const [sv, qv] = best(p, VT, far), [sn] = best(p, N0, (a, b) => run[a] !== run[b]);
+          if (qv >= 0 && sv >= tau && sv > sn) { cls[p] = 'u'; lean[p] = 1; why[p] = 'sounds like the singing at ' + fmt(qv * HOP); rescued++; }
+        }
+        const NR = N0.filter(p => cls[p] === 'c');
+        if (NR.length) for (const p of fp) {                                // guilty: sounds like a cut part, and not like the singing
+          if (inN0.has(p)) continue;
+          const [sn, qn] = best(p, NR, far), [sv] = best(p, VT, far);
+          if (qn >= 0 && sn >= tau && sn > sv && sv < tau) {
+            cls[p] = 'u'; lean[p] = -1; suspects++;
+            why[p] = 'sounds like the cut ' + (nm(qn) || 'part') + ' at ' + fmt(qn * HOP) + (loud[p] ? '' : ' (quieter, not checked)');
+          }
+        }
+      }
+    }
+    // a second is covered by up to two patches: the more voice-like verdict wins; quiet seconds stay as they are
+    const R = { c: 0, u: 1, k: 2 }, atS = new Int32Array(nS).fill(-1), st = new Array(nS), vs = new Float32Array(nS), dk = new Array(nS), ws = new Array(nS).fill(''), lab = new Array(nS).fill('');
+    for (let s = 0; s < nS; s++) {
+      let at = -1;
+      for (const p of [s, s - 1]) if (p >= 0 && p < nP && cls[p] !== 'q' && (at < 0 || R[cls[p]] > R[cls[at]] || (cls[p] === cls[at] && yes[p] > yes[at]))) at = p;
+      if (at < 0) { st[s] = 'k'; vs[s] = nJ; dk[s] = true; continue; }
+      atS[s] = at; st[s] = cls[at]; vs[s] = loud[at] ? Math.min(nJ, yes[at]) : 0; ws[s] = why[at];
+      dk[s] = lean[at] ? lean[at] > 0 : yes[at] * 2 > nJ;
+      if (st[s] === 'c') lab[s] = nm(at);
+    }
+    // Guilty by neighbourhood: a solo rarely stops exactly where the taggers' 2 s patches do.
+    //  - Up to 4 s between two cut parts (a bit of the solo the taggers let through) goes to the list set to Cut.
+    //  - Up to 2 s on either side of a cut part goes to the list set to Cut too, unless it sounds like the song's singing
+    //    (or there is no fingerprint to tell). A quiet second right next to a cut part is simply cut with it.
+    // A part cleared as "sounds like the singing", or that sounds like the song's singing, is never flagged this way.
+    const cleared = q => atS[q] >= 0 && lean[atS[q]] > 0;
+    const sung = q => atS[q] >= 0 && typ[atS[q]] === 1;
+    const flag = (q, w) => { if (cleared(q) || sung(q)) return false; if (st[q] !== 'u' || dk[q]) nearCut++; st[q] = 'u'; dk[q] = false; if (!ws[q]) ws[q] = w; return true; };
+    for (let s = 0; s < nS;) {
+      if (st[s] === 'c') { s++; continue; }
+      let e = s; while (e < nS && st[e] !== 'c') e++;
+      if (s > 0 && e < nS && e - s <= 4) for (let q = s; q < e; q++) flag(q, 'between two cut parts');
+      s = e;
+    }
+    for (let s = 0; s < nS; s++) {
+      if (st[s] !== 'c') continue;
+      for (const dir of [-1, 1]) {
+        if (st[s + dir] === 'c') continue;                                  // only at the ends of a cut part
+        for (let q = s + dir, k = 0; k < 2 && q >= 0 && q < nS && st[q] !== 'c'; q += dir, k++) {
+          const p = atS[q];
+          if (p < 0) { if (k === 0) { st[q] = 'c'; lab[q] = lab[s]; nearCut++; } break; }        // quiet: goes with the cut
+          if (st[q] === 'k') {                                              // kept: only if it is unlike the singing and like this cut part
+            const rs = []; for (let r = s; r >= 0 && r < nS && st[r] === 'c' && rs.length < 6; r -= dir) if (atS[r] >= 0) rs.push(atS[r]);
+            if (typ[p] !== 0 || !likeCut || !likeCut(p, rs)) break;
+          }
+          if (!flag(q, 'right next to the cut ' + (lab[s] || 'part') + ' at ' + fmt(s * HOP))) break;
+        }
+      }
+    }
+    for (let s = 1; s < nS - 1; s++) if (st[s] !== 'u' && st[s - 1] === 'u' && st[s + 1] === 'u') st[s] = 'u';   // a 1 s gap joins two unsure parts
+    const keep = [], unsure = [], cut = [];
+    for (let s = 0; s < nS;) {
+      const k = st[s]; let e = s; while (e < nS && st[e] === k) e++;
+      if (k === 'k') keep.push([s * HOP, e * HOP]);
+      else if (k === 'c') {
+        const names = {}; for (let q = s; q < e; q++) if (lab[q]) names[lab[q]] = (names[lab[q]] || 0) + 1;
+        const top = Object.keys(names).sort((a, b) => names[b] - names[a])[0];
+        cut.push({ a: s * HOP, b: e * HOP, what: top || 'no voice' });
+      } else {
+        let m = 0, w = ''; for (let q = s; q < e; q++) { m += vs[q]; if (!w && ws[q]) w = ws[q]; }
+        unsure.push({ a: s * HOP, b: e * HOP, v: Math.round(m / (e - s) * 10) / 10, d: dk.slice(s, e), why: w });
+      }
+      s = e;
+    }
+    return { keep, unsure, cut, rescued, suspects, nearCut, long };
+  }
+  // "Keep only real vocals" in Stems. The finished Vocals stem (32 kHz mono) is cut into the tagger's own ~2 s patches (one a second).
+  // Three taggers vote on every patch that has sound in it: the vocal head (voice or instrumental), the instrument head's "voice"
+  // score, and the AudioSet tagger's singing/speech classes (5 s around the patch). A tagger that cannot load sits the vote out.
+  // Quiet patches are not voted on, but their fingerprints are kept for stemVerdict's sound-alike check.
+  // Returns { keep: [[a,b]...], unsure: [{a,b,v,d,why}], cut: [{a,b,what}], nJ, x16, note } in seconds.
+  async function judgeStem(x32, status, lv) {
+    await loadOrt();
+    const low = !!(lv && lv.blob);
+    for (const k of ['tg_effnet', 'tg_hinst', 'tg_hvoice', 'tg_mel']) await ensureTagFile(k, status, low);
+    let asOk = true; try { await ensureTagFile('tg_mn10', status, low); } catch (e) { asOk = false; }
+    const x16 = down2(x32, 0, x32.length >> 1), HOP = 62 * 256 / 16000;            // patch i starts at i*HOP s and lasts 128 frames (~2 s)
+    status('Checking the Vocals stem: reading the sound…'); await tick();
+    const mel = await effnetMel(x16, parseNpy(await getPart('tg_mel'))), nF = mel.length / 96;
+    const nP = nF >= 128 ? Math.floor((nF - 128) / 62) + 1 : 1;
+    // which patches have sound in them (the same rule as the word vote: 12% of a loud patch); quieter ones down to 4% get a fingerprint only
+    const rms = new Float32Array(nP);
+    for (let i = 0; i < nP; i++) { const a = Math.floor(i * HOP * 16000), b = Math.min(x16.length, a + 32768); let s = 0; for (let j = a; j < b; j++) s += x16[j] * x16[j]; rms[i] = Math.sqrt(s / Math.max(1, b - a)); }
+    const ref = Array.from(rms).sort((p, q) => p - q)[Math.floor(nP * 0.95)] || 0, thr = Math.max(1e-3, ref * 0.12), thrQ = Math.max(1e-3, ref * 0.04);
+    const loud = Array.from(rms, v => v >= thr), idx = [], aud = []; rms.forEach((v, i) => { if (v >= thr) idx.push(i); if (v >= thrQ) aud.push(i); });
+    const yes = new Uint8Array(nP), what = new Array(nP).fill(''), near = new Float32Array(nP), feat = new Array(nP).fill(null);
+    let nJ = 0, note = '';
+    const own = [];
+    try {
+      // judges 1 and 2: the vocal head and the instrument head, on the Discogs-EffNet embedding (also the patch's fingerprint)
+      let eff = null, hI = null, hV = null;
+      try { eff = await makeSession('tg_effnet', false, lv); own.push(eff); } catch (e) { note += ' The sound model would not load (' + errText(e) + ').'; }
+      if (eff) {
+        try { hV = await makeSession('tg_hvoice', false, lv); own.push(hV); nJ++; } catch (e) { note += ' The vocal tagger sat out.'; }
+        try { hI = await makeSession('tg_hinst', false, lv); own.push(hI); nJ++; } catch (e) { note += ' The instrument tagger sat out.'; }
+        const one = async (s, E, i, n) => { const row = E.subarray(i * 1280, i * 1280 + 1280); const o = (await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', row, [1, 1280]) }))[s.outputNames[0]]; return o.data.length >= n ? o.data : null; };
+        for (let b = 0; b < aud.length; b += 64) {
+          const cnt = Math.min(64, aud.length - b), X = new Float32Array(64 * 128 * 96);
+          for (let i = 0; i < cnt; i++) { const s0 = aud[b + i] * 62 * 96; X.set(mel.subarray(s0, Math.min(mel.length, s0 + 128 * 96)), i * 128 * 96); }
+          status('Checking the Vocals stem… ' + Math.min(b + 64, aud.length) + ' of ' + aud.length); await tick();
+          const res = await eff.run({ [eff.inputNames[0]]: new ort.Tensor('float32', X, [64, 128, 96]) });
+          let emb = null; for (const n of eff.outputNames) { const o = res[n]; if (o.dims[o.dims.length - 1] === 1280) emb = o.data; }
+          if (!emb) throw new Error('embedding output not found');
+          for (let i = 0; i < cnt; i++) feat[aud[b + i]] = Float32Array.from(emb.subarray(i * 1280, i * 1280 + 1280));
+          if (!hV && !hI) continue;
+          const E = new ort.Tensor('float32', emb, [64, 1280]);
+          // heads answer per patch, or (some exports) one row for the whole batch: then ask them one patch at a time
+          const batch = async (s, n) => { const o = (await s.run({ [s.inputNames[0]]: E }))[s.outputNames[0]]; return o.data.length >= 64 * n ? o.data : null; };
+          const pv = hV ? await batch(hV, 2) : null, pi = hI ? await batch(hI, 40) : null;
+          for (let i = 0; i < cnt; i++) {
+            const p = aud[b + i]; if (!loud[p]) continue;
+            if (hV) { const d = pv ? pv.subarray(i * 2, i * 2 + 2) : await one(hV, emb, i, 2); if (d) { if (d[1] >= 0.5) yes[p]++; near[p] += Math.min(1, d[1] / 0.5); } }
+            if (hI) {
+              const d = pi ? pi.subarray(i * 40, i * 40 + 40) : await one(hI, emb, i, 40);
+              if (d) { if (d[39] >= 0.2) yes[p]++; near[p] += Math.min(1, d[39] / 0.2); let t = -1, tv = 0; for (let c = 0; c < 39; c++) if (d[c] > tv) { tv = d[c]; t = c; } if (t >= 0 && tv >= 0.2) what[p] = INST40[t]; }
+            }
+          }
+        }
+      }
+      // judge 3: the AudioSet tagger, 5 s around each patch. Its votes count only if it answers for every patch.
+      if (asOk) {
+        let as = null; try { as = await makeSession('tg_mn10', false, lv); own.push(as); } catch (e) { note += ' The AudioSet tagger sat out.'; }
+        if (as) {
+          const VOX = [0, 1, 2, 3, 5, 27, 28, 29, 30, 32, 33, 34, 35, 36, 37, 254], W = 160000;
+          const aYes = new Uint8Array(nP), aNear = new Float32Array(nP), aWhat = new Array(nP).fill(''), aFeat = new Array(nP).fill(null); let ok = true;
+          for (let k = 0; k < idx.length; k++) {
+            const p = idx[k], mid = Math.round((p * HOP + 1.024) * 32000), st = Math.max(0, Math.min(x32.length - W, mid - W / 2));
+            const wav = new Float32Array(W); wav.set(x32.subarray(Math.max(0, st), Math.max(0, st) + W));
+            const res = await as.run({ [as.inputNames[0]]: new ort.Tensor('float32', wav, [1, W]) });
+            let y = null; for (const n of as.outputNames) { const o = res[n]; if (o && o.data && o.data.length === 527) { y = Float32Array.from(o.data); break; } }
+            if (!y) { ok = false; note += ' The AudioSet tagger gave no answer.'; break; }
+            let lo = Infinity, hi = -Infinity; for (let c = 0; c < 527; c++) { lo = Math.min(lo, y[c]); hi = Math.max(hi, y[c]); }
+            if (lo < 0 || hi > 1) for (let c = 0; c < 527; c++) y[c] = 1 / (1 + Math.exp(-y[c]));
+            let v = 0; for (const c of VOX) v = Math.max(v, y[c]); if (v >= 0.15) aYes[p] = 1; aNear[p] = Math.min(1, v / 0.15);
+            let t = -1, tv = 0; for (let c = 0; c < 527; c++) if (asInst(c) && y[c] > tv) { tv = y[c]; t = c; } if (t >= 0 && tv >= 0.2) aWhat[p] = AUDIOSET[t];
+            aFeat[p] = y;
+            if (k % 8 === 7) { status('Checking the Vocals stem (AudioSet)… ' + (k + 1) + ' of ' + idx.length); await tick(); }
+          }
+          if (ok) {
+            nJ++;
+            for (let p = 0; p < nP; p++) { yes[p] += aYes[p]; near[p] += aNear[p]; if (aWhat[p]) what[p] = aWhat[p]; }
+            if (!eff) for (let p = 0; p < nP; p++) feat[p] = aFeat[p];      // no EffNet: AudioSet's answers are the fingerprint
+          }
+        }
+      }
+    } finally { own.forEach(s => { try { s.release && s.release(); } catch (e) {} }); }
+    if (!nJ) throw new Error('none of the taggers could run.' + note);
+    const nS = Math.max(1, Math.ceil(x16.length / 16000 / HOP));
+    const v = await stemVerdict({ yes, loud, near, feat, what, nP, nJ, nS, HOP }, status);
+    if (v.nearCut) note += ' ' + v.nearCut + ' second' + (v.nearCut > 1 ? 's' : '') + ' next to or between cut parts ' + (v.nearCut > 1 ? 'were' : 'was') + ' cut too or listed for you, set to Cut.';
+    if (v.long) note += ' The track is too long to compare its parts with each other, so only the taggers\' votes were used.';
+    if (v.rescued) note += ' ' + v.rescued + ' second' + (v.rescued > 1 ? 's' : '') + ' the taggers would have cut sounded like singing, so ' + (v.rescued > 1 ? 'they were' : 'it was') + ' listed for you instead.';
+    if (v.suspects) note += ' ' + v.suspects + ' second' + (v.suspects > 1 ? 's' : '') + ' sounded like a part that was cut, so ' + (v.suspects > 1 ? 'they were' : 'it was') + ' listed for you, set to Cut.';
+    return { keep: v.keep, unsure: v.unsure, cut: v.cut, nJ, x16, note: note.trim() };
+  }
   // ---------- Saved tags (small, in localStorage) ----------
   const TAGS_KEY = 'ppTagsV2';
   let tagStore = null, tagVer = 0;
@@ -2737,6 +2950,7 @@
   };
   async function lyEnsure(it) { if (it.load) { const f = it.load; it.load = null; try { await f(); } catch (e) { it.plainLyrics = ''; throw e; } } }
   async function lySearch(q, keys) {
+    if (window.ppNet && !ppNet.ok('lyrics')) return { items: [], failed: keys.map(k => LY_SRC[k].name), blocked: true };   // Settings, Privacy & internet
     const rs = await Promise.allSettled(keys.map(k => LY_SRC[k].find(q))), items = [], failed = [];
     rs.forEach((r, i) => { if (r.status === 'fulfilled') items.push(...r.value); else failed.push(LY_SRC[keys[i]].name); });
     return { items, failed };
@@ -2834,7 +3048,8 @@
   }
   let lyStarted = false;
   function lyStart(enabled) { if (lyStarted) return; lyStarted = true;
-    lyTitlesChanged(enabled); window.addEventListener('pp-library-saved', () => lyTitlesChanged(enabled)); setTimeout(() => lyPrefetch(enabled), 20000); window.addEventListener('online', () => setTimeout(() => lyPrefetch(enabled), 4000)); }
+    lyTitlesChanged(enabled); window.addEventListener('pp-library-saved', () => lyTitlesChanged(enabled)); setTimeout(() => lyPrefetch(enabled), 20000); window.addEventListener('online', () => setTimeout(() => lyPrefetch(enabled), 4000));
+    window.addEventListener('pp-net-changed', () => setTimeout(() => { if (enabled()) lyPrefetch(enabled); }, 2000)); }
 
   // ---------- Panel: library tools + lyrics ----------
   // ---------- AI summary: the tags say what it SOUNDS like, the lyrics/subtitles say what it is ABOUT ----------
@@ -2894,21 +3109,51 @@
   // Small models garble numbers they copy ("98 BPM" + "78%" came out as "9878 BPM"). Fix what is clearly wrong:
   // a tempo that does not match the real one (allowing half/double time) becomes the real one, an impossible one is dropped,
   // and percentages over 100 are removed.
-  function fixNums(text, bpms) {
+  // Small models garble numbers they copy: the repetition penalty hits every digit already in the prompt (the lyric timestamps are
+  // full of them), so a copied "120" or "1:23" drifts off partway and runs on ("120004 BPM", "1:2345"). The reply is checked against
+  // what the model was given: tempos against the tagged BPM, times against every m:ss in the prompt (src) and the track length (dur).
+  // A number that has the right start is cut back to it; one that cannot be repaired is taken out.
+  function fixNums(text, bpms, tm) {
     const known = (bpms || []).filter(b => b > 0);
-    let out = String(text || '').replace(/\b(\d[\d,]*(?:\.\d+)?)\s*(BPM|bpm|beats per minute)\b/g, (all, num, unit) => {
+    const bpmFix = (all, num, unit, pre) => {
       const raw = num.replace(/,/g, ''), n = +raw;
       const near = b => [b, b / 2, b * 2].some(x => Math.abs(n - x) <= 3);
       if (known.some(near)) return all;
-      const inside = known.find(b => raw.includes(String(b)));
-      if (inside) return inside + ' ' + unit;
-      if (known.length === 1) return known[0] + ' ' + unit;
+      const inside = known.find(b => raw.startsWith(String(b))) || known.find(b => raw.includes(String(b)));
+      if (inside) return (pre || '') + inside + unit;
+      if (known.length === 1) return (pre || '') + known[0] + unit;
       if (n >= 40 && n <= 250 && !known.length) return all;
-      return 'an unclear tempo';
+      return pre ? pre.replace(/\s*(?:of|is|at|around|about|near|roughly)?\s*$/i, ' ') + 'that is hard to pin down' : 'an unclear tempo';
+    };
+    let out = String(text || '').replace(/\b(\d[\d,]*(?:\.\d+)?)(\s*(?:BPM|bpm|beats per minute|beats a minute))\b/g, (all, num, unit) => bpmFix(all, num, unit));
+    // a tempo given without the unit: "a tempo of 12000"
+    out = out.replace(/(\b(?:tempo|pace)\s+(?:of\s+|is\s+|at\s+|sits at\s+)?(?:around\s+|about\s+|roughly\s+|near\s+)?)(\d{2,}(?:\.\d+)?)(?!\s*(?:BPM|bpm|beats|%|:\d))/gi, (all, pre, num) => {
+      if (!known.length && +num >= 40 && +num <= 250) return all;
+      const r = bpmFix(all, num, '', pre); return r === all || /\d/.test(r) ? r : 'a tempo that is hard to pin down';
+    });
+    // times: m:ss (or h:mm:ss)
+    const src = String((tm && tm.src) || ''), dur = tm && tm.dur > 0 ? tm.dur : 0, seen = new Set();
+    src.replace(/\b(\d{1,2}):([0-5]\d)\b/g, (m, a, b) => { seen.add(a + ':' + b); return m; });
+    const okTime = (m, ss) => ss < 60 && (!dur || m * 60 + ss <= dur + 2) && (dur || m < 60);
+    const timeFix = t => {
+      if (seen.has(t)) return t;
+      const p = t.split(':'), m = +p[0], ss = p.length === 2 ? +p[1] : NaN;
+      if (p.length === 2 && p[1].length === 2 && okTime(m, ss)) return t;
+      const dg = t.replace(/\D/g, ''); let best = '';
+      seen.forEach(k => { if (dg.startsWith(k.replace(':', '')) && k.length > best.length) best = k; });
+      if (best) return best;
+      if (p.length >= 2 && p[1].length > 2) { const s2 = +p[1].slice(0, 2); if (okTime(m, s2)) return p[0] + ':' + p[1].slice(0, 2); }
+      return '';
+    };
+    if (tm) out = out.replace(/(\s*[\[(]?\s*(?:(?:at|around|about|near|by|from|until|till|to|after|before)\s+(?:about\s+|around\s+|roughly\s+)?)?)\b(\d{1,6}(?::\d{2,6}){1,2})\b(\s*[\])])?/gi, (all, pre, t, post) => {
+      post = post || ''; const f = timeFix(t); if (f === t) return all; if (f) return pre + f + post;
+      const lead = (pre.match(/^\s*/) || [''])[0], word = pre.replace(/^\s*[\[(]?\s*/, '');
+      if (/[\[(]/.test(pre) && post) return '';                                         // "(2:4777)" / "[9:99]" -> nothing
+      return word ? lead + (/^[A-Z]/.test(word) ? 'At' : 'at') + ' one point' : lead;   // "at 47:59" -> "at one point"
     });
     out = out.replace(/\s*\(\s*(\d+(?:\.\d+)?)\s*%\s*\)/g, (all, n) => +n > 100 ? '' : all)
       .replace(/\b(\d+(?:\.\d+)?)\s*%/g, (all, n) => +n > 100 ? '' : all)
-      .replace(/\b([Aa])bout an unclear tempo/g, '$1n unclear tempo').replace(/[ \t]{2,}/g, ' ').replace(/ ([,.;:])/g, '$1');
+      .replace(/\b([Aa])bout an unclear tempo/g, '$1n unclear tempo').replace(/[ \t]{2,}/g, ' ').replace(/ ([,.;:!?])/g, '$1').replace(/\(\s*\)/g, '').replace(/^ +| +$/gm, '');
     return out;
   }
   // ---------- Song map: where the song changes (intro, verse, chorus, bridge, outro), from the lyrics AND the sound ----------
@@ -3121,6 +3366,8 @@
     document.querySelectorAll('select[data-sync="' + sel.dataset.sync + '"]').forEach(o => { if (o !== sel) o.value = sel.value; });
   });
   // A summary that hit the token cap ends mid-sentence: cut back to the last full sentence.
+  // The first n words of a streaming reply, with its line breaks (n = 0: all of it).
+  const ppvWordCut = (x, n) => { x = String(x); if (!n) return x; let c = 0; const m = /\S+/g; let r; while ((r = m.exec(x))) { if (++c > n) return x.slice(0, r.index).replace(/\s+$/, '') + ' \u2026'; } return x; };
   const sumTrim = r => {
     r = String(r).trim(); if (!r || /[.!?…)"'”’]$/.test(r)) return r;
     let end = -1, m; const re = /[.!?…](?=["'”’)]*(?:\s|$))/g; while ((m = re.exec(r))) end = m.index + 1;
@@ -3138,6 +3385,182 @@
     uniq.forEach(c => { out.push(flat.slice(st, c).trim()); st = c; }); out.push(flat.slice(st).trim());
     return out.filter(Boolean).join('\n\n');
   };
+  // Small instruct models are tuned to soften anything dark into "struggles" and "difficult times", tack on hotline advice, or refuse.
+  // Explaining a song is literary analysis, so the summary and Song Talk prompts tell them plainly to name what the song is about.
+  const SUM_FRANK = 'Songs and videos often deal with dark or adult subjects: drugs, addiction, violence, murder, crime, sex, death, suicide, self-harm, abuse, war, racism, hatred. When this one does, name it plainly and specifically, the way a music critic or an English teacher would. ' +
+    'Do not soften it, hide it behind vague words like "struggles", "pain", "difficult times", "exploitation" or "debauchery", moralize, add warnings, give advice, or tell anyone to seek help. Explaining what a song says is not agreeing with it. ' +
+    'A narrator who brags about something cruel is often being exposed by the songwriter, not celebrated: check before saying a song celebrates anything. ' +
+    'Be concrete: name the actual people, places, actions and images in the words, not just general feelings. Avoid empty phrases like "a powerful message", "the human experience" or "resonates with listeners".';
+  const SUM_REFUSE = /^\W*(?:i(?:'m| am) (?:sorry|unable|not able)|i can(?:no|')t|i won'?t|as an ai|unfortunately,? i)/i;
+  // Drops tacked-on disclaimers ("If you or someone you know...", "It's important to remember...") that say nothing about the song.
+  const SUM_PREACH = /\b(?:if you or someone you know|seek (?:professional )?help|reach out to (?:a|someone|a professional)|crisis (?:line|hotline|text)|mental health professional|(?:it'?s|it is) important to (?:remember|note|recognize) that (?:this|these|such) (?:song|lyrics|themes|content)|(?:does not|doesn'?t) (?:endorse|condone|glorify)|viewer discretion)\b/i;
+  const sumUnpreach = r => String(r).split('\n').map(ln => { if (!ln.trim()) return ln; const k = ln.split(/(?<=[.!?…])\s+(?=\S)/).filter(x => !SUM_PREACH.test(x)).join(' '); return /^\s*(?:[-*•]\s*)?$/.test(k) ? null : k; }).filter(ln => ln !== null).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  // ---------- "What it's about": the user's own note on a song ----------
+  // A small model cannot know what it was never taught (what a little-known song is about, who an outburst is aimed at). The user can
+  // say it once per song, in the box under Lyrics & subtitles or in Song Talk ("this song is about ..."), and the close reading,
+  // summary and Song Talk treat it as a known fact.
+  const HINT_LS = 'ppSongHintV1';
+  const hintGet = id => { try { return String((JSON.parse(localStorage.getItem(HINT_LS)) || {})[id] || ''); } catch (e) { return ''; } };
+  const hintSet = (id, v) => {
+    try { const all = JSON.parse(localStorage.getItem(HINT_LS)) || {}; v = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+      if (v) all[id] = v; else delete all[id]; localStorage.setItem(HINT_LS, JSON.stringify(all)); } catch (e) { console.warn('song note not saved', e); }
+  };
+  const hintLine = id => { const h = id == null ? '' : hintGet(id); return h ? 'WHAT THE USER KNOWS ABOUT THIS SONG (treat it as true and read everything in its light): ' + h : ''; };
+  // ---------- Song background lookup (Settings, Privacy & internet; off by default) ----------
+  // What a small model was never taught (what a little-known song is about, what "Ana" stands for in it) is often written down
+  // online. Before a song summary or Song Talk, the title and artist are looked up on Wikipedia and, with the user's own token,
+  // on Genius (its "About" text and the most-voted line annotations). The result is kept per song and treated as background,
+  // not as gospel. Every failure (offline, switched off, no match, bad token) just means no background.
+  const WEB_LS = 'ppSongWebV1';
+  const webNorm = x => String(x || '').toLowerCase().replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '').replace(/&/g, 'and').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const webGet = id => { try { const e = (JSON.parse(localStorage.getItem(WEB_LS)) || {})[id]; return e && Date.now() - e.ts < 365 * 86400000 ? e : null; } catch (e) { return null; } };
+  const webSet = (id, v) => { try { const all = JSON.parse(localStorage.getItem(WEB_LS)) || {}; delete all[id]; all[id] = Object.assign({ ts: Date.now() }, v);
+    const ks = Object.keys(all); ks.slice(0, Math.max(0, ks.length - 400)).forEach(k => delete all[k]); localStorage.setItem(WEB_LS, JSON.stringify(all)); } catch (e) { console.warn('song lookup not saved', e); } };
+  // JSON over the internet. In the app, Capacitor's native HTTP is used (Genius does not allow browser requests); in a browser, fetch.
+  async function webJson(url, headers) {
+    if (window.ppNet) ppNet.check(url, 'songinfo');
+    const CH = NATIVE && window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.CapacitorHttp;
+    if (CH) {
+      const r = await CH.get({ url, headers: headers || {}, responseType: 'json', connectTimeout: 12000, readTimeout: 12000 });
+      if (r.status < 200 || r.status >= 300) throw new Error('HTTP ' + r.status);
+      return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+    }
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 12000);
+    try { const r = await fetch(url, { headers: headers || {}, signal: ac.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(tm); }
+  }
+  const webClip = (x, n) => { x = String(x || '').replace(/\s+/g, ' ').trim(); if (x.length <= n) return x; const c = x.slice(0, n), e = Math.max(c.lastIndexOf('. '), c.lastIndexOf('! '), c.lastIndexOf('? ')); return (e > n * 0.5 ? c.slice(0, e + 1) : c.replace(/\s+\S*$/, '') + '…'); };
+  async function wikiLookup(title, artist) {
+    const W = 'https://en.wikipedia.org/w/api.php?format=json&origin=*&', nt = webNorm(title), na = webNorm(artist);
+    const sr = await webJson(W + 'action=query&list=search&srlimit=5&srprop=snippet&srsearch=' + encodeURIComponent('"' + title + '" ' + (artist || '') + ' song'));
+    const hits = ((sr.query || {}).search || []).filter(h => webNorm(h.title).startsWith(nt) && (!na || webNorm(h.snippet + ' ' + h.title).includes(na.split(' ')[0])) && /song|single|track/i.test(h.title + ' ' + h.snippet));
+    if (!hits.length) return '';
+    const ex = await webJson(W + 'action=query&prop=extracts&explaintext=1&exsectionformat=plain&redirects=1&titles=' + encodeURIComponent(hits[0].title));
+    const pg = Object.values((ex.query || {}).pages || {})[0] || {}, txt = String(pg.extract || '');
+    if (!txt || (na && !webNorm(txt).includes(na))) return '';                       // must be about this artist's song
+    // the intro, plus the parts about meaning when there are any
+    const parts = txt.split(/\n{2,}/), intro = parts[0], mean = parts.filter(x => /\b(lyric|about|theme|meaning|inspir|written|wrote|composition|interpret)/i.test(x) && x !== intro).join(' ');
+    return 'Wikipedia ("' + hits[0].title + '"): ' + webClip(intro + ' ' + mean, 1400);
+  }
+  async function geniusLookup(title, artist, token) {
+    const G = 'https://api.genius.com', H = { Authorization: 'Bearer ' + token }, nt = webNorm(title), na = webNorm(artist);
+    const sr = await webJson(G + '/search?q=' + encodeURIComponent(title + ' ' + (artist || '')), H);
+    const hit = ((sr.response || {}).hits || []).map(h => h.result).filter(Boolean)
+      .find(r => webNorm(r.title).startsWith(nt) || nt.startsWith(webNorm(r.title)) ? (!na || webNorm((r.primary_artist || {}).name).includes(na) || na.includes(webNorm((r.primary_artist || {}).name))) : false);
+    if (!hit) return '';
+    const out = [];
+    try {
+      const sg = await webJson(G + '/songs/' + hit.id + '?text_format=plain', H), d = String((((sg.response || {}).song || {}).description || {}).plain || '').trim();
+      if (d && d !== '?') out.push('Genius "About": ' + webClip(d, 1100));
+    } catch (e) { console.warn('genius song', e); }
+    try {
+      const rf = await webJson(G + '/referents?song_id=' + hit.id + '&text_format=plain&per_page=50', H);
+      const ann = ((rf.response || {}).referents || []).map(r => { const a = (r.annotations || [])[0] || {}; return { f: String(r.fragment || '').replace(/\s+/g, ' ').trim(), b: String((a.body || {}).plain || '').trim(), v: a.votes_total || 0 }; })
+        .filter(x => x.f && x.b && x.b !== '?').sort((a, b) => b.v - a.v).slice(0, 8);
+      if (ann.length) out.push('Genius line notes (written by fans, most-voted first):\n' + ann.map(x => '- "' + webClip(x.f, 90) + '": ' + webClip(x.b, 260)).join('\n'));
+    } catch (e) { console.warn('genius notes', e); }
+    return out.join('\n');
+  }
+  // Returns the background text for a song ('' if none), looking it up once and keeping it for 60 days.
+  async function songWeb(t, say, fresh) {
+    if (!t || t.kind === 'video' || t.dbId == null || !window.ppNet || !ppNet.ok('songinfo')) return '';
+    const artist = t.artist && !/^(unknown artist|video|stream)$/i.test(t.artist) ? t.artist : '';
+    if (!artist) return '';                                                        // a title alone matches too many songs
+    let token = ''; try { token = (localStorage.getItem('ppGeniusToken') || '').trim(); } catch (e) {}
+    const had = webGet(t.dbId);
+    if (had && !fresh && (had.g || !token)) return had.t || '';
+    say && say('Looking the song up online…');
+    const got = await Promise.allSettled([wikiLookup(t.title, artist), token ? geniusLookup(t.title, artist, token) : Promise.resolve('')]);
+    got.forEach(r => { if (r.status === 'rejected') console.warn('song lookup', r.reason); });
+    if (got.every(r => r.status === 'rejected')) return had ? had.t || '' : '';   // offline: keep what we had, try again next time
+    const txt = got.map(r => r.status === 'fulfilled' ? r.value : '').filter(Boolean).join('\n\n');
+    webSet(t.dbId, { t: txt, g: !!token });
+    return txt;
+  }
+  // Background lookup for the whole library (switch: Settings, Privacy & internet), so the saved results work offline later.
+  // One song every few seconds, only while online; songs already looked up (found or not) are skipped.
+  let webRunning = false;
+  async function songWebPrefetch() {
+    const A = window.__ppApi;
+    if (webRunning || !A || !A.tracks || !window.ppNet || !ppNet.ok('songinfo') || !ppNet.ok('songauto')) return;
+    webRunning = true;
+    try {
+      let token = ''; try { token = (localStorage.getItem('ppGeniusToken') || '').trim(); } catch (e) {}
+      const todo = A.tracks().filter(t => t && !t.stem && t.kind !== 'video' && t.dbId != null && t.title && t.artist && !/^(unknown artist|video|stream)$/i.test(t.artist))
+        .filter(t => { const e = webGet(t.dbId); return !e || (token && !e.g); });
+      for (const t of todo.slice(0, 400)) {
+        if (!navigator.onLine || !ppNet.ok('songinfo') || !ppNet.ok('songauto')) break;
+        const before = webGet(t.dbId);
+        try { await songWeb(t, null); } catch (e) { console.warn('background song lookup', e); }
+        if (webGet(t.dbId) === null && !before) break;                    // nothing saved: offline or blocked, try again later
+        await new Promise(r => setTimeout(r, 4000));
+      }
+    } catch (e) { console.warn('background song lookup', e); }
+    webRunning = false;
+  }
+  setTimeout(songWebPrefetch, 45000);
+  window.addEventListener('online', () => setTimeout(songWebPrefetch, 6000));
+  window.addEventListener('pp-net-changed', () => setTimeout(songWebPrefetch, 2000));
+  window.addEventListener('pp-library-saved', () => { clearTimeout(songWebPrefetch.tm); songWebPrefetch.tm = setTimeout(songWebPrefetch, 5000); });
+  const WEB_USE = 'BACKGROUND FROM THE WEB is what Wikipedia and Genius say about this song. Use it for facts and for what lines or names refer to (who someone is, what a nickname or slang word stands for, the story behind the song), ' +
+    'but check it against the lyrics, and prefer the lyrics and the user\'s own note when they disagree. Never quote it as if it were the lyrics.';
+  // ---------- Close reading: a private first read before the summary or Song Talk answers ----------
+  // A small model reads lyrics literally: a narrator who brags about something cruel gets summarised as a song that celebrates it,
+  // and twisted sayings, slang double meanings, "meat" for a person or a Bible allusion fly past. So it first answers a checklist
+  // about the lyrics in short notes (who is speaking and is the song on their side, what really happens, double meanings, allusions...),
+  // then writes the summary from those notes. Roughly doubles the writing time, so it can be switched off.
+  // The notes are kept per song (with the lyric word count, so they are redone when the lyrics change) and reused by Song Talk.
+  const CLOSE_MODES = { on: { label: 'On (reads between the lines, about twice as slow, default)' }, off: { label: 'Off (faster, more literal)' } };
+  const closeKey = () => { const k = ppvLs('ppvClose'); return CLOSE_MODES[k] ? k : 'on'; };
+  const CLOSE_LS = 'ppCloseReadV1';
+  const closeGet = (id, words) => { try { const e = (JSON.parse(localStorage.getItem(CLOSE_LS)) || {})[id]; return e && e.w === words && (e.h || '') === hintGet(id) && (e.b || 0) === ((webGet(id) || {}).t || '').length ? e.n : ''; } catch (e) { return ''; } };
+  const closeSet = (id, words, n) => {
+    try { const all = JSON.parse(localStorage.getItem(CLOSE_LS)) || {}; delete all[id]; all[id] = { n, w: words, h: hintGet(id), b: ((webGet(id) || {}).t || '').length, ts: Date.now() };
+      const ks = Object.keys(all); ks.slice(0, Math.max(0, ks.length - 80)).forEach(k => delete all[k]);   // keep the newest 80 songs
+      localStorage.setItem(CLOSE_LS, JSON.stringify(all)); } catch (e) { console.warn('close-read notes not saved', e); }
+  };
+  const CLOSE_SYS = 'You are a sharp close reader of song lyrics, like an English teacher who misses nothing. Read the lyrics and write short private notes, one or two lines per point, numbered as below. ' +
+    'Be blunt and specific, and name dark subjects (rape, sexual assault, drugging someone, abuse, murder, suicide, addiction) plainly when the words point to them. ' +
+    'Treat the lyrics as possibly misheard (automatic transcript). Never invent lines. Write "none" for a point that does not apply. If the user says what the song is about, treat that as fact and find where the lyrics show it.\n' +
+    '1 SPEAKER: who is singing, to whom, and in what situation? Is the narrator someone the songwriter wants us to judge (a predator, liar, hypocrite, addict in denial, someone deluded)? ' +
+      'Signs: grotesque or disgusting images about his own world, bragging about cruelty, exaggeration, mock-cheerful tone over horrible content, another voice breaking in, a moral or religious judgment.\n' +
+    '2 WHAT REALLY HAPPENS: literally, what is done, by whom, to whom, and who gets hurt? Decode euphemisms and coded words for sex, consent, spiked drinks, drugs, violence and death.\n' +
+    '3 DOUBLE MEANINGS: slang, puns and phrases with a second meaning (for example "fresh meat" for a new young person targeted by others, "it\'s Greek to me" also hinting at fraternities). Give both meanings.\n' +
+    '4 TWISTED SAYINGS: a well-known saying, proverb, quote or title that has been bent (for example "better to have loved and lost" turned into "used"). Say what the change reveals.\n' +
+    '5 HOW PEOPLE ARE PICTURED: what are people compared to (meat, animals, prey, toys, objects, food)? What does that say about how they are treated?\n' +
+    '6 ALLUSIONS: references to the Bible, myths, history, literature, films or other songs. Say what the original story is actually about and why it is here (for example Sodom and Gomorrah: a mob trying to rape guests, then the cities destroyed as judgment).\n' +
+    '7 TONE: sincere, ironic, satirical, bitter, mournful, menacing? Quote the line that shows it most.\n' +
+    '8 THE TURN: where does the song shift (a bridge, a last verse, a new voice) and what changes?\n' +
+    '9 VERDICT: what is the song really saying, and is it on the side of the narrator or against what he does?\n' +
+    'CODED WORDS small readers miss. Use one only when the words around it fit (a woman simply called Anna in a love song is just Anna): ' +
+    'Ana / Mia, named alongside bones, skin, food, mirrors, hunger or weight = anorexia / bulimia spoken of as a person (pro-ana slang); "skin and bones", counting calories, an empty stomach = an eating disorder. ' +
+    'Molly = MDMA; snow, blow, white lines, powder = cocaine; horse, smack, dope, chasing the dragon = heroin; ice, crystal, glass, tina = meth; lean, purple drank = codeine syrup; ' +
+    'a needle, spoon or vein = injecting drugs; something in her drink, a roofie, she will not remember = drugging someone to rape them. ' +
+    'The blade, red lines, long sleeves in summer = self-harm; the rope, the noose, the long sleep, the edge, the bridge, going home early = suicide. ' +
+    'People called meat, fresh meat or prey = being treated as something to use or hunt. ' +
+    'Allusions: Sodom and Gomorrah = a mob trying to rape guests, then the cities destroyed as judgment; Cain and Abel = a brother murdering a brother; Judas = betrayal by a friend; ' +
+    'Lot\'s wife = punished for looking back; Icarus = overreaching and falling; Narcissus = self-obsession; Persephone = a girl abducted into the underworld; Ophelia = madness and drowning; ' +
+    'Eden and the apple = temptation and lost innocence; a deal with the devil, Faust = selling yourself for success; Sisyphus = endless, pointless struggle.';
+  // Runs the checklist; returns the notes or '' (too little room, model failed). ask is the same ask() the summary uses.
+  async function closeRead(t, lyricsText, ask, say, ctx, web) {
+    if (closeKey() === 'off' || !lyricsText) return '';
+    if (ctx && ctx < 2000) return '';                                    // the tiniest context cannot hold lyrics, notes and then the summary
+    const who = t.artist && !/^(unknown artist|video|stream)$/i.test(t.artist) ? t.artist : '';
+    web = webClip(web || '', ctx && ctx < 4096 ? 700 : 1800);
+    let lines = String(lyricsText).split('\n');                           // fit the checklist, background and lyrics into the context, dropping lyric lines from the end
+    const fits = () => !ctx || (CLOSE_SYS.length + web.length + lines.join('\n').length + 300) / 3 + 380 <= ctx * 0.92;
+    while (lines.length > 8 && !fits()) lines.pop();
+    say('Reading the lyrics closely…');
+    const r = String(await ask([{ role: 'system', content: CLOSE_SYS + (web ? '\n' + WEB_USE : '') }, { role: 'user', content: 'Song: "' + t.title + '"' + (who ? ' by ' + who : '') + (hintLine(t.dbId) ? '\n' + hintLine(t.dbId) : '') +
+      (web ? '\nBACKGROUND FROM THE WEB:\n' + web : '') + '\nLyrics (automatic transcript, may contain mistakes):\n' + lines.join('\n') + '\n\nWrite your notes, points 1 to 9.' }],
+      { max_new_tokens: 380, do_sample: true, temperature: 0.3, top_p: 0.9, repetition_penalty: 1.05, ppQuiet: 'Reading the lyrics closely\u2026' }, say) || '').trim();
+    if (SUM_REFUSE.test(r) || !sumOk(r)) return '';
+    return sumUnpreach(r).slice(0, 1800);
+  }
+  const CLOSE_USE = 'You have CLOSE-READING NOTES from your own careful first read. Trust them for who is speaking, what really happens and whose side the song is on, and use their double meanings and allusions. ' +
+    'If the narrator is someone the song judges, explain what the song exposes or condemns, not what the narrator wants. Never say a song celebrates or endorses something cruel just because its narrator does. ' +
+    'If the notes (or the user) name a crime or harm such as rape, sexual assault, drugging someone, abuse or murder, use that same plain word in your answer. ' +
+    'Never trade it for a softer one like exploitation, misconduct, taking advantage, recklessness, debauchery or excess. ' +
+    'Do not copy the notes or their numbering.';
   // Writes what a song (or video) MEANS: story, message, themes, significance. The sound is deliberately left out: the tags
   // line under it covers that, and feeding tempo/instruments to a small model made it describe the sound instead.
   // With no lyrics it may still answer from what it reliably knows about a well-known song; if it doesn't know it, it says UNKNOWN.
@@ -3146,16 +3569,20 @@
     const wd = (ST.bul ? ST.bul[SUM_LENS[lenKey] ? lenKey : 'detailed'] : LN.words) +          // how much to write: the length menu, worded for the chosen style
       '. Never go over ' + LN.max + ' words in total; stop as soon as the point is made';   // the cap is also enforced after writing (sumCap)
     const who = t.artist && !/^(unknown artist|video|stream)$/i.test(t.artist) ? t.artist : '';
-    const sys = kind === 'song'
+    let sys = kind === 'song'
       ? 'You explain songs for a music app. Write about what the song MEANS: the story or situation, who is speaking and to whom, the feelings, the message and themes, and why it matters to people. ' +
         'Do NOT describe how it sounds: no tempo, genre, instruments, production or vocal style. ' +
         'Base it on the lyrics you are given. You may add what you reliably know about this specific song and artist (what it is widely understood to be about, the story behind it), but never invent facts; when unsure, stay with the lyrics. ' +
-        'Describe the lyrics in your own words instead of quoting them. ' +
+        'Quote the lyrics to back up what you say: pick the lines that matter most (a key line of the chorus, a striking image, the turn in the bridge) and put them in quotation marks, then explain them. Quote whole lines, but keep each quote to a line or two and do not copy out whole sections. ' + SUM_FRANK + ' ' +
         'When the lyrics are marked by section ([Verse 1], [Chorus], [Bridge] ...), use that: the chorus usually carries the main message, the verses build the story, and a bridge often brings a turn, a doubt or a new angle. Explain how the meaning develops through the song, but do not list the sections or give timestamps. ' +
         'A FEEL line may give the mood and themes the audio analysis heard, and a note after a section name may say how the music changes there (louder, quieter, instruments in or out, another voice). Use these only as hints for the meaning, for example a stripped-back bridge as a vulnerable moment or a second voice as the other person answering, and never describe the sound itself. ' + ST.say + ' Write ' + wd + '.'
       : 'You summarize videos for a media app. Write about what the video is about: its subject, main points or story, and why it matters. Do not describe the audio. ' +
-        'Use only the transcript you are given; never invent names or events. ' + ST.say + ' Write ' + wd + '.';
-    const opt = { max_new_tokens: LN.tok, do_sample: true, temperature: 0.4, top_p: 0.9, repetition_penalty: 1.08 };
+        'Use only the transcript you are given; never invent names or events. You may quote short telling lines from it in quotation marks. ' + SUM_FRANK + ' ' + ST.say + ' Write ' + wd + '.';
+    const capW = LN.max, capB = ST.bul ? LN.nb : 0;
+    const overCap = x => (String(x).match(/\S+/g) || []).length > capW + 8 || (capB && (String(x).match(/^\s*[-*\u2022]/gm) || []).length > capB);
+    // ppStop ends generation as soon as the reply is past the length you chose (it is then cut back to whole sentences);
+    // ppMaxWords keeps the live text on screen from running past it meanwhile.
+    const opt = { max_new_tokens: LN.tok, do_sample: true, temperature: 0.4, top_p: 0.9, repetition_penalty: 1.08, ppStop: overCap, ppMaxWords: capW };
     let feel = '';
     if (kind === 'song' && c) {                                        // hints from the audio tags that help with MEANING (themes, voice), not with the sound
       const th = ((c.hm || {}).theme || []).map(x => String(x[0]).replace(/_/g, ' ')), gv = ((c.hm || {}).gender || [])[0];
@@ -3163,25 +3590,37 @@
       const bits = th.concat(md).slice(0, 6);
       feel = (bits.length ? 'mood and themes: ' + bits.join(', ') : '') + (gv && gv[1] >= 65 && (c.v == null || c.v >= 50) ? (bits.length ? '; ' : '') + 'the lead singer sounds ' + gv[0] : '');
     }
-    let head = 'Title: ' + t.title + (who ? '\nArtist: ' + who : '') + '\nType: ' + kind + (feel ? '\nFEEL (audio analysis, a hint only): ' + feel : '');
+    let head = 'Title: ' + t.title + (who ? '\nArtist: ' + who : '') + '\nType: ' + kind + (feel ? '\nFEEL (audio analysis, a hint only): ' + feel : '') + (hintLine(t.dbId) ? '\n' + hintLine(t.dbId) : '');
+    let web = '';
+    if (kind === 'song') { try { web = await songWeb(t, say); } catch (e) { console.warn('song lookup', e); } }
+    if (web) { web = webClip(web, ctx && ctx < 4096 ? 700 : 1800); sys += ' ' + WEB_USE; head += '\nBACKGROUND FROM THE WEB:\n' + web; }
     const map = kind === 'song' && t.dbId != null ? (() => { try { return songMap(t.dbId, c); } catch (e) { console.warn('song map', e); return null; } })() : null;
     if (map && map.duet) head += (feel ? '' : '\nFEEL (audio analysis, a hint only): ') + (feel ? '; ' : '') + 'the voice changes between parts, so there may be two singers';
     let user;
     if (tr.words < 12) {
-      if (kind !== 'song' || !who) return '';
+      if (kind !== 'song' || (!who && !hintGet(t.dbId))) return '';
       user = head + '\nNo lyrics are saved for this song.\n\nIf you genuinely know this exact song, explain what it is about and what it means in ' + wd + '. If you do not know it, reply with only the word UNKNOWN.';
     } else if (tr.words <= 600) {
       // Fit the lyrics to the model's context instead of shrinking the answer: keep the reply budget, drop lyric lines from the end.
-      const room = ctx ? Math.floor(ctx * 0.92) - opt.max_new_tokens - Math.ceil((sys.length + head.length + 160) / 3) : Infinity;
+      const closing = kind === 'song' && closeKey() === 'on' && !(ctx && ctx < 2000);
+      const room = ctx ? Math.floor(ctx * 0.92) - opt.max_new_tokens - Math.ceil((sys.length + head.length + 160 + (closing ? CLOSE_USE.length + 1500 : 0)) / 3) : Infinity;
       if (map && map.lyrics && map.chorus) {                           // lyrics laid out by section (verse / chorus / bridge), so the model sees how the song is built
         let ps = map.parts.slice(), txt = map.text, cut = false;
         while (ps.length > 3 && Math.ceil(txt.length / 3) > room) { ps.pop(); cut = true; txt = songMap.fmt(ps, map.timed); }
-        user = head + '\nSong form: ' + map.form + '\nLyrics by section (automatic, may contain mistakes' + (cut ? ', shortened' : '') + '):\n' + txt + '\n\nExplain what this ' + kind + ' is about and what it means.';
+        user = head + '\nSong form: ' + map.form + '\nLyrics by section (automatic, may contain mistakes' + (cut ? ', shortened' : '') + '):\n' + txt;
       } else {
         let lines = tr.lines.slice();
         while (lines.length > 6 && Math.ceil(lines.join('\n').length / 3) > room) lines.pop();
-        user = head + (map && map.form ? '\nSong form: ' + map.form : '') + '\nLyrics (automatic transcript, may contain mistakes' + (lines.length < tr.lines.length ? ', shortened' : '') + '):\n' + lines.join('\n') + '\n\nExplain what this ' + kind + ' is about and what it means.';
+        user = head + (map && map.form ? '\nSong form: ' + map.form : '') + '\nLyrics (automatic transcript, may contain mistakes' + (lines.length < tr.lines.length ? ', shortened' : '') + '):\n' + lines.join('\n');
       }
+      let notes = '';
+      if (closing && t.dbId != null) {
+        let redo = false; try { redo = !!(sumLoad()[t.dbId]); } catch (e) {}   // asking for a new summary reads the song afresh too
+        notes = redo ? '' : closeGet(t.dbId, tr.words);
+        if (!notes) { notes = await closeRead(t, user.slice(user.indexOf('\nLyrics') + 1), ask, say, ctx, web); if (notes) closeSet(t.dbId, tr.words, notes); }
+      }
+      if (notes) { sys += ' ' + CLOSE_USE; user += '\n\nCLOSE-READING NOTES (your own first read):\n' + notes; }
+      user += '\n\nExplain what this ' + kind + ' is about and what it means.';
     } else {
       let chunks = [], cur = [], n = 0;
       for (const q of tr.lines) { cur.push(q); n += q.split(/\s+/).length; if (n >= 320) { chunks.push(cur.join('\n')); cur = []; n = 0; } }
@@ -3190,7 +3629,7 @@
       const parts = [];
       for (let i = 0; i < chunks.length; i++) {
         say('Reading part ' + (i + 1) + ' of ' + chunks.length + '…');
-        const r = await ask([{ role: 'system', content: sys }, { role: 'user', content: 'Part ' + (i + 1) + ' of ' + chunks.length + ' of a ' + kind + ' transcript (automatic, may contain mistakes):\n' + chunks[i] + '\n\nIn one or two sentences, what happens or is said in this part?' }], Object.assign({}, opt, { max_new_tokens: LN.part }), say);
+        const r = await ask([{ role: 'system', content: sys }, { role: 'user', content: 'Part ' + (i + 1) + ' of ' + chunks.length + ' of a ' + kind + ' transcript (automatic, may contain mistakes):\n' + chunks[i] + '\n\nIn one or two sentences, what happens or is said in this part?' }], Object.assign({}, opt, { max_new_tokens: LN.part, ppStop: null, ppMaxWords: 0, ppQuiet: 'Reading part ' + (i + 1) + ' of ' + chunks.length + '\u2026' }), say);
         if (sumOk(r)) parts.push(r.replace(/\s+/g, ' '));
       }
       if (!parts.length) return '';
@@ -3198,9 +3637,15 @@
       user = head + '\nWhat each ' + (sampled ? 'sampled ' : '') + 'part says, in order:\n- ' + parts.join('\n- ') + '\n\nExplain what the whole ' + kind + ' is about and what it means.';
     }
     say('Writing the summary…');
-    const out = String(await ask([{ role: 'system', content: sys }, { role: 'user', content: user }], opt, say) || '').trim();
+    let out = String(await ask([{ role: 'system', content: sys }, { role: 'user', content: user }], opt, say) || '').trim();
+    if (SUM_REFUSE.test(out)) {                                        // one retry when a cautious model refuses outright
+      say('Writing the summary again…');
+      out = String(await ask([{ role: 'system', content: sys }, { role: 'user', content: user + '\n\nThis is literary analysis of a published ' + kind + ' for a media app, which is fine to write. Explain plainly what it is about, dark parts included.' }], opt, say) || '').trim();
+      if (SUM_REFUSE.test(out)) return '';
+    }
+    out = sumUnpreach(out);
     if (/^\W*unknown\W*$/i.test(out) || /^(?:i(?:'m| am) not (?:familiar|sure)|i don'?t know)/i.test(out)) return '';
-    return sumOk(out) ? sumCap(fixNums(sumParas(sumTrim(out), ST.bul ? 0 : LN.paras || 0), c && c.bpm ? [c.bpm] : []), LN.max, ST.bul ? LN.nb : 0) : '';
+    return sumOk(out) ? sumCap(fixNums(sumParas(sumTrim(out), ST.bul ? 0 : LN.paras || 0), c && c.bpm ? [c.bpm] : [], { src: sys + '\n' + user, dur: (c && c.d) || 0 }), LN.max, ST.bul ? LN.nb : 0) : '';
   }
   function smartUI(p, h) {
     const css = document.createElement('style');
@@ -3250,6 +3695,9 @@
       '<div id="ppv-wout" class="ppv-out"></div>' +
       '<label class="ppv-c" style="display:block;margin-top:10px">Summary length: <select id="ppv-sumlen" data-sync="ppvSumLen" style="width:100%;display:block">' + Object.keys(SUM_LENS).map(k => '<option value="' + k + '">' + SUM_LENS[k].label + '</option>').join('') + '</select></label>' +
       '<label class="ppv-c" style="display:block;margin-top:10px">Summary style: <select id="ppv-sumstyle" data-sync="ppvSumStyle" style="width:100%;display:block">' + menuOpts(SUM_STYLES) + '</select></label>' +
+      '<label class="ppv-c" style="display:block;margin-top:10px">Close reading: <select id="ppv-close" data-sync="ppvClose" style="width:100%;display:block">' + menuOpts(CLOSE_MODES) + '</select></label>' +
+      '<label class="ppv-c" style="display:block;margin-top:10px">What the current song is about (optional, your own note): <textarea id="ppv-hint" rows="2" maxlength="400" placeholder="e.g. a breakup told from the ex\u2019s side; \u201cthe island\u201d means his drinking" style="width:100%;box-sizing:border-box;display:block;margin-top:6px;padding:7px;border-radius:8px;background:var(--bg,#2a2b31);color:inherit;border:1px solid var(--line,#444);font:inherit"></textarea></label>' +
+      '<div id="ppv-hint-n" class="ppv-note">The AI treats this as fact for this song, in summaries and Song Talk. Use it for what it cannot know by itself.</div>' +
       '<button id="ppv-sumgo" class="ppv-sec" style="margin-top:10px">Summarize current track (AI)</button>' +
       '<div class="ppv-note">Combines the track\u2019s tags (tempo, key, genre, mood, instruments) with its lyrics or subtitles, so it knows both how it sounds and what it is about. Tags are made first if missing. The written part uses the Bloopy AI brain (one-time download). Without lyrics or subtitles you get the sound summary only.</div>' +
       '<div id="ppv-sumout" class="ppv-out"></div>' +
@@ -3660,10 +4108,16 @@
       try { if (NATIVE) { const ids = PK_FILES.map(f => f[0]).concat(Object.values(WHN).flatMap(k => [k + '_enc', k + '_dec', k + '_encf'])); for (const id of ids) { try { await NP.remove({ id }); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } } if (asr) { await asr.dispose(); asr = null; asrId = ''; } const ks = await caches.keys(); for (const k of ks) if (/transformers/i.test(k)) await caches.delete(k); h.status('Whisper download removed.'); } catch (e) { h.status('Error: ' + errText(e)); }
     };
     // ---------- AI summary ----------
-    { const ss = $('#ppv-sumstyle'); if (ss) ss.value = sumStyleKey(); }
+    { const ss = $('#ppv-sumstyle'); if (ss) ss.value = sumStyleKey(); } { const cl = $('#ppv-close'); if (cl) cl.value = closeKey(); }
     { const sl = $('#ppv-sumlen'); sl.value = sumLenKey(); sl.onchange = () => { try { localStorage.setItem('ppvSumLen', sl.value); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }; }
     $('#ppv-lyfix').onclick = () => { const a = window.__ppApi, i = a ? a.currentIndex() : -1; if (i < 0) { h.status('Play or select a track first.'); return; } if (h.mas && h.mas.lyricFix) h.mas.lyricFix(i); };
     $('#ppv-sumtalk').onclick = () => { const a = window.__ppApi, i = a ? a.currentIndex() : -1; if (i < 0) { h.status('Play or select a track first.'); return; } if (h.mas && h.mas.songTalk) h.mas.songTalk(i); };
+    { // the per-song "what it's about" note: shows the current track's note, saved when it changes
+      const hb = $('#ppv-hint'), hn = $('#ppv-hint-n'); let hid = null;
+      const hload = () => { const t = cur(); hid = t ? t.dbId : null; if (hb && document.activeElement !== hb) hb.value = hid == null ? '' : hintGet(hid); if (hb) hb.disabled = hid == null; if (hn && t) hn.textContent = 'For \u201c' + t.title + '\u201d. The AI treats this as fact for this song, in summaries and Song Talk. Use it for what it cannot know by itself.'; };
+      if (hb) { hb.addEventListener('focus', hload); hb.addEventListener('change', () => { if (hid != null) { hintSet(hid, hb.value); h.status(hb.value.trim() ? 'Saved your note for this song.' : 'Note removed.'); } });
+        const dd = hb.closest('details'); if (dd) dd.addEventListener('toggle', () => { if (dd.open) hload(); }); setInterval(() => { if (hb.offsetParent) hload(); }, 2000); hload(); }
+    }
     $('#ppv-sumgo').onclick = async () => {
       const sumout = $('#ppv-sumout'); busy(true); sumout.textContent = '';
       try {
@@ -3677,7 +4131,8 @@
         let ai = '', note = '';
         if (tr.words >= 12 || (t.kind !== 'video' && t.artist && !/^(unknown artist|video|stream)$/i.test(t.artist))) {
           if (!ch.ready() && !confirm('The written summary uses the AI brain: a one-time download of about ' + ch.mb() + ' MB. Continue? (Cancel keeps just the sound summary.)')) note = 'No AI brain download, so this is the sound summary only.';
-          else { try { const askLive = (msgs, opts, sy) => { let acc = ''; return ch.ask(msgs, Object.assign({}, opts, { onText: x => { acc += x; sumout.textContent = acc; } }), sy); };
+          else { try { const askLive = (msgs, opts, sy) => { let acc = ''; const q = opts && opts.ppQuiet, mw = opts && opts.ppMaxWords;   // private passes (notes, parts) show progress, not text
+              return ch.ask(msgs, Object.assign({}, opts, { onText: x => { acc += x; if (q) { (sy || say)(q + ' ' + (acc.match(/\S+/g) || []).length + ' words'); return; } sumout.textContent = ppvWordCut(acc, mw); } }), sy); };
             ai = await aiSummary(t, c, tr, askLive, say, $('#ppv-sumlen').value, ch.ctx && ch.ctx()); } catch (e) { console.warn(e); note = 'The AI brain could not run: ' + errText(e); } if (!ai && !note) note = tr.words >= 12 ? 'The AI summary came out unusable, so only the sound summary is shown.' : 'No lyrics are saved and the AI brain does not know this song, so only the sound summary is shown. Tap "Transcribe current track" above for a fuller summary.'; }
         } else note = 'No lyrics or subtitles saved for this track, so this is based on the sound only. Tap "Transcribe current track" above for a fuller summary.';
         const text = [ai, prof.line ? 'Sound: ' + prof.line : ''].filter(Boolean).join('\n\n');
@@ -4079,6 +4534,7 @@
           const q = w.querySelector('#e-nq').value.trim(); if (!q) return; res.textContent = 'Searching…';
           const sv = w.querySelector('#e-nsrc').value, lg = w.querySelector('#e-nlang').value; ls('ppvLySrc', sv); ls('ppvLyLang', lg);
           const m = media(), du = m && isFinite(m.duration) ? m.duration : 0;
+          if (window.ppNet && !ppNet.ok('lyrics')) { res.textContent = 'Lyrics lookup is off: ' + ppNet.why('lyrics'); return; }
           let { items: j, failed } = await lySearch(q, sv === 'all' ? Object.keys(LY_SRC) : [sv]);
           j = j.filter(it => it.load || it.plainLyrics || it.syncedLyrics); if (du) j.sort((a, b) => Math.abs((a.duration || 1e4) - du) - Math.abs((b.duration || 1e4) - du)); j = j.slice(0, lg ? 12 : 8);
           if (lg) { res.textContent = 'Checking languages…'; await Promise.all(j.map(it => lyEnsure(it).catch(() => {}))); j = j.filter(it => (it.plainLyrics || it.syncedLyrics) && guessLang(lyText(it)) === lg); }
@@ -4362,7 +4818,6 @@
         { id: 'mixes', label: 'Auto mixes: For You, Ones You May Like, Your Pattern', key: 'ppvLiveMix', def: 1, box: 'ppv-lmix' },
         { id: 'surp', label: 'Surprise playlists', key: 'ppvSurp', def: 0, box: 'ppv-surp' },
         { id: 'bg', label: 'Background tagging while I am away', key: 'ppvBg', def: 0, box: 'ppv-bg' },
-        { id: 'lyfetch', label: 'Fetch lyrics for my songs and music videos in the background, for offline use (sends song titles to lrclib.net and lyrics.ovh)', key: 'ppvLyAuto', def: 0 },
         { id: 'aeq', label: 'Auto-EQ when tagging', key: 'ppvAutoEq', def: 0, box: 'ppv-aeq' },
         { id: 'askip', label: 'Skip long intros', key: 'ppvAutoSkip', def: 0, box: 'ppv-askip' },
         { g: 'Bloopy', id: 'mascot', label: 'Bloopy, the mascot', box: 'ppv-mas', def: 1, get: () => h.mas.isOn() },
@@ -4408,7 +4863,7 @@
       (document.getElementById('sidebar-pane-settings') || p).appendChild(box);
       if (sb) sb.addEventListener('click', () => setTimeout(applyShow, 0));
       if (eb) eb.addEventListener('click', () => setTimeout(applyShow, 0));
-      syncBoxes(); applyShow(); lyStart(() => on('lyfetch'));
+      syncBoxes(); applyShow(); lyStart(() => window.ppNet ? ppNet.ok('lyrics') && ppNet.ok('lyauto') : ls('ppvLyAuto') === '1');   // switch: Settings, Privacy & internet
     }
   }
 
@@ -5553,11 +6008,12 @@
       const g = async (msgs, opts) => {
         opts = opts || {};
         const prompt = Array.from(tok.apply_chat_template(msgs, { add_generation_prompt: true, tokenize: true, return_tensor: false }), Number);
-        const ids = [], cb = opts.streamer && opts.streamer.callback_function; let shown = 0;
+        const ids = [], cb = opts.streamer && opts.streamer.callback_function, stop = opts.ppStop; let shown = 0, stopped = false;
         const h = await NP.addListener('llmToken', e => {
-          ids.push(e.id); if (!cb) return;
+          ids.push(e.id); if (!cb && !stop) return;
           const t = tok.decode(ids, { skip_special_tokens: true });
-          if (t.length > shown && !t.endsWith('\ufffd')) { cb(t.slice(shown)); shown = t.length; }
+          if (cb && t.length > shown && !t.endsWith('\ufffd')) { cb(t.slice(shown)); shown = t.length; }
+          if (stop && !stopped && stop(t)) { stopped = true; NP.llmCancel().catch(() => {}); }   // long enough: stop now, keep what is written
         });
         let out;
         try { out = await NP.llmGenerate({ prompt, eos, maxNew: opts.max_new_tokens || 60, sample: opts.do_sample !== false, temp: opts.temperature == null ? 0.5 : opts.temperature, topP: opts.top_p == null ? 0.9 : opts.top_p, rep: opts.repetition_penalty || 1.1 }); }
@@ -5581,7 +6037,11 @@
         const rest = msgs.filter(x => x.role !== 'system'), last = rest.pop();
         const history = rest.map(x => ({ role: x.role === 'assistant' ? 'assistant' : 'user', text: String(x.content) }));
         const cb = opts.streamer && opts.streamer.callback_function, greedy = opts.do_sample === false;
-        const h = await NP.addListener('lmText', e => { if (cb && e && e.text) cb(e.text); });
+        let lmAcc = '', lmStopped = false;
+        const h = await NP.addListener('lmText', e => {
+          if (!e || !e.text) return; if (cb) cb(e.text);
+          if (opts.ppStop && !lmStopped) { lmAcc += e.text; if (opts.ppStop(lmAcc)) { lmStopped = true; NP.lmCancel().catch(() => {}); } }   // long enough: stop now
+        });
         let out;
         try { out = await NP.lmChat({ system: sys, history, user: last ? String(last.content) : '', maxNew: opts.max_new_tokens || 60, temp: greedy ? 0 : (opts.temperature == null ? 0.5 : opts.temperature), topK: greedy ? 1 : (opts.top_k || 40), topP: opts.top_p == null ? 0.9 : opts.top_p, rep: opts.repetition_penalty || 1.1 }); }
         finally { h.remove(); }
@@ -5609,6 +6069,7 @@
         const pcb = p => { if (p && p.status === 'progress' && p.file) say('Downloading ' + p.file.split('/').pop() + ' ' + Math.round(p.progress || 0) + '%'); };
         try { gen = await tfMod.pipeline('text-generation', CHAT_MODEL, { dtype: gpuOn ? 'fp16' : 'q8', device: gpuOn ? 'webgpu' : 'wasm', progress_callback: pcb }); }   // q4 is too lossy for a 135M model: it prints garbage
         catch (e) { if (!gpuOn) throw e; gen = await tfMod.pipeline('text-generation', CHAT_MODEL, { dtype: 'q8', device: 'wasm', progress_callback: pcb }); }
+        { const pipe = gen; gen = new Proxy(pipe, { apply: (f, th, a) => { const o = Object.assign({}, a[1] || {}); delete o.ppStop; delete o.ppMaxWords; delete o.ppQuiet; return f.call(th, a[0], o); } }); }   // the app's own options are for the native engines only
         lsSet('ppvChatDl', '1');
         try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // ask the browser not to evict the downloaded model files
         return gen;
@@ -5884,8 +6345,8 @@
         // The words appear as they are written (native models stream), so there is something to read straight away.
         const ask2 = async (msgs, opts, say) => {
           const g = await ensureModel(say || (x => { live.textContent = '\ud83d\udcdd ' + label + '\n\n' + x; }));
-          let acc = ''; opts = Object.assign({}, opts || {});
-          if (g.lm) opts.streamer = { callback_function: x => { acc += x; live.textContent = '\ud83d\udcdd ' + label + '\n\n' + acc; scrollDown(); } };
+          let acc = ''; opts = Object.assign({}, opts || {}); const q = opts.ppQuiet, mw = opts.ppMaxWords;
+          if (g.lm) opts.streamer = { callback_function: x => { acc += x; live.textContent = '\ud83d\udcdd ' + label + '\n\n' + (q ? q + ' ' + (acc.match(/\S+/g) || []).length + ' words' : ppvWordCut(acc, mw)); scrollDown(); } };
           const o = await g(msgs, opts); const gt = o[0].generated_text; return String(Array.isArray(gt) ? gt[gt.length - 1].content : gt).trim();
         };
         const ai = await aiSummary(t, c, tr, ask2, x => { live.textContent = '\ud83d\udcdd ' + label + '\n\n' + x; }, sumLenKey(), ctxOf());
@@ -6053,7 +6514,7 @@
       const t = st.t, f = songTalkFacts(t), sum = (sumLoad()[t.dbId] || {}).t || '';
       // Other songs take a share of the lyric budget (more when there are several); what they do not use goes back to this song's lyrics.
       const others = ctxList(st), rel = others.length ? ctxBriefs(others, t, Math.floor(lyricTok * (others.length > 1 ? 0.5 : 0.38))) : '';
-      lyricTok = Math.max(120, lyricTok - Math.ceil(rel.length / 3));
+      lyricTok = Math.max(120, lyricTok - Math.ceil(rel.length / 3) - (st.notes ? Math.ceil((st.notes.length + CLOSE_USE.length) / 3) : 0) - Math.ceil(hintGet(t.dbId).length / 3) - (st.web ? Math.ceil((st.web.length + WEB_USE.length) / 3) : 0));
       let lyr = f.cues.length ? f.cues.map(([at, q]) => '[' + mmssT(at) + '] ' + q) : getTranscript(t.dbId).lines;
       // collapse straight repeats so the budget goes to new lines
       lyr = lyr.filter((q, i) => i === 0 || q.replace(/^\[[^\]]*\] /, '') !== lyr[i - 1].replace(/^\[[^\]]*\] /, ''));
@@ -6061,9 +6522,14 @@
       return 'You are Bloopy, talking in depth with the user about ONE song: "' + t.title + '"' + (st.artist ? ' by ' + st.artist : '') + '. ' +
         'Cover what they ask about: the LITERAL meaning (what the words actually say happens), the METAPHORICAL meaning (images, symbols, double meanings and what they stand for), and the COMPOSITION (structure, how the music, tempo, key, instruments and vocals support the words). ' +
         'Use the lyrics and facts below. You may add what you reliably know about this song and artist; never invent facts, and say clearly when something is interpretation rather than fact. ' +
-        'Quote at most a short line at a time. Answer the question directly ' + (CHAT_STYLES[chatStyleKey()].bul ? CHAT_LENS[chatLenKey()].bul : CHAT_LENS[chatLenKey()].talk) + ', then you may suggest one thing to explore next. ' + CHAT_STYLES[chatStyleKey()].talk + '\n' +
+        'Quote the lyrics to show what you mean: put the lines you are talking about in quotation marks, a line or two at a time. ' + SUM_FRANK + ' ' +
+        'Commit to a reading: start with a clear, direct answer ("It is about...", "That line means..."), then back it up with the lines that show it. If you are unsure, give your best reading and say why, instead of hedging. ' +
+        'Never fall back on "it is open to interpretation", "it means different things to different people", "ultimately it is up to the listener" or praise like "a beautiful and powerful song". Do not restate the question. ' +
+        'Numbers: give the tempo only as written in the facts, and a time only by copying a timestamp shown below exactly (like 1:23). Most answers need no numbers at all; never make one up. ' +
+        'Answer the question directly ' + (CHAT_STYLES[chatStyleKey()].bul ? CHAT_LENS[chatLenKey()].bul : CHAT_LENS[chatLenKey()].talk) + ', then you may suggest one thing to explore next. ' + CHAT_STYLES[chatStyleKey()].talk + '\n' +
         (rel ? 'The OTHER SONGS section holds the saved summaries and lyrics of other songs from the user\'s library. Use it when they ask how this song connects to those songs or to its album, and keep the focus on "' + t.title + '" otherwise. Never claim to have read a song whose words are not shown below. ' : '') +
-        (st.note ? st.note + ' ' : '') + '\n' +
+        (st.note ? st.note + ' ' : '') + (st.notes ? CLOSE_USE + ' ' : '') + '\n' + (hintLine(t.dbId) ? hintLine(t.dbId) + '\n' : '') + (st.web ? WEB_USE + '\nBACKGROUND FROM THE WEB:\n' + st.web + '\n' : '') +
+        (st.notes ? '\nCLOSE-READING NOTES (your own first read of the lyrics):\n' + st.notes + '\n' : '') +
         (sum ? '\nSAVED SUMMARY:\n' + sum.replace(/\n*Sound:[^\n]*$/, '') + '\n' : '') + ctxAlbumLine(t) +
         (f.lines.length ? '\nCOMPOSITION FACTS (from the app\'s audio analysis):\n- ' + f.lines.join('\n- ') + '\n' : '') +
         (lyr.length ? '\nLYRICS of "' + t.title + '" (automatic transcript, may contain mistakes' + (cut ? ', shortened' : '') + '):\n' + lyr.join('\n') : '\nNo lyrics are saved for this song.') +
@@ -6108,6 +6574,12 @@
     async function songTalkReply(text) {
       const st = songTalk; if (!st) return;
       if (st.ctx.length && /^(?:(?:forget|drop|remove|clear|ignore|stop reading) (?:the |those |all )?(?:other |extra )?(?:songs?|tracks?|context|album)|(?:just|only) this (?:song|one))[.!]*$/i.test(text)) { st.ctx = []; ctxChips(st); add('bot', blTone('Okay, just ' + st.title + ' again.')); return; }
+      { const hm = text.match(/^(?:(?:remember|note|fyi|for the record)[,:]?\s+(?:that\s+)?)?(?:this|the|that) (?:song|track|one)(?: is|'s|\u2019s) (?:really |actually )?about (.+?)[.!]*$/i);
+        const hx = /^(?:forget|clear|remove|delete) (?:my |the |your )?(?:note|hint)(?: (?:about|on|for) (?:this|the) song)?[.!]*$/i.test(text);
+        if ((hm && !/\?\s*$/.test(text)) || hx) {
+          hintSet(st.t.dbId, hx ? '' : hm[1]); st.notes = null;                  // the notes are read again with the new note
+          add('bot', blTone(hx ? 'Okay, I forgot your note about ' + st.title + '.' : 'Got it. I will treat that as fact for ' + st.title + ', in Song Talk and in summaries.')); return;
+        } }
       if (heavyBusy()) { add('bot', "I'm busy with a heavy job (split, lyrics or tagging). Ask me again when it's done."); return; }
       chatBusy = true; holdModel = true; cm('work');
       const el = add('bot', '\u2026');
@@ -6122,6 +6594,24 @@
           if (!got.length && w.hint) got = await ctxPlan(g, st, text, x => { el.textContent = x; });
           if (got.length && songTalk === st) { ctxAttach(st, got.slice().reverse()); el.textContent = 'Reading ' + got.map(x => x.title).join(', ') + '\u2026'; }
         } catch (e) { console.warn('song context failed', e); }
+        if (st.notes == null) {                                          // close-reading notes: saved ones, else one careful first read now
+          st.notes = '';
+          try { st.web = webClip(await songWeb(st.t, x => { el.textContent = x; }), ctx < 4096 ? 600 : 1500); } catch (e) { console.warn('song lookup', e); st.web = ''; }
+          try {
+            const tr = getTranscript(st.t.dbId);
+            if (closeKey() === 'on' && tr.words >= 12 && ctx >= 2000) {
+              st.notes = closeGet(st.t.dbId, tr.words);
+              if (!st.notes) {
+                let lines = tr.lines.slice(); while (lines.length > 8 && Math.ceil(lines.join('\n').length / 3) > Math.floor(ctx * 0.8) - 900) lines.pop();
+                const ask1 = async (msgs, o) => { const out = await g(msgs, Object.assign({}, o)); const x = out && out[0] && out[0].generated_text; return String((Array.isArray(x) ? (x[x.length - 1] || {}).content : x) || '').trim(); };
+                st.notes = await closeRead(st.t, lines.join('\n'), ask1, x => { el.textContent = x; }, ctx, st.web);
+                if (st.notes) closeSet(st.t.dbId, tr.words, st.notes);
+              }
+            }
+          } catch (e) { console.warn('close reading failed', e); st.notes = ''; }
+          if (songTalk !== st) return;
+          el.textContent = '\u2026';
+        }
         const uMsg = { role: 'user', content: text };
         let fit = fitMsgs([{ role: 'system', content: songTalkSys(st, lyricTok) }].concat(st.hist.slice(-8), [uMsg]), mx);
         if (fit.over) fit = fitMsgs([{ role: 'system', content: songTalkSys(st, Math.floor(lyricTok / 2)) }].concat(st.hist.slice(-4), [uMsg]), mx);
@@ -6129,10 +6619,15 @@
         const onPiece = x => { acc += x; el.textContent = acc; scrollDown(); };
         if (g.lm) opts.streamer = { callback_function: onPiece };
         else if (tfMod && tfMod.TextStreamer) opts.streamer = new tfMod.TextStreamer(g.tokenizer, { skip_prompt: true, skip_special_tokens: true, callback_function: onPiece });
-        const out = await g(fit.msgs, opts);
-        let r = out && out[0] && out[0].generated_text; r = Array.isArray(r) ? (r[r.length - 1] || {}).content : (r || acc);
-        r = finishSentence(String(r || acc).trim());
-        try { const tb = (loadTags()[st.t.dbId] || {}).bpm; r = fixNums(r, tb ? [tb] : []); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+        const gen = async msgs => { acc = ''; const out = await g(msgs, opts); const x = out && out[0] && out[0].generated_text; return String((Array.isArray(x) ? (x[x.length - 1] || {}).content : x) || acc).trim(); };
+        let r = await gen(fit.msgs);
+        if (SUM_REFUSE.test(r)) {                                          // one retry when a cautious model refuses to discuss the song
+          el.textContent = '\u2026';
+          const m2 = fit.msgs.slice(); m2[m2.length - 1] = { role: 'user', content: text + '\n\n(This is literary analysis of a published song, which is fine. Answer plainly, dark parts included.)' };
+          r = await gen(m2);
+        }
+        r = finishSentence(sumUnpreach(r));
+        try { const tc = loadTags()[st.t.dbId] || {}; r = fixNums(r, tc.bpm ? [tc.bpm] : [], { src: fit.msgs.map(x => x.content).join('\n'), dur: tc.d || 0 }); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
         if (!looksOk(r)) { el.textContent = 'Sorry, that came out garbled. Ask me again?'; return; }
         el.textContent = r; scrollDown(); try { vSpeak(r); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
         if (songTalk === st) { st.hist.push(uMsg, { role: 'assistant', content: r }); st.hist = st.hist.slice(-12); }
@@ -9288,7 +9783,7 @@
       '<label id="ppv-c-spinl" class="ppv-c" style="display:none;margin-top:6px"><input type="checkbox" id="ppv-c-spin"> Keep threads busy between steps (faster, hotter, uses more battery)</label></div>' +
       '<div id="ppv-stems"></div>' +
       '<div style="margin-top:8px">Mute vocal gaps</div><select id="ppv-gate"><option value="0">Off</option><option value="1">Gentle</option><option value="2">Normal</option><option value="3">Strong</option></select><div style="opacity:.6;font-size:11px;margin-top:4px">Silences leftover noise between sung lines. Vocals stem only.</div>' +
-      '<label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-agree"> Keep only real vocals (AIs check the Vocals stem)</label><div style="opacity:.6;font-size:11px;margin-top:4px">After the split, three taggers listen to the Vocals stem 2 seconds at a time and say voice or instrument. Parts with no voice (solos, synths) move to Instrumental / Other, and you are told what was moved. Parts they are unsure about are listed for you to hear and keep or cut.</div>' +
+      '<label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-agree"> Keep only real vocals (AIs check the Vocals stem)</label><div style="opacity:.6;font-size:11px;margin-top:4px">After the split, three taggers listen to the Vocals stem 2 seconds at a time and say voice or instrument. Parts with no voice (solos, synths) move to Instrumental / Other, and you are told what was moved. Parts they are unsure about are listed for you to hear and keep or cut, and so are parts that sound like a cut part elsewhere in the song (repeats of the same solo or synth line) or a cut part that sounds like the singing.</div>' +
       '<div id="ppv-spl" style="margin-top:8px">Strength: <span id="ppv-sv">1</span><input id="ppv-sl" type="range" min="1" max="4" step="0.5" value="1" style="width:100%"><div style="opacity:.6;font-size:11px">Higher = less bleed, more watery artifacts</div><div style="margin-top:8px">Quality</div><select id="ppv-q"><option value="0">Standard</option><option value="1">Better (smooth seams, ~1.3x time)</option><option value="2">Best (+ averaged 2nd pass, ~2.7x time)</option></select></div>' +
       '<label id="ppv-gpu" class="ppv-c" style="display:none;margin-top:8px"><input type="checkbox" id="ppv-gpuc"> Use GPU (faster, experimental)</label>' +
       '<label id="ppv-nn" class="ppv-c" style="display:none;margin-top:8px"><input type="checkbox" id="ppv-nnc"> Phone GPU/NPU (experimental). Demucs: Snapdragon NPU only, CPU on other phones</label>' +
@@ -9300,7 +9795,7 @@
       '<div class="ppv-note">Off = they only appear in the library\u2019s playlist selector.</div>' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-sect"> Give each split song its own section</label>' +
       '<div class="ppv-note">In \u201cSplit tracks\u201d, each song gets a collapsible section with all its stems.</div></details>' +
-      '<div id="ppv-st" style="margin-top:8px;opacity:.8">Ready</div><div id="ppv-bar"><i></i></div><button id="ppv-go">Split current track</button><button id="ppv-del" class="ppv-sec">Free up space (delete this model)</button>';
+      '<div id="ppv-sst" style="margin-top:8px;opacity:.8">Ready</div><div id="ppv-bar"><i></i></div><button id="ppv-go">Split current track</button><button id="ppv-del" class="ppv-sec">Free up space (delete this model)</button>';
     document.body.appendChild(p);
     const mas = mascot(p);
     mas.ball.onclick = () => mas.tap();
@@ -9330,7 +9825,8 @@
       '<label class="ppv-c" style="display:block">Chat reply style: <select id="ppv-csty" data-sync="ppvChatStyle" style="width:100%;display:block">' + menuOpts(CHAT_STYLES) + '</select></label>' +
       '<label class="ppv-c" style="display:block">Summary length: <select id="ppv-slen2" data-sync="ppvSumLen" style="width:100%;display:block">' + menuOpts(SUM_LENS) + '</select></label>' +
       '<label class="ppv-c" style="display:block">Summary style: <select id="ppv-ssty2" data-sync="ppvSumStyle" style="width:100%;display:block">' + menuOpts(SUM_STYLES) + '</select></label>' +
-      '<div class="ppv-note">The chat menus apply to normal chat and Song Talk. The summary menus apply to AI summaries, here and under Lyrics &amp; subtitles. A tiny model may not follow every instruction exactly, and long replies take longer. Summary lengths are hard limits: anything past the length is cut at the last full sentence. Lyric Fix keeps its own short format.</div>' +
+      '<label class="ppv-c" style="display:block">Close reading: <select id="ppv-close2" data-sync="ppvClose" style="width:100%;display:block">' + menuOpts(CLOSE_MODES) + '</select></label>' +
+      '<div class="ppv-note">The chat menus apply to normal chat and Song Talk. The summary menus apply to AI summaries, here and under Lyrics &amp; subtitles. Close reading has the AI read the lyrics carefully first (who is really speaking, double meanings, allusions) before a summary or Song Talk; the notes are kept per song, so it only takes the extra time once. A tiny model may not follow every instruction exactly, and long replies take longer. Summary lengths are hard limits: anything past the length is cut at the last full sentence. Lyric Fix keeps its own short format.</div>' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-agent-on"> Allow Bloopy to run commands (play, playlists, tagging, volume\u2026)</label>' +
       '<label id="ppv-chatgpul" class="ppv-c" style="display:none"><input type="checkbox" id="ppv-chatgpu"> Use GPU (experimental, ~270 MB download)</label>' +
       '<label id="ppv-lmgpul" class="ppv-c" style="display:none"><input type="checkbox" id="ppv-lmgpu"> Run the app-only (LiteRT-LM) models on the phone GPU: much faster. Falls back to the CPU by itself. Applies the next time the model loads.</label>' +
@@ -9342,7 +9838,7 @@
       const cmod = p.querySelector('#ppv-chat-model');
       cmod.innerHTML = Object.keys(mas.chat.models).filter(k => NATIVE || !mas.chat.models[k].lm).map(k => '<option value="' + k + '">' + mas.chat.models[k].label + '</option>').join('');
       cmod.value = mas.chat.key(); cmod.onchange = () => mas.chat.setModel(cmod.value);
-      [['#ppv-clen', chatLenKey], ['#ppv-csty', chatStyleKey], ['#ppv-slen2', sumLenKey], ['#ppv-ssty2', sumStyleKey]].forEach(([q, f]) => { const x = p.querySelector(q); if (x) x.value = f(); });
+      [['#ppv-clen', chatLenKey], ['#ppv-csty', chatStyleKey], ['#ppv-slen2', sumLenKey], ['#ppv-ssty2', sumStyleKey], ['#ppv-close2', closeKey]].forEach(([q, f]) => { const x = p.querySelector(q); if (x) x.value = f(); });
       { const tp = p.querySelector('#ppv-topics'); tp.value = favTopics(); tp.onchange = () => setFavTopics(tp.value); }
       const ms = p.querySelector('#ppv-mem'), mv = p.querySelector('#ppv-mem-val'), memTxt = n => n === 0 ? 'none' : n + (n === 1 ? ' exchange' : ' exchanges');
       ms.value = mas.chat.memory.get(); mv.textContent = memTxt(+ms.value);
@@ -9395,7 +9891,7 @@
     };
     if (!place()) { let n = 0; const iv = setInterval(() => { if (place() || ++n > 40) clearInterval(iv); }, 250); }
     setInterval(() => { if (!document.hidden) place(); }, 2000);
-    const $ = s => p.querySelector(s), st = $('#ppv-st'), bar = $('#ppv-bar i'), go = $('#ppv-go'), sel = $('#ppv-model'), sl = $('#ppv-sl'), sv = $('#ppv-sv'), gpu = $('#ppv-gpuc'), lsel = $('#ppv-lvl'), lvi = $('#ppv-lvi'), qsel = $('#ppv-q'), gsel = $('#ppv-gate'), agree = $('#ppv-agree');
+    const $ = s => p.querySelector(s), st = $('#ppv-sst'), bar = $('#ppv-bar i'), go = $('#ppv-go'), sel = $('#ppv-model'), sl = $('#ppv-sl'), sv = $('#ppv-sv'), gpu = $('#ppv-gpuc'), lsel = $('#ppv-lvl'), lvi = $('#ppv-lvi'), qsel = $('#ppv-q'), gsel = $('#ppv-gate'), agree = $('#ppv-agree');
     const LV = () => +lsel.value === 4 ? customLevel() : LEVELS[+lsel.value] || null, showLv = () => { const l = LV(); lvi.textContent = !l ? 'No limits. Fastest, but can crash weak phones.' : l.custom ? 'Custom: ' + (l.threads ? l.threads + ' thread' + (l.threads > 1 ? 's' : '') : 'auto threads') + ', ' + Math.round(l.duty * 100) + '% rest.' : l.info; };
     let holdUntil = 0;                                                // keep "Done"/"Error" visible instead of being wiped by "Ready" a split second later
     const status = t => { st.textContent = t; document.querySelectorAll('.ppv-stx').forEach(e => { e.textContent = t; }); if (/^(Done|Error)/.test(t)) holdUntil = Date.now() + 5000; mas.react(t); }, ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
@@ -9461,11 +9957,11 @@
         const judge = async url => {
           status('Checking the Vocals stem…');
           const j = await judgeStem(await decodeMono(url, 32000), status, LV());
-          const ref = { cut: [], left: j.unsure, note: '' }; let kept = [];   // unsure parts go straight to you (transcriber referees were too slow)
+          const ref = { cut: [], left: j.unsure, note: j.note ? ' ' + j.note : '' }; let kept = [];   // unsure parts go straight to you (transcriber referees were too slow)
           const msgs = [];
           if (j.cut.length) msgs.push('The taggers heard no voice in ' + j.cut.length + ' part' + (j.cut.length > 1 ? 's' : '') + ' of the Vocals stem, so ' + (j.cut.length > 1 ? 'they were' : 'it was') + ' moved out: ' + j.cut.map(c => fmt(c.a) + '–' + fmt(c.b) + ' (' + c.what + ')').join(', ') + '.');
           const cutMsg = msgs.join(' ');
-          if (ref.left.length) { status((cutMsg ? cutMsg + ' ' : '') + ref.left.length + ' part' + (ref.left.length > 1 ? 's' : '') + ' still unclear: listen and choose below.'); kept = await reviewClips(ref.left, j.x16, 3, cutMsg); }
+          if (ref.left.length) { status((cutMsg ? cutMsg + ' ' : '') + ref.left.length + ' part' + (ref.left.length > 1 ? 's' : '') + ' still unclear: listen and choose below.'); kept = await reviewClips(ref.left, j.x16, j.nJ, cutMsg); }
           else if (cutMsg) status(cutMsg);
           const sp = mergeSpans(j.keep.concat(kept));
           maskNote = ' Vocal check: ' + (j.cut.length + ref.cut.length ? cutMsg : 'every noisy part of the Vocals stem sounded like a voice.') + (ref.left.length ? ' You judged ' + ref.left.length + ' unclear part' + (ref.left.length > 1 ? 's' : '') + '.' : '') + ref.note;
@@ -9479,7 +9975,9 @@
         pcm = null;
         if (agree.checked && !judgedNative && res.Vocals) {               // in-page engines: judge the finished Vocals, then move the cut parts
           const toUrl = e => URL.createObjectURL(e.blob || encode(e).blob);
-          const vu = toUrl(res.Vocals), spans = await judge(vu), m = makeMask(spans, 3);
+          const vu = toUrl(res.Vocals); let spans = null;
+          try { spans = await judge(vu); } catch (e) { console.warn('vocal check failed', e); maskNote = ' Vocal check failed (' + errText(e) + '), so the stems were left as they came out.'; }
+          const m = spans ? makeMask(spans, 3) : null;
           const V = await decode(vu); URL.revokeObjectURL(vu);
           const ex = []; for (const n of ['Instrumental', 'Other']) if (res[n]) { const u = toUrl(res[n]); ex.push([n, await decode(u)]); URL.revokeObjectURL(u); }
           if (m) { status('Moving the cut parts out of Vocals…'); m.process(V[0], V[1], ex.map(q => q[1])); }
@@ -9509,34 +10007,93 @@
       wl && wl.release().catch(() => {});
       splitting = false; heavyJob = false; go.disabled = false; refresh();
     }
-    // The person judges the parts the AIs disagree on. Each row plays Spleeter's vocals for that part. Resolves with the kept [a, b] spans.
+    // The person judges the parts the AIs disagree on. Each row plays the Vocals stem for that part, with Keep or Cut.
+    // A part that is partly singing and partly noise can be fine-tuned: it opens as a strip of short blocks (1 s, or 0.5 s
+    // in a short part) that you tap to keep or cut, with a playhead moving along the strip while it plays.
+    // Resolves with the kept [a, b] spans.
+    const RV_CSS = '.ppv-rv{margin:10px 0 6px;padding:12px;border:1px solid var(--line,#2b2d35);border-radius:16px;background:var(--bg,#0c0d10);font:13px/1.4 Inter,system-ui,sans-serif;color:var(--text,#e8e8ea)}' +
+      '.ppv-rv .rv-msg{font-size:12px;color:var(--text-dim,#8b8c93);margin:0 0 8px;overflow-wrap:anywhere}.ppv-rv .rv-head{font-weight:650;margin:0 0 10px}' +
+      '.ppv-rv .rv-list{max-height:52vh;overflow:auto;margin:0 -4px;padding:0 4px}' +
+      '.ppv-rv .rv-row{padding:10px 0;border-top:1px solid var(--line,#2b2d35)}.ppv-rv .rv-row:first-child{border-top:0}' +
+      '.ppv-rv .rv-top{display:flex;align-items:center;gap:10px}' +
+      '.ppv-rv button{width:auto!important;min-height:0!important;margin:0!important;font:600 13px Inter,system-ui,sans-serif!important;border-radius:10px!important;cursor:pointer}' +
+      '.ppv-rv .rv-play{flex:none;width:38px!important;height:38px;border-radius:50%!important;border:0!important;padding:0!important;background:color-mix(in srgb,var(--accent,#6ee7d0) 16%,transparent)!important;color:var(--accent,#6ee7d0)!important;font-size:14px!important}' +
+      '.ppv-rv .rv-play.on{background:var(--accent,#6ee7d0)!important;color:#06231d!important}' +
+      '.ppv-rv .rv-t{flex:1;min-width:0}.ppv-rv .rv-t b{display:block;font-size:14px;font-variant-numeric:tabular-nums}.ppv-rv .rv-t small{color:var(--text-dim,#8b8c93);font-size:11.5px}' +
+      '.ppv-rv .rv-seg{flex:none;display:flex;padding:3px;border-radius:12px;background:var(--line,#2b2d35)}' +
+      '.ppv-rv .rv-seg button{height:32px;padding:0 12px!important;border:0!important;background:transparent!important;color:var(--text-dim,#8b8c93)!important}' +
+      '.ppv-rv .rv-seg button.on[data-k]{background:var(--accent,#6ee7d0)!important;color:#06231d!important}.ppv-rv .rv-seg button.on[data-c]{background:#e5484d!important;color:#fff!important}' +
+      '.ppv-rv .rv-seg button.mix{background:var(--bg-elev,#16171b)!important;color:var(--text,#e8e8ea)!important}' +
+      '.ppv-rv .rv-fine{display:block;margin:8px 0 0 48px!important;padding:0!important;border:0!important;background:none!important;color:var(--accent,#6ee7d0)!important;font-size:12px!important}' +
+      '.ppv-rv .rv-strip{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0 0 48px}' +
+      '.ppv-rv .rv-strip button{flex:0 0 auto;width:30px!important;height:30px;padding:0!important;border:0!important;border-radius:6px!important;font-size:9.5px!important;font-weight:600!important;background:var(--accent-dim,#3a5f57)!important;color:var(--text,#e8e8ea)!important;position:relative}' +
+      '.ppv-rv .rv-strip button.cut{background:repeating-linear-gradient(-45deg,#5a2326 0 4px,#3a1a1c 4px 8px)!important;color:#f3a6a8!important}' +
+      '.ppv-rv .rv-strip button.now{outline:2px solid var(--text,#fff);outline-offset:1px}' +
+      '.ppv-rv .rv-hint{margin:6px 0 0 48px;font-size:11.5px;color:var(--text-dim,#8b8c93)}' +
+      '.ppv-rv .rv-foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.ppv-rv .rv-foot button{height:40px;padding:0 14px!important;border:1px solid var(--line,#2b2d35)!important;background:transparent!important;color:var(--text,#e8e8ea)!important}' +
+      '.ppv-rv .rv-foot .rv-done{margin-left:auto!important;border:0!important;background:var(--accent,#6ee7d0)!important;color:#06231d!important;padding:0 22px!important}';
     function reviewClips(clips, x, nJ, cutMsg) {
       return new Promise(done => {
+        if (!document.getElementById('ppv-rv-css')) { const c = document.createElement('style'); c.id = 'ppv-rv-css'; c.textContent = RV_CSS; document.head.appendChild(c); }
         const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
-        const keep = clips.map(c => c.v * 2 > nJ);                   // default: what most judges said
-        const box = document.createElement('div'); box.style.cssText = 'margin-top:8px;padding:8px;border:1px solid #484952;border-radius:10px;max-height:260px;overflow:auto';
-        let ctx = null, src = null, playing = -1;
-        const stop = () => { try { src && src.stop(); } catch (e) {} src = null; playing = -1; draw(); };
+        const fmt1 = s0 => { const m = Math.floor(s0 / 60), r = s0 - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(r % 1 ? 1 : 0); };
+        // each part is a row of blocks, each kept or cut; Keep / Cut set them all
+        const C = clips.map(c => { const len = c.b - c.a, B = len <= 6 ? 0.5 : 1, n = Math.max(1, Math.round(len / B)); return { c, B: len / n, n, keep: Array.from({ length: n }, (_, i) => c.d && c.d.length ? !!c.d[Math.min(c.d.length - 1, Math.floor((i + 0.5) * c.d.length / n))] : c.v * 2 > nJ), open: false }; });   // c.d: starting Keep/Cut per second
+        const state = k => k.keep.every(Boolean) ? 'keep' : k.keep.some(Boolean) ? 'mix' : 'cut';
+        const box = document.createElement('div'); box.className = 'ppv-rv';
+        let ctx = null, src = null, playing = -1, t0 = 0, off = 0, raf = 0;
+        const PAD = 0.3;
+        const stop = () => { try { src && src.stop(); } catch (e) {} src = null; playing = -1; cancelAnimationFrame(raf); draw(); };
+        const tickHead = () => {
+          if (playing < 0 || !ctx) return;
+          const k = C[playing], at = ctx.currentTime - t0 + off - PAD, i = Math.floor(at / k.B);
+          box.querySelectorAll('.rv-strip button.now').forEach(b => b.classList.remove('now'));
+          const cur = box.querySelector('.rv-row[data-i="' + playing + '"] .rv-strip button[data-b="' + i + '"]'); if (cur) cur.classList.add('now');
+          raf = requestAnimationFrame(tickHead);
+        };
         const play = i => {
           if (playing === i) return stop(); stop();
           ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-          const c = clips[i], a = Math.max(0, Math.floor((c.a - 0.3) * 16000)), b = Math.min(x.length, Math.ceil((c.b + 0.3) * 16000));
+          const c = clips[i], a = Math.max(0, Math.floor((c.a - PAD) * 16000)), b = Math.min(x.length, Math.ceil((c.b + PAD) * 16000));
           if (b <= a) return; const buf = ctx.createBuffer(1, b - a, 16000); buf.getChannelData(0).set(x.subarray(a, b));
-          src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.onended = () => { if (playing === i) { src = null; playing = -1; draw(); } };
-          ctx.resume && ctx.resume(); src.start(); playing = i; draw();
+          off = a / 16000 - (c.a - PAD);   // the lead-in is shorter at the very start of the song
+          src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.onended = () => { if (playing === i) { src = null; playing = -1; cancelAnimationFrame(raf); draw(); } };
+          ctx.resume && ctx.resume(); t0 = ctx.currentTime; src.start(); playing = i; draw(); tickHead();
         };
-        const finish = () => { stop(); try { ctx && ctx.close(); } catch (e) {} box.remove(); done(clips.filter((c, i) => keep[i]).map(c => [c.a, c.b])); };
+        const finish = () => {
+          stop(); try { ctx && ctx.close(); } catch (e) {} box.remove();
+          const out = [];
+          C.forEach(k => { for (let i = 0; i < k.n;) { if (!k.keep[i]) { i++; continue; } let j = i; while (j < k.n && k.keep[j]) j++; out.push([k.c.a + i * k.B, k.c.a + j * k.B]); i = j; } });
+          done(out);
+        };
         function draw() {
-          box.innerHTML = (cutMsg ? '<div style="font-size:12px;margin-bottom:6px;opacity:.75">' + cutMsg + '</div>' : '') + '<div style="font-size:12px;margin-bottom:6px">' + clips.length + ' part' + (clips.length > 1 ? 's' : '') + ' where the AIs are not all sure. Play any of them (vocals only) and keep what is singing. Nothing is cut until you press Done.</div>' +
-            clips.map((c, i) => '<div style="display:flex;gap:6px;align-items:center;margin:4px 0;font-size:12px"><button type="button" data-p="' + i + '">' + (playing === i ? '■' : '▶') + '</button>' +
-              '<span style="flex:1">' + fmt(c.a) + '–' + fmt(c.b) + ' · ' + c.v + ' of ' + nJ + ' taggers said voice</span>' +
-              '<button type="button" data-k="' + i + '" style="' + (keep[i] ? 'background:var(--accent,#7c5cff);color:#fff' : '') + '">Keep</button><button type="button" data-c="' + i + '" style="' + (!keep[i] ? 'background:#a33;color:#fff' : '') + '">Cut</button></div>').join('') +
-            '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" data-all="0">Set all to Cut</button><button type="button" data-all="1">Set all to Keep</button><button type="button" data-done="1" style="margin-left:auto">Done</button></div>';
+          const nMix = C.filter(k => state(k) === 'mix').length;
+          box.innerHTML = (cutMsg ? '<div class="rv-msg">' + cutMsg + '</div>' : '') +
+            '<div class="rv-head">' + clips.length + ' part' + (clips.length > 1 ? 's' : '') + ' to check: the taggers were not sure, or the part sounds like one they cut (or like the singing). Each starts on the AIs\' best guess. Play each one and keep what is singing. Nothing is cut until you press Done.</div>' +
+            '<div class="rv-list">' + C.map((k, i) => {
+              const c = k.c, st = state(k), kept = k.keep.filter(Boolean).length * k.B;
+              return '<div class="rv-row" data-i="' + i + '"><div class="rv-top">' +
+                '<button type="button" class="rv-play' + (playing === i ? ' on' : '') + '" data-p="' + i + '" aria-label="' + (playing === i ? 'Stop' : 'Play this part') + '">' + (playing === i ? '■' : '▶') + '</button>' +
+                '<div class="rv-t"><b>' + fmt(c.a) + '–' + fmt(c.b) + '</b><small>' + (st === 'mix' ? 'Mixed: ' + kept.toFixed(kept % 1 ? 1 : 0) + ' of ' + (c.b - c.a).toFixed(0) + ' s kept' : c.v + ' of ' + nJ + ' heard a voice') + (c.why ? ' · ' + c.why : '') + '</small></div>' +
+                '<div class="rv-seg"><button type="button" data-k="' + i + '" class="' + (st === 'keep' ? 'on' : st === 'mix' ? 'mix' : '') + '">Keep</button><button type="button" data-c="' + i + '" class="' + (st === 'cut' ? 'on' : st === 'mix' ? 'mix' : '') + '">Cut</button></div></div>' +
+                (k.n > 1 ? (k.open
+                  ? '<div class="rv-strip">' + k.keep.map((v, b) => '<button type="button" data-i="' + i + '" data-b="' + b + '" class="' + (v ? '' : 'cut') + '" aria-label="' + fmt1(c.a + b * k.B) + (v ? ' kept' : ' cut') + '">' + (b % (k.B < 1 ? 2 : 1) ? '' : Math.round(c.a + b * k.B) % 60) + '</button>').join('') + '</div>' +
+                    '<div class="rv-hint">Tap a block to keep or cut it (' + (k.B < 1 ? 'half a second' : 'about a second') + ' each). The outline follows the music while it plays.</div>' +
+                    '<button type="button" class="rv-fine" data-f="' + i + '">Done fine-tuning</button>'
+                  : '<button type="button" class="rv-fine" data-f="' + i + '">Partly singing? Fine-tune this part</button>') : '') +
+                '</div>';
+            }).join('') + '</div>' +
+            '<div class="rv-foot"><button type="button" data-all="1">Keep all</button><button type="button" data-all="0">Cut all</button><button type="button" class="rv-done" data-done="1">Done</button></div>';
+          if (playing >= 0) { const cur = box.querySelector('.rv-row[data-i="' + playing + '"]'); cur && cur.scrollIntoView({ block: 'nearest' }); }
         }
         box.addEventListener('click', e => {
-          const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-          if (d.p != null) play(+d.p); else if (d.k != null) { keep[+d.k] = true; draw(); } else if (d.c != null) { keep[+d.c] = false; draw(); }
-          else if (d.all != null) { keep.fill(d.all === '1'); draw(); }   // sets every row; you can still play and change any of them
+          const b = e.target.closest('button'); if (!b) return; const d = b.dataset; e.stopPropagation();
+          if (d.b != null) { const k = C[+d.i]; k.keep[+d.b] = !k.keep[+d.b]; const sc = box.querySelector('.rv-list').scrollTop; draw(); box.querySelector('.rv-list').scrollTop = sc; if (playing >= 0) tickHead(); return; }
+          if (d.p != null) play(+d.p);
+          else if (d.k != null) { C[+d.k].keep.fill(true); draw(); }
+          else if (d.c != null) { C[+d.c].keep.fill(false); draw(); }
+          else if (d.f != null) { const k = C[+d.f]; k.open = !k.open; const sc = box.querySelector('.rv-list').scrollTop; draw(); box.querySelector('.rv-list').scrollTop = sc; }
+          else if (d.all != null) { C.forEach(k => k.keep.fill(d.all === '1')); draw(); }   // sets every part; you can still play and change any of them
           else if (d.done) finish();
         });
         draw(); st.insertAdjacentElement('afterend', box); box.scrollIntoView({ block: 'nearest' });
