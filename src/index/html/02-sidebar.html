@@ -241,6 +241,20 @@
           </label>
         </div>
       </div>
+      <div class="settings-section" id="thumbs-section">
+        <div class="settings-section-label">Thumbnails</div>
+        <div class="settings-row-sub" style="margin:-4px 0 8px;">The shape and size of song and video pictures on Home, in lists, widgets, the mini player and the queue.</div>
+        <div class="memc-mode-row" id="thumb-shape-seg">
+          <button type="button" class="memc-mode-btn" data-th="auto" title="Each picture keeps its own shape">Auto</button>
+          <button type="button" class="memc-mode-btn" data-th="square">Square</button>
+          <button type="button" class="memc-mode-btn" data-th="wide" title="16:9">Wide</button>
+          <button type="button" class="memc-mode-btn" data-th="round">Round</button>
+        </div>
+        <div id="thumb-size-row" style="margin-top:12px;">
+          <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--text);margin-bottom:4px;"><span>Thumbnail size</span><span id="thumb-size-value" style="color:var(--text-dim)">100%</span></div>
+          <input type="range" id="thumb-size-slider" min="60" max="160" step="5" value="100" aria-label="Thumbnail size" style="width:100%">
+        </div>
+      </div>
       <div class="settings-section" id="pp-refined-section">
         <div class="settings-row">
           <div class="settings-row-text">

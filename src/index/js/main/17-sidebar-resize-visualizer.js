@@ -146,9 +146,30 @@
   let vizStyle = 'bars', hapticBass = 0, vizPres = 'ring';
   try { const v = localStorage.getItem('ppVizStyle'); if (VIZ_STYLES.includes(v)) vizStyle = v; } catch(e){}
   try { const v = localStorage.getItem('ppVizPres'); if (VIZ_PRES.includes(v)) vizPres = v; } catch(e){}
+  // Square and Bars below show the whole picture in its own shape: a wide video frame gets a wide box, a tall poster a
+  // tall one, album art a square. vizArtW / vizArtH are the box's size as a share of the cover area (the canvas reads them).
+  let vizArtW = 0.72, vizArtH = 0.72;
+  function vizFitArt(){
+    const ring = document.getElementById('art-ring'), img = document.getElementById('art-img');
+    if (!ring) return;
+    if (vizPres === 'ring'){ ring.style.inset = ''; ring.style.borderRadius = ''; return; }
+    const shown = img && img.style.display !== 'none' && img.naturalWidth > 0 && img.naturalHeight > 0;
+    const A = shown ? img.naturalWidth / img.naturalHeight : 1;
+    const M = vizPres === 'square' ? 0.72 : 0.74;                 // the largest the picture may be, as a share of the box
+    const w = A >= 1 ? M : M * A, h = A >= 1 ? M / A : M;
+    vizArtW = w; vizArtH = h;
+    const pc = v => (v * 100).toFixed(3) + '%';
+    if (vizPres === 'square') ring.style.inset = pc((1 - h) / 2) + ' ' + pc((1 - w) / 2);
+    else ring.style.inset = pc(Math.max(0, 0.74 - h)) + ' ' + pc((1 - w) / 2) + ' 26% ' + pc((1 - w) / 2);   // sits right on top of the bars
+    const px = (vizWrap.clientWidth || 300) * Math.min(w, h) * 0.06;
+    ring.style.borderRadius = px.toFixed(1) + 'px';
+  }
+  { const img = document.getElementById('art-img'); if (img) img.addEventListener('load', vizFitArt); }
+  addEventListener('resize', () => vizFitArt());
   function vizApplyPres(){
     vizWrap.classList.toggle('pres-square', vizPres === 'square');
     vizWrap.classList.toggle('pres-below', vizPres === 'below');
+    vizFitArt();
     vizWrap.classList.toggle('viz-off', vizStyle === 'off');
     const note = document.getElementById('viz-pres-note');
     if (note) note.style.display = vizPres !== 'ring' && !['bars', 'blocks', 'off'].includes(vizStyle) ? '' : 'none';
@@ -454,39 +475,68 @@
   // The cover box is the canvas shrunk by 1.2 (see #viz); the cover's place in it matches the CSS for .pres-*.
   function vizDrawFlat(w, h, S, rgb, pulse, blocks){
     const [cr, cg, cb] = rgb, B = S / 1.2, cx = w / 2, cy = h / 2;
+    { const img = document.getElementById('art-img'), key = img ? img.currentSrc + '|' + img.style.display + '|' + img.naturalWidth + 'x' + img.naturalHeight : ''; if (key !== vizDrawFlat.key){ vizDrawFlat.key = key; vizFitArt(); } }   // a new picture, or none
     const col = (lv, a) => { const wh = lv * lv * 0.55; return `rgba(${Math.round(cr + (255 - cr) * wh)},${Math.round(cg + (255 - cg) * wh)},${Math.round(cb + (255 - cb) * wh)},${a.toFixed(3)})`; };
     const rr = (x, y, ww, hh, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, ww, hh, r); else ctx.rect(x, y, ww, hh); };
     const SEGS = 10;
     if (vizPres === 'square'){
-      const a = B * 0.36 * (1 + pulse * 0.05);                 // half the cover's side (inset 14%), thumping with it
-      const maxLen = S * 0.48 - a, spacing = 4 * a / VIZ_BANDS, barW = Math.max(2, spacing * 0.42), segStep = maxLen / SEGS;
-      if (vizWave > 0){                                         // a square thrown off by a kick
-        const d = maxLen * (0.15 + 0.85 * vizWave);
-        ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.34 * (1 - vizWave)).toFixed(3)})`; ctx.lineWidth = S * 0.006 * (1 - vizWave) + 1;
-        rr(cx - a - d, cy - a - d, 2 * (a + d), 2 * (a + d), a * 0.12 + d); ctx.stroke();
-      }
-      for (let pass = 0; pass < 2; pass++){                     // 0: soft glow behind, 1: the sharp bars
-        ctx.setLineDash(pass && blocks ? [segStep * 0.68, segStep * 0.32] : []);
-        for (let k = 0; k < VIZ_BANDS; k++){
-          const lv = vizLevel[k];
-          if (!pass && lv < 0.3) continue;
-          const len = blocks ? Math.max(1, Math.round(lv * SEGS)) * segStep - segStep * 0.32 : S * 0.006 + lv * maxLen;
-          const s = (k + 0.5) * spacing; let x, y, nx = 0, ny = 0;
-          if (s < a){ x = s; y = -a; ny = -1; } else if (s < 3 * a){ x = a; y = s - 2 * a; nx = 1; } else { x = 4 * a - s; y = a; ny = 1; }
-          ctx.strokeStyle = pass ? col(lv, 0.35 + lv * 0.65) : `rgba(${cr},${cg},${cb},${((lv - 0.3) * 0.3).toFixed(3)})`;
-          ctx.lineWidth = pass ? (k < VIZ_BASS ? barW * (1.35 - 0.35 * k / VIZ_BASS) : barW) : spacing * 0.95;
-          const L = pass ? len : len * 1.15, g = S * 0.008;           // g: a little gap from the cover
-          ctx.beginPath();
-          for (let side = -1; side <= 1; side += 2){
-            const px = cx + x * side, py = cy + y, dx = nx * side, dy = ny;
-            ctx.moveTo(px + dx * g, py + dy * g); ctx.lineTo(px + dx * (g + L), py + dy * (g + L));
+      // The outline of the picture: its own shape (see vizFitArt), with rounded corners. The bars stand evenly all the way
+      // round it, fanning out at the corners, and slowly travel round it (a kick gives them a push). Bass sits where the
+      // two mirrored halves meet. No bar runs past the canvas, so nothing goes off the screen.
+      const ax = B * vizArtW / 2 * (1 + pulse * 0.05), ay = B * vizArtH / 2 * (1 + pulse * 0.05);
+      // the bars follow a rounder path than the cover's own corners, so they fan out evenly round each corner
+      const rcov = Math.min(ax, ay) * 0.12, rc = Math.min(ax, ay) * 0.34, sx = ax - rc, sy = ay - rc, q = Math.PI * rc / 2;
+      const segs = [2 * sx, q, 2 * sy, q, 2 * sx, q, 2 * sy, q], P = 4 * (sx + sy) + 4 * q;
+      // a point on the outline, s along it from the top-left end of the top edge (clockwise): position and outward normal
+      const at = s0 => {
+        let s = ((s0 % P) + P) % P;
+        for (let i = 0; i < 8; i++){
+          if (s <= segs[i] || i === 7){
+            const f = segs[i] ? s / segs[i] : 0;
+            switch (i){
+              case 0: return [-sx + s, -ay, 0, -1];
+              case 2: return [ax, -sy + s, 1, 0];
+              case 4: return [sx - s, ay, 0, 1];
+              case 6: return [-ax, sy - s, -1, 0];
+              default: {                                           // corner arcs
+                const c = [[sx, -sy, -Math.PI / 2], [sx, sy, 0], [-sx, sy, Math.PI / 2], [-sx, -sy, Math.PI]][(i - 1) / 2];
+                const t = c[2] + f * Math.PI / 2, nx = Math.cos(t), ny = Math.sin(t);
+                return [c[0] + nx * rc, c[1] + ny * rc, nx, ny];
+              }
+            }
           }
-          ctx.stroke();
+          s -= segs[i];
+        }
+      };
+      const now = performance.now(), dts = Math.min(0.1, (now - (vizDrawFlat.t || now)) / 1000); vizDrawFlat.t = now;
+      vizDrawFlat.v = (vizDrawFlat.v || 0) * Math.exp(-dts * 1.5) + (vizWave > 0 && vizWave < 0.05 ? 0.25 : 0);   // a kick's push, fading
+      vizDrawFlat.ph = ((vizDrawFlat.ph || 0) + dts * (0.012 + vizDrawFlat.v)) % 1;                              // laps per second
+      const N = VIZ_BANDS * 2, gap = P / N, bw = Math.max(2, gap * 0.46), L0 = S * 0.17, lim = S * 0.47, g = S * 0.01, bSeg = L0 / SEGS;
+      const top0 = sx;                                           // the top centre, measured along the outline
+      if (vizWave > 0){                                         // the outline thrown off by a kick
+        const d = L0 * (0.15 + 0.85 * vizWave);
+        ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.34 * (1 - vizWave)).toFixed(3)})`; ctx.lineWidth = S * 0.006 * (1 - vizWave) + 1;
+        rr(cx - ax - d, cy - ay - d, 2 * (ax + d), 2 * (ay + d), rcov + d); ctx.stroke();
+      }
+      ctx.lineCap = blocks ? 'butt' : 'round';
+      for (let pass = 0; pass < 2; pass++){                     // 0: soft glow behind, 1: the sharp bars
+        ctx.setLineDash(pass && blocks ? [bSeg * 0.68, bSeg * 0.32] : []);
+        for (let i = 0; i < N; i++){
+          const k = i < VIZ_BANDS ? i : N - 1 - i, lv = vizLevel[k];   // mirrored: bass meets bass, treble meets treble
+          if (!pass && lv < 0.3) continue;
+          const [px, py, nx, ny] = at(top0 + (i + 0.5) * gap + vizDrawFlat.ph * P);
+          let len = blocks ? Math.max(1, Math.round(lv * SEGS)) * bSeg - bSeg * 0.32 : S * 0.006 + lv * L0;
+          // keep the whole bar on the canvas
+          const room = Math.min(nx ? (lim - Math.abs(px)) / Math.abs(nx) : 1e9, ny ? (lim - Math.abs(py)) / Math.abs(ny) : 1e9) - g - bw;
+          len = Math.max(0, Math.min(len, room));
+          ctx.strokeStyle = pass ? col(lv, 0.35 + lv * 0.65) : `rgba(${cr},${cg},${cb},${((lv - 0.3) * 0.22).toFixed(3)})`;
+          ctx.lineWidth = pass ? (k < VIZ_BASS ? bw * (1.3 - 0.3 * k / VIZ_BASS) : bw) : bw * 2.4;
+          ctx.beginPath(); ctx.moveTo(cx + px + nx * g, cy + py + ny * g); ctx.lineTo(cx + px + nx * (g + len), cy + py + ny * (g + len)); ctx.stroke();
         }
       }
-      ctx.setLineDash([]);
+      ctx.lineCap = 'butt'; ctx.setLineDash([]);
       ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.1 + pulse * 0.5).toFixed(3)})`; ctx.lineWidth = 1 + pulse * S * 0.004;
-      rr(cx - a - S * 0.003, cy - a - S * 0.003, 2 * a + S * 0.006, 2 * a + S * 0.006, a * 0.12); ctx.stroke();
+      rr(cx - ax - S * 0.003, cy - ay - S * 0.003, 2 * ax + S * 0.006, 2 * ay + S * 0.006, rcov); ctx.stroke();
       return;
     }
     // below: the cover sits in the top 74% of the box; the bars stand on a line near the box's bottom edge,
