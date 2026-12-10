@@ -209,7 +209,7 @@
           if (!t) break;
           const lv = h.LV(); if (!lv && !bgCache) bgCache = {}; const tb0 = performance.now();
           setBg('Background: tagging ' + t.title + ' (' + list.filter(x => !tg[x.dbId] && !bgFailed.has(x.dbId)).length + ' left)\u2026');
-          try { const r = await tagTrack(t.url, () => {}, lv, { deep: deep.checked, cache: lv ? null : bgCache, rest: 0.3 }); if (!r.emb && !r.genre) throw new Error('nothing detected'); await persistTags(t.dbId, r, aeq.checked); }
+          try { const r = await tagTrack(t.url, () => {}, lv, { deep: deep.checked, cache: lv ? null : bgCache, rest: 0.1 }); if (!r.emb && !r.genre) throw new Error('nothing detected'); await persistTags(t.dbId, r, aeq.checked); }
           catch (e) { console.warn('background tag failed', t.title, e); bgFailed.add(t.dbId); }
           try { refreshCount(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
           await tick(); await ease(performance.now() - tb0, 0.3, 'bg');   // background work is deliberately gentle
