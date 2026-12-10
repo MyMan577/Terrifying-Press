@@ -234,7 +234,8 @@
     const INSTN = { acousticguitar: 'acoustic guitar', electricguitar: 'electric guitar', classicalguitar: 'classical guitar', acousticbassguitar: 'acoustic bass', electricpiano: 'electric piano', drummachine: 'drum machine', pipeorgan: 'pipe organ', doublebass: 'double bass' };
     if (c.mu != null && c.mu < 30) { const q = 'Mostly speech or non-musical sound (' + c.mu + '% music).'; return { line: q, hint: q }; }
     const bpm = c.bpm, tempo = !bpm ? '' : bpm < 70 ? 'slow' : bpm < 100 ? 'mid-tempo' : bpm < 128 ? 'upbeat' : 'fast';
-    const genres = ((c.st && c.st.length ? c.st : c.gn) || []).slice(0, 2).map(v => nm(v[0]));
+    const jg = ((c.hm || {}).jgenre || []).map(v => String(v[0]));   // Jamendo's everyday genre names read better than Discogs' fine styles
+    const genres = jg.length ? jg.slice(0, 2) : ((c.st && c.st.length ? c.st : c.gn) || []).slice(0, 2).map(v => nm(v[0]));
     const feel = Object.entries(c.hd || {}).filter(e => e[1] >= 50 && ['happy', 'sad', 'relaxed', 'aggressive', 'party', 'danceable'].includes(e[0])).sort((u, v) => v[1] - u[1]).slice(0, 3).map(e => e[0]);
     const moods = feel.length ? feel : (c.md || []).slice(0, 2).map(v => nm(v[0]));
     const inst = (c.in || []).filter(v => v[0] !== 'voice').slice(0, 3).map(v => INSTN[v[0]] || v[0]);
@@ -243,6 +244,7 @@
     const tail = [bpm ? 'about ' + bpm + ' BPM' : '', c.key ? 'key of ' + c.key : '', voc].filter(Boolean);
     let line = head + (tail.length ? ', ' + tail.join(', ') : '') + '.';
     if (moods.length) line += ' Feels ' + andJoin(moods) + '.';
+    if (c.hd && Object.keys(c.hd).length){ const w = avWords(c); line += ' ' + w.aw.charAt(0).toUpperCase() + w.aw.slice(1) + (w.vw ? ' and ' + w.vw : '') + ' (energy ' + w.a + '/100, brightness ' + w.v + '/100).'; }
     if (inst.length) line += ' Instruments heard: ' + inst.join(', ') + '.';
     { const ss = structSentence(c); if (ss) line += ' ' + ss; }
     return { line, hint: line };

@@ -71,6 +71,23 @@
     const gn = (c.gn || [])[0]; if (gn && AS_EQ[gn[0]]) return AS_EQ[gn[0]];
     return null;
   }
+  // Arousal (calm 0 .. intense 100) and valence (dark 0 .. bright 100), from the mood heads, tempo, key and tone the
+  // tagger already gives. One number each, so a song sits somewhere on two scales instead of in one box.
+  function avOf(c) {
+    const h = c.hd || {}, g = (k, d) => h[k] != null ? h[k] : d, cl = x => Math.max(0, Math.min(100, Math.round(x)));
+    let a = 50 + ((g('party', 50) - 50) * 0.9 + (g('aggressive', 40) - 40) * 0.8 + (g('danceable', 50) - 50) * 0.5 - (g('relaxed', 50) - 50) * 0.9) / 3.1 * 1.05;
+    if (c.bpm) a += Math.max(-12, Math.min(12, (c.bpm - 110) / 4));
+    let v = 50 + (g('happy', 50) - g('sad', 50)) * 0.4;
+    if (c.key) v += /minor/i.test(c.key) ? -6 : 6;
+    const tn = ((c.hm || {}).tone || [])[0]; if (tn && tn[1] >= 60) v += tn[0] === 'bright' ? 5 : -5;
+    return { a: cl(a), v: cl(v) };
+  }
+  function avWords(c) {
+    const { a, v } = avOf(c);
+    const aw = a < 30 ? 'calm' : a < 45 ? 'laid-back' : a < 60 ? 'steady' : a < 75 ? 'energetic' : 'intense';
+    const vw = v < 30 ? 'dark' : v < 45 ? 'moody' : v < 60 ? '' : v < 75 ? 'warm' : 'bright';
+    return { a, v, aw, vw };
+  }
   function vibes(c) {
     const h = c.hd || {}, md = {}, gn = {}; (c.md || []).forEach(x => md[x[0]] = x[1]); (c.gn || []).forEach(x => gn[x[0]] = x[1]);
     const g = (o, k) => o[k] || 0, ins = (c.in || []).map(x => x[0]), bpm = c.bpm || 0;

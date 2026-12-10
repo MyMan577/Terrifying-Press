@@ -300,6 +300,7 @@
   // (class names); two-class ones fall back to the names below.
   const EXTRA_HEADS = [
     ['theme', 'mtg_jamendo_moodtheme', 'Mood/theme', 'multi', 'theme', null],
+    ['jgenre', 'mtg_jamendo_genre', 'Genre (Jamendo)', 'multi', 'theme', null],   // 87 genres in everyday names
     ['gender', 'gender', 'Voice', 'class', 'gender', ['female', 'male']],
     ['tone', 'nsynth_bright_dark', 'Tone', 'class', 'timbre', ['bright', 'dark']],
     ['approachable', 'approachability_2c', 'Approachable', 'binary', 'feel', ['not_approachable', 'approachable']],
