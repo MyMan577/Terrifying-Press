@@ -201,6 +201,13 @@ AI on your phone: the models
     Licence: MIT
     https://github.com/fschmid56/EfficientAT
 
+* Beat This! (small0)
+    By: Francesco Foscarin, Jan Schlüter and Gerhard Widmer (Institute of Computational Perception, JKU Linz)
+    Why: Finds the beats and downbeats in a song, for its tempo, time signature and how steady the beat is.
+    Converted to ONNX for the app (fixed 30-second window).
+    Licence: MIT
+    https://github.com/CPJKU/beat_this
+
 * all-MiniLM-L6-v2
     By: The sentence-transformers project (Nils Reimers and others), on MiniLM by Microsoft
     Why: Understands song descriptions and requests: similar songs, smart playlists, the assistant.

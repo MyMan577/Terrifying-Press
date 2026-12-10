@@ -21,6 +21,8 @@
     if (r.voice != null) c.v = Math.round(r.voice * 100);
     if (r.music != null) c.mu = Math.round(r.music * 100);
     if (r.bpm) c.bpm = r.bpm;
+    if (r.meter) c.mt = r.meter;
+    if (r.beatSteady != null) c.bs = r.beatSteady;
     if (r.key) { c.key = r.key; c.ck = r.camelot; }
     if (r.shifts && r.shifts.length) { c.sh = r.shifts; c.shs = r.shiftSpan; }
     { const cs = compactStruct(r); if (cs) Object.assign(c, cs); }

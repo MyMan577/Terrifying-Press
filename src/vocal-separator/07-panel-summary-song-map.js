@@ -234,7 +234,8 @@
     const INSTN = { acousticguitar: 'acoustic guitar', electricguitar: 'electric guitar', classicalguitar: 'classical guitar', acousticbassguitar: 'acoustic bass', electricpiano: 'electric piano', drummachine: 'drum machine', pipeorgan: 'pipe organ', doublebass: 'double bass' };
     if (c.mu != null && c.mu < 30) { const q = 'Mostly speech or non-musical sound (' + c.mu + '% music).'; return { line: q, hint: q }; }
     const bpm = c.bpm, tempo = !bpm ? '' : bpm < 70 ? 'slow' : bpm < 100 ? 'mid-tempo' : bpm < 128 ? 'upbeat' : 'fast';
-    const jg = ((c.hm || {}).jgenre || []).map(v => String(v[0]));   // Jamendo's everyday genre names read better than Discogs' fine styles
+    const JGN = { acidjazz: 'acid jazz', alternativerock: 'alternative rock', bluesrock: 'blues rock', bossanova: 'bossa nova', classicrock: 'classic rock', darkambient: 'dark ambient', deephouse: 'deep house', drumnbass: "drum 'n' bass", easylistening: 'easy listening', electropop: 'electropop', hardrock: 'hard rock', hiphop: 'hip-hop', instrumentalpop: 'instrumental pop', instrumentalrock: 'instrumental rock', jazzfusion: 'jazz fusion', newage: 'new age', newwave: 'new wave', popfolk: 'pop folk', poprock: 'pop rock', postrock: 'post-rock', punkrock: 'punk rock', rnb: 'R&B', rocknroll: "rock 'n' roll", singersongwriter: 'singer-songwriter', synthpop: 'synth-pop', triphop: 'trip-hop', worldfusion: 'world fusion', edm: 'EDM', idm: 'IDM' };
+    const jg = ((c.hm || {}).jgenre || []).map(v => JGN[v[0]] || String(v[0]));   // Jamendo's everyday genre names read better than Discogs' fine styles
     const genres = jg.length ? jg.slice(0, 2) : ((c.st && c.st.length ? c.st : c.gn) || []).slice(0, 2).map(v => nm(v[0]));
     const feel = Object.entries(c.hd || {}).filter(e => e[1] >= 50 && ['happy', 'sad', 'relaxed', 'aggressive', 'party', 'danceable'].includes(e[0])).sort((u, v) => v[1] - u[1]).slice(0, 3).map(e => e[0]);
     const moods = feel.length ? feel : (c.md || []).slice(0, 2).map(v => nm(v[0]));
@@ -243,6 +244,8 @@
     let head = [tempo, genres.join(' / '), kind === 'video' ? 'video soundtrack' : 'track'].filter(Boolean).join(' '); head = head.charAt(0).toUpperCase() + head.slice(1);
     const tail = [bpm ? 'about ' + bpm + ' BPM' : '', c.key ? 'key of ' + c.key : '', voc].filter(Boolean);
     let line = head + (tail.length ? ', ' + tail.join(', ') : '') + '.';
+    { const mt = c.mt && c.mt !== 4 ? 'In ' + c.mt + '/4 time' : '', st = c.bs == null ? '' : c.bs >= 85 ? 'a tight, steady beat' : c.bs < 45 ? 'a loose, human beat' : '';
+      if (mt || st) line += ' ' + (mt && st ? mt + ', with ' + st : mt || st.charAt(0).toUpperCase() + st.slice(1)) + '.'; }
     if (moods.length) line += ' Feels ' + andJoin(moods) + '.';
     if (c.hd && Object.keys(c.hd).length){ const w = avWords(c); line += ' ' + w.aw.charAt(0).toUpperCase() + w.aw.slice(1) + (w.vw ? ' and ' + w.vw : '') + ' (energy ' + w.a + '/100, brightness ' + w.v + '/100).'; }
     if (inst.length) line += ' Instruments heard: ' + inst.join(', ') + '.';
