@@ -366,6 +366,123 @@
     }
     return words.sort((a, b) => a.s - b.s);
   }
+  // ---------- Clean mode: a copy of the song with the singing muted on each swear word ----------
+  // Whisper times every sung word (on the vocals, split out first or reused). Each swear word becomes a short span. The copy
+  // is the song minus its Vocals stem inside those spans only, so the beat and the music never drop out: only the voice
+  // goes quiet for a moment (or is played backwards, radio-style, or bleeped). Outside the spans it is the original, untouched.
+  // Saved as the split track "<title> (Clean)"; with Clean mode on, the player plays it instead of the song (see ppPlayAs).
+  const CL_STRONG = [
+    /^(mother|mutha|motha|mo)?f+u+c*k+/, /^f+(c|k)k?(in|ing|ed|er|ers|s)?$/, /^ph+u+c?k/, /^effing$/,
+    /^(bull|horse|dip|ape|chicken|holy)?sh+i+t/, /^shitt/, /^sh[i!1]t(s|ty|ted|ting|head|hole|less|bag)?$/,
+    /^(son\s?of\s?a\s?)?b+i+t+c+h/, /^biatch/, /^cunts?$/, /^twats?$/,
+    /^(ass|asses|asshole|assholes|asshat|arse|arsehole|arseholes|jackass|dumbass|badass|smartass|fatass|kickass|azz)$/,
+    /^dick(s|head|heads|hole)?$/, /^cock(s|sucker|suckers|sucking)?$/, /^pussy$/, /^pussies$/,
+    /^nigg(a|as|az|ah|er|ers|uh)$/, /^niggaz$/, /^fag(s|got|gots)?$/, /^whores?$/, /^sluts?$/, /^hoes?$/, /^bastards?$/,
+    /^wank(er|ers|ing)?$/, /^bollocks$/, /^tits?$/, /^titties$/, /^jizz$/, /^cum(ming|shot)?$/, /^retard(s|ed)?$/
+  ];
+  const CL_MILD = [/^(god)?damn(ed|it)?$/, /^goddamn/, /^hell$/, /^crap(py)?$/, /^piss(ed|ing)?$/, /^bloody$/, /^screw(ed)?$/, /^sucks?$/];
+  const clNorm = w => String(w || '').toLowerCase().replace(/[‘’'`]/g, '').replace(/[^a-z*!1\s-]/g, '').replace(/-/g, '').trim();
+  // extra words typed by the person: "word" matches it exactly, "word*" anything that starts with it
+  const clExtra = s => String(s || '').split(/[,\n]/).map(x => clNorm(x).replace(/\s+/g, '')).filter(Boolean).map(x => /\*$/.test(x) ? new RegExp('^' + x.slice(0, -1).replace(/[^a-z0-9]/g, '')) : new RegExp('^' + x.replace(/[^a-z0-9]/g, '') + 's?$'));
+  function clIsSwear(word, o) {
+    const w = clNorm(word).replace(/\s+/g, ''); if (!w) return false;
+    if (/^[a-z!1]+\*+[a-z*]*$/.test(w)) return true;                // Whisper sometimes writes them censored already: f***, s**t
+    const v = w.replace(/[!1]/g, 'i').replace(/\*/g, '');
+    if (/^(shiitake|shitake|scunthorpe|cocktail|cockpit|cockroach|peacock|hancock|dickens|assume|assess|class|bass|grass|glass|pass|mass)/.test(v)) return false;
+    return CL_STRONG.some(r => r.test(v)) || (o.mild && CL_MILD.some(r => r.test(v))) || (o.extra || []).some(r => r.test(v));
+  }
+  // Whisper may split one sung word into pieces ("mother" "fucker"): neighbours that touch are also tried joined.
+  function clSpans(words, o) {
+    const sp = [], hit = [];
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i]; if (clIsSwear(w.text, o)) { hit.push(w); continue; }
+      const n = words[i + 1];
+      if (n && n.s - w.e < 0.12 && clIsSwear(String(w.text) + String(n.text), o)) { hit.push({ s: w.s, e: n.e, text: String(w.text) + String(n.text) }); i++; }
+    }
+    for (const w of hit) { const e = Math.max(w.e, w.s + 0.22); sp.push([Math.max(0, w.s - 0.08), e + 0.12, w]); }
+    sp.sort((a, b) => a[0] - b[0]);
+    const out = [];
+    for (const q of sp) { const l = out[out.length - 1]; if (l && q[0] <= l[1] + 0.15) { l[1] = Math.max(l[1], q[1]); l[2].push(q[2]); } else out.push([q[0], q[1], [q[2]]]); }
+    return out;
+  }
+  const clStars = w => { const x = String(w || '').trim(); return x.length <= 1 ? x : x[0] + '*'.repeat(Math.min(6, x.length - 1)); };
+  // How far the decoded vocals sit from the song (an MP3 stem starts a few dozen ms late): the lag that lines them up best,
+  // found on the sung parts around the spans. Coarse on a quarter-rate copy, then to the sample.
+  function clLag(mx, vx, spans, sr) {
+    const W = Math.floor(sr * 1.5), MAXL = Math.floor(sr * 0.12), wins = [];
+    for (const s of spans.slice(0, 4)) { const a = Math.max(MAXL, Math.floor((s[0] + s[1]) / 2 * sr - W / 2)); if (a + W + MAXL < Math.min(mx.length, vx.length)) wins.push(a); }
+    if (!wins.length) return 0;
+    const score = (d, step) => { let q = 0; for (const a of wins) for (let i = a; i < a + W; i += step) q += mx[i] * vx[i + d]; return q; };
+    let best = 0, bs = -Infinity;
+    for (let d = -MAXL; d <= MAXL; d += 4) { const q = score(d, 4); if (q > bs) { bs = q; best = d; } }
+    const c = best; for (let d = c - 4; d <= c + 4; d++) { const q = score(d, 1); if (q > bs) { bs = q; best = d; } }
+    return best;
+  }
+  // Renders the copy in place in l/r (the decoded song). v: the vocals [l, r] or null (then everything is muted in the spans).
+  function clRender(l, r, v, spans, style, sr) {
+    const mx = new Float32Array(l.length); for (let i = 0; i < l.length; i++) mx[i] = l[i] + r[i];
+    let lag = 0, gain = 1;
+    if (v) {
+      const vm = new Float32Array(v[0].length); for (let i = 0; i < vm.length; i++) vm[i] = v[0][i] + v[1][i];
+      lag = clLag(mx, vm, spans, sr);
+      let ov = 0, vv = 0;                                            // least-squares level of the vocals inside the spans, kept near 1
+      for (const s of spans) for (let i = Math.floor(s[0] * sr); i < Math.min(l.length, Math.ceil(s[1] * sr)); i++) { const j = i + lag; if (j < 0 || j >= vm.length) continue; ov += mx[i] * vm[j]; vv += vm[j] * vm[j]; }
+      if (vv > 1e-6) gain = Math.max(0.75, Math.min(1.2, ov / vv));
+    }
+    const F = Math.floor(sr * 0.012);
+    for (const s of spans) {
+      const a = Math.max(0, Math.floor(s[0] * sr)), b = Math.min(l.length, Math.ceil(s[1] * sr)), n = b - a; if (n <= 2 * F) continue;
+      for (let i = a; i < b; i++) {
+        const k = i - a, g = k < F ? 0.5 - 0.5 * Math.cos(Math.PI * k / F) : n - k < F ? 0.5 - 0.5 * Math.cos(Math.PI * (n - k) / F) : 1;
+        if (!v) { const m = 1 - g; l[i] *= m; r[i] *= m; if (style === 'bleep') { const b0 = g * 0.22 * Math.sin(2 * Math.PI * 1000 * k / sr); l[i] += b0; r[i] += b0; } continue; }
+        const j = i + lag, vl = j >= 0 && j < v[0].length ? v[0][j] * gain : 0, vr = j >= 0 && j < v[1].length ? v[1][j] * gain : 0;
+        l[i] -= g * vl; r[i] -= g * vr;
+        if (style === 'reverse') { const jr = (a + b - 1 - k) + lag; if (jr >= 0 && jr < v[0].length) { l[i] += g * v[0][jr] * gain; r[i] += g * v[1][jr] * gain; } }
+        else if (style === 'bleep') { const b0 = g * 0.18 * Math.sin(2 * Math.PI * 1000 * k / sr); l[i] += b0; r[i] += b0; }
+      }
+    }
+    return { lag, gain };
+  }
+  async function clEncode(l, r, status) {
+    const e = makeEncoder(), B = 1152 * 200;
+    for (let i = 0; i < l.length; i += B) { e.push(l.subarray(i, i + B), r.subarray(i, i + B)); if ((i / B) % 4 === 3) { status('Saving the clean copy… ' + Math.round(i / l.length * 100) + '%'); await tick(); } }
+    return e.finish();
+  }
+  // o: Whisper options as for transcribeWords, plus style ('vocals' | 'reverse' | 'bleep' | 'all'), mild, extra (text).
+  async function makeCleanCopy(t, o, status) {
+    if (!t) throw new Error('Play or select a song first.');
+    if (t.kind !== 'audio') throw new Error('Clean mode works on songs, not videos (yet).');
+    if (t.stem) throw new Error('This is a split track. Pick the song itself.');
+    if (t.cueOf || t.cueStart != null) throw new Error('Clean copies cannot be made of one song inside a whole-album file (CUE sheet).');
+    const words = await transcribeWords(t, Object.assign({}, o, { clean: o.style !== 'all' || o.clean }), status);
+    const opt = { mild: !!o.mild, extra: clExtra(o.extra) };
+    const spans = clSpans(words, opt);
+    const found = spans.reduce((n, s) => n + s[2].length, 0);
+    if (!spans.length) return { n: 0, words: words.length, list: [] };
+    if (heavyJob) throw new Error('Another split or transcription is still running. Wait for it to finish.');
+    heavyJob = true;
+    try {
+      const A = window.__ppApi;
+      let style = o.style || 'vocals', v = null, note = '';
+      if (style !== 'all') {
+        const vs = findVocalsStem(A && A.tracks(), t);
+        if (vs) { status('Reading the vocals…'); await tick(); try { v = await decode(vs.url); v = [v[0].slice(), v[1].slice()]; } catch (e) { console.warn('Could not read the vocals stem', e); } }
+        if (!v) { note = 'The vocals could not be read, so the whole sound is muted on those words instead.'; style = style === 'bleep' ? 'bleep' : 'all'; }
+      }
+      status('Reading the song…'); await tick();
+      const d = await decode(t.url), l = d[0].slice(), r = d[1] === d[0] ? d[0].slice() : d[1].slice();
+      status('Muting ' + found + ' word' + (found === 1 ? '' : 's') + '…'); await tick();
+      const info = clRender(l, r, style === 'all' ? null : v, spans, style, SR);
+      v = null;
+      const enc = await clEncode(l, r, status);
+      const name = String(t.title || 'Song').replace(/[\\/:*?"<>|]+/g, '_') + ' (Clean).' + enc.ext;
+      addSplit([new File([enc.blob], name, { type: enc.blob.type })], { srcId: t.dbId, srcTitle: t.title, makePlaylist: false });
+      if (A && A.cleanCopyAdded) A.cleanCopyAdded(t.dbId);
+      const list = spans.flatMap(s => s[2].map(w => ({ s: w.s, w: clStars(w.text) })));
+      try { const all = JSON.parse(localStorage.getItem('ppvCleanLog') || '{}'); all[t.dbId] = { n: found, ts: Date.now(), st: style, l: list.slice(0, 80).map(x => [Math.round(x.s * 10) / 10, x.w]) }; localStorage.setItem('ppvCleanLog', JSON.stringify(all)); } catch (e) { if (typeof ppCaught === 'function') ppCaught(e); }
+      return { n: found, words: words.length, list, style, note, lag: info.lag };
+    } finally { heavyJob = false; }
+  }
   // Whisper often skips sung passages it is unsure of (and never goes back), so whole verses can go missing.
   // After the main pass, every stretch of at least 2.5 s where the (vocal) audio is clearly loud but no line covers it is decoded again on
   // its own, and the lines heard there are added. Returns the stretches as [[start, end], ...].

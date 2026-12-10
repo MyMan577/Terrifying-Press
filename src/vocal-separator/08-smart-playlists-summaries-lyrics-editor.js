@@ -214,6 +214,32 @@
       } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
       busy(false);
     };
+    // ----- Clean mode: a copy of the song with the singing muted on each swear word (makeCleanCopy) -----
+    {
+      const clon = $('#ppv-clon'), clst = $('#ppv-clstyle'), clmild = $('#ppv-clmild'), clex = $('#ppv-clextra'), clout = $('#ppv-clout');
+      clon.checked = ls('ppCleanMode') === '1'; clst.value = ls('ppvClStyle') || 'vocals'; clmild.checked = ls('ppvClMild') === '1'; clex.value = ls('ppvClExtra') || '';
+      const reload = () => { const a = A(); if (a && a.reloadForClean) a.reloadForClean(); };
+      clon.onchange = () => { ls('ppCleanMode', clon.checked ? '1' : '0'); reload(); const t = cur(), a = A(); h.status(clon.checked ? (t && a && a.cleanCopyOf && a.cleanCopyOf(t) ? 'Clean mode on: this song now plays its clean copy.' : 'Clean mode on. Songs with a clean copy play it.') : 'Clean mode off: songs play as they are.'); };
+      clst.onchange = () => ls('ppvClStyle', clst.value); clmild.onchange = () => ls('ppvClMild', clmild.checked ? '1' : '0'); clex.onchange = () => ls('ppvClExtra', clex.value);
+      const mm = s => { s = Math.max(0, s); return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
+      $('#ppv-clgo').onclick = async () => {
+        busy(true); clout.textContent = '';
+        try {
+          const t = cur(); if (!t) throw new Error('Play or select a song first.');
+          { const m = WH[wsize.value] && WH[wsize.value][2]; if (m && m.big && ls('ppvWBig_' + wsize.value) !== '1') { if (!confirm('This model is a ~' + m.big + ' MB download and needs plenty of free memory. Continue?')) { busy(false); return; } ls('ppvWBig_' + wsize.value, '1'); } }
+          const wst = s => { h.status(s); const m = /(\d+)%/.exec(s); if (m) document.querySelectorAll('.ppv-bar-wh i').forEach(e => e.style.width = m[1] + '%'); };
+          const r = await makeCleanCopy(t, { size: wsize.value, lang: wlang.disabled ? '' : wlang.value, clean: true, model: h.sel.value, strength: +h.sl.value, lv: h.LV(), style: clst.value, mild: clmild.checked, extra: clex.value }, wst);
+          if (!r.words) throw new Error('No singing was heard in this song.');
+          if (!r.n) { clout.textContent = 'No swear words heard in \u201c' + t.title + '\u201d (' + r.words + ' words checked). It is clean already, so no copy was made.'; h.status('Done.'); busy(false); return; }
+          if (ls('ppCleanMode') === null) { ls('ppCleanMode', '1'); clon.checked = true; reload(); }   // first copy ever: switch Clean mode on
+          clout.textContent = 'Muted ' + r.n + ' word' + (r.n === 1 ? '' : 's') + ' in \u201c' + t.title + '\u201d (' + r.words + ' words checked).' + (r.note ? '\n' + r.note : '') + '\n' +
+            r.list.slice(0, 30).map(x => mm(x.s) + '  ' + x.w).join('\n') + (r.list.length > 30 ? '\n\u2026' : '') +
+            (clon.checked ? '\nClean mode is on, so this song now plays the clean copy.' : '\nTurn on Clean mode above to play the clean copy.');
+          h.status('Done.');
+        } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
+        busy(false);
+      };
+    }
     const ST_hlOn = () => { try { return !!JSON.parse(ls('ppvSongText') || '{}').hl; } catch (e) { return false; } };
     wsrt.onclick = () => {
       if (!lastSrt) return;
