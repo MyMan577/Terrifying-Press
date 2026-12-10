@@ -35,16 +35,8 @@
       if (profCur && playing) profCur.sec += 5;
     }, 5000);
     // energy 0..100 from the mood heads and tempo
-    function energyOf(c){
-      const h = c.hd || {}, v = vibes(c), g = k => h[k] != null ? h[k] : null;
-      let e = 45, n = 0, s = 0;
-      [['party', 1], ['aggressive', 0.8], ['danceable', 0.7], ['relaxed', -1], ['sad', -0.4], ['happy', 0.3]].forEach(([k, wt]) => { const x = g(k); if (x != null){ s += (x - 50) * wt; n += Math.abs(wt); } });
-      if (n) e = 50 + s / n * 0.9;
-      else { if (v.includes('party') || v.includes('workout')) e = 75; if (v.includes('chill') || v.includes('sleep')) e = 25; }
-      if (c.bpm) e += Math.max(-12, Math.min(12, (c.bpm - 110) / 4));
-      return Math.max(0, Math.min(100, e));
-    }
-    const genresOf = c => { const o = {}; (c.gp && c.gp.length ? c.gp : c.gn || []).forEach(x => o[x[0]] = x[1]); return o; };
+    const energyOf = c => avOf(c).a;                                   // energy = arousal (see avOf)
+    const genresOf = c => { const o = {}, jg = (c.hm || {}).jgenre; (jg && jg.length ? jg : c.gp && c.gp.length ? c.gp : c.gn || []).forEach(x => o[x[0]] = x[1]); return o; };
     // tempo apart, counting double and half time as the same speed: 0 same, 1 far
     function tempoGap(a, b){ if (!a || !b) return 0.4; let r = Math.abs(Math.log2(a / b)); r = Math.min(r, Math.abs(r - 1)); return Math.min(1, r / 0.25); }
     // harmonic keys (Camelot wheel): 0 same or a neighbour, 1 far

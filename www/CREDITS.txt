@@ -189,7 +189,7 @@ AI on your phone: the models
     Licence: MIT
     https://github.com/kuielab/mdx-net
 
-* Discogs-EffNet, genre (Discogs 400) and mood models
+* Discogs-EffNet, genre (Discogs 400, MTG-Jamendo genre) and mood models
     By: Music Technology Group, Universitat Pompeu Fabra (Essentia)
     Why: Tags songs with genre and mood for smart playlists and summaries.
     Licence: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
