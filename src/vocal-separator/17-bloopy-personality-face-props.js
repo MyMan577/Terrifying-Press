@@ -283,15 +283,21 @@
     }
     // What the splitting / tagging / lyrics jobs hold
     function blPropOfJob(k) { return ({ sep: 'scissors', enc: 'scissors', wh: 'pencil', tag: 'glass', dec: 'glass', dl: 'phone', err: 'phone' })[k] || null; }
-    // Equip items (one name, or a list). Anything not in the list goes back in. It all goes back off after a few quiet seconds.
+    // Bloopy wears two layers: his outfit (picked in the wardrobe or by name, kept between visits) and the item a task hands him
+    // (scissors while splitting, a pencil for lyrics). A task item takes its slot for a few quiet seconds, then the outfit comes back.
     function blBurst(b) { const g = b.querySelector('.burst'); if (!g) return; g.classList.remove('go'); void g.getBoundingClientRect(); g.classList.add('go'); setTimeout(() => g.classList.remove('go'), 1100); }
-    function blEquip(want) {
-      clearTimeout(blEqT);
-      const W = want ? [].concat(want).filter(Boolean) : [];
-      if (W.length) blEqT = setTimeout(() => blEquip(null), 6000);
-      [pb, fb, cball].forEach(b => {
+    const BL_SLOT = { headphones: ['ears'], glasses: ['face'], wizard: ['head'], party: ['head'], crown: ['head'], phone: ['rh'], glass: ['rh'], wand: ['rh'], timer: ['rh'], note: ['rh'], pencil: ['rh', 'lh'], scissors: ['lh'] };
+    const blClash = (a, b) => a !== b && (BL_SLOT[a] || []).some(s => (BL_SLOT[b] || []).includes(s));
+    // later items win: ['crown', 'party'] keeps the party hat
+    const blFit = list => { const out = []; [].concat(list || []).filter(k => BL_SLOT[k]).forEach(k => { for (let i = out.length - 1; i >= 0; i--) if (out[i] === k || blClash(out[i], k)) out.splice(i, 1); out.push(k); }); return out; };
+    let blOutfit = blFit(String(lsGet('ppvOutfit') || '').split(',')), blTemp = [];
+    const blBalls = new Set();                                       // extra balls that dress like him (the wardrobe preview)
+    function blShow() {
+      const W = blTemp.concat(blOutfit.filter(p => !blTemp.includes(p) && !blTemp.some(t => blClash(t, p)))), hold = W.find(p => (BL_SLOT[p] || []).some(s => s === 'rh' || s === 'lh')) || '';
+      [pb, fb, cball, ...blBalls].forEach(b => {
         if (!b) return;
         const cur = (b.dataset.props || '').split(',').filter(Boolean);
+        if (hold) b.dataset.hold = hold; else delete b.dataset.hold;
         if (!cur.length && !W.length) return;
         cur.filter(p => !W.includes(p)).forEach(p => b.querySelectorAll('.prop[data-p="' + p + '"]').forEach(o => { o.classList.remove('on'); o.classList.add('off'); }));
         const add = W.filter(p => !cur.includes(p));
@@ -300,6 +306,17 @@
         if (add.length) { b.classList.remove('bl-eq'); void b.offsetWidth; b.classList.add('bl-eq'); setTimeout(() => b.classList.remove('bl-eq'), 600); }
       });
     }
+    // A task's item (one name, or a list); null puts it away. It goes back by itself after a few quiet seconds.
+    function blEquip(want) {
+      clearTimeout(blEqT);
+      blTemp = want ? [].concat(want).filter(Boolean) : [];
+      if (blTemp.length) blEqT = setTimeout(() => blEquip(null), 6000);
+      blShow();
+    }
+    // The outfit he keeps on: the whole list, saved.
+    function blWear(list) { blOutfit = blFit(list); lsSet('ppvOutfit', blOutfit.join(',')); blShow(); try { if (lcPaint) lcPaint(); } catch (e) {} }
+    const blWearing = k => blOutfit.includes(k);
+    setTimeout(blShow, 0);
     // ---------- Recommended actions: up to five things to try, chosen from what is happening right now (not the full list). ----------
     const BL_SUGGEST_RE = /^(?:what (?:can|could|should) i (?:do|say|try|ask)(?: now| here| next| with this(?: song| track)?)?|what (?:else )?(?:can|should) i (?:do|try)|suggest(?: me)?(?: something| a command| an action| an option| some commands)?|recommend(?: me)? (?:an? )?(?:action|command|option)s?|recommended (?:actions?|commands?|options?)|any (?:ideas|suggestions)(?: for (?:what|commands?|something to do))?|what are my options|what can you do (?:now|here|with this))$/i;
     function blSuggestions() {
@@ -326,8 +343,8 @@
     const BL_SKIN_ALIAS = { orange: 'orange', pumpkin: 'pumpkin', basketball: 'basketball', 'basket ball': 'basketball', soccer: 'soccer', 'soccer ball': 'soccer', football: 'soccer', earth: 'earth', planet: 'earth', world: 'earth', cat: 'cat', kitty: 'cat', kitten: 'cat', bunny: 'bunny', rabbit: 'bunny', panda: 'panda', penguin: 'penguin', mint: 'mint', green: 'mint', sunset: 'sunset', midnight: 'midnight', night: 'midnight', gold: 'gold', golden: 'gold' };
     const BL_SKIN_DEFAULT = /^(?:default|normal|original|plain|regular|reset|none|usual|bloopy|bloop)$/;
     function blSkinSet(k) {
-      document.querySelectorAll('.ppv-ball').forEach(b => { if (k) b.dataset.skin = k; else delete b.dataset.skin; });
-      lsSet('ppvSkin', k || '');
+      new Set([...document.querySelectorAll('.ppv-ball'), ...blBalls]).forEach(b => { if (k) b.dataset.skin = k; else delete b.dataset.skin; });
+      lsSet('ppvSkin', k || ''); try { if (lcPaint) lcPaint(); } catch (e) {}
     }
     // "skin cat", "become a pumpkin", "look like the earth", "default skin", "skins" (list)
     function blSkinCmd(t) {
@@ -350,11 +367,11 @@
       const x = String(t).toLowerCase().trim().replace(/[.!?]+$/, '');
       let m = x.match(/^(?:put on|wear|equip|try on|use|bring out|pull out|show me|dress up in|get|add)\s+(?:the |my |a |an |your )?(.+?)(?: please)?$/) || x.match(/^(?:the |my |a |an |your )?(.+?)(?: please)?$/);
       const it = m && blItem(m[1]);
-      if (it) { blEquip(it); return blSay(BL_ITEM_SAY[[].concat(it)[0]]); }
+      if (it) { blWear(blOutfit.concat(it)); return blSay(BL_ITEM_SAY[[].concat(it)[0]]); }
       if ((m = x.match(/^(?:take off|take away|put away|unequip|remove|take)\s+(?:the |my |your |all (?:of )?(?:the |my )?)?(.+?)(?: off)?(?: please)?$/)) && !/\b(from|vocals?|this|it|song|track|playlist|volume|tags?)\b/.test(m[1])) {
         const w = m[1].trim();
-        if (/^(?:everything|all|accessories|accessory|items|stuff|costume|dress)$/.test(w)) { blEquip(null); return blSay('Everything is back in the bag.'); }
-        const off = blItem(w); if (off) { const now = ((pb && pb.dataset.props) || '').split(',').filter(Boolean), gone = [].concat(off); blEquip(now.filter(p => !gone.includes(p))); return blSay('Taken off.'); }
+        if (/^(?:everything|all|accessories|accessory|items|stuff|costume|dress)$/.test(w)) { blEquip(null); blWear([]); return blSay('Everything is back in the bag.'); }
+        const off = blItem(w); if (off) { const gone = [].concat(off); if (blTemp.some(p => gone.includes(p))) blEquip(null); blWear(blOutfit.filter(p => !gone.includes(p))); return blSay('Taken off.'); }
       }
       return false;
     }

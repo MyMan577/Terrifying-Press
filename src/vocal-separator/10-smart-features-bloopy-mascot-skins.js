@@ -118,13 +118,13 @@
       .m-err .gear{animation:ppvShake .5s ease-in-out 2}
       .ppv-ball.bl-eq .gear{animation:ppvHop .5s ease-out 1}
       .ppv-ball .pu{transition:translate .25s}
-      .ppv-ball[data-props=phone] .pu{translate:1.6px 1.2px}
-      .ppv-ball[data-props=glass] .pu{translate:1.2px 0}
-      .ppv-ball[data-props=pencil] .pu{translate:.6px 1.8px}
-      .ppv-ball[data-props=scissors] .pu{translate:-1.4px 1.2px}
-      .ppv-ball[data-props=timer] .pu{translate:1.6px 1px}
-      .ppv-ball[data-props=note] .pu{translate:1.4px -1.4px}
-      .ppv-ball[data-props="wand,wizard"] .pu,.ppv-ball[data-props=wand] .pu{translate:1.4px -1px}
+      .ppv-ball[data-hold=phone] .pu{translate:1.6px 1.2px}
+      .ppv-ball[data-hold=glass] .pu{translate:1.2px 0}
+      .ppv-ball[data-hold=pencil] .pu{translate:.6px 1.8px}
+      .ppv-ball[data-hold=scissors] .pu{translate:-1.4px 1.2px}
+      .ppv-ball[data-hold=timer] .pu{translate:1.6px 1px}
+      .ppv-ball[data-hold=note] .pu{translate:1.4px -1.4px}
+      .ppv-ball[data-hold=wand] .pu{translate:1.4px -1px}
       .ppv-ball .blq,.ppv-ball .swh,.ppv-ball .scA,.ppv-ball .scB,.ppv-ball .blstar{transform-box:fill-box;transform-origin:50% 50%}
       .ppv-ball .blq{transform-origin:50% 100%;animation:blEq .7s ease-in-out infinite alternate}
       .ppv-ball .blq:nth-child(2){animation-delay:-.2s}.ppv-ball .blq:nth-child(3){animation-delay:-.4s}.ppv-ball .blq:nth-child(4){animation-delay:-.1s}
