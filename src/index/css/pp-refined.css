@@ -172,11 +172,6 @@
   @starting-style{ body.pp-refined #sub-tx.open{ translate:0 100%; } }
 
 
-  /* ---- touch: every tap squeezes, springs back and leaves a soft glow where the finger landed (see the script) ---- */
-  .pp-r-ripple{ position:fixed; z-index:2147483646; overflow:hidden; pointer-events:none; contain:strict; }
-  .pp-r-ripple i{ position:absolute; border-radius:50%; translate:-50% -50%;
-    background:radial-gradient(circle, color-mix(in srgb, var(--accent) 22%, rgba(255,255,255,.2)) 0%, color-mix(in srgb, var(--accent) 12%, rgba(255,255,255,.1)) 55%, transparent 72%); }
-
   @media (prefers-reduced-motion: reduce){
     body.pp-refined #extras-panel .pp-pane.active, body.pp-refined .toggled, body.pp-refined .ppx-tab.on, body.pp-refined .ppx-seg button.on, body.pp-refined #play-btn svg{ animation:none !important; }
     body.pp-refined *{ transition-duration:.01ms !important; }

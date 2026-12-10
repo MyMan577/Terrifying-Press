@@ -649,6 +649,24 @@
           <button id="new-playlist-btn" type="button">+ Create</button>
         </div>
       </div>
+      <div class="settings-section" id="scrolling-section">
+        <div class="settings-section-label">Scrolling</div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Coasting</div>
+            <div class="settings-row-sub">A quick swipe keeps lists gliding after you let go, slowing down gently. Touch the screen to stop it.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="coast-toggle" checked>
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div id="coast-strength-row">
+          <div id="coast-strength-head"><span>Coast strength</span><span id="coast-strength-value">Medium</span></div>
+          <input type="range" id="coast-strength-slider" min="0" max="100" step="5" value="45" aria-label="Coast strength">
+          <div id="coast-strength-hint">Higher glides further and longer after a swipe.</div>
+        </div>
+      </div>
       <div class="settings-section" id="gestures-section">
         <div class="settings-row">
           <div class="settings-row-text">

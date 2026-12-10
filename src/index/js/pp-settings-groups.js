@@ -83,7 +83,7 @@
     if(id==='privacy-section')return 'priv';
     if(id==='notify-section')return 'notif';
     if(id==='decoding-section'||sec.querySelector('#pp-ass-toggle'))return 'video';
-    if(id==='gestures-section'||id==='hold-zones-section')return 'gest';
+    if(id==='gestures-section'||id==='hold-zones-section'||id==='scrolling-section')return 'gest';
     if(id==='playback-position-section'||id==='audio-quality-section'||id==='leave-section'||sec.querySelector('#xf-mode'))return 'play';
     if(id==='extras-settings-section'||id==='playlists-manager-section'||id==='auto-scan-section'||sec.querySelector('#detailed-mode-toggle')||/^Keep MP3 conversions/.test(ft))return 'lib';
     if(id==='downloads-section')return 'dl';
