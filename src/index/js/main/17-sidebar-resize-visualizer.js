@@ -149,12 +149,23 @@
   // Square and Bars below show the whole picture in its own shape: a wide video frame gets a wide box, a tall poster a
   // tall one, album art a square. vizArtW / vizArtH are the box's size as a share of the cover area (the canvas reads them).
   let vizArtW = 0.72, vizArtH = 0.72;
+  // Spin (Visualizer > Spin the bars): the bars slowly travel round the cover (Ring, Square) or along the row (Bars
+  // below), and a kick gives them a push. vizSpinPh is how far round, in laps (0..1). Off: they stay put.
+  let vizSpinOn = true, vizSpinPh = 0, vizSpinV = 0, vizSpinT = 0;
+  try { vizSpinOn = localStorage.getItem('ppVizSpin') !== '0'; } catch(e){}
+  function vizSpin(){
+    const now = performance.now(), dts = Math.min(0.1, (now - (vizSpinT || now)) / 1000); vizSpinT = now;
+    if (!vizSpinOn){ vizSpinPh = vizSpinV = 0; return; }
+    vizSpinV = vizSpinV * Math.exp(-dts * 1.5) + (vizWave > 0 && vizWave < 0.05 ? 0.25 : 0);   // a kick's push, fading
+    vizSpinPh = (vizSpinPh + dts * (0.012 + vizSpinV)) % 1;
+  }
   function vizFitArt(){
     const ring = document.getElementById('art-ring'), img = document.getElementById('art-img');
     if (!ring) return;
     if (vizPres === 'ring'){ ring.style.inset = ''; ring.style.borderRadius = ''; return; }
     const shown = img && img.style.display !== 'none' && img.naturalWidth > 0 && img.naturalHeight > 0;
-    const A = shown ? img.naturalWidth / img.naturalHeight : 1;
+    const cut = shown && window.PPThumbs ? PPThumbs.trim(img) : null;        // bars around the picture are not part of it
+    const A = shown ? img.naturalWidth * (cut ? cut.w : 1) / (img.naturalHeight * (cut ? cut.h : 1)) : 1;
     const M = vizPres === 'square' ? 0.72 : 0.74;                 // the largest the picture may be, as a share of the box
     const w = A >= 1 ? M : M * A, h = A >= 1 ? M / A : M;
     vizArtW = w; vizArtH = h;
@@ -199,6 +210,8 @@
       vizIdle = false;
       paint();
     });
+    { const spinTog = document.getElementById('viz-spin-toggle');
+      if (spinTog){ spinTog.checked = vizSpinOn; spinTog.addEventListener('change', () => { vizSpinOn = spinTog.checked; try { localStorage.setItem('ppVizSpin', vizSpinOn ? '1' : '0'); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); } vizIdle = false; }); } }
     hapSeg.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       hapticBass = +b.dataset.v; try { localStorage.setItem('ppHapticBass', String(hapticBass)); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
@@ -370,6 +383,8 @@
     const barW = Math.max(2, (Math.PI * 2 * baseR / (VIZ_BANDS * 2)) * 0.42);
     ctx.lineCap = 'butt';   // square ends
     const pal = vizPalette([cr, cg, cb]);
+    vizSpin();
+    const spinA = vizSpinPh * Math.PI * 2;
     if (vizPres !== 'ring'){ vizDrawFlat(w, h, S, [cr, cg, cb], pulse, st === 'blocks'); return; }
     if (vizStyle === 'disc3d' && vizDraw3D(ts, dt, pal, pulse, stems, !!raw)) return;
     if (vizStyle === 'wave' || vizStyle === 'scope'){
@@ -443,7 +458,7 @@
       grad.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
       ctx.fillStyle = grad;
       for (let side = -1; side <= 1; side += 2){
-        const mid = -Math.PI / 2 + side * (k + 0.5) * step, a0 = mid - step * 0.95, a1 = mid + step * 0.95;   // wider than one band: wedges blend
+        const mid = -Math.PI / 2 + side * (k + 0.5) * step + spinA, a0 = mid - step * 0.95, a1 = mid + step * 0.95;   // wider than one band: wedges blend
         ctx.beginPath(); ctx.arc(cx, cy, baseR, a0, a1); ctx.arc(cx, cy, outer, a1, a0, true); ctx.closePath(); ctx.fill();
       }
     }
@@ -458,7 +473,7 @@
       const off = (k + 0.5) / VIZ_BANDS * Math.PI;
       ctx.beginPath();
       for (let side = -1; side <= 1; side += 2){
-        const a = -Math.PI / 2 + side * off, ca = Math.cos(a), sa = Math.sin(a);
+        const a = -Math.PI / 2 + side * off + spinA, ca = Math.cos(a), sa = Math.sin(a);
         ctx.moveTo(cx + ca * baseR, cy + sa * baseR);
         ctx.lineTo(cx + ca * (baseR + len), cy + sa * (baseR + len));
       }
@@ -508,9 +523,6 @@
           s -= segs[i];
         }
       };
-      const now = performance.now(), dts = Math.min(0.1, (now - (vizDrawFlat.t || now)) / 1000); vizDrawFlat.t = now;
-      vizDrawFlat.v = (vizDrawFlat.v || 0) * Math.exp(-dts * 1.5) + (vizWave > 0 && vizWave < 0.05 ? 0.25 : 0);   // a kick's push, fading
-      vizDrawFlat.ph = ((vizDrawFlat.ph || 0) + dts * (0.012 + vizDrawFlat.v)) % 1;                              // laps per second
       const N = VIZ_BANDS * 2, gap = P / N, bw = Math.max(2, gap * 0.46), L0 = S * 0.17, lim = S * 0.47, g = S * 0.01, bSeg = L0 / SEGS;
       const top0 = sx;                                           // the top centre, measured along the outline
       if (vizWave > 0){                                         // the outline thrown off by a kick
@@ -524,7 +536,7 @@
         for (let i = 0; i < N; i++){
           const k = i < VIZ_BANDS ? i : N - 1 - i, lv = vizLevel[k];   // mirrored: bass meets bass, treble meets treble
           if (!pass && lv < 0.3) continue;
-          const [px, py, nx, ny] = at(top0 + (i + 0.5) * gap + vizDrawFlat.ph * P);
+          const [px, py, nx, ny] = at(top0 + (i + 0.5) * gap + vizSpinPh * P);
           let len = blocks ? Math.max(1, Math.round(lv * SEGS)) * bSeg - bSeg * 0.32 : S * 0.006 + lv * L0;
           // keep the whole bar on the canvas
           const room = Math.min(nx ? (lim - Math.abs(px)) / Math.abs(nx) : 1e9, ny ? (lim - Math.abs(py)) / Math.abs(ny) : 1e9) - g - bw;
@@ -559,7 +571,8 @@
         ctx.lineWidth = k < VIZ_BASS ? barW * (1.3 - 0.3 * k / VIZ_BASS) : barW;
         ctx.beginPath();
         for (let side = -1; side <= 1; side += 2){
-          const x = cx + side * (k + 0.5) * spacing;
+          // spinning: the whole row slides along, and what leaves one end comes back in at the other
+          const u = side * (k + 0.5) * spacing + vizSpinPh * span, x = cx + (((u + span / 2) % span) + span) % span - span / 2;
           if (pass){ ctx.moveTo(x, base - 1); ctx.lineTo(x, base - 1 - len); }
           else { ctx.moveTo(x, base + 2); ctx.lineTo(x, base + 2 + len * 0.3); }
         }
