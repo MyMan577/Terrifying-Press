@@ -596,7 +596,7 @@
         }
       }
     } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
-    PPNative.queueNext(n);
+    PPNative.queueNext(n && ppPlayAs(n));   // Clean mode: native queues the clean copy, so it never starts on the original
   }
   // The songs the Next and Previous buttons would pick from here, handed to the native player so the notification,
   // a headset or the car can move through them while the app is hidden (Android holds this page's scripts then).
@@ -609,12 +609,12 @@
         const ni = nextTrackIndex();
         let up = upcomingEntries(PP_NAV_N).map(e => e.i);
         if (!up.length || up[0] !== ni) up = ni >= 0 ? [ni] : [];   // end of the queue: Next starts it again
-        for (const i of up){ if (i === currentIndex || !PPNative.canNative(tracks[i])) break; next.push(tracks[i]); }
+        for (const i of up){ const x = tracks[i] && ppPlayAs(tracks[i]); if (i === currentIndex || !PPNative.canNative(x)) break; next.push(x); }
         let i = prevTrackIndex();
         const q = shuffleOn ? shuffleOrder : activeQueue();
         let p = q.indexOf(i);
-        while (prev.length < PP_NAV_N && i >= 0 && i !== currentIndex && tracks[i] && PPNative.canNative(tracks[i])){
-          prev.push(tracks[i]);
+        while (prev.length < PP_NAV_N && i >= 0 && i !== currentIndex && tracks[i] && PPNative.canNative(ppPlayAs(tracks[i]))){
+          prev.push(ppPlayAs(tracks[i]));
           if (p < 0) break;
           p = (p - 1 + q.length) % q.length; i = q[p];
         }
@@ -649,12 +649,14 @@
     };
     PPNative.hooks.entries = (list, src) => ppAddNative(list, src);
     PPNative.hooks.syncTo = (uri) => {
-      const i = tracks.findIndex(t => PPNative.sameUri(t.nativeUri || t.remoteUrl, uri));
+      const at = t => t && PPNative.sameUri(t.nativeUri || t.remoteUrl, uri);
+      let i = tracks.findIndex(t => !t.stem && at(ppPlayAs(t)));   // Clean mode: native moved on to a clean copy, so follow its song
+      if (i < 0) i = tracks.findIndex(t => at(t));
       if (i >= 0 && i !== currentIndex){ PPNative.expectAdvance(uri); loadTrack(i, true); }
     };
     // Native moved on to an item the app would not have picked (e.g. a queue chosen in a car): follow it.
     PPNative.hooks.matchesNext = (uri) => {
-      try { const t = tracks[nextTrackIndex()]; return !!t && PPNative.sameUri(t.nativeUri || t.remoteUrl, uri); } catch(e){ return true; }
+      try { const t = tracks[nextTrackIndex()], p = t && ppPlayAs(t); return !!t && (PPNative.sameUri(t.nativeUri || t.remoteUrl, uri) || PPNative.sameUri(p.nativeUri || p.remoteUrl, uri)); } catch(e){ return true; }
     };
     // "Hey Google, play <name> on Press Play" / MEDIA_PLAY_FROM_SEARCH
     PPNative.hooks.voiceSearch = (q) => {

@@ -640,6 +640,14 @@
       '<div class="ppv-note">Time the words keeps the lyrics this song already has, word for word. It only listens for when each word is sung, so the sing-along highlight can follow it exactly. Parakeet (if picked above) is the most precise; otherwise Whisper is used. Editing the lines in the lyrics editor afterwards drops the word timings again.</div>' +
       '<button id="ppv-wsrt" class="ppv-sec" style="display:none">Download .srt</button><button id="ppv-wfree" class="ppv-sec">Free up Whisper download</button>' +
       '<div id="ppv-wout" class="ppv-out"></div>' +
+      '<div style="margin-top:12px"><b>Clean mode</b></div>' +
+      '<label class="ppv-c"><input type="checkbox" id="ppv-clon" data-keep="1"> Clean mode: play the clean copy of a song when it has one</label>' +
+      '<select id="ppv-clstyle"><option value="vocals">Mute just the singing (the music keeps playing)</option><option value="reverse">Play the word backwards (radio edit)</option><option value="bleep">Bleep it</option><option value="all">Mute everything for a moment</option></select>' +
+      '<label class="ppv-c"><input type="checkbox" id="ppv-clmild"> Also mild words (damn, hell, crap, piss\u2026)</label>' +
+      '<input type="text" id="ppv-clextra" placeholder="Extra words to mute, e.g. dang, frick*">' +
+      '<button id="ppv-clgo">Make a clean copy of the current song</button>' +
+      '<div class="ppv-note">Whisper listens for every sung word (on the vocals, split out first or reused), and each swear word is muted in a copy of the song: only the voice goes quiet for that moment, the beat carries on. The copy is kept under Split tracks as \u201c(Clean)\u201d; with Clean mode on it plays in place of the song, everywhere. Songs without a copy play as they are. Whisper can miss a word, so check a song before trusting it around kids.</div>' +
+      '<div id="ppv-clout" class="ppv-out"></div>' +
       '<label class="ppv-c" style="display:block;margin-top:10px">Summary length: <select id="ppv-sumlen" data-sync="ppvSumLen" style="width:100%;display:block">' + Object.keys(SUM_LENS).map(k => '<option value="' + k + '">' + SUM_LENS[k].label + '</option>').join('') + '</select></label>' +
       '<label class="ppv-c" style="display:block;margin-top:10px">Summary style: <select id="ppv-sumstyle" data-sync="ppvSumStyle" style="width:100%;display:block">' + menuOpts(SUM_STYLES) + '</select></label>' +
       '<label class="ppv-c" style="display:block;margin-top:10px">Close reading: <select id="ppv-close" data-sync="ppvClose" style="width:100%;display:block">' + menuOpts(CLOSE_MODES) + '</select></label>' +

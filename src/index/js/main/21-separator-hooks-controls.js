@@ -21,6 +21,29 @@
     setStemSections: on => { if (stemSections === !!on) return; stemSections = !!on; try { localStorage.setItem('ppStemSections', on ? '1' : '0'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } renderPlaylist(); },   // unchanged (the splitter sets it at start): no redraw
     // Splitter entry point: adds stems as split tracks (kept out of All tracks, grouped under "Split tracks").
     // info: { srcId, srcTitle, makePlaylist, showInTab }
+    // Clean mode (vocal-separator.js): after a new clean copy of song srcId is added, drop its older copies and,
+    // if that song is the one loaded, reload it where it was so the new copy takes over.
+    cleanCopyAdded: (srcId) => {
+      const id = String(srcId), isCopy = x => x && x.stem && x.stemOf != null && String(x.stemOf) === id && /\(\s*clean\s*\)\s*$/i.test(x.title || '');
+      const copies = tracks.filter(isCopy), keep = copies[copies.length - 1];
+      const cur = currentIndex !== -1 ? tracks[currentIndex] : null;
+      if (cur && String(cur.dbId) === id){
+        const m = media(), at = isFinite(m.currentTime) ? m.currentTime : 0, was = isPlaying;
+        loadTrack(currentIndex, was);
+        if (at > 0) audioEl.addEventListener('loadedmetadata', () => { try { audioEl.currentTime = at; } catch(e){} }, { once: true });
+      }
+      let gone = false;
+      for (const c of copies) if (c !== keep){ const i = tracks.indexOf(c); if (i >= 0 && i !== currentIndex){ removeTrack(i, true); gone = true; } }
+      if (gone){ saveLibraryMeta(); renderPlaylist(); }
+      return keep || null;
+    },
+    cleanCopyOf: t => { const c = ppPlayAs(t); return c !== t ? c : null; },
+    reloadForClean: () => {   // Clean mode switched: the loaded song swaps to (or back from) its clean copy where it was
+      if (currentIndex === -1 || !tracks[currentIndex] || tracks[currentIndex].kind !== 'audio') return;
+      const m = media(), at = isFinite(m.currentTime) ? m.currentTime : 0, was = isPlaying;
+      loadTrack(currentIndex, was);
+      if (at > 0) audioEl.addEventListener('loadedmetadata', () => { try { audioEl.currentTime = at; } catch(e){} }, { once: true });
+    },
     addLibraryFiles: (files) => addFiles(files),   // a new ordinary library track (used by mashup save)
     addStemFiles: (files, info) => {
       info = info || {};
@@ -115,6 +138,18 @@
     if (window.__ppOnChange) window.__ppOnChange();   // Home still follows the change, as the redraw told it
     return true;
   }
+  // Clean mode: vocal-separator.js can make a "clean copy" of a song, with the singing muted on each swear word. It is
+  // kept as a split track named "<title> (Clean)" (stemOf = the song). While Clean mode is on, a song with a clean
+  // copy plays that copy instead: same length, so positions, bookmarks and lyrics still line up. The newest copy wins.
+  function ppCleanCopyOf(t){
+    if (!t || t.stem || t.kind !== 'audio' || t.cueOf) return null;
+    let on = false; try { on = localStorage.getItem('ppCleanMode') === '1'; } catch(e){}
+    if (!on) return null;
+    const id = String(t.dbId); let c = null;
+    for (const x of tracks) if (x && x.stem && x.kind === 'audio' && x.stemOf != null && String(x.stemOf) === id && /\(\s*clean\s*\)\s*$/i.test(x.title || '')) c = x;
+    return c;
+  }
+  function ppPlayAs(t){ return ppCleanCopyOf(t) || t; }
   function loadTrack(i, autoplay){
     if (i < 0 || i >= tracks.length) return;
     noteQueuePlay(i);
@@ -178,16 +213,18 @@
     syncAudioLoop();
 
     // Formats and links the in-app players cannot open at all go straight to the VLC engine (29b).
-    ppVlcLeave(t);
-    const toVlc = ppVlcWants(t);
+    // tp: the file that really plays (the clean copy in Clean mode); everything else stays keyed to the song itself.
+    const tp = ppPlayAs(t);
+    ppVlcLeave(tp);
+    const toVlc = ppVlcWants(tp);
     if (t.kind === 'video'){
       showVideoView();
       ppApplyCors(videoEl, t);
       if (toVlc) ppVlcPark(videoEl, t, autoplay); else PPNative.setSrc(videoEl, t);
     } else {
       showAudioView();
-      ppApplyCors(audioEl, t);
-      if (toVlc) ppVlcPark(audioEl, t, autoplay); else PPNative.setSrc(audioEl, t);
+      ppApplyCors(audioEl, tp);
+      if (toVlc) ppVlcPark(audioEl, tp, autoplay); else PPNative.setSrc(audioEl, tp);
       if (t.artUrl){
         artImg.src = t.artUrl;
         artImg.style.display = 'block';
