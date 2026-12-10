@@ -15,6 +15,103 @@
     const rnd = n => Math.floor(Math.random() * n);
     const shuf = arr => { const x = arr.slice(); for (let i = x.length - 1; i > 0; i--) { const j = rnd(i + 1); const v = x[i]; x[i] = x[j]; x[j] = v; } return x; };
     const VIBE_NAMES = { chill: 'Slow-down hour', party: 'Pre-game', workout: 'Second wind', happy: 'Good-mood grab bag', sad: 'Rainy window', focus: 'Deep focus', sleep: 'Wind down', acoustic: 'Unplugged', instr: 'No words needed' };
+    // ---------- listening profile: what you have been playing lately ----------
+    // Every few seconds the playing song is noted; when it changes, the one before counts as played through (weight 1,
+    // more for a full listen) or skipped (a short listen counts against it). Kept: the last 60, in 'ppvProf'.
+    // From the tags of those songs the profile is: genre mix, tempo, energy, mood and vocals, with recent songs counting most.
+    const PROF_KEY = 'ppvProf';
+    const profLoad = () => { try { return JSON.parse(ls(PROF_KEY)) || []; } catch (e) { return []; } };
+    let profCur = null;
+    setInterval(() => {
+      const t = cur(), playing = (document.querySelector('#play-btn') || {}).getAttribute && document.querySelector('#play-btn').getAttribute('aria-label') === 'Pause';
+      const id = t && !t.stem ? String(t.dbId) : null;
+      if (profCur && profCur.id !== id){
+        const sec = profCur.sec, dur = profCur.dur || 0, frac = dur ? sec / dur : 0;
+        let w = 0; if (sec >= 30 || frac >= 0.5) w = frac >= 0.85 ? 1.3 : 1; else if (sec >= 4 && sec < 25) w = -0.6;   // a skip
+        if (w){ const l = profLoad(); l.push({ id: profCur.id, w, at: Date.now() }); ls(PROF_KEY, JSON.stringify(l.slice(-60))); }
+        profCur = null;
+      }
+      if (id && !profCur) profCur = { id, sec: 0, dur: t.duration || 0 };
+      if (profCur && playing) profCur.sec += 5;
+    }, 5000);
+    // energy 0..100 from the mood heads and tempo
+    function energyOf(c){
+      const h = c.hd || {}, v = vibes(c), g = k => h[k] != null ? h[k] : null;
+      let e = 45, n = 0, s = 0;
+      [['party', 1], ['aggressive', 0.8], ['danceable', 0.7], ['relaxed', -1], ['sad', -0.4], ['happy', 0.3]].forEach(([k, wt]) => { const x = g(k); if (x != null){ s += (x - 50) * wt; n += Math.abs(wt); } });
+      if (n) e = 50 + s / n * 0.9;
+      else { if (v.includes('party') || v.includes('workout')) e = 75; if (v.includes('chill') || v.includes('sleep')) e = 25; }
+      if (c.bpm) e += Math.max(-12, Math.min(12, (c.bpm - 110) / 4));
+      return Math.max(0, Math.min(100, e));
+    }
+    const genresOf = c => { const o = {}; (c.gp && c.gp.length ? c.gp : c.gn || []).forEach(x => o[x[0]] = x[1]); return o; };
+    // tempo apart, counting double and half time as the same speed: 0 same, 1 far
+    function tempoGap(a, b){ if (!a || !b) return 0.4; let r = Math.abs(Math.log2(a / b)); r = Math.min(r, Math.abs(r - 1)); return Math.min(1, r / 0.25); }
+    // harmonic keys (Camelot wheel): 0 same or a neighbour, 1 far
+    function keyGap(a, b){
+      const m = x => x && /^(\d+)([AB])$/.exec(x); const p = m(a), q = m(b); if (!p || !q) return 0.5;
+      const d = Math.min((+p[1] - +q[1] + 12) % 12, (+q[1] - +p[1] + 12) % 12);
+      return p[2] === q[2] ? (d <= 1 ? 0 : Math.min(1, d / 3)) : (d === 0 ? 0.1 : Math.min(1, 0.4 + d / 3));
+    }
+    function profile(tg){
+      const l = profLoad(), now = Date.now(), P = { g: {}, bpm: 0, e: 0, v: 0, wsum: 0, ids: new Set(), last: null, n: 0 };
+      let bw = 0;
+      l.forEach(x => {
+        const c = tg[x.id], age = (now - x.at) / 3600000; if (!c) return;
+        const w = x.w * Math.exp(-age / 6) * (age < 24 ? 1 : 0.3);           // recent songs count most
+        if (x.w > 0){ P.ids.add(x.id); P.last = x.id; P.n++; }
+        if (w <= 0) return;
+        const g = genresOf(c); Object.keys(g).forEach(k => P.g[k] = (P.g[k] || 0) + w * g[k]);
+        if (c.bpm){ P.bpm += w * c.bpm; bw += w; }
+        P.e += w * energyOf(c); P.v += w * (c.v != null ? c.v : 50); P.wsum += w;
+      });
+      if (!P.wsum) return null;
+      P.bpm = bw ? P.bpm / bw : 0; P.e /= P.wsum; P.v /= P.wsum;
+      const gt = Object.values(P.g).reduce((s, x) => s + x, 0) || 1; Object.keys(P.g).forEach(k => P.g[k] /= gt);
+      P.lastC = P.last ? tg[P.last] : null;
+      return P;
+    }
+    // how far a song is from the profile (0 = right in it)
+    function gapTo(P, c){
+      const g = genresOf(c), gt = Object.values(g).reduce((s, x) => s + x, 0) || 1; let ov = 0; Object.keys(g).forEach(k => ov += Math.min(g[k] / gt, P.g[k] || 0));
+      return (1 - ov) * 0.4 + tempoGap(P.bpm, c.bpm) * 0.2 + Math.abs(energyOf(c) - P.e) / 100 * 0.3 + Math.abs((c.v != null ? c.v : 50) - P.v) / 100 * 0.1;
+    }
+    const pairGap = (a, b) => gapTo({ g: (() => { const g = genresOf(a), t2 = Object.values(g).reduce((s, x) => s + x, 0) || 1, o = {}; Object.keys(g).forEach(k => o[k] = g[k] / t2); return o; })(), bpm: a.bpm, e: energyOf(a), v: a.v != null ? a.v : 50 }, b) * 0.85 + keyGap(a.ck, b.ck) * 0.15;
+    // the themes that start from what you are listening to
+    function profileThemes(tagged, P){
+      const out = [], adv = parseInt(ls('ppvSurpAdv') || '35', 10) / 100, plays = (() => { try { return (JSON.parse(localStorage.getItem('pppSaveV1')) || {}).trackPlays || {}; } catch (e) { return {}; } })();
+      const pool = tagged.filter(o => !P.ids.has(String(o.t.dbId))).map(o => ({ ...o, gap: gapTo(P, o.c), e: energyOf(o.c) })).sort((x, y) => x.gap - y.gap);
+      if (pool.length < 10) return out;
+      // how far from the profile to start, from the adventure slider: the nearest songs, or further out
+      const near = (list, n) => { const k = Math.floor(Math.max(0, list.length - n) * adv * 0.6); return list.slice(k, k + Math.round(n * 1.4)); };
+      const ids = m => m.map(o => o.t.dbId), pick = (m, n) => shuf(m).slice(0, n);
+      const add = (key, name, m, min = 8) => { if (m.length >= min) out.push({ key, name, ids: ids(m), w: 3 }); };
+      const topG = Object.keys(P.g).sort((a, b) => P.g[b] - P.g[a])[0];
+      add('p:vibe', 'Keep the vibe', pick(near(pool, 12), 12));
+      if (topG){ const nd = pool.filter(o => !(genresOf(o.c)[topG]) && Math.abs(o.e - P.e) < 15); add('p:next', 'Next door to ' + topG, pick(near(nd, 16), 16)); }
+      const close = near(pool, 30);
+      add('p:lift', 'Lift', close.filter(o => o.e >= P.e - 5).sort((a, b) => a.e - b.e).slice(0, 16));
+      add('p:down', 'Come down', close.filter(o => o.e <= P.e + 5).sort((a, b) => b.e - a.e).slice(0, 16));
+      if (P.bpm){ const gr = pool.filter(o => tempoGap(P.bpm, o.c.bpm) < 0.3); add('p:groove', 'Same groove (' + Math.round(P.bpm) + ' BPM)', pick(near(gr, 16), 16)); }
+      { // smooth journey: every song close to the one before it
+        let at = P.lastC || pool[0].c; const left = close.slice(), chain = [];
+        while (chain.length < 16 && left.length){ let bi = 0, bg = 9; left.forEach((o, i) => { const g = pairGap(at, o.c); if (g < bg){ bg = g; bi = i; } }); const o = left.splice(bi, 1)[0]; chain.push(o); at = o.c; }
+        add('p:journey', 'Smooth journey', chain);
+      }
+      if (P.lastC && P.lastC.ck){ const km = pool.filter(o => keyGap(P.lastC.ck, o.c.ck) <= 0.1); add('p:key', 'Key mates', pick(near(km, 16), 16)); }
+      const old = pool.filter(o => { const p = plays[o.t.dbId]; return p && p.count >= 3 && Date.now() - (p.lastPlayed || 0) > 21 * 864e5; });
+      add('p:forgot', 'Forgotten favourites', pick(near(old, 16), 16), 6);
+      const deep = pool.filter(o => { const p = plays[o.t.dbId]; return !p || p.count <= 1; });
+      add('p:deep', 'Deep cuts', pick(near(deep, 16), 16));
+      { const hr = new Date().getHours(), want = hr < 6 ? 20 : hr < 10 ? 55 : hr < 17 ? 60 : hr < 21 ? 55 : 30, nm = hr < 6 ? 'Small hours' : hr < 10 ? 'Morning lift' : hr < 17 ? 'Afternoon run' : hr < 21 ? 'Evening mix' : 'Late night';
+        add('p:time', nm, pick(close.filter(o => Math.abs(o.e - want) < 20), 16)); }
+      { const lt = P.last && tagged.find(o => String(o.t.dbId) === P.last), ar = lt && lt.t.artist;
+        if (ar && !/^(unknown artist|video)$/i.test(ar)){ const own = tagged.filter(o => o.t.artist === ar), others = pool.filter(o => o.t.artist !== ar).slice(0, 10); add('p:artist', ar + ' and friends', shuf(own).slice(0, 8).concat(others), 6); } }
+      add('p:inst', 'Instrumental stretch', pick(near(pool.filter(o => o.c.v != null && o.c.v < 40), 14), 14), 6);
+      add('p:vox', 'Sing-along', pick(near(pool.filter(o => o.c.v != null && o.c.v >= 70), 16), 16));
+      { const tw = pool.filter(o => o.gap > 0.35 && o.gap < 0.55); add('p:twist', 'A little twist', pick(tw, 14)); }
+      return out;
+    }
     async function buildSurprise() {
       const a = A(), tg = loadTags(), tr = a.tracks();
       const tagged = tr.map((t, i) => ({ t, i, c: tg[t.dbId] })).filter(o => o.c && !o.t.stem);
@@ -34,10 +131,12 @@
         const l = [o.t.dbId].concat(order.map(i => tr[i]).filter(t => t && !t.stem).slice(0, 19).map(t => t.dbId));
         if (l.length >= 8) themes.push({ key: 's:' + o.t.dbId, name: 'More like ' + o.t.title, ids: l });
       } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      // when you have been listening lately, the surprise starts from that (most of the time)
+      try { const P = profile(tg); if (P && P.n >= 3){ const pt = profileThemes(tagged, P); if (pt.length && Math.random() < 0.85) themes.length = 0; themes.push(...pt); } } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
       if (!themes.length) return null;
       let recent = []; try { recent = JSON.parse(ls('ppvSurpRecent')) || []; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
       const pool = themes.filter(t => !recent.includes(t.key)), th = (pool.length ? pool : themes)[rnd((pool.length ? pool : themes).length)];
-      recent.push(th.key); ls('ppvSurpRecent', JSON.stringify(recent.slice(-8)));
+      recent.push(th.key); ls('ppvSurpRecent', JSON.stringify(recent.slice(-10)));
       return th;
     }
     function toast(pl, n) {
@@ -77,7 +176,7 @@
     };
     $('#ppv-lmixblk').onclick = () => { const t = cur(); if (!t || !window.__ppLiveMixes) { h.status('Play or pick a track first.'); return; } window.__ppLiveMixes.block(t.dbId); h.status('\u201c' + t.title + '\u201d is blocked from auto mixes.'); lmxList(); };
     setTimeout(lmxList, 1500);
-    [['ppv-bgidle', 'ppvBgIdle', '5'], ['ppv-surpev', 'ppvSurpEv', '24'], ['ppv-surpmax', 'ppvSurpMax', '5']].forEach(([id, k, def]) => {
+    [['ppv-bgidle', 'ppvBgIdle', '5'], ['ppv-surpev', 'ppvSurpEv', '24'], ['ppv-surpmax', 'ppvSurpMax', '5'], ['ppv-surpadv', 'ppvSurpAdv', '35']].forEach(([id, k, def]) => {
       const el = $('#' + id); el.value = ls(k) || def; el.onchange = () => ls(k, el.value);
     });
     if (!navigator.getBattery) $('#ppv-bgchl').style.display = 'none';
