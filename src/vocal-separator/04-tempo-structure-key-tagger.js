@@ -283,6 +283,82 @@
     return f;
   }
 
+  // Beat This! input: torchaudio MelSpectrogram(22050 Hz, n_fft 1024, hop 441 = 50 frames/s, 30..11000 Hz, 128 slaney mels,
+  // magnitude, normalised by the window) then log(1 + 1000 x). x: mono Float32Array at 22050 Hz. Returns [frames x 128].
+  function beatMel(x) {
+    const N = 1024, H = 441, M = 128, SR = 22050, half = N / 2, nF = 1 + Math.floor(x.length / H);
+    const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+    const norm = 1 / Math.sqrt(N);                                   // torchaudio normalized="frame_length"
+    // slaney mel scale, no area normalisation (torchaudio's default norm=None)
+    const hz2m = f => f < 1000 ? f / (200 / 3) : 15 + Math.log(f / 1000) / (Math.log(6.4) / 27);
+    const m2hz = m => m < 15 ? m * 200 / 3 : 1000 * Math.exp((m - 15) * Math.log(6.4) / 27);
+    const m0 = hz2m(30), m1 = hz2m(11000), pts = []; for (let i = 0; i < M + 2; i++) pts.push(m2hz(m0 + (m1 - m0) * i / (M + 1)));
+    const fb = []; for (let m = 0; m < M; m++) { const lo = pts[m], c = pts[m + 1], hi = pts[m + 2], row = new Float32Array(half + 1);
+      let a = -1, z = -1; for (let k = 0; k <= half; k++) { const f = k * SR / N; row[k] = Math.max(0, Math.min((f - lo) / (c - lo), (hi - f) / (hi - c))); if (row[k] > 0){ if (a < 0) a = k; z = k; } }
+      fb.push({ row, a: Math.max(0, a), z }); }
+    const rev = new Uint32Array(N); for (let i = 0, b = Math.log2(N); i < N; i++) { let r = 0; for (let j = 0; j < b; j++) r |= ((i >> j) & 1) << (b - 1 - j); rev[i] = r; }
+    const cs = new Float32Array(half), sn = new Float32Array(half); for (let i = 0; i < half; i++) { cs[i] = Math.cos(2 * Math.PI * i / N); sn[i] = -Math.sin(2 * Math.PI * i / N); }
+    const re = new Float32Array(N), im = new Float32Array(N), mag = new Float32Array(half + 1), out = new Float32Array(nF * M), L = x.length;
+    const at = i => { if (i < 0) i = -i; if (i >= L) i = 2 * (L - 1) - i; return x[Math.max(0, Math.min(L - 1, i))]; };   // reflect padding (center=True)
+    for (let f = 0; f < nF; f++) {
+      const s0 = f * H - half;
+      for (let i = 0; i < N; i++) { re[rev[i]] = at(s0 + i) * win[i]; im[rev[i]] = 0; }
+      for (let size = 2; size <= N; size <<= 1) { const hs = size >> 1, st = N / size;
+        for (let i = 0; i < N; i += size) for (let j = 0; j < hs; j++) { const k = j * st, a = i + j, b = a + hs, tr = re[b] * cs[k] - im[b] * sn[k], ti = re[b] * sn[k] + im[b] * cs[k]; re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti; } }
+      for (let k = 0; k <= half; k++) mag[k] = Math.sqrt(re[k] * re[k] + im[k] * im[k]) * norm;
+      for (let m = 0; m < M; m++) { const { row, a, z } = fb[m]; let s = 0; for (let k = a; k <= z; k++) s += row[k] * mag[k]; out[f * M + m] = Math.log1p(1000 * s); }
+    }
+    return { data: out, frames: nF };
+  }
+
+  // 32 kHz -> 22050 Hz (Beat This! hears 22050 Hz): a short windowed-sinc low-pass at 10.5 kHz, read at the new rate
+  function to22k(x) {
+    // 32000/22050 = 640/441: only 441 different filter shapes, worked out once
+    const P = 441, Q = 640, K = 8, fc = 10500 / 32000, n = Math.floor(x.length * P / Q), out = new Float32Array(n);
+    if (!to22k.f) { to22k.f = []; for (let ph = 0; ph < P; ph++) { const fr = (ph * Q % P) / P, w = new Float32Array(2 * K); let ws = 0;
+      for (let k = -K + 1; k <= K; k++) { const tt = k - fr, v = (0.5 + 0.5 * Math.cos(Math.PI * tt / K)) * (tt ? Math.sin(2 * Math.PI * fc * tt) / (Math.PI * tt) : 2 * fc); w[k + K - 1] = v; ws += v; }
+      for (let k = 0; k < 2 * K; k++) w[k] /= ws; to22k.f.push(w); } }
+    const L = x.length;
+    for (let i = 0; i < n; i++) {
+      const c0 = Math.floor(i * Q / P), w = to22k.f[i % P]; let s = 0;
+      for (let k = 0; k < 2 * K; k++) { const j = c0 + k - K + 1; if (j >= 0 && j < L) s += x[j] * w[k]; }
+      out[i] = s;
+    }
+    return out;
+  }
+  // Beats from Beat This!: the model reads 1500 frames (30 s) at a time; longer stretches go in overlapping windows, each
+  // frame taken from a window where it is not at the edge. A beat is a frame above 0 that is the highest within 3 frames.
+  async function beatsOf(sess, mel, t0) {
+    const T = mel.frames, W = 1500, B = 6, beat = new Float32Array(T), down = new Float32Array(T), done = new Uint8Array(T);
+    const starts = []; if (T <= W) starts.push(0); else { for (let s = 0; s + W < T; s += W - 2 * B) starts.push(s); starts.push(T - W); }
+    for (let ci = 0; ci < starts.length; ci++) {
+      const s = starts[ci], X = new Float32Array(W * 128); X.set(mel.data.subarray(s * 128, Math.min(T, s + W) * 128));
+      const o = await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', X, [1, W, 128]) });
+      const names = Object.keys(o), bo = o.beat || o[names[0]], dw = o.downbeat || o[names[1]];
+      const lo = ci ? B : 0, hi = ci === starts.length - 1 ? W : W - B;
+      for (let i = lo; i < hi && s + i < T; i++) if (!done[s + i]) { beat[s + i] = bo.data[i]; down[s + i] = dw.data[i]; done[s + i] = 1; }
+      await tick();
+    }
+    const peaks = a => { const out = []; for (let i = 0; i < a.length; i++) { if (a[i] <= 0) continue; let top = true; for (let k = Math.max(0, i - 3); k <= Math.min(a.length - 1, i + 3); k++) if (a[k] > a[i]) { top = false; break; } if (top && (!out.length || i - out[out.length - 1] > 1)) out.push(i); } return out; };
+    const bs = peaks(beat).map(i => t0 + i / 50), ds = peaks(down).map(i => t0 + i / 50);
+    return { beats: bs, downs: ds };
+  }
+  // Tempo, metre and how steady the beat is, from the beat times
+  function beatFacts(bt) {
+    const b = bt.beats; if (b.length < 8) return null;
+    const iv = []; for (let i = 1; i < b.length; i++) iv.push(b[i] - b[i - 1]);
+    const med = iv.slice().sort((x, y) => x - y)[iv.length >> 1];
+    const good = iv.filter(v => Math.abs(v - med) < med * 0.3), mean = good.reduce((s, v) => s + v, 0) / (good.length || 1);
+    const sd = Math.sqrt(good.reduce((s, v) => s + (v - mean) * (v - mean), 0) / (good.length || 1));
+    const bpm = Math.round(60 / mean);
+    // beats in a bar: how many beats fall between one downbeat and the next (most common count)
+    const cnt = {}; for (let i = 1; i < bt.downs.length; i++) { const n = b.filter(x => x >= bt.downs[i - 1] - 0.05 && x < bt.downs[i] - 0.05).length; if (n >= 2 && n <= 7) cnt[n] = (cnt[n] || 0) + 1; }
+    const meter = +Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x])[0] || null;
+    const sdq = Math.sqrt(Math.max(0, sd * sd - 2 * 0.02 * 0.02 / 12));       // less the wobble of beat times rounded to 20 ms frames
+    const steady = Math.round(100 * Math.max(0, 1 - (sdq / mean) / 0.06));    // 0 loose .. 100 machine-tight
+    return { bpm, meter, steady, n: b.length };
+  }
+
   // ---------- The tagger ----------
   // opt.deep  : scan the whole track (default = the middle ~2 minutes). Also gives "first vocals at".
   // opt.cache : object that keeps ONNX sessions alive between tracks (batch mode).
@@ -294,6 +370,8 @@
     const TF = ['tg_effnet', 'tg_hinst', 'tg_hvoice', 'tg_mel', 'tg_mn10'];
     for (let i = 0; i < TF.length; i++) { await ensureTagFile(TF[i], status, low, (g, t) => P(0.1 * (i + (t ? g / t : 0.5)) / TF.length)); P(0.1 * (i + 1) / TF.length); await tick(); }
     let hasGenre = true; try { await ensureTagFile('tg_hgenre', status, low); } catch (e) { hasGenre = false; }
+    let hasBeat = true; try { await ensureTagFile('tg_beat', status, low); } catch (e) { hasBeat = false; r.errors.push('Beats: the Beat This! model could not be downloaded (' + e.message + ')'); }
+    let beatX = null, beatT0 = 0;
     let hasStyleNet = false;
     if (!hasGenre) { try { await ensureTagFile('tg_effstyle', status, low); hasStyleNet = true; } catch (e) { r.errors.push('Styles model download failed: ' + e.message); } }
     let heads = await loadHeads(status, low, moodsOn(), f => P(0.10 + 0.10 * f));
@@ -312,6 +390,7 @@
       tagWins = audiosetWindows(full);                            // cut out now, so the long array can go
       const SEC = 140 * 16000, n16 = full.length >> 1, mid = !opt.deep && n16 > SEC; let off = 0;
       if (mid) off = (n16 - SEC) >> 1;                            // the middle ~2 minutes is plenty
+      if (hasBeat) { try { beatT0 = mid ? off / 16000 : 0; beatX = to22k(full.subarray(off * 2, mid ? off * 2 + SEC * 2 : full.length)); } catch (e) { beatX = null; } }
       let x = down2(full, off * 2, mid ? SEC : n16); full = null;
       const whole = !!opt.deep || r.dur <= 142;
       status('Finding the key…'); await tick();
@@ -450,6 +529,15 @@
     finally { own.forEach(s => s.release && s.release()); own.length = 0; }
     // 2) AudioSet tagger
     try {
+      if (beatX) {                                                   // Beat This!: beats and downbeats, so tempo, metre and steadiness
+        try {
+          status('Finding the beat…'); await tick();
+          const bm = beatMel(beatX); beatX = null;
+          const bt = await beatsOf(await S('tg_beat'), bm, beatT0), bf = beatFacts(bt);
+          if (bf) { r.bpmOld = r.bpm; r.bpm = bf.bpm; r.bpmConf = 1; r.meter = bf.meter; r.beatSteady = bf.steady; r.beatSrc = 'Beat This!'; }
+        } catch (e) { r.errors.push('Beats: ' + e.message); }
+        beatX = null;
+      }
       status('Listening (2 of 2)…');
       const wins = tagWins || audiosetWindows(await decodeMono(url, 32000)); tagWins = null;   // normally already cut out during the first pass
       const W = wins.length ? wins[0].length : 160000, nW = wins.length, probs = new Float32Array(527), per = [];
