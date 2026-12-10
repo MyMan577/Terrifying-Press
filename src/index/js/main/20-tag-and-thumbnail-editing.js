@@ -282,21 +282,78 @@
     showToast('New cover set for ' + n + (n === 1 ? ' song.' : ' songs.'));
   });
   function closeBatchCoverMenu(){ const m = document.getElementById('batch-cover-menu'); if (m) m.remove(); }
+  // The cover a song shows: its own picture, or the frame made for a video. null when it has none.
+  const coverSrcOf = t => (window.__ppThumbSrc ? window.__ppThumbSrc(t) : t.artUrl) || null;
+  async function coverBlobOf(t){ const src = coverSrcOf(t); if (!src) return null; try { const r = await fetch(src); return r.ok ? await r.blob() : null; } catch (e){ return null; } }
+  const coverExt = b => /png/.test(b.type) ? 'png' : /webp/.test(b.type) ? 'webp' : /gif/.test(b.type) ? 'gif' : 'jpg';
+  const coverName = t => (String(t.title || 'cover').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'cover');
+  // Saves the covers: one picture as it is, several in one zip (one file per song, named after it)
+  async function saveCoversOf(list){
+    const have = list.filter(t => coverSrcOf(t));
+    if (!have.length){ showToast('None of these have a cover.'); return; }
+    try {
+      if (have.length === 1){
+        const b = await coverBlobOf(have[0]); if (!b){ showToast('Could not read that cover.'); return; }
+        await window.ppSaveBlob(b, coverName(have[0]) + '.' + coverExt(b)); showToast('Cover saved.'); return;
+      }
+      showToast('Packing ' + have.length + ' covers…');
+      const zip = createStoreZip(), used = new Set(); let n = 0;
+      for (const t of have){
+        const b = await coverBlobOf(t); if (!b) continue;
+        let base = coverName(t), name = base + '.' + coverExt(b), k = 2;
+        while (used.has(name.toLowerCase())) name = base + ' (' + (k++) + ').' + coverExt(b);
+        used.add(name.toLowerCase()); await zip.add(name, b); n++;
+      }
+      if (!n){ showToast('Could not read those covers.'); return; }
+      await window.ppSaveBlob(zip.finish(), 'Covers (' + n + ').zip');
+      showToast(n + ' covers saved in one zip.');
+    } catch (e){ if (!(e && /cancel|abort/i.test(e.message || ''))) showToast('Could not save the covers.'); }
+  }
+  // Pick one of the selected songs; its cover goes on all of them
+  function openCoverFromSongPicker(list){
+    closeBatchCoverMenu();
+    const have = list.filter(t => coverSrcOf(t));
+    const o = document.createElement('div'); o.id = 'batch-cover-menu';
+    const sheet = o.appendChild(document.createElement('div')); sheet.className = 'bcm-sheet';
+    const h = sheet.appendChild(document.createElement('div')); h.className = 'bcm-title'; h.textContent = 'Use whose cover for all ' + list.length + '?';
+    const sub = sheet.appendChild(document.createElement('div')); sub.className = 'bcm-sub'; sub.textContent = 'Tap a cover. It goes on every selected song.';
+    const grid = sheet.appendChild(document.createElement('div')); grid.className = 'bcm-grid';
+    have.slice(0, 120).forEach(t => {
+      const b = grid.appendChild(document.createElement('button')); b.type = 'button'; b.title = t.title || '';
+      const img = b.appendChild(document.createElement('img')); img.alt = ''; img.decoding = 'async'; img.loading = 'lazy'; img.src = coverSrcOf(t);
+      b.appendChild(document.createElement('span')).textContent = t.title || 'Untitled';
+      b.onclick = async () => {
+        const blob = await coverBlobOf(t); if (!blob){ showToast('Could not read that cover.'); return; }
+        closeBatchCoverMenu();
+        const others = list.filter(x => x !== t || !t.artDbId);   // the song it came from keeps its own copy
+        setCoverForTracks(others, blob);
+        showToast('“' + (t.title || 'That song') + '” cover set on ' + list.length + (list.length === 1 ? ' song.' : ' songs.'));
+      };
+    });
+    const back = sheet.appendChild(document.createElement('button')); back.type = 'button'; back.className = 'bcm-cancel'; back.textContent = 'Back';
+    back.onclick = () => openBatchCoverMenu(list);
+    o.addEventListener('click', e => { if (e.target === o) closeBatchCoverMenu(); });
+    document.body.appendChild(o);
+  }
   function openBatchCoverMenu(list){
     closeBatchCoverMenu();
     if (!list.length) return;
-    const n = list.length, withCover = list.filter(t => t.artDbId).length;
+    const n = list.length, withCover = list.filter(t => t.artDbId).length, shown = list.filter(t => coverSrcOf(t)).length;
     const o = document.createElement('div'); o.id = 'batch-cover-menu';
     o.innerHTML = '<div class="bcm-sheet"><div class="bcm-title">Cover for ' + n + (n === 1 ? ' song' : ' songs') + '</div>' +
       '<button type="button" data-bc="pick">🖼️ ' + (n === 1 ? 'Choose a picture' : 'Choose one picture for all of them') + '</button>' +
+      (n > 1 && shown ? '<button type="button" data-bc="song">🎵 Use one of these songs’ covers for all</button>' : '') +
+      (shown ? '<button type="button" data-bc="save">💾 Save ' + (shown === 1 ? 'the cover' : 'their covers (' + shown + ', as one zip)') + '</button>' : '') +
       (withCover ? '<button type="button" data-bc="clear">Remove their custom covers (' + withCover + ')</button>' : '') +
       '<button type="button" data-bc="cancel" class="bcm-cancel">Cancel</button></div>';
     o.addEventListener('click', (e) => {
       const b = e.target.closest('[data-bc]');
       if (e.target === o || (b && b.dataset.bc === 'cancel')){ closeBatchCoverMenu(); return; }
       if (!b) return;
+      if (b.dataset.bc === 'song'){ openCoverFromSongPicker(list); return; }
       closeBatchCoverMenu();
       if (b.dataset.bc === 'pick'){ batchCoverList = list.slice(); batchCoverInput.click(); }
+      else if (b.dataset.bc === 'save') saveCoversOf(list);
       else if (b.dataset.bc === 'clear'){
         const had = list.filter(t => t.artDbId);
         clearCoverForTracks(had);

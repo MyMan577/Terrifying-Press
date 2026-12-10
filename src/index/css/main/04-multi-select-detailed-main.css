@@ -481,6 +481,11 @@
   #batch-cover-menu button:active, #thumb-ask-menu button:active, #batch-pl-menu button:active{ filter:brightness(1.2); }
   #batch-cover-menu .bcm-cancel, #thumb-ask-menu .bcm-cancel, #batch-pl-menu .bcm-cancel{ text-align:center; color:var(--text-dim); }
   #batch-pl-menu .bcm-danger{ color:var(--danger,#e0667a); }
+  #batch-cover-menu .bcm-sub{ font-size:12.5px; color:var(--text-dim); margin:-4px 2px 2px; }
+  #batch-cover-menu .bcm-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); gap:8px; }
+  #batch-cover-menu .bcm-grid button{ padding:6px; display:flex; flex-direction:column; gap:5px; align-items:stretch; text-align:center; }
+  #batch-cover-menu .bcm-grid img{ width:100%; aspect-ratio:1; object-fit:cover; border-radius:calc(8px*var(--ui-round,1)); background:var(--bg-elev); display:block; }
+  #batch-cover-menu .bcm-grid span{ font-size:11.5px; line-height:1.2; color:var(--text-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   /* Settings > Playlists: select several */
   .pl-manager-selbar{ display:flex; align-items:center; gap:8px; margin:0 0 8px; font-size:12.5px; color:var(--text-dim); }
   .pl-manager-selbar span{ flex:1; }
