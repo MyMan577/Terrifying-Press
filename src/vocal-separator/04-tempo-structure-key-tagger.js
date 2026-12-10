@@ -321,7 +321,7 @@
       const nF = mel.length / 96;
       try { const t = tempoFromMel(mel, nF); if (t) { r.bpm = t.bpm; r.bpmConf = t.conf; } } catch (e) { r.errors.push('Tempo: ' + e.message); }
       try { const sh = shiftsFromMel(mel, nF, mid ? off / 16000 : 0, r.bpm); if (sh) { r.shifts = sh.list; r.shiftSpan = [sh.from, sh.to]; } } catch (e) { r.errors.push('Shifts: ' + e.message); }
-      const nP = nF >= 128 ? Math.floor((nF - 128) / 62) + 1 : 1, take = Math.min(nP, opt.deep ? 400 : 128);
+      const nP = nF >= 128 ? Math.floor((nF - 128) / 62) + 1 : 1, take = Math.min(nP, opt.deep ? 400 : 64);   // quick: 64 patches spread over the middle 2 minutes, one model run
       const idx = Array.from({ length: take }, (_, i) => Math.floor(i * nP / take));
       // Loudness of each patch (mean log-mel). Near-silent patches (intros, fades, gaps) say nothing about genre or mood,
       // and averaging them in pulled every score towards "unsure". They still count for the vocal timeline.
@@ -348,13 +348,16 @@
         if (sess.__rows) {                                               // so feed it one patch at a time to get a real answer per patch
           try {
             const em = E.data; let outd = null;
-            for (let i = 0; i < cnt; i++) {
+            // one call per patch is slow (each crosses to Android and back): ask about every few patches, and let the
+            // ones between share the nearest answer (they are a second apart and sound alike)
+            const stepR = Math.max(1, Math.ceil(cnt / 16));
+            for (let i = 0; i < cnt; i += stepR) {
               const row = em.slice(i * 1280, (i + 1) * 1280); let oi;
               if (!sess.__rep) { try { oi = await run1(new ort.Tensor('float32', row, [1, 1280])); } catch (e1) { if (i) throw e1; sess.__rep = 1; } }
               if (sess.__rep) { const rep = new Float32Array(64 * 1280); for (let k = 0; k < 64; k++) rep.set(row, k * 1280); oi = await run1(new ort.Tensor('float32', rep, [64, 1280])); }
               n = (oi.dims && oi.dims[oi.dims.length - 1]) || oi.data.length;
               if (!outd) outd = new Float32Array(cnt * n);
-              outd.set(oi.data.subarray(0, n), i * n);
+              for (let j = i; j < Math.min(cnt, i + stepR); j++) outd.set(oi.data.subarray(0, n), j * n);
             }
             o = { data: outd, dims: [cnt, n] }; per = true; note = (note || 'batch-folding model') + ', run one patch at a time';
           } catch (e) { sess.__rows = 0; sess.__broke = 1; if (!o) o = await run1(E); note = (note || '') + ', one row for the whole batch'; per = false; }

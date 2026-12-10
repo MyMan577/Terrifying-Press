@@ -207,7 +207,11 @@
       }
     }
   }
-  const tick = () => new Promise(r => setTimeout(r));
+  // A yield to the page between steps. Not setTimeout: with the app in the background Android slows timers to one a
+  // second, and after a few minutes to one a minute, which made background tagging crawl. A message is not slowed.
+  const tickCh = new MessageChannel(), tickQ = [];
+  tickCh.port1.onmessage = () => { const r = tickQ.shift(); if (r) r(); };
+  const tick = () => new Promise(r => { tickQ.push(r); tickCh.port2.postMessage(0); });
 
   // ---------- pacing: rest when the phone is hot ----------
   // Call after a unit of heavy work (a batch, a slice, a track). Sleeps a share of that unit's own time when the phone is warm.
@@ -223,7 +227,18 @@
       else if (per > b * 1.6) f = Math.max(f, Math.min(1, (per / b - 1.6) / 1.4));
     }
     const ms = Math.min(8000, workMs * f);
-    if (ms > 20) await new Promise(r => setTimeout(r, ms));
+    if (ms > 20) await sleepMs(ms);
+  }
+  // A rest that keeps its length with the app in the background: the page's own timers are slowed to once a minute
+  // there, a worker's are not. Falls back to setTimeout if a worker cannot start.
+  let sleepW = null, sleepN = 0; const sleepCb = new Map();
+  function sleepMs(ms){
+    return new Promise(r => {
+      try {
+        if (!sleepW){ sleepW = new Worker(URL.createObjectURL(new Blob(['onmessage=e=>setTimeout(()=>postMessage(e.data[0]),e.data[1])'], { type: 'text/javascript' }))); sleepW.onmessage = e => { const f = sleepCb.get(e.data); sleepCb.delete(e.data); if (f) f(); }; }
+        const id = ++sleepN; sleepCb.set(id, r); sleepW.postMessage([id, ms]);
+      } catch (e) { setTimeout(r, ms); }
+    });
   }
 
   // 2:1 decimation 32 kHz -> 16 kHz with a 63-tap half-band low-pass (only 33 taps are non-zero), so ONE decode feeds both taggers.
