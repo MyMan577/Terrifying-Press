@@ -28,13 +28,11 @@
     'body[data-th] .ph-row:not(.expanded) .ph-thumb{ height:var(--th-ph-h) !important; width:100% !important; aspect-ratio:auto !important; }' +
     'body[data-th] .ph-row.expanded{ grid-template-columns:repeat(auto-fill, minmax(calc(150px * var(--th-scale, 1)), 1fr)) !important; }' +
     'body[data-th] :is(.th-h, .th-w, .ph-thumb) img{ object-fit:cover; }' +
-    // a picture with bars: blown up so only what is inside them fills the box
-    'body[data-th] :has(> img.th-crop){ overflow:hidden !important; }' +
-    'body[data-th] img.th-crop{ position:absolute !important; inset:auto !important; left:var(--cx) !important; top:var(--cy) !important; width:var(--cw) !important; height:var(--ch) !important; max-width:none !important; max-height:none !important; object-fit:fill !important; transform:none !important; }' +
     'body[data-th="round"] :is(' + SEL + '){ border-radius:50% !important; }';
   document.head.appendChild(css);
 
   var pending = new Set(), raf = 0;
+  function ROWS(box){ return box.classList.contains('track-thumb') || (box.classList.contains('ph-thumb') && !!box.closest('.ph-trk')); }
   // Bars: many covers come as a wide picture with the square art in the middle and solid or blurred bars down the
   // sides (or top and bottom), so the file's own shape is not the picture's. Auto finds the real picture inside them
   // and shows just that. Each picture is looked at once, small, and remembered.
@@ -57,63 +55,70 @@
   // Inside the picture: { x, y, w, h } as parts of 1, or null when there are no bars. Bars come in pairs, on opposite
   // sides and about the same size: solid ones (one colour, as when a square cover is padded out to 16:9), or blurred
   // ones (the cover blown up and blurred behind itself) that end in a straight, sharp edge and leave a squarish picture.
-  // A single strip (a coloured frame, the sky in a video) is part of the picture and is kept.
+  // A single strip (a coloured frame, the sky in a video) is part of the picture and is kept. Bars can sit inside bars
+  // (black above and below, then coloured ones at the sides), so it looks again inside what is left, up to three times.
   function findBars(d, w, h){
     function px(x, y){ var i = (y * w + x) * 4; return [d[i], d[i + 1], d[i + 2]]; }
     function far(a, b){ return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2])); }
-    function at(col, n, i){ return col ? px(n, i) : px(i, n); }
+    var R = { x0: 0, y0: 0, x1: w, y1: h };
     function axis(col){
-      var len = col ? w : h, run = col ? h : w, det = [], i, n;
+      var len = col ? R.x1 - R.x0 : R.y1 - R.y0, run = col ? R.y1 - R.y0 : R.x1 - R.x0, other = run, det = [], i, n;
+      var at = function(n, i){ return col ? px(R.x0 + n, R.y0 + i) : px(R.x0 + i, R.y0 + n); };
       for (n = 0; n < len; n++){
-        var s = 0, prev = at(col, n, 0);
-        for (i = 0; i < run; i++){ var c = at(col, n, i); s += far(c, prev); prev = c; if (n + 1 < len) s += far(c, at(col, n + 1, i)); }
+        var s = 0, prev = at(n, 0);
+        for (i = 0; i < run; i++){ var c = at(n, i); s += far(c, prev); prev = c; if (n + 1 < len) s += far(c, at(n + 1, i)); }
         det.push(s / run);
       }
       function solidRun(from, step){
-        var ref = at(col, from, 0), k = 0;
+        var ref = at(from, 0), k = 0;
         for (n = from; k < len * 0.45; n += step, k++){
-          var off = 0; for (i = 0; i < run; i++) if (far(at(col, n, i), ref) > 28) off++;
+          var off = 0; for (i = 0; i < run; i++) if (far(at(n, i), ref) > 28) off++;
           if (off > run * 0.04) break;
         }
         return k;
       }
       var a = solidRun(0, 1), b = solidRun(len - 1, -1);
-      if (a >= len * 0.05 && b >= len * 0.05 && Math.abs(a - b) <= len * 0.06) return [a, b, 0];
+      if (a >= len * 0.05 && b >= len * 0.05 && Math.abs(a - b) <= len * 0.06) return [a, b];
       // blurred: much less detail than the middle, then a straight edge right across
       var mid = det.slice(Math.floor(len / 3), Math.ceil(len * 2 / 3)).sort(function(x, y){ return x - y; }), med = mid[mid.length >> 1] || 0;
-      if (med < 6) return [0, 0, 0];
+      if (med < 6) return [0, 0];
       var softRun = function(from, step){ var k = 0; for (n = from; k < len * 0.45 && det[n] < med * 0.55; n += step) k++; return k; };
       var edge = function(n, step){
         var o = n - 2 * step, q = n + step; if (o < 0 || o >= len || q < 0 || q >= len) return false;
-        var hit = 0; for (i = 0; i < run; i++) if (far(at(col, o, i), at(col, q, i)) > 24) hit++;
+        var hit = 0; for (i = 0; i < run; i++) if (far(at(o, i), at(q, i)) > 24) hit++;
         return hit >= run * 0.5;
       };
-      // then cut exactly at the sharpest line just around where the blur ends
+      // then cut exactly at the sharpest line just around where the blur ends, and one line more so no blur peeks in
       var snap = function(k, left){
         var best = -1, e = -1;
         for (var j = Math.max(0, k - 2); j <= Math.min(len - 1, k + 3); j++){ var m = left ? j : len - 1 - j; if (det[m] > best){ best = det[m]; e = m; } }
-        return left ? e + 1 : len - 1 - e;
+        return left ? e + 2 : len - e;
       };
       a = softRun(0, 1); b = softRun(len - 1, -1);
-      if (a && b){ a = snap(a, true) + 1; b = snap(b, false) + 1; }   // and one more line, so no blur peeks in
-      if (a >= len * 0.08 && b >= len * 0.08 && Math.abs(a - b) <= len * 0.06 && edge(a, 1) && edge(len - 1 - b, -1)) return [a, b, 1];
-      return [0, 0, 0];
+      if (!(a >= len * 0.08 && b >= len * 0.08 && Math.abs(a - b) <= len * 0.06)) return [0, 0];
+      a = snap(a, true); b = snap(b, false);
+      if (!edge(a - 1, 1) || !edge(len - b, -1)) return [0, 0];
+      var ar = col ? (len - a - b) / other : other / (len - a - b);
+      return ar > 0.8 && ar < 1.25 ? [a, b] : [0, 0];
     }
-    var X = axis(true), Y = axis(false), l = X[0], r = X[1], t = Y[0], b = Y[1];
-    if (!l && !r && !t && !b) return null;
-    var cw = w - l - r, ch = h - t - b, ar = cw / ch;
-    if (cw < w * 0.3 || ch < h * 0.3 || ar < 0.6 || ar > 1.9) return null;
-    if ((X[2] || Y[2]) && (ar < 0.8 || ar > 1.25)) return null;
+    for (var pass = 0; pass < 3; pass++){
+      var X = axis(true), Y = axis(false);
+      if (!X[0] && !Y[0]) break;
+      R = { x0: R.x0 + X[0], y0: R.y0 + Y[0], x1: R.x1 - X[1], y1: R.y1 - Y[1] };
+      if (R.x1 - R.x0 < w * 0.3 || R.y1 - R.y0 < h * 0.3) return null;   // nearly all one colour: leave it whole
+    }
+    var cw = R.x1 - R.x0, ch = R.y1 - R.y0, ar = cw / ch;
+    if (cw === w && ch === h) return null;
+    if (ar < 0.6 || ar > 1.9) return null;
     if (Math.abs(Math.log(ar / (w / h))) < 0.06) return null;      // a frame all round: the shape is the same, keep it
-    return { x: l / w, y: t / h, w: cw / w, h: ch / h };
+    return { x: R.x0 / w, y: R.y0 / h, w: cw / w, h: ch / h };
   }
+  // Show only the picture inside the bars (object-view-box crops what the picture shows, then object-fit fills the box)
   function cropImg(img, c){
-    var st = img.style;
-    if (!c){ if (img.classList.contains('th-crop')){ img.classList.remove('th-crop'); ['--cw', '--ch', '--cx', '--cy'].forEach(function(k){ st.removeProperty(k); }); } return; }
+    if (!c){ if (img.classList.contains('th-crop')){ img.classList.remove('th-crop'); img.style.removeProperty('object-view-box'); } return; }
     img.classList.add('th-crop');
-    var p = img.parentElement; if (p && getComputedStyle(p).position === 'static') p.style.position = 'relative';
-    st.setProperty('--cw', (100 / c.w).toFixed(3) + '%'); st.setProperty('--ch', (100 / c.h).toFixed(3) + '%');
-    st.setProperty('--cx', (-100 * c.x / c.w).toFixed(3) + '%'); st.setProperty('--cy', (-100 * c.y / c.h).toFixed(3) + '%');
+    var pc = function(v){ return (v * 100).toFixed(2) + '%'; };
+    img.style.setProperty('object-view-box', 'inset(' + pc(c.y) + ' ' + pc(1 - c.x - c.w) + ' ' + pc(1 - c.y - c.h) + ' ' + pc(c.x) + ')', 'important');
   }
   function liveImg(box){ var img = box.querySelector('img'); return img && img.complete && img.naturalWidth > 0 && getComputedStyle(img).display !== 'none' ? img : null; }
   function ratioOf(img){
@@ -145,6 +150,9 @@
     var im = liveImg(box); if (im) cropImg(im, shape === 'auto' ? trimOf(im) : null);
     if (box.classList.contains('th-h')){
       var sl = box.dataset.thSlot.split('x'), sw = +sl[0], sh = +sl[1];
+      // song rows (Library, an open playlist): a wide picture keeps the row's full height instead of shrinking into
+      // the small square, so every row gets a 16:9 slot and the titles still line up
+      if (ROWS(box) && (shape === 'auto' || shape === 'wide')) sw = Math.max(sw, Math.round(sh * 1.7778));
       var w = Math.min(sw, sh * r), h = w / r; if (h > sh){ h = sh; w = h * r; }
       var st = box.style, key = v + '|' + sw + 'x' + sh;
       if (box.dataset.thKey !== key){
@@ -169,7 +177,13 @@
     if (root.querySelectorAll) root.querySelectorAll(SEL).forEach(queue);
   }
   // a picture finishing loading (load does not bubble, but it can be caught on the way down)
-  document.addEventListener('load', function(e){ var t = e.target; if (t && t.tagName === 'IMG' && t.closest) queue(t.closest(SEL)); }, true);
+  // The big cover in the player has its bars cut away too, whatever the thumbnail setting (this runs before the
+  // player's own load handler, so the visualizer's box already gets the picture's real shape).
+  document.addEventListener('load', function(e){
+    var t = e.target; if (!t || t.tagName !== 'IMG') return;
+    if (t.id === 'art-img'){ cropImg(t, t.naturalWidth > 0 ? trimOf(t) : null); return; }
+    if (t.closest) queue(t.closest(SEL));
+  }, true);
   function start(){
     scan(document.body);
     new MutationObserver(function(list){
@@ -202,5 +216,5 @@
   }
   function boot(){ apply(); start(); wire(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-  window.PPThumbs = { refresh: function(){ scan(document.body); } };
+  window.PPThumbs = { refresh: function(){ scan(document.body); }, trim: function(img){ return img && img.naturalWidth > 0 ? trimOf(img) : null; } };
 })();
