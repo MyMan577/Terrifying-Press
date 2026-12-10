@@ -333,25 +333,77 @@
       c.sort((a, b) => b[2] - a[2]); lcAll = c; if (noDraw === true) return; const top = c.slice(0, 6), key = where + '|' + top.map(x => x[0]).join('|'); if (key === lcChipKey) return; lcChipKey = key; lcChipBar.textContent = '';
       top.forEach(([label, act]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = () => { typeof act === 'function' ? act() : send(act); }; lcChipBar.appendChild(b); });
     }
-    // two pinned menus under the chips: every recommended command the chips know about, and Bloopy's accessories
-    const LC_ACC = [['Wizard', 'wizard', 'wizard'], ['Party hat', 'party hat', 'party'], ['Crown', 'crown', 'crown'], ['Glasses', 'glasses', 'glasses'], ['Headphones', 'headphones', 'headphones'], ['Phone', 'phone', 'phone'], ['Pencil', 'pencil', 'pencil'], ['Note', 'note', 'note'], ['Timer', 'timer', 'timer'], ['Scissors', 'scissors', 'scissors']];
-    let lcMenu = '', lcAll = [];
-    const lcWorn = () => ((typeof pb !== 'undefined' && pb && pb.dataset.props) || '').split(',').filter(Boolean);
+    // Pinned menus under the chips: every recommended command the chips know about, and Bloopy's wardrobe (accessories and skins)
+    // as a grid of picture tiles with a live preview of him at the top. Tiles toggle; an item that sits where another one is swaps it out.
+    const LC_ACC = [['Hats', [['wizard', 'Wizard hat'], ['party', 'Party hat'], ['crown', 'Crown']]],
+      ['Face', [['glasses', 'Glasses'], ['headphones', 'Headphones']]],
+      ['In his hands', [['wand', 'Wand'], ['note', 'Music note'], ['glass', 'Magnifier'], ['phone', 'Phone'], ['timer', 'Stopwatch'], ['pencil', 'Pencil & pad'], ['scissors', 'Scissors']]]];
+    const LC_SAY_OFF = ['Back in the bag.', 'Off it comes.', 'Okay, putting that away.'];
+    let lcMenu = '', lcAll = [], lcCap = '', lcPrev = null;
+    { const st = document.createElement('style');
+      st.textContent = '#ppv-chat .ch-menu.wd{display:block;max-height:min(320px,46vh);padding:4px 8px 8px}' +
+        '.bl-wd-top{display:flex;align-items:center;gap:10px;padding:6px 8px;margin-bottom:6px;border-radius:14px;background:radial-gradient(120% 140% at 20% 50%,color-mix(in srgb,var(--accent,#7c5cff) 26%,#24252b),#202127);position:sticky;top:0;z-index:1}' +
+        '.bl-wd-top .ppv-ball{width:64px;height:64px;cursor:default}.bl-wd-cap{flex:1;min-width:0;font-size:12.5px;line-height:1.35;color:#e9e9f0}.bl-wd-cap small{display:block;color:#9a9ba6;font-size:11px;margin-top:2px}' +
+        '.bl-wd-act{display:flex;flex-direction:column;gap:5px}#ppv-chat .bl-wd-act button{border-radius:10px;padding:5px 9px;font-size:11.5px;border:1px solid #4a4b55;background:#2f3037;color:#eee;white-space:nowrap}' +
+        '.bl-wd h4{margin:8px 2px 5px;font:600 10.5px/1 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#9a9ba6}' +
+        '.bl-wd-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:6px}' +
+        '#ppv-chat .bl-wd-g button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:68px;padding:8px 4px 6px;border-radius:14px;border:1.5px solid #3a3b44;background:linear-gradient(#2c2d34,#25262c);color:#ddd;font-size:11px;line-height:1.15;text-align:center;white-space:normal;cursor:pointer;transition:transform .12s,border-color .15s,background .15s}' +
+        '#ppv-chat .bl-wd-g button:active{transform:scale(.93)}' +
+        '#ppv-chat .bl-wd-g button svg{width:34px!important;height:34px!important;margin:0!important;vertical-align:0!important;flex:none;filter:drop-shadow(0 2px 2px #0006)}' +
+        '#ppv-chat .bl-wd-g button.on{border-color:var(--accent,#7c5cff);background:linear-gradient(color-mix(in srgb,var(--accent,#7c5cff) 30%,#2c2d34),#25262c);color:#fff;box-shadow:0 0 0 1px var(--accent,#7c5cff) inset,0 0 12px color-mix(in srgb,var(--accent,#7c5cff) 45%,transparent)}' +
+        '#ppv-chat .bl-wd-g button.on:after{content:"✓";position:absolute;top:4px;right:5px;width:15px;height:15px;border-radius:50%;background:var(--accent,#7c5cff);color:#fff;font:700 10px/15px system-ui,sans-serif}' +
+        '#ppv-chat .bl-wd-g button.pop{animation:blTilePop .35s cubic-bezier(.2,1.6,.4,1)}@keyframes blTilePop{0%{transform:scale(.85)}100%{transform:scale(1)}}' +
+        '@media (prefers-reduced-motion:reduce){#ppv-chat .bl-wd-g button{transition:none;animation:none}}';
+      document.head.appendChild(st); }
+    // the preview: one more Bloopy that dresses like the others
+    function lcPreview() { if (!lcPrev) { lcPrev = ball(); lcPrev.setAttribute('aria-label', 'Bloopy, wearing your picks'); blBalls.add(lcPrev); try { blDeco(lcPrev); } catch (e) {} blShow(); } return lcPrev; }
+    const lcHop = () => { const b = lcPreview(); b.classList.remove('bl-eq'); void b.offsetWidth; b.classList.add('bl-eq'); setTimeout(() => b.classList.remove('bl-eq'), 600); blFace(b, 'greet'); clearTimeout(lcHop.t); lcHop.t = setTimeout(() => blFace(b, 'idle'), 1400); };
+    // a random outfit: maybe a hat, maybe something on his face, maybe something in his hands
+    function lcShuffle() {
+      const r = p => Math.random() < p, one = a => a[Math.floor(Math.random() * a.length)], o = [];
+      if (r(.75)) o.push(one(['wizard', 'party', 'crown']));
+      if (r(.4)) o.push('glasses'); if (r(.3)) o.push('headphones');
+      if (r(.7)) o.push(one(['wand', 'note', 'glass', 'phone', 'timer', 'pencil', 'scissors']));
+      if (!o.length) o.push('party');
+      return o;
+    }
+    let lcPaint = null;                                               // repaints the open wardrobe in place (no rebuild, so worn items do not fly on again)
     function lcDrawMenu() {
-      lcMenuBtns.textContent = ''; lcMenuBar.textContent = '';
-      [['rec', 'Recommended'], ['acc', 'Accessories'], ['skin', 'Skins']].forEach(([k, label]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (lcMenu === k) b.className = 'on'; b.onclick = () => { lcMenu = lcMenu === k ? '' : k; lcDrawMenu(); }; lcMenuBtns.appendChild(b); });
+      lcMenuBtns.textContent = ''; lcMenuBar.textContent = ''; lcPaint = null; lcMenuBar.classList.toggle('wd', lcMenu === 'acc' || lcMenu === 'skin');
+      [['rec', 'Recommended'], ['acc', '🎩 Accessories'], ['skin', '🎨 Skins']].forEach(([k, label]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (lcMenu === k) b.className = 'on'; b.onclick = () => { lcMenu = lcMenu === k ? '' : k; lcCap = ''; lcDrawMenu(); }; lcMenuBtns.appendChild(b); });
       const mk = (label, fn, on, ic) => { const b = document.createElement('button'); b.type = 'button'; if (ic) b.insertAdjacentHTML('beforeend', ic.charAt(0) === '<' ? ic : blIcon(ic)); b.append(label); if (on) b.className = 'on'; b.onclick = fn; lcMenuBar.appendChild(b); };
       if (lcMenu === 'rec') { lcChips(true); lcAll.forEach(([label, act]) => mk(label, () => { typeof act === 'function' ? act() : send(act); })); }
-      if (lcMenu === 'acc') {
-        const worn = lcWorn();
-        LC_ACC.forEach(([label, name, ic]) => { const need = [].concat(blItem(name) || []), on = need.length && need.every(p => worn.includes(p)); mk(label, () => { blDress(on ? 'take off ' + name : name); lcDrawMenu(); }, on, ic); });
-        mk('Take all off', () => { blDress('take off everything'); lcDrawMenu(); });
+      if (lcMenu !== 'acc' && lcMenu !== 'skin') return;
+      const acc = lcMenu === 'acc', wd = document.createElement('div'); wd.className = 'bl-wd';
+      const top = wd.appendChild(document.createElement('div')); top.className = 'bl-wd-top'; top.appendChild(lcPreview());
+      const cap = top.appendChild(document.createElement('div')); cap.className = 'bl-wd-cap'; cap.setAttribute('aria-live', 'polite');
+      const capT = cap.appendChild(document.createElement('span')), capS = cap.appendChild(document.createElement('small'));
+      const act = top.appendChild(document.createElement('div')); act.className = 'bl-wd-act';
+      const abtn = (t, fn) => { const b = act.appendChild(document.createElement('button')); b.type = 'button'; b.textContent = t; b.onclick = fn; return b; };
+      const tiles = [];
+      const tile = (grid, key, ic, label, fn) => { const b = grid.appendChild(document.createElement('button')); b.type = 'button'; b.insertAdjacentHTML('beforeend', ic); b.appendChild(document.createElement('span')).textContent = label; tiles.push([b, key]);
+        b.onclick = () => { fn(); lcHop(); paint(); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }; };
+      const sec = name => { const h = wd.appendChild(document.createElement('h4')); h.textContent = name; const g = wd.appendChild(document.createElement('div')); g.className = 'bl-wd-g'; return g; };
+      let off = null;
+      if (acc) {
+        abtn('🎲 Shuffle', () => { let o; do o = lcShuffle(); while (o.join() === blOutfit.join()); blWear(o); lcCap = pick(['How about this look?', 'Fresh fit!', 'Dressed by dice.', 'I feel fancy.', 'Ooh, bold choice.']); lcHop(); paint(); });
+        off = abtn('Take all off', () => { blWear([]); lcCap = 'Back to basics.'; lcHop(); paint(); });
+        LC_ACC.forEach(([name, items]) => { const g = sec(name); items.forEach(([k, label]) => tile(g, k, blIcon(k), label, () => {
+          if (blWearing(k)) { blWear(blOutfit.filter(p => p !== k)); lcCap = pick(LC_SAY_OFF); }
+          else { const swapped = blOutfit.filter(p => blClash(p, k)); blWear(blOutfit.concat(k)); lcCap = (BL_ITEM_SAY[k] || 'Nice.') + (swapped.length ? ' (Swapped out the ' + swapped.map(p => (LC_ACC.flatMap(x => x[1]).find(x => x[0] === p) || [p, p])[1].toLowerCase()).join(' and ') + '.)' : ''); } })); });
+      } else {
+        abtn('🎲 Surprise', () => { const cur = lsGet('ppvSkin') || '', ks = BL_SKIN_KEYS.filter(k => k !== cur), k = ks[Math.floor(Math.random() * ks.length)]; blSkinSet(k); lcCap = BL_SKINS[k].say; lcHop(); paint(); });
+        const g = sec('Skins');
+        tile(g, '', blSkinIcon(''), 'Classic', () => { blSkinSet(''); lcCap = 'Back to my usual self.'; });
+        BL_SKIN_KEYS.forEach(k => tile(g, k, blSkinIcon(k), BL_SKINS[k].name, () => { blSkinSet(k); lcCap = BL_SKINS[k].say; }));
       }
-      if (lcMenu === 'skin') {
-        const cur = lsGet('ppvSkin') || '';
-        mk('Default', () => { blSkinCmd('skin default'); lcDrawMenu(); }, !cur, blSkinIcon(''));
-        BL_SKIN_KEYS.forEach(k => mk(BL_SKINS[k].name, () => { blSkinCmd('skin ' + k); lcDrawMenu(); }, cur === k, blSkinIcon(k)));
+      function paint() {
+        const cur = lsGet('ppvSkin') || '', n = blOutfit.length;
+        tiles.forEach(([b, k]) => { const on = acc ? blWearing(k) : (BL_SKINS[cur] ? cur : '') === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+        if (acc) { capT.textContent = lcCap || (n ? 'Looking sharp!' : 'Dress me up! Tap things to try them on.'); capS.textContent = n ? n + ' item' + (n === 1 ? '' : 's') + ' on · tap again to take off' : 'One hat, and one thing for each hand.'; off.style.display = n ? '' : 'none'; }
+        else { capT.textContent = lcCap || 'Pick a new look.'; capS.textContent = 'Wearing: ' + (BL_SKINS[cur] ? BL_SKINS[cur].name : 'Classic Bloopy'); }
       }
+      lcPaint = paint; paint(); lcMenuBar.appendChild(wd);
     }
     lcDrawMenu();
     setInterval(() => { if (!document.hidden) lcChips(); }, 1500); cfab.addEventListener('click', () => setTimeout(lcChips, 50));

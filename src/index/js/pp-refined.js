@@ -284,33 +284,16 @@
   }).observe(body, { attributes: true, attributeFilter: ['data-pl-player'] });
   // ---- touch feedback ----
   // CSS :active is gone the instant a quick tap ends, so on a phone most taps showed nothing. Here every tap gets the
-  // whole motion: the control squeezes under the finger, springs back when let go (even after the shortest tap), and a
-  // soft glow spreads from the exact spot touched. Rows and cards wait a moment first, so scrolling a list doesn't set them off.
+  // whole motion: the control squeezes under the finger and springs back when let go (even after the shortest tap). Rows and cards wait a moment first, so scrolling a list doesn't set them off.
   var TAP = 'button, [role="button"], summary, select.pill-btn, .ph-card, .ph-pl, .ph-trk, .track, .ppg-card',
       TAP_BIG = '.ph-card, .ph-pl, .ph-trk, .track, .ppg-card, .ppx-tile, .ppx-card, #pl-mini',
       SPRING = 'cubic-bezier(.3,1.45,.45,1)';
   var press = null;   // { el, t, anim, timer, x, y, big }
-  function ripple(el, x, y){
-    var r = el.getBoundingClientRect(); if (!r.width || !r.height) return;
-    var box = document.createElement('span'), dot = document.createElement('i');
-    box.className = 'pp-r-ripple';
-    box.style.cssText = 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;border-radius:' + getComputedStyle(el).borderRadius;
-    var lx = x - r.left, ly = y - r.top, d = 2 * Math.hypot(Math.max(lx, r.width - lx), Math.max(ly, r.height - ly)) * 1.4;
-    dot.style.cssText = 'left:' + lx + 'px;top:' + ly + 'px;width:' + d + 'px;height:' + d + 'px';
-    box.appendChild(dot); (document.fullscreenElement || body).appendChild(box);
-    var grow = dot.animate([{ scale: '.12', opacity: 1 }, { scale: '1', opacity: 1 }], { duration: Math.min(520, 260 + d * .5), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
-    return { box: box, dot: dot, grow: grow };
-  }
-  function fade(rp){
-    if (!rp) return;
-    var a = rp.box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: 'ease-out', fill: 'forwards' });
-    a.onfinish = a.oncancel = function(){ if (rp.box.parentNode) rp.box.parentNode.removeChild(rp.box); };
-  }
   function pressDown(p){
     if (p.down || !p.el.isConnected) return;
     p.down = true; p.t = performance.now();
     p.anim = p.el.animate([{ scale: p.big ? '.965' : '.9' }], { duration: 110, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
-    p.rp = ripple(p.el, p.x, p.y);
+    // no glow: the lit box drawn over whatever was pressed was more distracting than helpful (the squeeze stays)
   }
   function pressUp(p, cancelled){
     clearTimeout(p.timer);
@@ -319,7 +302,6 @@
     setTimeout(function(){
       try { p.anim.cancel(); } catch(e){}
       if (p.el.isConnected) p.el.animate([{ scale: p.big ? '.965' : '.9' }, { scale: p.big ? '1.008' : '1.03', offset: .55 }, { scale: '1' }], { duration: cancelled ? 220 : 420, easing: 'cubic-bezier(.2,.8,.2,1)' });
-      fade(p.rp);
     }, cancelled ? 0 : wait);
   }
   document.addEventListener('pointerdown', function(e){
