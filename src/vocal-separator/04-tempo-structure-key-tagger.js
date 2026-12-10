@@ -370,7 +370,8 @@
     const TF = ['tg_effnet', 'tg_hinst', 'tg_hvoice', 'tg_mel', 'tg_mn10'];
     for (let i = 0; i < TF.length; i++) { await ensureTagFile(TF[i], status, low, (g, t) => P(0.1 * (i + (t ? g / t : 0.5)) / TF.length)); P(0.1 * (i + 1) / TF.length); await tick(); }
     let hasGenre = true; try { await ensureTagFile('tg_hgenre', status, low); } catch (e) { hasGenre = false; }
-    let hasBeat = true; try { await ensureTagFile('tg_beat', status, low); } catch (e) { hasBeat = false; r.errors.push('Beats: the Beat This! model could not be downloaded (' + e.message + ')'); }
+    let hasBeat = (() => { try { return localStorage.getItem('ppvBeat') === '1'; } catch (e) { return false; } })();   // Beat This! is a switch: it adds time
+    if (hasBeat) try { await ensureTagFile('tg_beat', status, low); } catch (e) { hasBeat = false; r.errors.push('Beats: the Beat This! model could not be downloaded (' + e.message + ')'); }
     let beatX = null, beatT0 = 0;
     let hasStyleNet = false;
     if (!hasGenre) { try { await ensureTagFile('tg_effstyle', status, low); hasStyleNet = true; } catch (e) { r.errors.push('Styles model download failed: ' + e.message); } }
@@ -390,7 +391,9 @@
       tagWins = audiosetWindows(full);                            // cut out now, so the long array can go
       const SEC = 140 * 16000, n16 = full.length >> 1, mid = !opt.deep && n16 > SEC; let off = 0;
       if (mid) off = (n16 - SEC) >> 1;                            // the middle ~2 minutes is plenty
-      if (hasBeat) { try { beatT0 = mid ? off / 16000 : 0; beatX = to22k(full.subarray(off * 2, mid ? off * 2 + SEC * 2 : full.length)); } catch (e) { beatX = null; } }
+      if (hasBeat) { try {                                          // quick: one 30 s window from the middle is enough for tempo, metre and steadiness
+        const W32 = 30 * 32000, a0 = opt.deep || full.length <= W32 ? 0 : (full.length - W32) >> 1, a1 = opt.deep ? full.length : Math.min(full.length, a0 + W32);
+        beatT0 = a0 / 32000; beatX = to22k(full.subarray(a0, a1)); } catch (e) { beatX = null; } }
       let x = down2(full, off * 2, mid ? SEC : n16); full = null;
       const whole = !!opt.deep || r.dur <= 142;
       status('Finding the key…'); await tick();

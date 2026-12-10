@@ -607,6 +607,7 @@
     d1.innerHTML = '<summary>Library tools (tags)</summary>' +
       '<div id="ppv-count" class="ppv-note"></div>' +
       '<label class="ppv-c"><input type="checkbox" id="ppv-deep"> Scan the whole track (slower, finds first vocals)</label>' +
+      '<label class="ppv-c"><input type="checkbox" id="ppv-beat"> Precise beats with Beat This! (tempo, time signature, how steady the beat is; slower)</label>' +
       '<label class="ppv-c"><input type="checkbox" id="ppv-moods"> Mood &amp; theme models (13 tiny files, ~6 MB, downloaded once)</label>' +
       '<label class="ppv-c"><input type="checkbox" id="ppv-aeq"> Auto-EQ from genre when tagging</label>' +
       '<label class="ppv-c"><input type="checkbox" id="ppv-askip"> Skip long intros (needs whole-track tags)</label>' +
@@ -699,6 +700,7 @@
     const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
     let isBusy = false;
     const busy = on => { isBusy = on; document.querySelectorAll('#ppv-panel button, .ppv-scope button').forEach(b => { if (!b.dataset.keep && !b.classList.contains('ppv-x')) b.disabled = on; }); };
+    { const bb = $('#ppv-beat'); if (bb) { bb.checked = localStorage.getItem('ppvBeat') === '1'; bb.onchange = () => { try { localStorage.setItem('ppvBeat', bb.checked ? '1' : '0'); } catch (e) {} }; } }
     const deep = $('#ppv-deep'), aeq = $('#ppv-aeq'), ask = $('#ppv-askip'), lib = $('#ppv-lib'), cnt = $('#ppv-count');
     const mo = $('#ppv-moods'); mo.checked = moodsOn(); mo.onchange = () => ls('ppvMoods', mo.checked ? '1' : '0');
     deep.checked = ls('ppvDeep') === '1'; aeq.checked = ls('ppvAutoEq') === '1'; ask.checked = ls('ppvAutoSkip') === '1';
