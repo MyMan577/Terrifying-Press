@@ -88,7 +88,7 @@
     if(id==='extras-settings-section'||id==='playlists-manager-section'||id==='auto-scan-section'||sec.querySelector('#detailed-mode-toggle')||/^Keep MP3 conversions/.test(ft))return 'lib';
     if(id==='downloads-section')return 'dl';
     if(id==='storage-section'||id==='progress-section')return 'data';
-    if(id==='tab-headers-section'||id==='ppb-section'||id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section'||/^Tab bar/.test(lab)||/^Sharper artwork/.test(ft))return 'look';
+    if(id==='thumbs-section'||id==='tab-headers-section'||id==='ppb-section'||id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section'||/^Tab bar/.test(lab)||/^Sharper artwork/.test(ft))return 'look';
     return 'fun';
   }
 

@@ -168,7 +168,7 @@
   #viz-wrap.pres-below #art-ring{ inset:0 13% 26% 13%; border-radius:6%; clip-path:none; }
   #viz-wrap.viz-off #art-ring{ inset:0; }
   #viz-wrap.viz-off :is(#viz, #viz-gl, #viz-front){ display:none; }
-  #viz-wrap:is(.pres-square, .pres-below) #art-img{ object-fit:contain; }
+  #viz-wrap:is(.pres-square, .pres-below) #art-img{ object-fit:cover; }   /* the box already has the picture's shape (vizFitArt) */
   /* "Back to video" on a video that was switched to audio: top-left, mirroring the CC button */
   #to-video-btn{ position:absolute; top:-6px; left:-6px; z-index:6; width:34px; height:34px; border-radius:50%; border:1px solid var(--line); background:var(--bg-elev); color:var(--text); padding:0; cursor:pointer; display:flex; align-items:center; justify-content:center; }
   #to-video-btn svg{ width:17px; height:17px; }
