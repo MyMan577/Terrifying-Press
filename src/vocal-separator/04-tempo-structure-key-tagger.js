@@ -680,7 +680,9 @@
     for (let s = 0; s < nS; s++) {
       let at = -1;
       for (const p of [s, s - 1]) if (p >= 0 && p < nP && cls[p] !== 'q' && (at < 0 || R[cls[p]] > R[cls[at]] || (cls[p] === cls[at] && yes[p] > yes[at]))) at = p;
-      if (at < 0) { st[s] = 'k'; vs[s] = nJ; dk[s] = true; continue; }
+      // Nothing in this second is loud enough to judge (below 1% of the loud vocals, about -40 dB): it holds no singing, only the faint
+      // piano or drums that bleed into the stem during a solo. It used to be kept; it is cut now, and the sound goes to the instrumental.
+      if (at < 0) { st[s] = 'c'; vs[s] = 0; dk[s] = false; lab[s] = 'very quiet'; continue; }
       atS[s] = at; st[s] = cls[at]; vs[s] = loud[at] ? Math.min(nJ, yes[at]) : 0; ws[s] = why[at];
       dk[s] = lean[at] ? lean[at] > 0 : yes[at] * 2 > nJ;
       if (st[s] === 'c') lab[s] = nm(at);
