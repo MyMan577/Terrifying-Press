@@ -177,7 +177,7 @@ AI on your phone: the models
     Licence: MIT
     https://github.com/deezer/spleeter
 
-* UVR-MDX-NET models (Voc_FT, MDX-Net 1, Karaoke, Inst HQ 3, Kim Vocal 2)
+* UVR-MDX-NET models (Voc_FT, MDX-Net 1, Karaoke, Inst HQ 3, 4 and 5, Kim Vocal 2, Kim Inst, Crowd HQ 1)
     By: The Ultimate Vocal Remover project (Anjok07, aufr33, Kimberley Jensen and others)
     Why: High-quality vocal / instrumental splitting, and the vocals in the hybrid multi-stem sets.
     Licence: MIT (Ultimate Vocal Remover)
@@ -188,6 +188,11 @@ AI on your phone: the models
     Why: The quick 4-stem sets (vocals, drums, bass, other).
     Licence: MIT
     https://github.com/kuielab/mdx-net
+
+* Demucs, half-precision file (htdemucs fp16 weights)
+    By: Meta (Demucs, MIT); ONNX export by adowu
+    Why: The same Best 4-stem model with half the download.
+    https://huggingface.co/adowu/htdemucs-onnx
 
 * SCNet (SCNet and SCNet-large stem models)
     By: Weinan Tong et al. (starrytong/SCNet, ICASSP 2024); checkpoints as released by Roman Solovyev (ZFTurbo, Music-Source-Separation-Training); ONNX int8 export by audiojs
