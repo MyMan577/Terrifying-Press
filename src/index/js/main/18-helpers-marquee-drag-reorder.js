@@ -147,7 +147,7 @@
         const thumbInner = t._artLazy ? '<img data-lazy-art alt="" decoding="async">'   // cover made when it scrolls near
           : t.artUrl ? `<img src="${t.artUrl}" alt="" loading="lazy" decoding="async">` : typeIcon;
         const metaLine = buildTrackMetaLine(t);
-        const removeTitle = filteringByPlaylist ? 'Remove from this playlist' : 'Remove';
+        const removeTitle = filteringByPlaylist && !stemsView ? 'Remove from this playlist' : 'Remove';
         const hasPl = (t.playlistIds||[]).length > 0;
         row.innerHTML = `
           ${dragHandle}
@@ -223,7 +223,7 @@
       }
       row.querySelector('.track-remove').addEventListener('click', (e) => {
         e.stopPropagation();
-        if (filteringByPlaylist) removeTrackFromPlaylist(i, activePlaylistView);
+        if (filteringByPlaylist && !stemsView) removeTrackFromPlaylist(i, activePlaylistView);   // the Split tracks view is not a playlist: X deletes the track
         else removeTrack(i);
       });
       const plBtn = row.querySelector('.track-pl-btn');
