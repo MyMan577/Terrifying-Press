@@ -397,9 +397,31 @@
   // Mutes the gaps between sung lines. Follows the vocal level, compares it with a slowly decaying recent peak,
   // and fades the stem down while it stays far below that peak. Keeps its state across chunks; edits chunks in place.
   const GATES = [null, { thr: 0.02, floor: 0.1 }, { thr: 0.05, floor: 0.03 }, { thr: 0.1, floor: 0 }];   // Gentle, Normal, Strong
+  // Where the Vocals stem is really sung, for the app's native engines (which cannot run makeGate on a stream). Loudness is read in 50 ms
+  // blocks and compared with the stem's own loud level (95th percentile of the whole song, so a long solo does not lower the bar the way
+  // makeGate's slowly fading peak does). Blocks above the level's threshold are sung; gaps up to 0.6 s join; each span starts 0.15 s early and
+  // ends 0.3 s late. Returns [[start, end], ...] in seconds, or [[-10, -9]] (mute everything) when the stem is silent.
+  function gateSpans(x, sr, level) {
+    const g = GATES[level]; if (!g || !x || !x.length) return null;
+    const B = Math.max(1, Math.round(0.05 * sr)), n = Math.ceil(x.length / B), rms = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const a = i * B, b = Math.min(x.length, a + B); let q = 0; for (let j = a; j < b; j++) q += x[j] * x[j]; rms[i] = Math.sqrt(q / Math.max(1, b - a)); }
+    const ref = Array.from(rms).sort((p, q) => p - q)[Math.floor(n * 0.95)] || 0;
+    if (ref < 2e-4) return [[-10, -9]];
+    const thr = g.thr * ref, out = [];
+    for (let i = 0; i < n;) {
+      if (rms[i] < thr) { i++; continue; }
+      let j = i, gap = 0, end = i + 1;
+      while (j < n && gap <= 12) { if (rms[j] >= thr) { end = j + 1; gap = 0; } else gap++; j++; }   // 12 blocks = 0.6 s
+      const a = Math.max(0, i * 0.05 - 0.15), b = end * 0.05 + 0.3, l = out[out.length - 1];
+      if (l && a <= l[1]) l[1] = Math.max(l[1], b); else out.push([a, b]);
+      i = end;
+    }
+    return out.length ? out : [[-10, -9]];
+  }
+  const intersectSpans = (A, B) => { const o = []; let i = 0, j = 0; while (i < A.length && j < B.length) { const a = Math.max(A[i][0], B[j][0]), b = Math.min(A[i][1], B[j][1]); if (b > a) o.push([a, b]); if (A[i][1] < B[j][1]) i++; else j++; } return o.length ? o : [[-10, -9]]; };
   function makeGate(level) {
     const g = GATES[level]; if (!g) return null;
-    const k = ms => 1 - Math.exp(-1 / (ms / 1000 * SR)), kEnvA = k(1), kEnvR = k(50), kGainA = k(4), kGainR = k(120), refDecay = Math.pow(0.5, 1 / (15 * SR)), holdN = Math.round(0.15 * SR);
+    const k = ms => 1 - Math.exp(-1 / (ms / 1000 * SR)), kEnvA = k(1), kEnvR = k(50), kGainA = k(4), kGainR = k(120), refDecay = Math.pow(0.5, 1 / (60 * SR)), holdN = Math.round(0.15 * SR);
     let env = 0, ref = 0, gain = 1, hold = 0;
     return {
       process(Lc, Rc) {
