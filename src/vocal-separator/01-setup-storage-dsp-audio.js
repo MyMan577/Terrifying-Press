@@ -24,7 +24,14 @@
     // More 2-stem UVR models. swap: the model outputs the instrumental, so the vocals are what is left.
     mdx_kim2:  { label: 'Clearest vocals · Kim Vocal 2 (~64 MB, app only)', kind: 'mdx', file: UVR + 'Kim_Vocal_2.onnx', nativeOnly: true, sources: [], nfft: 7680, dimF: 3072, comp: 1.009 },
     mdx_insthq:{ label: 'Cleanest instrumental · MDX Inst HQ 3 (~64 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET-Inst_HQ_3.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 3072, comp: 1.022, swap: true },
+    mdx_insthq5:{ label: 'Newest instrumental · MDX Inst HQ 5 (~59 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET-Inst_HQ_5.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2560, comp: 1.01, swap: true },
+    mdx_insthq4:{ label: 'Clean instrumental · MDX Inst HQ 4 (~59 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET-Inst_HQ_4.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2560, comp: 1.01, swap: true },
+    mdx_kiminst:{ label: 'Clean instrumental · Kim Inst (~67 MB, app only)', kind: 'mdx', file: UVR + 'Kim_Inst.onnx', nativeOnly: true, sources: [], nfft: 7680, dimF: 3072, comp: 1.02, swap: true },
+    // Crowd HQ 1: Instrumental = the recording with the crowd taken out, Vocals = the crowd that was removed.
+    mdx_crowd: { label: 'Remove crowd noise · Crowd HQ 1 (~59 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET_Crowd_HQ_1.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2560, comp: 1.0, swap: true },
     demucs4:   { label: 'Best · 4 stems (316 MB)', kind: 'demucs', file: 'htdemucs.onnx',    sources: ['drums', 'bass', 'other', 'vocals'] },
+    // Same network and same speed as demucs4, weights stored in half precision: half the download (output within 43-70 dB of the full file).
+    demucs4s:  { label: 'Best · 4 stems, smaller download (166 MB)', kind: 'demucs', file: 'https://huggingface.co/adowu/htdemucs-onnx/resolve/main/htdemucs_fp16weights.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
     demucs6:   { label: '6 stems + guitar/piano (~316 MB)', kind: 'demucs', file: 'htdemucs_6s.onnx', sources: ['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'] },
     // SCNet (starrytong/SCNet, MIT; int8 ONNX by audiojs): small, fast 4-stem models; the STFT runs in Java, the network on the NPU when it wins.
     scnet:     { label: 'Fast 4 stems · SCNet (~13 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
