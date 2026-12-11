@@ -630,7 +630,7 @@
       mdx_insthq5:{ g: 0, n: 'Inst HQ 5', sz: '59 MB', rec: 'instrumentals', pro: 'newest of its family, small, clean instrumental and vocals', con: '2 stems only', use: 'Use over Inst HQ 3 and 4 (older). First choice for karaoke tracks and acapellas.' },
       mdx_insthq4:{ g: 0, n: 'Inst HQ 4', sz: '59 MB', pro: 'clean instrumental', con: 'superseded by HQ 5', use: 'Skip it: HQ 5 is the same size and newer.' },
       mdx_insthq: { g: 0, n: 'Inst HQ 3', sz: '64 MB', pro: 'clean instrumental', con: 'oldest of the HQ line, bigger', use: 'Skip it: HQ 5 is smaller and newer.' },
-      mdx_kiminst:{ g: 0, n: 'Kim Inst', sz: '67 MB', pro: 'clean instrumental, different character', con: 'bigger than HQ 5', use: 'Try it if HQ 5 leaves artefacts on a song. Otherwise HQ 5.' },
+      mdx_kiminst:{ g: 0, n: 'Kim Inst', sz: '67 MB', pro: 'clean instrumental, different character', con: 'bigger than HQ 5', use: 'Try it if HQ 5 leaves artifacts on a song. Otherwise HQ 5.' },
       mdx_kim2:   { g: 0, n: 'Kim Vocal 2', sz: '64 MB', rec: 'vocals', pro: 'clearest vocals', con: 'slower than Lite, instrumental less clean', use: 'Best for an acapella. For the instrumental use Inst HQ 5.' },
       mdx_voc:    { g: 0, n: 'Voc FT', sz: '67 MB', pro: 'clean vocals, also in the browser', con: 'older than Kim Vocal 2', use: 'Use over Lite for quality; Kim Vocal 2 (app) is clearer.' },
       mdx_lite:   { g: 0, n: 'MDX Lite', sz: '30 MB', pro: 'tiny, balanced', con: 'softer, older', use: 'Smallest decent model. Inst HQ 5 is cleaner for about twice the size.' },
