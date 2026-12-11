@@ -45,8 +45,12 @@
       if (at > 0) audioEl.addEventListener('loadedmetadata', () => { try { audioEl.currentTime = at; } catch(e){} }, { once: true });
     },
     addLibraryFiles: (files) => addFiles(files),   // a new ordinary library track (used by mashup save)
-    addStemFiles: (files, info) => {
+    addStemFiles: async (files, info) => {
       info = info || {};
+      // Every stem keeps the song's artist, album, genre, year and cover (songs and videos alike). The cover is read once here.
+      const src = info.srcId != null ? tracks.find(x => x && x.dbId === info.srcId) : null;
+      let art = null;
+      if (src){ try { const u = src.artUrl; if (u) art = await (await fetch(u)).blob(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
       let plId = null;
       if (info.makePlaylist){
         let pl = info.srcId ? playlists.find(p => p.stemOf === info.srcId) : null;
@@ -60,7 +64,8 @@
         renderPlaylistsManager();
       }
       const before = tracks.length;
-      addFiles(files, { srcId: info.srcId, srcTitle: info.srcTitle, playlistId: plId });
+      addFiles(files, { srcId: info.srcId, srcTitle: info.srcTitle, playlistId: plId, art,
+        srcMeta: src ? { artist: src.artist, album: src.album, genre: src.genre, year: src.year } : null });
       // In the app, put the new stems on device storage now, one after another in the background. They were kept in the
       // app's database, and the first play of each used to copy it across in small pieces (seconds of waiting).
       if (window.PPNative && PPNative.ensureLocal && PPNative.enabled){
