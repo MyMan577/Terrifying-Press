@@ -611,6 +611,7 @@
       '<label class="ppv-c"><input type="checkbox" id="ppv-moods"> Mood &amp; theme models (13 tiny files, ~6 MB, downloaded once)</label>' +
       '<label class="ppv-c"><input type="checkbox" id="ppv-aeq"> Auto-EQ from genre when tagging</label>' +
       '<label class="ppv-c"><input type="checkbox" id="ppv-askip"> Skip long intros (needs whole-track tags)</label>' +
+      '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-splpl"> Show split tracks as a playlist (Playlists tab)</label>' +
 '<details id="ppv-bgd"><summary>Background tagging &amp; surprise playlists</summary>' +
       '<div class="ppv-note">Runs only while this page is open and idle.</div>' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-bg"> Tag untagged tracks while idle</label>' +
@@ -626,6 +627,8 @@
       '<div class="ppv-note" style="margin-top:6px">How adventurous: <b>Stay close</b> to what you have been playing, or <b>surprise me</b></div><input type="range" id="ppv-surpadv" min="0" max="100" step="5" style="width:100%">' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-surptab"> Show surprise playlists in the Playlists tab</label>' +
       '<div class="ppv-note">Off = library playlist selector only. Tap Keep on the reveal to stop one from being replaced.</div>' +
+      '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-surpst"> Mix some split tracks into surprises</label>' +
+      '<div class="ppv-note">Which ones: <label class="ppv-c"><input type="checkbox" class="ppv-sk" value="instrumental"> Instrumental</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="vocals"> Vocals</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="drums"> Drums</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="bass"> Bass</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="other"> Other</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="piano"> Piano</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="guitar"> Guitar</label></div>' +
       '<button id="ppv-surpnow" class="ppv-sec">Surprise me now</button><div id="ppv-bgst" class="ppv-note"></div></details>' +
       '<div style="margin-top:10px"><b>Smart playlists</b></div><div id="ppv-smart" class="ppv-grid"></div>' +
       '<button id="ppv-mk">Create / update ticked playlists</button>' +
