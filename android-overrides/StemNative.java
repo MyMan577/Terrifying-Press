@@ -380,7 +380,7 @@ final class StemNative {
     static void scnet(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int[][] rows, File[] files,
                       SpleeterNative.Progress prog) throws Exception {
         final int L = SC_L, T = SC_T, F = SC_F, n = SC_N, hop = SC_H, half = n >> 1;
-        final int N0 = au.len, no = files.length, step = L / 4, border = L - step;
+        final int N0 = au.len, no = files.length, step = L * 3 / 5, border = L - step;   // 40% overlap: 4x overlap (the reference default) ran the model ~3x more often than Demucs for a gain nobody hears
         final float[][] pcm = au.ch;
         double mean = 0, sq = 0;
         for (int i = 0; i < N0; i++) mean += (pcm[0][i] + pcm[1][i]) * 0.5;
