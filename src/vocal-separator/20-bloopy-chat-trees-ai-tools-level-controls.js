@@ -601,6 +601,7 @@
     const picked = () => [...p.querySelectorAll('#ppv-stems input:checked')].map(i => i.value);
     async function refresh() {
       const lo = !!LV();
+      if (window.__ppvSyncModelList) window.__ppvSyncModelList();   // the list follows the (hidden) select
       const id = sel.value, saved = (ls('ppvStems_' + id) || 'Vocals,Instrumental').split(',');
       $('#ppv-stems').innerHTML = stemNames(id).map(n => '<label class="ppv-c"><input type="checkbox" value="' + n + '"' + (saved.includes(n) ? ' checked' : '') + '> ' + n + '</label>').join('');
       $('#ppv-stems').querySelectorAll('input').forEach(i => i.onchange = () => ls('ppvStems_' + id, picked().join(',')));
@@ -610,6 +611,70 @@
     }
     $('#ppv-x').onclick = () => { p.style.display = 'none'; };
     sel.onchange = () => { ls('ppvModel', sel.value); refresh(); };
+
+    // ---- Model list: a compact list in place of the plain drop-down, with a one-line verdict for each model. The <select> stays (hidden)
+    // as the one source of truth, so everything that reads sel.value keeps working. Quality numbers are MUSDB18 SDR in dB from the
+    // models' own cards (higher is better); the rest is rough guidance, not a measurement made in this app.
+    const MODEL_INFO = {
+      spleeter2:  { g: 0, n: 'Spleeter 2 stems', sz: '80 MB', pro: 'fastest, tiny, also runs in the browser', con: 'bleed, muddy vocals', use: 'Only if speed is all that matters. In the app, Inst HQ 5 is smaller and much cleaner.' },
+      mdx_insthq5:{ g: 0, n: 'Inst HQ 5', sz: '59 MB', rec: 'instrumentals', pro: 'newest of its family, small, clean instrumental and vocals', con: '2 stems only', use: 'Use over Inst HQ 3 and 4 (older). First choice for karaoke tracks and acapellas.' },
+      mdx_insthq4:{ g: 0, n: 'Inst HQ 4', sz: '59 MB', pro: 'clean instrumental', con: 'superseded by HQ 5', use: 'Skip it: HQ 5 is the same size and newer.' },
+      mdx_insthq: { g: 0, n: 'Inst HQ 3', sz: '64 MB', pro: 'clean instrumental', con: 'oldest of the HQ line, bigger', use: 'Skip it: HQ 5 is smaller and newer.' },
+      mdx_kiminst:{ g: 0, n: 'Kim Inst', sz: '67 MB', pro: 'clean instrumental, different character', con: 'bigger than HQ 5', use: 'Try it if HQ 5 leaves artefacts on a song. Otherwise HQ 5.' },
+      mdx_kim2:   { g: 0, n: 'Kim Vocal 2', sz: '64 MB', rec: 'vocals', pro: 'clearest vocals', con: 'slower than Lite, instrumental less clean', use: 'Best for an acapella. For the instrumental use Inst HQ 5.' },
+      mdx_voc:    { g: 0, n: 'Voc FT', sz: '67 MB', pro: 'clean vocals, also in the browser', con: 'older than Kim Vocal 2', use: 'Use over Lite for quality; Kim Vocal 2 (app) is clearer.' },
+      mdx_lite:   { g: 0, n: 'MDX Lite', sz: '30 MB', pro: 'tiny, balanced', con: 'softer, older', use: 'Smallest decent model. Inst HQ 5 is cleaner for about twice the size.' },
+      mdx_kara:   { g: 0, n: 'Karaoke (lead only)', sz: '30 MB', pro: 'removes the lead, keeps backing vocals', con: 'only for karaoke', use: 'Use it for karaoke with harmonies; otherwise Inst HQ 5.' },
+      mdx_crowd:  { g: 0, n: 'Crowd HQ 1', sz: '59 MB', pro: 'removes audience noise from live recordings', con: 'live recordings only', use: 'Special use. The Vocals stem is the crowd that was removed.' },
+      scnet_l:    { g: 1, n: 'SCNet Large', sz: '45 MB', rec: 'fast 4 stems', pro: 'small, fast, vocals 11.0 vs Demucs 8.9 dB, drums 10.3 vs 9.6', con: 'bass 8.2 vs Demucs 9.3, no piano or guitar', use: 'Use over Demucs for speed and size. Demucs only if bass matters most.' },
+      scnet:      { g: 1, n: 'SCNet', sz: '13 MB', pro: 'tiny and very fast, vocals 9.9 dB', con: 'below SCNet Large', use: 'Quick previews or weak phones. SCNet Large is worth the 32 MB.' },
+      demucs4s:   { g: 1, n: 'Demucs 4 stems, small', sz: '166 MB', pro: 'proven, best bass (9.3 dB), same quality as the big file', con: 'slow, big download', use: 'Use over the 316 MB file: identical output, half the download.' },
+      demucs4:    { g: 1, n: 'Demucs 4 stems', sz: '316 MB', pro: 'proven, best bass', con: 'biggest download, slow', use: 'Skip it: the small Demucs gives the same result.' },
+      spleeter4:  { g: 1, n: 'Spleeter 4 stems', sz: '79 MB', pro: 'quick, runs in the browser', con: 'watery, lots of bleed', use: 'Older. In the app SCNet is better at a similar speed.' },
+      mdx4_b:     { g: 1, n: 'MDX-Net B, 4 stems', sz: '110 MB', pro: 'quick, 4 separate small models', con: '2021 quality, more bleed', use: 'Older than SCNet. Use SCNet Large unless you need this one.' },
+      mdx4_a:     { g: 1, n: 'MDX-Net A, 4 stems', sz: '119 MB', pro: 'longer context than B, a bit smoother', con: '2021 quality, slower than B', use: 'Older than SCNet. Use SCNet Large.' },
+      demucs6:    { g: 2, n: 'Demucs 6 stems', sz: '316 MB', rec: 'piano and guitar', pro: 'the only model here with piano and guitar', con: 'those two stems are weaker, slow', use: 'Pick it only when you need piano or guitar.' },
+      hyb4_fast:  { g: 3, n: 'Voc FT + MDX-Net B', sz: '148 MB', pro: 'clean vocals plus quick stems', con: 'drums and bass are 2021 quality', use: 'Use SCNet Large if you want quick 4 stems.' },
+      hyb4:       { g: 3, n: 'Kim Vocal 2 + Demucs', sz: '380 MB', pro: 'best vocals and best bass together', con: 'slowest, biggest', use: 'When quality matters more than time.' },
+      hyb6:       { g: 3, n: 'Kim Vocal 2 + Demucs 6', sz: '380 MB', pro: 'best vocals plus piano and guitar', con: 'slowest, biggest', use: 'When you need piano or guitar and clean vocals.' }
+    };
+    const MODEL_GROUPS = ['Vocals and instrumental (2 stems)', '4 stems (drums, bass, other, vocals)', '6 stems (adds piano and guitar)', 'Best vocals + stems (two models, slow)'];
+    (function modelList() {
+      if (!document.getElementById('ppv-ml-css')) {
+        const c = document.createElement('style'); c.id = 'ppv-ml-css';
+        c.textContent = '#ppv-ml{max-height:44vh;overflow:auto;margin:8px -2px 0;padding:0 2px;-webkit-overflow-scrolling:touch}' +
+          '#ppv-ml .ml-h{margin:10px 0 4px;font:700 10.5px Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim,#8b8c93)}#ppv-ml .ml-h:first-child{margin-top:0}' +
+          '#ppv-ml .ml-i{display:block;margin:0 0 5px;padding:8px 10px;border:1px solid var(--line,#2b2d35);border-radius:12px;background:transparent;color:var(--text,#e8e8ea);cursor:pointer;text-align:left;font:12px/1.35 Inter,system-ui,sans-serif}' +
+          '#ppv-ml .ml-i.on{border-color:var(--accent,#6ee7d0);background:color-mix(in srgb,var(--accent,#6ee7d0) 10%,transparent)}' +
+          '#ppv-ml .ml-t{display:flex;align-items:center;gap:6px}#ppv-ml .ml-t b{font-size:13px;font-weight:650;flex:1;min-width:0}' +
+          '#ppv-ml .ml-sz{font-size:11px;color:var(--text-dim,#8b8c93);font-variant-numeric:tabular-nums}' +
+          '#ppv-ml .ml-rec{font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--accent,#6ee7d0);color:#06231d}' +
+          '#ppv-ml .ml-p{margin-top:2px}#ppv-ml .ml-p span{color:var(--accent,#6ee7d0)}#ppv-ml .ml-p em{font-style:normal;color:#f08a8d}' +
+          '#ppv-ml .ml-u{margin-top:2px;color:var(--text-dim,#8b8c93);font-size:11.5px}';
+        document.head.appendChild(c);
+      }
+      const box = document.createElement('div'); box.id = 'ppv-ml'; box.setAttribute('role', 'radiogroup');
+      const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      const ids = [...sel.options].map(o => o.value);
+      let html = '';
+      MODEL_GROUPS.forEach((gn, g) => {
+        const rows = ids.filter(id => (MODEL_INFO[id] ? MODEL_INFO[id].g : 0) === g);
+        if (!rows.length) return;
+        html += '<div class="ml-h">' + gn + '</div>' + rows.map(id => {
+          const m = MODEL_INFO[id] || { n: MODELS[id].label, sz: '', pro: '', con: '', use: '' };
+          return '<div class="ml-i" role="radio" tabindex="0" data-m="' + id + '"><div class="ml-t"><b>' + esc(m.n) + '</b>' + (m.rec ? '<span class="ml-rec">★ ' + esc(m.rec) + '</span>' : '') + '<span class="ml-sz">' + esc(m.sz) + '</span></div>' +
+            (m.pro || m.con ? '<div class="ml-p"><span>+ ' + esc(m.pro) + '</span> &nbsp;<em>− ' + esc(m.con) + '</em></div>' : '') + (m.use ? '<div class="ml-u">' + esc(m.use) + '</div>' : '') + '</div>';
+        }).join('');
+      });
+      box.innerHTML = html;
+      const pick = id => { if (sel.value === id) return; sel.value = id; sel.onchange && sel.onchange(); };
+      box.addEventListener('click', e => { const r = e.target.closest('.ml-i'); if (r) pick(r.dataset.m); });
+      box.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('ml-i')) { e.preventDefault(); pick(e.target.dataset.m); } });
+      sel.style.display = 'none'; sel.insertAdjacentElement('afterend', box);
+      window.__ppvSyncModelList = () => { box.querySelectorAll('.ml-i').forEach(r => { const on = r.dataset.m === sel.value; r.classList.toggle('on', on); r.setAttribute('aria-checked', on ? 'true' : 'false'); }); };
+      window.__ppvSyncModelList();
+      const cur = box.querySelector('.ml-i.on'); if (cur) setTimeout(() => { try { cur.scrollIntoView({ block: 'nearest' }); } catch (e) {} }, 0);
+    })();
     b.onclick = () => { p.style.display = p.style.display === 'block' ? 'none' : 'block'; if (p.style.display === 'block') { mas.opened(); document.getElementById('ppv-mfloat').style.display = 'none'; } refresh(); };
     $('#ppv-del').onclick = async () => { await deleteModel(sel.value); status('Deleted.'); refresh(); };
     let splitting = false;
