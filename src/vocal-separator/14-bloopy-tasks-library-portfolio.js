@@ -382,6 +382,18 @@
         if (!ws.length || ws.every(w => ['random', 'anything', 'everything', 'all', 'shuffle', 'shuffled'].includes(w))) {
           const q = shuffleIn(tr.map((x, i) => i).filter(i => !tr[i].stem)); if (!q.length) return say('Your library is empty.'); A.play(q[0], q); return done('Playing a shuffled mix.');
         }
+        // "<style words> by|from <artist>": the artist's songs that fit the words, else all of the artist's songs
+        { const sm = m[1].trim().replace(/[.!?]+$/, '').match(/^(.+?)\s+(?:by|from)\s+(.+)$/i), dw = sm ? wordsOf(sm[1]).filter(w => !['some', 'any', 'more', 'few', 'couple', 'bit', 'stuff', 'hits'].includes(w)) : [];
+          const ar = sm && dw.length && !mBestSongs(sm[1]).some(x => x[1] >= 0.86) ? mBestArtist(sm[2], 0.7) : null;
+          if (sm && dw.length && !ar && !resolveMusic(m[1])) return say('I cannot find an artist called \u201c' + sm[2] + '\u201d in your library.');
+          if (ar) {
+            const pool = ar.idxs.filter(i => !tr[i].stem), fit = new Set(findTracks(dw)), hit = pool.filter(i => fit.has(i));
+            const any = dw.map(w => [w, pool.filter(i => findTracks([w]).includes(i))]).filter(x => x[1].length).sort((a, b) => b[1].length - a[1].length)[0];
+            const q = shuffleIn(hit.length ? hit : any ? any[1] : pool.slice()), lbl = hit.length ? dw.join(' ') : any ? any[0] : '';
+            A.play(q[0], q);
+            return done(lbl ? 'Playing ' + q.length + ' ' + lbl + ' song' + (q.length === 1 ? '' : 's') + ' by ' + ar.name + ': ' + tr[q[0]].title + '.' + (hit.length ? '' : ' (Nothing matched all of \u201c' + sm[1].trim() + '\u201d.)')
+              : 'None of ' + ar.name + '\u2019s songs are tagged \u201c' + sm[1].trim() + '\u201d, so here are all ' + q.length + ', shuffled: ' + tr[q[0]].title + '.' + (tagStats().left > 0 ? ' Tagging your library helps me match styles.' : ''));
+          } }
         if (!ws.every(w => VIBEW.has(w))) {                             // names, not moods: artist / title / playlist, typo-tolerant
           const hit = resolveMusic(m[1]);
           if (hit && hit.kind === 'artist') { const q = shuffleIn(hit.a.idxs.filter(i => !tr[i].stem)); A.play(q[0], q); return done('Playing ' + q.length + ' song' + (q.length === 1 ? '' : 's') + ' by ' + hit.a.name + (q.length > 1 ? ', shuffled' : '') + ': ' + tr[q[0]].title + '.'); }
