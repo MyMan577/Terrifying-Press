@@ -26,6 +26,9 @@
     mdx_insthq:{ label: 'Cleanest instrumental · MDX Inst HQ 3 (~64 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET-Inst_HQ_3.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 3072, comp: 1.022, swap: true },
     demucs4:   { label: 'Best · 4 stems (316 MB)', kind: 'demucs', file: 'htdemucs.onnx',    sources: ['drums', 'bass', 'other', 'vocals'] },
     demucs6:   { label: '6 stems + guitar/piano (~316 MB)', kind: 'demucs', file: 'htdemucs_6s.onnx', sources: ['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'] },
+    // SCNet (starrytong/SCNet, MIT; int8 ONNX by audiojs): small, fast 4-stem models; the STFT runs in Java, the network on the NPU when it wins.
+    scnet:     { label: 'Fast 4 stems · SCNet (~13 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
+    scnet_l:   { label: 'Fast + good 4 stems · SCNet Large (~45 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet-large/resolve/95f22d9e68f6cab78aef358f1a0de248d4edf805/scnet-large.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
     // ---- Multi-stem sets (Android app): several models run one after another, each gives its own stems. ----
     // kuielab: the MDX-Net models that won the 2021 Music Demixing Challenge (one small model per stem; A has longer chunks).
     // Hybrids: the vocals come from a dedicated vocal model, drums/bass/other(/guitar/piano) from a 4- or 6-stem model.
