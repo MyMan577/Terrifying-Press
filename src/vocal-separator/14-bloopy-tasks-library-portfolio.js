@@ -376,6 +376,44 @@
         if (!hit || !el) return say('I can switch these on or off: background tagging, surprise playlists, split-song sections, live smart playlists.');
         el.checked = tg[0].toLowerCase() === 'on'; el.dispatchEvent(new Event('change', { bubbles: true })); return done(hit[2] + ' ' + (el.checked ? 'on' : 'off') + '.');
       }
+      const t0q = t;
+      // ---- the queue: "add jazz and swing to my queue", "queue songs by X", "play Hello next", "make a queue of upbeat swing by X" ----
+      // pickFor: one request -> track indexes. Understands "this artist", "this genre", "<style> by|from <artist>", artists, titles, moods and genres (from the tags).
+      const pickFor = raw => {
+        const tr = A.tracks(), real = i => tr[i] && !tr[i].stem, c = cur(), tgc = c ? loadTags()[c.dbId] : null;
+        let x = String(raw).toLowerCase().replace(/[.!?]+$/, '').replace(/^(?:(?:some|any|a few|more|all|the|my|me)\s+)+/, '').trim();
+        if (c && c.artist) x = x.replace(/\b(?:this|that|the same|the current) (?:artist|band|singer)\b/g, 'by ' + c.artist);
+        if (/\b(?:this|that|the same|the current) (?:genre|style|kind of music)\b/.test(x)) { const g = tgc && (tgc.gn || [])[0]; if (!g) return { err: c ? 'This song has no genre tag yet. Say “tag this song” first.' : 'Play a song first, so I know which genre you mean.' }; x = x.replace(/\b(?:this|that|the same|the current) (?:genre|style|kind of music)\b/g, String(g[0]).toLowerCase()); }
+        x = x.replace(/\b(?:songs?|music|tracks?|tunes|stuff)\s+(?=by\b|from\b)/g, '').replace(/^(?:songs?|music|tracks?|tunes)\s+(?:of|with)\s+/, '').replace(/\s+/g, ' ').trim();
+        let am = x.match(/^(.*?)\s*\b(?:by|from)\s+(.+)$/), ar = null;
+        if (am) {                                                         // "by X of jazz" / "by X in this style": the artist, then more style words
+          const bits = am[2].split(/\s+(?:of|in|with|that are|that is|which are)\s+/); ar = mBestArtist(bits[0], 0.7) || mBestArtist(am[2], 0.7);
+          if (ar && bits.length > 1 && mBestArtist(bits[0], 0.7)) am = [am[0], (am[1] + ' ' + bits.slice(1).join(' ')).trim(), bits[0]];
+        }
+        if (am && !ar) return { err: 'I cannot find an artist called “' + am[2] + '” in your library.' };
+        const style = ar ? am[1] : x, pool = ar ? ar.idxs.filter(real) : tr.map((t, i) => i).filter(real);
+        if (ar && !wordsOf(style).length) return { idxs: shuffleIn(pool.slice()), label: 'songs by ' + ar.name };
+        if (!ar) { const h = resolveMusic(x); if (h && h.kind === 'artist') return { idxs: shuffleIn(h.a.idxs.filter(real)), label: 'songs by ' + h.a.name }; if (h && h.kind === 'song') return { idxs: [h.idx], label: '“' + tr[h.idx].title + '”' }; }
+        // several styles ("jazz and swing", "jazz, funk"): any of them
+        const parts = style.split(/\s*(?:,|\band\b|\bor\b|&|\+)\s*/).map(q => wordsOf(q).filter(w => !['some', 'any', 'more', 'genres', 'genre', 'kind', 'style', 'styles'].includes(w))).filter(w => w.length);
+        const inPool = new Set(pool), seen = new Set(), out = [];
+        parts.forEach(ws => findTracks(ws).forEach(i => { if (inPool.has(i) && !seen.has(i)) { seen.add(i); out.push(i); } }));
+        const sty = parts.map(w => w.join(' ')).join(' / '), lbl = sty + (ar ? ' by ' + ar.name : '');
+        if (!out.length) return { err: 'Nothing in your library is tagged ' + (lbl || '“' + raw + '”') + '.' + (tagStats().left > 0 ? ' Tagging more tracks helps me find styles.' : '') };
+        return { idxs: shuffleIn(out), label: sty + ' songs' + (ar ? ' by ' + ar.name : '') };
+      };
+      { let qm = null, next = false, fresh = false; const t = t0q.replace(/^(?:(?:hey|ok(?:ay)?|bloopy|please|can you|could you|would you|will you)[ ,]+)+/i, '').replace(/[.!?]+$/, '');
+        if ((qm = t.match(/^(?:make|create|build|start|give me|set up)(?: me)? (?:a |my |the )?(?:new )?queue (?:of|with|from|for|full of)\s+(.+)$/i)) || (qm = t.match(/^(?:replace|fill) (?:my |the )?queue with\s+(.+)$/i))) fresh = true;
+        else if ((qm = t.match(/^(?:add|put|throw|stick|queue)\s+(.+?)\s+(?:to|in|into|on|onto|at the end of) (?:my |the )?(?:queue|up next)(?: list)?$/i)) || (qm = t.match(/^queue\s+(?!up\b)(.+)$/i))) next = false;
+        else if ((qm = t.match(/^(?:play|queue|add|put)\s+(.+?)\s+(?:next|after this(?: one| song)?|right after this)$/i))) next = true;
+        if (qm) {
+          const r = pickFor(qm[1]); if (r.err) return say(r.err);
+          const q = r.idxs.slice(0, 50), tr = A.tracks();
+          if (fresh || A.currentIndex() < 0 || !window.__ppQueue) { A.play(q[0], q); return done('Playing a queue of ' + q.length + ' ' + r.label + ', starting with ' + tr[q[0]].title + '.'); }
+          const n = window.__ppQueue.add(q.filter(i => i !== A.currentIndex()), next);
+          return n ? done((next ? 'Up next: ' : 'Added to your queue: ') + (n === 1 ? tr[q[0]].title : n + ' ' + r.label) + '.') : say('Those are already playing.');
+        }
+      }
       // play something
       if ((m = t.match(/^(?:play|put on|queue up|start playing)\s+(.+)$/i))) {
         const ws = wordsOf(m[1]), tr = A.tracks();

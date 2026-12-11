@@ -281,6 +281,7 @@
         if (alb) { const al = ctxAlbum(list[0]); ctxCandidates(list[0]).filter(x => al.includes(x)).slice(0, 3).forEach(push); }
         const use = list.slice(0, 4), al0 = alb ? ctxAlbum(use[0]) : [];
         return (al0.length > 1 ? 'album "' + use[0].album + '" track order: ' + al0.slice(0, 14).map(x => x.title).join(', ') + '\n' : '') + ctxBriefs(use.slice().reverse(), null, Math.floor(LK[15].cap() / 3) - (al0.length > 1 ? 70 : 0)).replace(/\n\n/g, '\n'); } },
+      16: { name: 'queue', what: 'your queue', run: arg => arg ? lkAct(arg) : 'ACTION NOT DONE: nothing to queue' },
       14: { name: 'undo', what: 'the undo history', run: arg => { const a = String(arg || 'undo').toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim(); return /^undo( all| everything| \d{1,2})?$/.test(a) ? lkAct(a) : lkAct('undo'); } }
     };
     // Which lookup does a message need? Plain keyword rules, no AI call: nothing to wait for, nothing for a small model to get wrong.
@@ -288,6 +289,8 @@
     const lkKeywords = text => {
       const t = String(text), low = t.toLowerCase(), plans = [], add = (id, arg) => { if (!plans.some(p => p.id === id)) plans.push({ id, arg: String(arg || '').trim().slice(0, 60) }); };
       const after = re => { const m = t.match(re); return m ? m[1].replace(/^["'“‘]+|["'”’.!?]+$/g, '').trim() : ''; };
+      // Queue requests ("add jazz to my queue", "make a queue of X by Y", "play Hello next") -> the queue command, as typed
+      if (/^(?:(?:make|create|build|start|give me|set up)(?: me)? (?:a |my |the )?(?:new )?queue (?:of|with|from|for|full of)|(?:replace|fill) (?:my |the )?queue with) |^(?:add|put|throw|stick|queue) .+ (?:to|in|into|on|onto|at the end of) (?:my |the )?(?:queue|up next)|^queue (?!up\b)|^(?:play|queue|add|put) .+ (?:next|after this(?: one| song)?)$/.test(low.replace(/^(?:(?:hey|ok(?:ay)?|bloopy|please|can you|could you|would you|will you)[ ,]+)+/, '').replace(/[.!?]+$/, ''))) { plans.push({ id: 16, arg: t.replace(/^(?:(?:hey|ok(?:ay)?|bloopy|please|can you|could you|would you|will you)[ ,]+)+/i, '').replace(/[.!?]+$/, '').slice(0, 160) }); return plans; }
       // Asking for music ("play ...", "get me some upbeat swing from X", "I want to hear ...") -> really play it, so the AI never pretends.
       { let pq = ''; try { const ip = interpret(t); if (ip && !ip.q && /^play /.test(ip.cmd)) pq = ip.cmd.slice(5); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
         if (!pq) { const pm = low.replace(/[.!?]+$/, '').match(/^(?:(?:hey|ok(?:ay)?|bloopy|please|can you|could you|would you|will you)[ ,]+)*(?:play|put on|queue(?: up)?|start playing)\s+(.+)$/); if (pm) pq = pm[1]; }

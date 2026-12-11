@@ -741,8 +741,8 @@
       if ((m = s.match(/^(?:i (?:want|wanna|would like|'?d like|feel like)(?: to)? (?:hear|listen to)|let'?s (?:hear|listen to)|i'?m in the mood for|play me)\s+(.+)$/))) return { cmd: 'play ' + m[1] };
       // "Get me some upbeat swing. From Atlus Sound Team" / "find me songs by X" / "can you put on something chill" -> play
       { const s2 = s.replace(/[.!?,;]+\s+(?=(?:by|from)\b)/g, ' ').replace(/[.!?]+$/, '').replace(/^(?:(?:hey|ok(?:ay)?|yo|bloopy|please|can you|could you|would you|will you)[ ,]+)+/, '').replace(/\s+please$/, '');
-        if ((m = s2.match(/^(?:get|give|find|fetch|grab|throw on|queue(?: up)?|put on|bring)(?: me| us)?\s+((?:some|a few|a couple of|a bit of|any|something|more)\b.+|.+?\b(?:songs?|music|tunes|tracks|stuff|something)\b.*|.+?\s(?:by|from)\s.+)$/))
-          && !/\b(?:lyrics?|summary|stats?|playlists?|tags?|stems?|info|details|bpm|tempo|key)\b/.test(m[1])) return { cmd: 'play ' + m[1] };
+        if ((m = s2.match(/^(?:get|give|find|fetch|grab|throw on|put on|bring)(?: me| us)?\s+((?:some|a few|a couple of|a bit of|any|something|more)\b.+|.+?\b(?:songs?|music|tunes|tracks|stuff|something)\b.*|.+?\s(?:by|from)\s.+)$/))
+          && !/\b(?:lyrics?|summary|stats?|playlists?|queue|tags?|stems?|info|details|bpm|tempo|key)\b/.test(m[1]) && !/\s(?:next|after this(?: one| song)?)$/.test(m[1])) return { cmd: 'play ' + m[1] };
         if ((m = s2.match(/^(?:i (?:want|need)|i'?d like)\s+((?:some|a few|something)\b.+|.+?\s(?:by|from)\s.+)$/))) return { cmd: 'play ' + m[1] }; }
       if ((m = s.match(/\b(?:music|something|songs?|tunes|a playlist) (?:for|to) (study\w*|focus\w*|work ?out|working out|exercis\w*|running|sleep\w*|relax\w*|unwind\w*|party\w*|danc\w*|cook\w*|clean\w*|driv\w*)\b/))) {
         const w = m[1], id = /study|focus/.test(w) ? 'focus' : /work ?out|exercis|running/.test(w) ? 'workout' : /sleep/.test(w) ? 'sleep' : /relax|unwind/.test(w) ? 'chill' : /party|danc/.test(w) ? 'party' : 'happy';
