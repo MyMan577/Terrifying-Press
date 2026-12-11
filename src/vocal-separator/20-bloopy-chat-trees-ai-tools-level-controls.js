@@ -205,7 +205,7 @@
       const A = window.__ppApi, t = A && A.tracks()[A.currentIndex()], ST = CHAT_STYLES[chatStyleKey()], LN = CHAT_LENS[chatLenKey()];
       return 'You are Bloopy, a small bouncy ball who lives in a music player.' + ST.intro + blSkinNote() + selfCtx() + (compact || !ST.persona ? '' : PERSONA) +
         ' Reply to exactly what the user just said, ' + (ST.bul ? LN.bul : LN.say) + '. Answer their question or react to their statement first. Do not repeat yourself or earlier replies. Stay on their topic. ' + ST.fmt +
-        ' You cannot press buttons yourself. When an ACTION RESULT line appears below, the app already did it for the user: confirm it in one short sentence, and never say you did something that is not listed there. If they want something else done, tell them what to type, such as play something chill, or say help. You are not a doctor, lawyer or counselor. If someone sounds distressed, be kind and suggest talking to someone they trust.' +
+        ' You cannot press buttons yourself. When an ACTION RESULT line appears below, the app already did it for the user: confirm it in one short sentence, and never say you did something that is not listed there. Never say music is playing, loading or coming up unless an ACTION DONE line says so, and never say you cannot find an artist or song unless a lookup line below says it was not found. If they want something else done, tell them what to type, such as play something chill, or say help. You are not a doctor, lawyer or counselor. If someone sounds distressed, be kind and suggest talking to someone they trust.' +
         (musicMode ? '' : topicsCtx()) + nowCtx() + (musicMode ? musicCtx() + musicRules : '') + (found ? ' LOOKED UP OR DONE JUST NOW in the user\'s player (real data and ACTION RESULTs, answer from it; if it says nothing was found, say you could not find it and never invent songs): ' + found.replace(/\n/g, ' | ') : '');
     };
     // ---------- Lookup tools: the model decides what to look up, the app runs it, the model answers from the result ----------
@@ -246,7 +246,7 @@
       5: { name: 'library_search', what: 'your tagged songs', run: (arg, text) => {
         const A = window.__ppApi, tr = A.tracks(), S = tagStats(); if (!S.tagged.length) return 'no songs are tagged yet, so moods and genres are unknown';
         let ws = vibeWordsOf(arg || ''); if (!ws.length) ws = vibeWordsOf(text);
-        if (!ws.length) return 'no recognised mood, genre, instrument or tempo word in the request';
+        if (!ws.length) { const gw = wordsOf(arg || '').filter(w => w.length > 2); const r0 = gw.length ? findTracks(gw).slice(0, 6) : []; return r0.length ? gw.join(' ') + ' songs: ' + r0.map(i => lkLine(tr[i])).join('; ') : 'no tagged songs match ' + (gw.join(' ') || 'that'); }
         const r = findVibe(ws, /\b(or|either)\b/i.test(text)).slice(0, 6);
         return r.length ? ws.join(' ') + ' songs: ' + r.map(i => lkLine(tr[i])).join('; ') : 'no tagged songs are ' + ws.join(' '); } },
       6: { name: 'top_played', what: 'your listening stats', run: (arg, text) => {
@@ -288,6 +288,12 @@
     const lkKeywords = text => {
       const t = String(text), low = t.toLowerCase(), plans = [], add = (id, arg) => { if (!plans.some(p => p.id === id)) plans.push({ id, arg: String(arg || '').trim().slice(0, 60) }); };
       const after = re => { const m = t.match(re); return m ? m[1].replace(/^["'“‘]+|["'”’.!?]+$/g, '').trim() : ''; };
+      // Asking for music ("play ...", "get me some upbeat swing from X", "I want to hear ...") -> really play it, so the AI never pretends.
+      { let pq = ''; try { const ip = interpret(t); if (ip && !ip.q && /^play /.test(ip.cmd)) pq = ip.cmd.slice(5); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+        if (!pq) { const pm = low.replace(/[.!?]+$/, '').match(/^(?:(?:hey|ok(?:ay)?|bloopy|please|can you|could you|would you|will you)[ ,]+)*(?:play|put on|queue(?: up)?|start playing)\s+(.+)$/); if (pm) pq = pm[1]; }
+        const nx = pq.match(/^(?:the )?(next|previous|last)(?: one| song| track)?$/); if (nx) { plans.push({ id: 11, arg: nx[1] === 'next' ? 'next' : 'previous' }); return plans; }
+        if (/^(?:it|this|that)(?: one| song| track)?(?: again)?$/.test(pq)) pq = '';
+        if (pq) { plans.push({ id: 10, arg: pq.trim().slice(0, 80) }); return plans; } }
       // Meaning and links between songs: the saved summary plus lyrics, for the songs named, the current one, or its album.
       { let nm = 0; try { nm = (blNamed(t) || []).length; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
         const here = /\b(this|that|it|current|playing) ?(song|track|one|album)?\b/.test(low), mean = /\b(about|mean(s|t|ing)?|story|theme|message|summar\w+|interpret\w*|explain)\b/.test(low), link = /\b(relate[sd]?|related|connect\w*|compar\w+|sequel|prequel|differen\w+|in common|versus|vs|fit(s)? (in|into)|same story)\b/.test(low), alb = /\b(albums?|ep|lp|mixtape|soundtrack)\b/.test(low);
@@ -297,8 +303,8 @@
       if (/\bplaylists?\b/.test(low) && !plans.some(p => p.id === 9)) add(8, after(/\b(?:in|on|from|of|called|named) (?:my |the )?(.{2,40}?) playlist\b/i) || after(/\bplaylist (?:called|named) (.+)$/i));
       if (/\b(most played|listen(ed)? (to )?(the )?most|top (songs?|tracks?|artists?)|favou?rite (songs?|tracks?|artists?)|play counts?|how (often|many times)|play history|my stats)\b/.test(low)) add(6, /artist/.test(low) ? 'artist' : 'song');
       if (/\bhow many (songs?|tracks?|videos?|playlists?|are tagged|have been tagged)\b|\b(library|collection) (size|stats)\b|\bhow big is (my|the) (library|collection)\b/.test(low)) add(7, '');
-      try { const ws = vibeWordsOf(t); if (ws.length && /\b(songs?|tracks?|music|anything|something|any|got|have|find|show|which|playlist)\b/.test(low)) add(5, ws.join(' ')); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
-      if (/\b(do i have|have i got|got any|is there|are there|find|search( for)?|look(ing)? for)\b/.test(low) && !plans.some(p => p.id === 7)) add(2, after(/\b(?:by|called|named) (.+)$/i) || after(/\b(?:do i have|have i got|got any|find|search for|look for) (?:any |some |a |the |songs? |tracks? )*(?:by |called |named )?(.+)$/i));
+      try { const ws = vibeWordsOf(t); if (ws.length && /\b(songs?|tracks?|music|tunes|anything|something|some|any|got|have|find|show|which|playlist|want|need|hear|listen)\b/.test(low)) add(5, ws.join(' ')); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      if (/\b(do i have|have i got|got any|is there|are there|find|search( for)?|look(ing)? for)\b/.test(low) && !plans.some(p => p.id === 7)) add(2, after(/\b(?:by|from|called|named) (.+)$/i) || after(/\b(?:do i have|have i got|got any|find|search for|look for) (?:any |some |a |the |songs? |tracks? )*(?:by |called |named )?(.+)$/i));
       if (/\b(tempo|bpm|key|genre|mood|how fast|who (sings|sang|is the artist|made)|tell me about|info(rmation)? (on|about))\b/.test(low) && (/\b(this|that|it|current|playing)\b/.test(low) || (() => { try { return (blNamed(t) || []).length > 0; } catch (e) { return false; } })())) add(3, '');
       return plans;
     };
@@ -307,7 +313,7 @@
       'Examples:\nfind the lyrics for me -> 1\nI love this song -> 0\ndo I have anything by Drake -> 2: Drake\nwhat is this song about -> 15\nwhat are the words to this -> 4\nhow does Hello connect to Skyfall -> 15: Hello, Skyfall\nhow does this fit in the album -> 15: album\nany sad songs? -> 5: sad\nwhat do I listen to most -> 6: song\nhow many songs do I have -> 7\nwhat is in my gym playlist -> 8: gym\nwhat playlists do I have -> 8\nis this song in a playlist -> 9\nplay Hello by Adele -> 10: Hello by Adele\nplay something chill -> 10: something chill\npause the music -> 11: pause\nturn it up -> 11: volume up\nmake me a playlist of sad songs -> 12: sad songs\ntag this song -> 13\nundo that -> 14: undo\nundo everything -> 14: undo all\nhow are you -> 0';
     const lkParse = r => { const m = String(r || '').match(/(\d{1,2})\s*(?:[:\-\u2013]\s*)?([^\n]*)/); if (!m) return null; return { id: +m[1], arg: m[2].replace(/->.*$/, '').replace(/^["'\u201c\u2018]+|["'\u201d\u2019.!?]+$/g, '').trim().slice(0, 60) }; };
     // Library / player words: only messages with one of these can need a lookup. Small talk skips the planner entirely.
-    const LK_TOPIC = /\b(songs?|tracks?|music|playlists?|albums?|artists?|bands?|singers?|lyrics?|library|collection|listen\w*|play\w*|tagged|tags?|genre|mood|tempo|bpm|key|favou?rite|most|top|recent\w*|have i|do i have|got any|find|search|this one|it about)\b/i;
+    const LK_TOPIC = /\b(songs?|tracks?|music|tunes|jams|bangers|beats|hear|put on|queue|get me|give me|playlists?|albums?|artists?|bands?|singers?|lyrics?|library|collection|listen\w*|play\w*|tagged|tags?|genre|mood|tempo|bpm|key|favou?rite|most|top|recent\w*|have i|do i have|got any|find|search|this one|it about)\b/i;
     async function lookup(g, text, status) {
       const done = [], seen = new Set();
       // 1) Plain keyword rules: no AI call, nothing to wait for.
