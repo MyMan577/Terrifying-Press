@@ -625,10 +625,44 @@
         await downloadModel(id, status, !!(LV() && LV().blob));
         let maskNote = '', judgedNative = false;
         const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
+        // Skeptic: the taggers say "this is sung", but singing needs words. A transcriber listens to the Vocals stem, and any stretch of
+        // 3 s or more the taggers kept that has no clear words (at least two real words in a line) is taken out of "keep" and handed to
+        // you, set to Cut: humming, held notes, a soft instrument that fooled the taggers. If the transcriber cannot run, nothing changes.
+        const skeptic = async j => {
+          let cues = null, label = 'Whisper Base';
+          try {
+            let pk = false; try { pk = NATIVE && (await NP.exists({ id: PK_FILES[0][0] })).ready && (await NP.exists({ id: PK_FILES[1][0] })).ready; } catch (e) {}
+            if (pk) label = 'Parakeet';
+            status('Listening for clear words (' + label + ')…');
+            cues = await transcribeRun(t, { size: pk ? 'parakeet' : 'base_en', lang: '', task: 'transcribe', clean: true, acc: 0, strength: +sl.value, lv: LV(), x: j.x16 }, status);
+          } catch (e) { console.warn('word check failed', e); j.note = ((j.note || '') + ' The word check could not run (' + errText(e) + ').').trim(); }
+          finally { if (asr) { try { await asr.dispose(); } catch (e) {} asr = null; asrId = ''; } }
+          if (!cues) return;
+          const JUNK = /^(thank you|thanks for watching|thanks|you|bye|okay|oh|ah|mm+|hmm+|la+|ooh+|woo+)\W*$/i, spans = [];
+          for (const c of cues) {
+            const txt = String(c.text || '').trim(); if (!txt || JUNK.test(txt)) continue;
+            if ((txt.match(/\p{L}{2,}/gu) || []).length < 2) continue;      // not two real words
+            const e = c.end > c.start ? c.end : c.start + sungSecs(txt);
+            spans.push([c.start - 0.5, e + 0.5]);
+          }
+          const words = (a, b) => spans.some(w => w[0] < b && w[1] > a);
+          const keep = [], moved = []; let secs = 0;
+          for (const [a, b] of j.keep) {
+            const segs = []; let cur = null;                                   // 1 s steps, joined into runs with words / without
+            for (let q = a; q < b; q += 1) { const e = Math.min(b, q + 1), w = words(q, e); if (cur && cur.w === w) cur.e = e; else { cur = { s: q, e, w }; segs.push(cur); } }
+            for (const g of segs) {
+              if (g.w || g.e - g.s < 3) keep.push([g.s, g.e]);                 // words, or a short gap between lines (a breath, a held note)
+              else { moved.push({ a: g.s, b: g.e, v: j.nJ, d: [false], why: 'sounds sung, but no clear words' }); secs += g.e - g.s; }
+            }
+          }
+          j.keep = mergeSpans(keep); j.unsure = j.unsure.concat(moved).sort((p, q) => p.a - q.a);
+          if (secs) j.note = ((j.note || '') + ' ' + Math.round(secs) + ' second' + (Math.round(secs) === 1 ? '' : 's') + ' sounded sung but had no clear words, so ' + (moved.length > 1 ? 'they were' : 'it was') + ' listed for you, set to Cut.').trim();
+        };
         // After the split: taggers judge the Vocals stem; unsure parts go to you. Returns padded keep spans.
         const judge = async url => {
           status('Checking the Vocals stem…');
           const j = await judgeStem(await decodeMono(url, 32000), status, LV());
+          await skeptic(j);
           const ref = { cut: [], left: j.unsure, note: j.note ? ' ' + j.note : '' }; let kept = [];   // unsure parts go straight to you (transcriber referees were too slow)
           const msgs = [];
           if (j.cut.length) msgs.push('The taggers heard no voice in ' + j.cut.length + ' part' + (j.cut.length > 1 ? 's' : '') + ' of the Vocals stem, so ' + (j.cut.length > 1 ? 'they were' : 'it was') + ' moved out: ' + j.cut.map(c => fmt(c.a) + '–' + fmt(c.b) + ' (' + c.what + ')').join(', ') + '.');
