@@ -249,6 +249,12 @@ AI on your phone: the models
     Licence: Apache 2.0
     https://github.com/QwenLM/Qwen2.5
 
+* Qwen3 and Qwen3.5 (0.6B, 0.8B, 1.7B, 4B, 4B Instruct 2507)
+    By: The Qwen team, Alibaba Cloud; LiteRT-LM builds by the LiteRT community (Google)
+    Why: Faster and smarter chat models for Bloopy.
+    Licence: Apache 2.0
+    https://huggingface.co/Qwen
+
 * Gemma 3 1B
     By: Google DeepMind; LiteRT version by the litert-community on Hugging Face
     Why: A quick, small chat model for Bloopy.
@@ -617,7 +623,7 @@ Apache License 2.0
 ===========================================================================
 
 Used by: AndroidX and Media3, Kotlin, Transformers.js, LiteRT-LM, kokoro-js
-and Kokoro-82M, all-MiniLM-L6-v2, Qwen2.5, openWakeWord (code), jsQR, PDF.js, Firebase JS SDK, Gradle,
+and Kokoro-82M, all-MiniLM-L6-v2, Qwen2.5, Qwen3, openWakeWord (code), jsQR, PDF.js, Firebase JS SDK, Gradle,
 the Android Gradle plugin, and the Coming Soon font.
 
                                  Apache License
