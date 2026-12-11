@@ -377,6 +377,19 @@ final class StemNative {
         return i < n ? i : p - i;
     }
 
+    interface Job { void run(int i, int worker) throws Exception; }
+
+    /** Runs job(0..count-1) on the pool; worker w takes i = w, w+W, ... so each worker can keep its own buffers. */
+    private static void par(java.util.concurrent.ExecutorService pool, int count, Job job) throws Exception {
+        final int W = ((java.util.concurrent.ThreadPoolExecutor) pool).getCorePoolSize();
+        final java.util.List<java.util.concurrent.Future<?>> fs = new java.util.ArrayList<>();
+        for (int w = 0; w < Math.min(W, count); w++) {
+            final int wk = w;
+            fs.add(pool.submit(() -> { for (int i = wk; i < count; i += W) job.run(i, wk); return null; }));
+        }
+        for (java.util.concurrent.Future<?> f : fs) f.get();
+    }
+
     static void scnet(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int[][] rows, File[] files,
                       SpleeterNative.Progress prog) throws Exception {
         final int L = SC_L, T = SC_T, F = SC_F, n = SC_N, hop = SC_H, half = n >> 1;
@@ -395,8 +408,12 @@ final class StemNative {
         final int fade = L / 10, P = Math.max(L, (T - 1) * hop), OL = (T - 1) * hop + n;
         final float scale = (float) (1 / Math.sqrt(n));
         final float[][] seg = new float[2][P];
-        final float[] X = new float[4 * F * T], re = new float[n], im = new float[n];
-        final float[] envl = new float[OL], ola = new float[OL], Zr = new float[T * F], Zi = new float[T * F];
+        final float[] X = new float[4 * F * T];
+        final float[] envl = new float[OL];
+        // The spectrogram work is spread over a few threads (it used to run on one while the model sat idle). Each worker owns its buffers.
+        final int W = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+        final float[][] wre = new float[W][n], wim = new float[W][n], wola = new float[W][OL], wZr = new float[W][T * F], wZi = new float[W][T * F];
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(W);
         for (int t = 0; t < T; t++) for (int i = 0; i < n; i++) envl[t * hop + i] += 1f;
         final float[][][] acc = new float[no][2][L];
         final float[] wsum = new float[L];
@@ -409,7 +426,8 @@ final class StemNative {
             for (int k = 0; k < nSeg; k++) {
                 final int start = k * step, len = Math.min(L, M - start);
                 final boolean refl = len > L / 2, last = k == nSeg - 1;
-                for (int c = 0; c < 2; c++) {
+                par(pool, 2, (c, wk) -> {
+                    final float[] re = wre[wk], im = wim[wk];
                     final float[] sg = seg[c], src = pcm[c];
                     Arrays.fill(sg, 0f);
                     for (int i = 0; i < L; i++) {
@@ -425,11 +443,14 @@ final class StemNative {
                         int br = (2 * c) * F * T, bi = (2 * c + 1) * F * T;
                         for (int f = 0; f < F; f++) { X[br + f * T + t] = re[f] * scale; X[bi + f * T + t] = im[f] * scale; }
                     }
-                }
+                });
                 Accel.fill(inBuf, X);
                 try (OrtSession.Result res = Accel.run(env, ss, inBuf, dims)) {
                     final FloatBuffer Y = ((OnnxTensor) res.get(0)).getFloatBuffer();
-                    for (int o = 0; o < no; o++) for (int c = 0; c < 2; c++) {
+                    final boolean firstSeg = k == 0;
+                    par(pool, no * 2, (oc, wk) -> {
+                        final int o = oc >> 1, c = oc & 1;
+                        final float[] re = wre[wk], im = wim[wk], ola = wola[wk], Zr = wZr[wk], Zi = wZi[wk];
                         Arrays.fill(ola, 0f);
                         Arrays.fill(Zr, 0f); Arrays.fill(Zi, 0f);
                         for (int s : rows[o]) {   // [F, T] planes read in order, stored frame-major
@@ -448,12 +469,12 @@ final class StemNative {
                         final float[] a = acc[o][c];
                         for (int i = 0; i < len; i++) {
                             float w = 1f;
-                            if (k > 0 && i < fade) w = i / (float) (fade - 1);
+                            if (!firstSeg && i < fade) w = i / (float) (fade - 1);
                             if (!last && i >= L - fade) w = Math.min(w, (L - 1 - i) / (float) (fade - 1));
                             float e = envl[half + i];
                             a[i] += (e > 1e-8f ? ola[half + i] / e : 0f) * w;
                         }
-                    }
+                    });
                 }
                 for (int i = 0; i < len; i++) {
                     float w = 1f;
@@ -479,6 +500,7 @@ final class StemNative {
                 if (prog != null) prog.onProgress((k + 1) / (double) nSeg);
             }
         } finally {
+            pool.shutdownNow();
             for (OutputStream o : os) if (o != null) { try { o.close(); } catch (Exception ignored) { } }
         }
     }
