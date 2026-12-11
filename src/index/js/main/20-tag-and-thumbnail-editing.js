@@ -610,6 +610,7 @@
       else if (act === 'trk-rm'){ if (plId) removeTrackFromPlaylist(i, plId); }
     },
     play: (i, queue) => { playQueue = queue; shuffleOrder = []; loadTrack(i, true); },
+    pause: () => { if (isPlaying) togglePlay(); },   // the stem checker pauses the song while its clips are played
     // Edit layout (pp-widgets-layout.js): move a song in the Library list, as its drag handle does. False when the
     // list can't be reordered right now (sorted, searching, a browse view or split tracks).
     moveTrack: (from, target, after) => {

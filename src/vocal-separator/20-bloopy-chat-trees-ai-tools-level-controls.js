@@ -615,7 +615,7 @@
     let splitting = false;
     async function splitTrack(t) {
       if (splitting || heavyJob) { status('Already splitting or transcribing. Wait for it to finish.'); return; }   // two runs at once is a sure way to run out of memory
-      splitting = true; heavyJob = true; go.disabled = true; bar.style.width = '0'; let wl = null;
+      splitting = true; heavyJob = true; go.disabled = true; go.style.display = 'none'; bar.style.width = '0'; let wl = null;
       if (NATIVE) NP.keepAlive({ on: true }).catch(() => {});
       try {
         if (LV() && LV().wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
@@ -677,7 +677,7 @@
       } catch (e) { console.error(e); status('Error: ' + errText(e)); }
       if (NATIVE) NP.keepAlive({ on: false }).catch(() => {});
       wl && wl.release().catch(() => {});
-      splitting = false; heavyJob = false; go.disabled = false; refresh();
+      splitting = false; heavyJob = false; go.disabled = false; go.style.display = ''; refresh();
     }
     // The person judges the parts the AIs disagree on. Each row plays the Vocals stem for that part, with Keep or Cut.
     // A part that is partly singing and partly noise can be fine-tuned: it opens as a strip of short blocks (1 s, or 0.5 s
@@ -706,6 +706,8 @@
       '.ppv-rv .rv-foot .rv-done{margin-left:auto!important;border:0!important;background:var(--accent,#6ee7d0)!important;color:#06231d!important;padding:0 22px!important}';
     function reviewClips(clips, x, nJ, cutMsg) {
       return new Promise(done => {
+        const pauseSong = () => { try { const A = window.__ppApi; A && A.pause && A.pause(); } catch (e) {} };
+        pauseSong();   // the song would play over the clips
         if (!document.getElementById('ppv-rv-css')) { const c = document.createElement('style'); c.id = 'ppv-rv-css'; c.textContent = RV_CSS; document.head.appendChild(c); }
         const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
         const fmt1 = s0 => { const m = Math.floor(s0 / 60), r = s0 - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(r % 1 ? 1 : 0); };
@@ -724,7 +726,7 @@
           raf = requestAnimationFrame(tickHead);
         };
         const play = i => {
-          if (playing === i) return stop(); stop();
+          if (playing === i) return stop(); stop(); pauseSong();
           ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
           const c = clips[i], a = Math.max(0, Math.floor((c.a - PAD) * 16000)), b = Math.min(x.length, Math.ceil((c.b + PAD) * 16000));
           if (b <= a) return; const buf = ctx.createBuffer(1, b - a, 16000); buf.getChannelData(0).set(x.subarray(a, b));
@@ -738,7 +740,9 @@
           C.forEach(k => { for (let i = 0; i < k.n;) { if (!k.keep[i]) { i++; continue; } let j = i; while (j < k.n && k.keep[j]) j++; out.push([k.c.a + i * k.B, k.c.a + j * k.B]); i = j; } });
           done(out);
         };
+        const scrollParent = el => { for (let e = el.parentElement; e; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight) return e; } return null; };
         function draw() {
+          const l0 = box.querySelector('.rv-list'), sc0 = l0 ? l0.scrollTop : 0, par = box.isConnected ? scrollParent(box) : null, ps = par ? par.scrollTop : 0;
           const nMix = C.filter(k => state(k) === 'mix').length;
           box.innerHTML = (cutMsg ? '<div class="rv-msg">' + cutMsg + '</div>' : '') +
             '<div class="rv-head">' + clips.length + ' part' + (clips.length > 1 ? 's' : '') + ' to check: the taggers were not sure, or the part sounds like one they cut (or like the singing). Each starts on the AIs\' best guess. Play each one and keep what is singing. Nothing is cut until you press Done.</div>' +
@@ -756,6 +760,7 @@
                 '</div>';
             }).join('') + '</div>' +
             '<div class="rv-foot"><button type="button" data-all="1">Keep all</button><button type="button" data-all="0">Cut all</button><button type="button" class="rv-done" data-done="1">Done</button></div>';
+          const l1 = box.querySelector('.rv-list'); if (l1) l1.scrollTop = sc0; if (par) par.scrollTop = ps;   // a click must not throw you back to the top
           if (playing >= 0) { const cur = box.querySelector('.rv-row[data-i="' + playing + '"]'); cur && cur.scrollIntoView({ block: 'nearest' }); }
         }
         box.addEventListener('click', e => {
