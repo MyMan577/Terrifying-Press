@@ -64,6 +64,19 @@
     try { status('Muting non-vocal parts…'); await NP.maskStems({ vocals, extras: extras.filter(Boolean), spans: nm.spans, floor: nm.floor, fade: nm.fade }); return ''; }
     catch (e) { console.warn('native subtitle mute failed', e); return ' Subtitle mute failed (' + errText(e) + '), so the stems were left as they came out.'; }
   }
+  // "Mute vocal gaps" for the native engines: finds where the finished Vocals stem is really sung and mutes the rest (the removed sound
+  // goes to the Instrumental/Other stems), by the same Java mute the checker uses. Joins spans the checker or subtitles already set.
+  async function nativeGate(nm, vocals, level, status) {
+    if (!nm || !vocals || !(+level > 0)) return '';
+    try {
+      status('Finding the gaps between vocals…');
+      const gs = gateSpans(await decodeMono(window.Capacitor.convertFileSrc(vocals), 16000), 16000, +level);
+      if (!gs) return '';
+      nm.spans = nm.spans ? intersectSpans(nm.spans, gs) : gs;
+      const f = GATES[+level].floor; nm.floor = nm.floor == null ? f : Math.min(nm.floor, f); nm.fade = nm.fade || 0.1;
+      return '';
+    } catch (e) { console.warn('vocal gap mute failed', e); return ' Mute vocal gaps failed (' + errText(e) + '), so the stems were left as they came out.'; }
+  }
   // Length of a track in seconds without decoding it (0 if the WebView can't tell).
   function mediaDur(url) {
     return new Promise(res => {
@@ -85,7 +98,7 @@
     let loadLbl = 'Loading models…', running = false; const lt0 = Date.now();
     const ltick = setInterval(() => { if (!running) status(loadLbl + ' ' + Math.round((Date.now() - lt0) / 1000) + ' s'); }, 1000);
     const h = await NP.addListener('progress', e => { if (e && e.note) { loadLbl = e.note; running = false; status(e.note); return; } running = true; onProgress(e.fraction); status('Separating… ' + Math.round(e.fraction * 100) + '%'); });
-    const nm = opts.nmask || (opts.judge ? {} : null), hid = !!nm && !wanted.includes('Vocals') && (wanted.includes('Instrumental') || wanted.includes('Other'));
+    const nm = opts.nmask || (opts.judge || +opts.gate > 0 ? {} : null), hid = !!nm && !wanted.includes('Vocals') && (wanted.includes('Instrumental') || wanted.includes('Other'));
     const W = hid ? wanted.concat('Vocals') : wanted;                 // vocals are needed to put the removed sound back
     const accKey = 'ppvAccel2_' + id, remembered = ls0(accKey);
     // A model that already lost or gave NaN stays on CPU. Demucs and the multi-model sets keep their verdict on the Java side
@@ -121,6 +134,7 @@
       try { const sp = await opts.judge(window.Capacitor.convertFileSrc(out.files.Vocals)); if (sp) { nm.spans = sp; nm.floor = 0; nm.fade = MASKS[3].fade; } }
       catch (e) { console.warn('vocal check failed', e); window.__ppLastSep += ' Vocal check failed (' + errText(e) + '), so the stems were left as they came out.'; }
     }
+    if (nm && out.files.Vocals) window.__ppLastSep += await nativeGate(nm, out.files.Vocals, opts.gate, status);
     if (nm) {
       if (nm.spans) window.__ppLastSep += await nativeMask(nm, out.files.Vocals, ['Instrumental', 'Other'].map(n => out.files[n]), status);
       if (hid) { NP.deleteFiles({ paths: [out.files.Vocals] }).catch(() => {}); delete out.files.Vocals; }
@@ -150,7 +164,7 @@
     try { out = await SS.separate({ input: saved.path, sharp: opts.strength, nnapi: opts.nnapi !== false && ls0('ppvAccel_spleeter2') !== 'cpu' && !cpuOnly.has('spleeter2'), tune: false }); try { localStorage.setItem('ppvAccel_spleeter2', /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
     finally { h.remove(); }
     window.__ppLastSep = ' (' + Math.round(out.seconds) + ' s on ' + out.accel + ')';
-    if (opts.nmask) window.__ppLastSep += await nativeMask(opts.nmask, out.vocals, [out.instrumental], status);
+    { const gm = opts.nmask || (+opts.gate > 0 ? {} : null); if (gm) { window.__ppLastSep += await nativeGate(gm, out.vocals, opts.gate, status); if (gm.spans) window.__ppLastSep += await nativeMask(gm, out.vocals, [out.instrumental], status); } }
     const grab = async p => new Blob([await (await fetch(window.Capacitor.convertFileSrc(p))).arrayBuffer()], { type: 'audio/wav' });
     const res = {};
     if (wanted.includes('Vocals')) res.Vocals = opts.pathOnly ? { path: out.vocals, ext: 'wav' } : { blob: await grab(out.vocals), ext: 'wav' };
