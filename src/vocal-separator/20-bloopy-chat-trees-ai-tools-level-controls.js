@@ -729,7 +729,10 @@
           if (playing === i) return stop(); stop(); pauseSong();
           ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
           const c = clips[i], a = Math.max(0, Math.floor((c.a - PAD) * 16000)), b = Math.min(x.length, Math.ceil((c.b + PAD) * 16000));
-          if (b <= a) return; const buf = ctx.createBuffer(1, b - a, 16000); buf.getChannelData(0).set(x.subarray(a, b));
+          if (b <= a) return; const buf = ctx.createBuffer(1, b - a, 16000), ch = buf.getChannelData(0); ch.set(x.subarray(a, b));
+          // quiet parts (soft piano, a faint voice) were too quiet to judge: bring each clip's peak up to 0.8 (at most 40x, so near-silence is not blasted)
+          let pk = 0; for (let q = 0; q < ch.length; q++) { const v = Math.abs(ch[q]); if (v > pk) pk = v; }
+          if (pk > 1e-5) { const g = Math.min(40, 0.8 / pk); if (g > 1.05) for (let q = 0; q < ch.length; q++) ch[q] *= g; }
           off = a / 16000 - (c.a - PAD);   // the lead-in is shorter at the very start of the song
           src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.onended = () => { if (playing === i) { src = null; playing = -1; cancelAnimationFrame(raf); draw(); } };
           ctx.resume && ctx.resume(); t0 = ctx.currentTime; src.start(); playing = i; draw(); tickHead();

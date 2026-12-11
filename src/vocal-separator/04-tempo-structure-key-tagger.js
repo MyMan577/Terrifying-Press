@@ -745,10 +745,10 @@
     status('Checking the Vocals stem: reading the sound…'); await tick();
     const mel = await effnetMel(x16, parseNpy(await getPart('tg_mel'))), nF = mel.length / 96;
     const nP = nF >= 128 ? Math.floor((nF - 128) / 62) + 1 : 1;
-    // which patches have sound in them (the same rule as the word vote: 12% of a loud patch); quieter ones down to 4% get a fingerprint only
+    // which patches have sound in them (2% of a loud patch, about -34 dB: soft piano or drums count); quieter ones down to 1% get a fingerprint only
     const rms = new Float32Array(nP);
     for (let i = 0; i < nP; i++) { const a = Math.floor(i * HOP * 16000), b = Math.min(x16.length, a + 32768); let s = 0; for (let j = a; j < b; j++) s += x16[j] * x16[j]; rms[i] = Math.sqrt(s / Math.max(1, b - a)); }
-    const ref = Array.from(rms).sort((p, q) => p - q)[Math.floor(nP * 0.95)] || 0, thr = Math.max(1e-3, ref * 0.12), thrQ = Math.max(1e-3, ref * 0.04);
+    const ref = Array.from(rms).sort((p, q) => p - q)[Math.floor(nP * 0.95)] || 0, thr = Math.max(5e-4, ref * 0.02), thrQ = Math.max(2.5e-4, ref * 0.01);   // 2% of a loud patch (-34 dB) is judged: it used to be 12%, and quieter piano or drums in the stem was never voted on and was kept unseen
     const loud = Array.from(rms, v => v >= thr), idx = [], aud = []; rms.forEach((v, i) => { if (v >= thr) idx.push(i); if (v >= thrQ) aud.push(i); });
     const yes = new Uint8Array(nP), what = new Array(nP).fill(''), near = new Float32Array(nP), feat = new Array(nP).fill(null);
     let nJ = 0, note = '';
