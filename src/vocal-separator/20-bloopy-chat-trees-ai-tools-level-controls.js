@@ -773,7 +773,7 @@
         videoBlobCache = null; videoBlobFor = null;
         addSplit(files, { srcId: t.dbId, srcTitle: t.title, makePlaylist: mkpl.checked, showInTab: mkpl.checked && pltab.checked });
         status('Done. Added ' + files.length + ' split track' + (files.length > 1 ? 's' : '') + ' to Split tracks' + (mkpl.checked ? ' + a playlist.' : '.') + (window.__ppLastSep || '') + maskNote + (vidFail ? ' ' + vidFail + ' stem' + (vidFail > 1 ? 's' : '') + ' saved as audio only (video failed).' : ''));
-      } catch (e) { console.error(e); status('Error: ' + errText(e)); }
+      } catch (e) { console.error(e); status('Error: ' + errText(e)); if (window.ppToast) window.ppToast('Splitting failed: ' + errText(e)); }
       if (NATIVE) NP.keepAlive({ on: false }).catch(() => {});
       wl && wl.release().catch(() => {});
       splitting = false; heavyJob = false; go.disabled = false; go.style.display = ''; refresh();
