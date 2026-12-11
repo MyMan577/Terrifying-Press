@@ -45,6 +45,21 @@
       if (at > 0) audioEl.addEventListener('loadedmetadata', () => { try { audioEl.currentTime = at; } catch(e){} }, { once: true });
     },
     addLibraryFiles: (files) => addFiles(files),   // a new ordinary library track (used by mashup save)
+    // Optional real playlist holding every split track (Stem panel > "Show split tracks as a playlist"). Off removes it again.
+    syncSplitPlaylist: () => {
+      const on = localStorage.getItem('ppSplitPl') === '1';
+      let pl = playlists.find(p => p.stemOf === '__splits__');
+      if (!on){
+        if (!pl) return;
+        tracks.forEach(t => { if (t.playlistIds) t.playlistIds = t.playlistIds.filter(i => i !== pl.id); });
+        playlists.splice(playlists.indexOf(pl), 1);
+        if (activePlaylistView === pl.id) activePlaylistView = '__all__';
+      } else {
+        if (!pl){ pl = { id: 'pl_splits_' + Date.now(), name: 'Split tracks', stemOf: '__splits__', libOnly: false }; playlists.push(pl); }
+        tracks.forEach(t => { if (t.stem){ t.playlistIds = t.playlistIds || []; if (!t.playlistIds.includes(pl.id)) t.playlistIds.push(pl.id); } });
+      }
+      savePlaylists(); saveLibraryMeta(); renderPlaylistsManager(); renderPlaylist();
+    },
     addStemFiles: async (files, info) => {
       info = info || {};
       // Every stem keeps the song's artist, album, genre, year and cover (songs and videos alike). The cover is read once here.
@@ -66,6 +81,7 @@
       const before = tracks.length;
       addFiles(files, { srcId: info.srcId, srcTitle: info.srcTitle, playlistId: plId, art,
         srcMeta: src ? { artist: src.artist, album: src.album, genre: src.genre, year: src.year } : null });
+      if (localStorage.getItem('ppSplitPl') === '1') window.__ppApi.syncSplitPlaylist();
       // In the app, put the new stems on device storage now, one after another in the background. They were kept in the
       // app's database, and the first play of each used to copy it across in small pieces (seconds of waiting).
       if (window.PPNative && PPNative.ensureLocal && PPNative.enabled){
