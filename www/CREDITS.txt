@@ -189,6 +189,12 @@ AI on your phone: the models
     Licence: MIT
     https://github.com/kuielab/mdx-net
 
+* SCNet (SCNet and SCNet-large stem models)
+    By: Weinan Tong et al. (starrytong/SCNet, ICASSP 2024); checkpoints as released by Roman Solovyev (ZFTurbo, Music-Source-Separation-Training); ONNX int8 export by audiojs
+    Why: Fast, good 4-stem split (vocals, drums, bass, other), run on the phone's NPU when that is quicker.
+    Licence: MIT. Trained on MUSDB18-HQ, which is licensed for educational use.
+    https://github.com/starrytong/SCNet
+
 * Discogs-EffNet, genre (Discogs 400, MTG-Jamendo genre) and mood models
     By: Music Technology Group, Universitat Pompeu Fabra (Essentia)
     Why: Tags songs with genre and mood for smart playlists and summaries.
@@ -519,7 +525,7 @@ Used by: Capacitor (Copyright (c) 2017-present Drifty Co.), ONNX Runtime
 Distil-Whisper (Hugging Face), Moonshine (Useful Sensors), Demucs (Copyright
 (c) Meta Platforms, Inc. and affiliates), Spleeter (Copyright (c) 2019-present
 Deezer), Ultimate Vocal Remover (Copyright (c) 2022 Anjok07), MDX-Net
-(Copyright (c) 2021 KUIELab), Phi-4-mini (Copyright (c) Microsoft
+(Copyright (c) 2021 KUIELab), SCNet (Copyright (c) 2024 starrytong), Phi-4-mini (Copyright (c) Microsoft
 Corporation), EfficientAT
 (Florian Schmid), JSZip (Copyright (c) 2009-2016 Stuart Knightley, David
 Duponchel, Franz Buchinger, Antonio Afonso), mp4-muxer (Copyright (c) 2023
