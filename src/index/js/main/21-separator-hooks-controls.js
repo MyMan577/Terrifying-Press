@@ -59,7 +59,14 @@
         savePlaylists();
         renderPlaylistsManager();
       }
+      const before = tracks.length;
       addFiles(files, { srcId: info.srcId, srcTitle: info.srcTitle, playlistId: plId });
+      // In the app, put the new stems on device storage now, one after another in the background. They were kept in the
+      // app's database, and the first play of each used to copy it across in small pieces (seconds of waiting).
+      if (window.PPNative && PPNative.ensureLocal && PPNative.enabled){
+        const fresh = tracks.slice(before).filter(t => t && t.kind === 'audio' && !t.nativeUri);
+        (async () => { for (const t of fresh){ await new Promise(r => setTimeout(r, 1200)); if (!tracks.includes(t)) continue; try { await PPNative.ensureLocal(t); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } })();
+      }
     },
     addToPlaylist: (dbId, plId) => {
       const t = tracks.find(x => x.dbId === dbId); if (!t) return false;
