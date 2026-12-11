@@ -442,7 +442,16 @@
         folder: (file.webkitRelativePath || '').split('/').slice(0, -1).join('/'),   // picked as a folder: keep where it sat
         playlistIds: targetPlaylistId ? [targetPlaylistId] : []
       };
-      if (stemInfo){ track.stem = true; track.stemOf = stemInfo.srcId || null; track.stemSrc = stemInfo.srcTitle || null; }
+      if (stemInfo){
+        track.stem = true; track.stemOf = stemInfo.srcId || null; track.stemSrc = stemInfo.srcTitle || null;
+        const sm = stemInfo.srcMeta;                                  // the song's artist and tags carry over to its stems
+        if (sm){ if (sm.artist) track.artist = sm.artist; track.album = sm.album || ''; track.genre = sm.genre || ''; track.year = sm.year || null; }
+        if (stemInfo.art){                                            // and its cover (a copy of its own, so removing one track leaves the rest)
+          track.artUrl = URL.createObjectURL(stemInfo.art); track.artDbId = dbId + '_art';
+          persistTrackBytes(track.artDbId, stemInfo.art, track.title + ' artwork');
+        }
+      }
+      const ownArt = stemInfo && stemInfo.art ? track.artUrl : null;
       tracks.push(track);
       newTracks.push(track);
       ppSidecarLrc(track, file, fileList);
@@ -503,6 +512,7 @@
 
       if (kind === 'video'){
         queueVideoThumbnail(track).then(() => {
+          if (ownArt){ track.artUrl = ownArt; delete track._artBlob; }   // the song's cover, not a frame of the video
           if (track._artBlob){
             track.artDbId = dbId + '_art';
             persistTrackBytes(track.artDbId, track._artBlob, track.title + ' thumbnail');
