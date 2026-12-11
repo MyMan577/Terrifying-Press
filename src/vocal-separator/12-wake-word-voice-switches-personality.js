@@ -338,19 +338,23 @@
       await NP.lmLoad({ id: m.lid, gpu: lsGet('ppvLmGpu') !== '0' });   // phone GPU by default: several times faster; the app falls back to the CPU if it can't
       const g = async (msgs, opts) => {
         opts = opts || {};
-        const sys = msgs.length && msgs[0].role === 'system' ? String(msgs[0].content) : '';
+        const sys = (m.think ? '/no_think\n' : '') + (msgs.length && msgs[0].role === 'system' ? String(msgs[0].content) : '');
         const rest = msgs.filter(x => x.role !== 'system'), last = rest.pop();
         const history = rest.map(x => ({ role: x.role === 'assistant' ? 'assistant' : 'user', text: String(x.content) }));
         const cb = opts.streamer && opts.streamer.callback_function, greedy = opts.do_sample === false;
-        let lmAcc = '', lmStopped = false;
+        let lmAcc = '', lmStopped = false, lmRaw = '', lmShown = '';
+        const unthink = t => t.replace(/<think>[\s\S]*?<\/think>\s*/g, '').replace(/<think>[\s\S]*$/, '');   // reasoning blocks never reach the chat
         const h = await NP.addListener('lmText', e => {
-          if (!e || !e.text) return; if (cb) cb(e.text);
-          if (opts.ppStop && !lmStopped) { lmAcc += e.text; if (opts.ppStop(lmAcc)) { lmStopped = true; NP.lmCancel().catch(() => {}); } }   // long enough: stop now
+          if (!e || !e.text) return;
+          let piece = e.text;
+          if (m.think) { lmRaw += e.text; let vis = unthink(lmRaw); const pt = vis.match(/<(t(h(i(n(k)?)?)?)?)?$/); if (pt) vis = vis.slice(0, pt.index); piece = vis.slice(lmShown.length); lmShown = vis; if (!piece) return; }
+          if (cb) cb(piece);
+          if (opts.ppStop && !lmStopped) { lmAcc += piece; if (opts.ppStop(lmAcc)) { lmStopped = true; NP.lmCancel().catch(() => {}); } }   // long enough: stop now
         });
         let out;
         try { out = await NP.lmChat({ system: sys, history, user: last ? String(last.content) : '', maxNew: opts.max_new_tokens || 60, temp: greedy ? 0 : (opts.temperature == null ? 0.5 : opts.temperature), topK: greedy ? 1 : (opts.top_k || 40), topP: opts.top_p == null ? 0.9 : opts.top_p, rep: opts.repetition_penalty || 1.1 }); }
         finally { h.remove(); }
-        const text = String((out && out.text) || '').trim();
+        const text = (m.think ? unthink(String((out && out.text) || '')) : String((out && out.text) || '')).trim();
         return [{ generated_text: msgs.concat([{ role: 'assistant', content: text }]) }];
       };
       g.lm = true;
