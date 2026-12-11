@@ -165,14 +165,9 @@
       return pl;
     }
     const bgSt = $('#ppv-bgst'), setBg = s => { bgSt.textContent = s; };
-    [['ppv-bg', 'ppvBg', '0'], ['ppv-bgplay', 'ppvBgPlay', '0'], ['ppv-bgchg', 'ppvBgChg', '0'], ['ppv-surp', 'ppvSurp', '0'], ['ppv-surptab', 'ppvSurpTab', '1'], ['ppv-surpst', 'ppvSurpStems', '0']].forEach(([id, k, def]) => {
+    [['ppv-bg', 'ppvBg', '0'], ['ppv-bgplay', 'ppvBgPlay', '0'], ['ppv-bgchg', 'ppvBgChg', '0'], ['ppv-surp', 'ppvSurp', '0'], ['ppv-surptab', 'ppvSurpTab', '1']].forEach(([id, k, def]) => {
       const el = $('#' + id); el.checked = (ls(k) == null ? def : ls(k)) === '1'; el.onchange = () => ls(k, el.checked ? '1' : '0');
     });
-    { const kb = [...document.querySelectorAll('.ppv-sk')], cur = (ls('ppvSurpKinds') || 'instrumental,vocals').split(',');
-      kb.forEach(c => { c.checked = cur.includes(c.value); c.onchange = () => ls('ppvSurpKinds', kb.filter(x => x.checked).map(x => x.value).join(',') || '-'); }); }
-    { const sp = $('#ppv-splpl'); sp.checked = localStorage.getItem('ppSplitPl') === '1';
-      sp.onchange = () => { localStorage.setItem('ppSplitPl', sp.checked ? '1' : '0'); A().syncSplitPlaylist(); };
-      setTimeout(() => { try { A().syncSplitPlaylist(); } catch (e) {} }, 4000); }
     const lv2 = $('#ppv-live'); lv2.checked = live(); lv2.onchange = () => { ls('ppvLive', lv2.checked ? '1' : '0'); syncSmartLive(); };
     const lmx = $('#ppv-lmix'); lmx.checked = ls('ppvLiveMix') !== '0'; lmx.onchange = () => { ls('ppvLiveMix', lmx.checked ? '1' : '0'); if (lmx.checked && window.__ppLiveMixes) window.__ppLiveMixes.refresh(); };
     const lmxList = () => {

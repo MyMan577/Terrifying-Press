@@ -468,7 +468,11 @@
       '<label id="ppv-tabl" class="ppv-c" style="display:block"><input type="checkbox" id="ppv-pltab"> Show those playlists in the Playlists tab</label>' +
       '<div class="ppv-note">Off = they only appear in the library\u2019s playlist selector.</div>' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-sect"> Give each split song its own section</label>' +
-      '<div class="ppv-note">In \u201cSplit tracks\u201d, each song gets a collapsible section with all its stems.</div></details>' +
+      '<div class="ppv-note">In \u201cSplit tracks\u201d, each song gets a collapsible section with all its stems.</div>' +
+      '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-splpl"> Show split tracks as a playlist (Playlists tab)</label>' +
+      '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-surpst"> Mix some split tracks into surprises</label>' +
+      '<div class="ppv-note">Which ones: <label class="ppv-c"><input type="checkbox" class="ppv-sk" value="instrumental"> Instrumental</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="vocals"> Vocals</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="drums"> Drums</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="bass"> Bass</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="other"> Other</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="piano"> Piano</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="guitar"> Guitar</label></div>' +
+      '</details>' +
       '<div id="ppv-sst" style="margin-top:8px;opacity:.8">Ready</div><div id="ppv-bar"><i></i></div><button id="ppv-go">Split current track</button><button id="ppv-del" class="ppv-sec">Free up space (delete this model)</button>';
     document.body.appendChild(p);
     const mas = mascot(p);
@@ -576,6 +580,12 @@
     if (ls('ppvStrength')) { sl.value = ls('ppvStrength'); sv.textContent = sl.value; }
     lsel.value = ls('ppvLevel') || (ls('ppvLow') === '0' ? '0' : '2'); showLv();
     sl.oninput = () => { sv.textContent = sl.value; ls('ppvStrength', sl.value); };
+    { const sp = $('#ppv-splpl'); sp.checked = localStorage.getItem('ppSplitPl') === '1';
+      sp.onchange = () => { localStorage.setItem('ppSplitPl', sp.checked ? '1' : '0'); window.__ppApi.syncSplitPlaylist(); };
+      const st = $('#ppv-surpst'); st.checked = ls('ppvSurpStems') === '1'; st.onchange = () => ls('ppvSurpStems', st.checked ? '1' : '0');
+      const kb = [...document.querySelectorAll('.ppv-sk')], cur = (ls('ppvSurpKinds') || 'instrumental,vocals').split(',');
+      kb.forEach(c => { c.checked = cur.includes(c.value); c.onchange = () => ls('ppvSurpKinds', kb.filter(x => x.checked).map(x => x.value).join(',') || '-'); });
+      setTimeout(() => { try { window.__ppApi.syncSplitPlaylist(); } catch (e) {} }, 4000); }
     const mkpl = $('#ppv-mkpl'), pltab = $('#ppv-pltab');
     const syncPl = () => { pltab.disabled = !mkpl.checked; $('#ppv-tabl').style.opacity = mkpl.checked ? 1 : .5; };
     mkpl.checked = ls('ppvMkPl') === '1'; pltab.checked = ls('ppvPlTab') === '1'; syncPl();
