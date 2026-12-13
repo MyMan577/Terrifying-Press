@@ -630,9 +630,11 @@ public class OnnxSeparatorPlugin extends Plugin {
                     String key = prefix + "all";
                     File mf = modelFile(key);
                     if (!mf.exists()) throw new IOException("Model not downloaded: " + key);
-                    npuNote(key, mf, nnapi);
+                    final String ak = "sp5v2_all";   // fresh speed-test/NPU verdict key: an earlier failed attempt may have left a CPU verdict under the old one
+                    npuNote(ak, mf, nnapi);
                     Accel.Sess s5;
-                    try { s5 = Accel.open(env(), key, mf, nnapi, new long[] {2, 1, SpleeterNative.T, SpleeterNative.F}, tune); }
+                    // no speed test (shape null): the model's input shape differs between versions, and StemNative reads it from the session
+                    try { s5 = Accel.open(env(), ak, mf, nnapi, null, false); }
                     catch (Throwable e) { throw new IOException("Could not load model " + key + ": " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
                     open.add(s5);
                     int[][] idx = new int[want.length][];

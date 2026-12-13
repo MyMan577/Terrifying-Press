@@ -3,6 +3,7 @@ package com.pressplay.media;
 import ai.onnxruntime.OnnxTensor;
 import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtSession;
+import ai.onnxruntime.TensorInfo;
 
 import java.io.BufferedOutputStream;
 import java.io.File;
@@ -23,18 +24,24 @@ final class StemNative {
     // idx[o] = which stems (0 vocals, 1 drums, 2 bass, 3 other) are summed into output o.
     static void sp4(OrtEnvironment env, Accel.Sess[] ss, SpleeterNative.Audio au, int[][] idx, File[] files,
                     SpleeterNative.Progress prog) throws Exception {
-        spMask(env, ss, ss.length, au, idx, files, prog);
+        spMask(env, ss, ss.length, F, new long[] {2, 1, T, F}, au, idx, files, prog);
     }
 
     // Spleeter 5 stems: ONE session whose outputs are the five stem estimates, in the order
     // 0 vocals, 1 piano, 2 drums, 3 bass, 4 other. idx[o] indexes into those five.
     static void sp5(OrtEnvironment env, Accel.Sess one, SpleeterNative.Audio au, int[][] idx, File[] files,
                     SpleeterNative.Progress prog) throws Exception {
-        spMask(env, new Accel.Sess[] {one}, 5, au, idx, files, prog);
+        // The model's own input shape decides: the 16 kHz variant is [windows, 2, T, 1536], the original [2, windows, T, 1024].
+        long[] sh = null;
+        try { sh = ((TensorInfo) one.s.getInputInfo().get(one.inName).getInfo()).getShape(); } catch (Throwable ignored) { }
+        boolean ok = sh != null && sh.length == 4;
+        int f = ok && sh[3] > 0 && sh[3] <= BINS ? (int) sh[3] : F;
+        long[] dims = ok && sh[1] == 2 ? new long[] {1, 2, T, f} : new long[] {2, 1, T, f};
+        spMask(env, new Accel.Sess[] {one}, 5, f, dims, au, idx, files, prog);
     }
 
     // nStems = how many stem estimates there are: ss.length (one model per stem) or, with a single session, its output count.
-    private static void spMask(OrtEnvironment env, Accel.Sess[] ss, int nStems, SpleeterNative.Audio au, int[][] idx, File[] files,
+    private static void spMask(OrtEnvironment env, Accel.Sess[] ss, int nStems, final int F, final long[] dims, SpleeterNative.Audio au, int[][] idx, File[] files,
                     SpleeterNative.Progress prog) throws Exception {
         final int len = au.len, ns = nStems, no = files.length;
         final float[][] pcm = au.ch;
@@ -47,7 +54,6 @@ final class StemNative {
         final float[] x = new float[2 * T * F], den = new float[2 * T * F];
         final float[] re = new float[N], im = new float[N], mk = new float[BINS];
         final FloatBuffer inBuf = Accel.directFloats(x.length);
-        final long[] dims = {2, 1, T, F};
         final ByteBuffer[] bb = new ByteBuffer[no];
         final OutputStream[] os = new OutputStream[no];
         try {
