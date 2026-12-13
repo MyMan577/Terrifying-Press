@@ -1,0 +1,517 @@
+package com.pressplay.media;
+
+import ai.onnxruntime.OnnxTensor;
+import ai.onnxruntime.OrtEnvironment;
+import ai.onnxruntime.OrtSession;
+
+import java.io.BufferedOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+import java.util.Arrays;
+
+/** Native Spleeter 4-stem and MDX-Net separation. Same maths as the JS versions, same STFT as SpleeterNative. */
+final class StemNative {
+    private static final int SR = SpleeterNative.SR, N = SpleeterNative.N, HOP = SpleeterNative.HOP,
+            T = SpleeterNative.T, F = SpleeterNative.F, BINS = SpleeterNative.BINS, PAD = SpleeterNative.PAD;
+    private static final float[] WIN = SpleeterNative.WIN;
+
+    // ---------- Spleeter 4 stems: one U-Net per stem, ratio masks over all four ----------
+    // idx[o] = which stems (0 vocals, 1 drums, 2 bass, 3 other) are summed into output o.
+    static void sp4(OrtEnvironment env, Accel.Sess[] ss, SpleeterNative.Audio au, int[][] idx, File[] files,
+                    SpleeterNative.Progress prog) throws Exception {
+        final boolean five = ss.length == 1;          // 5 stems: one model, output [1,5,2,T,1536] = vocals, piano, drums, bass, other
+        final int F = five ? 1536 : SpleeterNative.F;
+        final int len = au.len, ns = five ? 5 : ss.length, no = files.length;
+        final float[][] pcm = au.ch;
+        int Lp = PAD + len + PAD;
+        Lp += (HOP - ((Lp - N) % HOP)) % HOP;
+        final int nFrames = (Lp - N) / HOP + 1, nSeg = (int) Math.ceil(nFrames / (double) T), SEG = T * HOP, RB = SEG + N;
+
+        final float[][][] ov = new float[no][2][RB];
+        final float[][] sRe = new float[2][T * BINS], sIm = new float[2][T * BINS];
+        final float[] x = new float[2 * T * F], den = new float[2 * T * F];
+        final float[] re = new float[N], im = new float[N], mk = new float[BINS];
+        final FloatBuffer inBuf = Accel.directFloats(x.length);
+        final long[] dims = five ? new long[] {1, 2, T, F} : new long[] {2, 1, T, F};
+        final ByteBuffer[] bb = new ByteBuffer[no];
+        final OutputStream[] os = new OutputStream[no];
+        try {
+            for (int o = 0; o < no; o++) {
+                bb[o] = ByteBuffer.allocate(SEG * 4).order(ByteOrder.LITTLE_ENDIAN);
+                os[o] = new BufferedOutputStream(new FileOutputStream(files[o]), 1 << 16);
+                SpleeterNative.wavHeader(os[o], len);
+            }
+            for (int s = 0; s < nSeg; s++) {
+                Arrays.fill(x, 0f);
+                for (int c = 0; c < 2; c++) { Arrays.fill(sRe[c], 0f); Arrays.fill(sIm[c], 0f); }
+                for (int c = 0; c < 2; c++) {
+                    for (int t = 0; t < T; t++) {
+                        int fr = s * T + t;
+                        if (fr >= nFrames) break;
+                        int o0 = fr * HOP - PAD;
+                        for (int k = 0; k < N; k++) {
+                            int j = o0 + k;
+                            re[k] = (j >= 0 && j < len ? pcm[c][j] : 0f) * WIN[k];
+                            im[k] = 0f;
+                        }
+                        SpleeterNative.fft(re, im, false);
+                        int rb = t * BINS;
+                        for (int k = 0; k < BINS; k++) { sRe[c][rb + k] = re[k]; sIm[c][rb + k] = im[k]; }
+                        int xb = c * T * F + t * F;
+                        for (int k = 0; k < F; k++) x[xb + k] = (float) Math.sqrt(re[k] * re[k] + im[k] * im[k]);
+                    }
+                }
+                Accel.fill(inBuf, x);
+
+                final OrtSession.Result[] rs = new OrtSession.Result[ns];
+                try {
+                    final FloatBuffer[] V = new FloatBuffer[ns];
+                    Arrays.fill(den, 1e-10f);
+                    FloatBuffer all = null;
+                    for (int i = 0; i < ns; i++) {
+                        if (!five) {
+                            rs[i] = Accel.run(env, ss[i], inBuf, dims);
+                            V[i] = ((OnnxTensor) rs[i].get(0)).getFloatBuffer();
+                        } else {
+                            if (i == 0) { rs[0] = Accel.run(env, ss[0], inBuf, dims); all = ((OnnxTensor) rs[0].get(0)).getFloatBuffer(); }
+                            FloatBuffer part = all.duplicate();
+                            part.position(i * den.length); part.limit((i + 1) * den.length);
+                            V[i] = part.slice();
+                        }
+                        for (int j = 0; j < den.length; j++) { float v = V[i].get(j); den[j] += v * v; }
+                    }
+                    for (int c = 0; c < 2; c++) {
+                        for (int t = 0; t < T; t++) {
+                            if (s * T + t >= nFrames) break;
+                            int base = c * T * F + t * F, rb = t * BINS, tb = t * HOP;
+                            for (int o = 0; o < no; o++) {
+                                for (int k = 0; k < F; k++) {
+                                    float a = 0f;
+                                    for (int si : idx[o]) { float v = V[si].get(base + k); a += v * v + 2.5e-11f; }
+                                    mk[k] = a / den[base + k];
+                                }
+                                float avg = 0f;
+                                for (int k = 0; k < F; k++) avg += mk[k];
+                                avg /= F;
+                                for (int k = F; k < BINS; k++) mk[k] = avg;
+                                for (int k = 0; k < BINS; k++) {
+                                    float r = sRe[c][rb + k] * mk[k], i2 = sIm[c][rb + k] * mk[k];
+                                    re[k] = r; im[k] = i2;
+                                    if (k > 0 && k < N / 2) { re[N - k] = r; im[N - k] = -i2; }
+                                }
+                                SpleeterNative.fft(re, im, true);
+                                float[] ob = ov[o][c];
+                                for (int k = 0; k < N; k++) ob[tb + k] += re[k] / N * WIN[k] / 1.5f;
+                            }
+                        }
+                    }
+                } finally {
+                    for (OrtSession.Result r : rs) if (r != null) r.close();
+                }
+
+                for (int o = 0; o < no; o++) {
+                    bb[o].clear();
+                    for (int q = 0; q < SEG; q++) {
+                        int j = s * SEG + q - PAD;
+                        if (j < 0) continue;
+                        if (j >= len) break;
+                        SpleeterNative.putSample(bb[o], ov[o][0][q]);
+                        SpleeterNative.putSample(bb[o], ov[o][1][q]);
+                    }
+                    os[o].write(bb[o].array(), 0, bb[o].position());
+                    for (int c = 0; c < 2; c++) {
+                        System.arraycopy(ov[o][c], SEG, ov[o][c], 0, RB - SEG);
+                        Arrays.fill(ov[o][c], RB - SEG, RB, 0f);
+                    }
+                }
+                if (prog != null) prog.onProgress((s + 1) / (double) nSeg);
+            }
+        } finally {
+            for (OutputStream o : os) if (o != null) { try { o.close(); } catch (Exception ignored) { } }
+        }
+    }
+
+    // ---------- mixed-radix FFT (radix 2/3/5, Stockham) for MDX's non power-of-two size ----------
+    static final class MixedFft {
+        final int n, st;
+        final int[] R, M, S;
+        final double[][] wr, wi, tr, ti;
+        final double[] yr, yi, gr = new double[5], gi = new double[5];
+
+        MixedFft(int n) {
+            this.n = n;
+            int[] fac = new int[32];
+            int nf = 0, t = n;
+            for (int r : new int[] {5, 3, 2}) while (t % r == 0) { fac[nf++] = r; t /= r; }
+            if (t != 1) throw new IllegalArgumentException("FFT size " + n + " not supported");
+            st = nf;
+            R = new int[nf]; M = new int[nf]; S = new int[nf];
+            wr = new double[nf][]; wi = new double[nf][]; tr = new double[nf][]; ti = new double[nf][];
+            int len = n, s = 1;
+            for (int q = 0; q < nf; q++) {
+                int r = fac[q], m = len / r;
+                R[q] = r; M[q] = m; S[q] = s;
+                wr[q] = new double[r * r]; wi[q] = new double[r * r];
+                tr[q] = new double[m * r]; ti[q] = new double[m * r];
+                for (int u = 0; u < r; u++) for (int k = 0; k < r; k++) {
+                    double a = -2 * Math.PI * ((u * k) % r) / r;
+                    wr[q][u * r + k] = Math.cos(a); wi[q][u * r + k] = Math.sin(a);
+                }
+                for (int p = 0; p < m; p++) for (int u = 0; u < r; u++) {
+                    double a = -2 * Math.PI * p * u / len;
+                    tr[q][p * r + u] = Math.cos(a); ti[q][p * r + u] = Math.sin(a);
+                }
+                len = m; s *= r;
+            }
+            yr = new double[n]; yi = new double[n];
+        }
+
+        /** In place, forward. */
+        void run(double[] xr, double[] xi) {
+            double[] ar = xr, ai = xi, br = yr, bi = yi;
+            for (int q = 0; q < st; q++) {
+                final int r = R[q], m = M[q], s = S[q];
+                final double[] Wr = wr[q], Wi = wi[q], Tr = tr[q], Ti = ti[q];
+                for (int p = 0; p < m; p++) for (int qq = 0; qq < s; qq++) {
+                    for (int k = 0; k < r; k++) { int idx = qq + s * (p + k * m); gr[k] = ar[idx]; gi[k] = ai[idx]; }
+                    for (int u = 0; u < r; u++) {
+                        double sr = 0, si = 0;
+                        for (int k = 0; k < r; k++) {
+                            double cr = Wr[u * r + k], ci = Wi[u * r + k];
+                            sr += gr[k] * cr - gi[k] * ci;
+                            si += gr[k] * ci + gi[k] * cr;
+                        }
+                        double c = Tr[p * r + u], d = Ti[p * r + u];
+                        int o = qq + s * (r * p + u);
+                        br[o] = sr * c - si * d;
+                        bi[o] = sr * d + si * c;
+                    }
+                }
+                double[] tmp = ar; ar = br; br = tmp;
+                tmp = ai; ai = bi; bi = tmp;
+            }
+            if (ar != xr) { System.arraycopy(ar, 0, xr, 0, n); System.arraycopy(ai, 0, xi, 0, n); }
+        }
+    }
+
+    // ---------- MDX-Net (UVR): vocal spectrogram model, instrumental = mix - vocals ----------
+    static void mdx(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int NF, int DF, double comp,
+                    File outV, File outI, SpleeterNative.Progress prog) throws Exception {
+        mdx(env, ss, au, NF, DF, 256, comp, outV, outI, prog);
+    }
+
+    // DT: time frames per chunk (the model's last input dimension: 256 for most UVR models, 128 or 512 for the kuielab sets).
+    // outV gets what the model outputs (its primary stem), outI gets the mix minus that.
+    static void mdx(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int NF, int DF, int DT, double comp,
+                    File outV, File outI, SpleeterNative.Progress prog) throws Exception {
+        final int H = 1024, half = NF >> 1, chunk = H * (DT - 1), gen = chunk - NF;
+        final int len = au.len, nChunks = Math.max(1, (int) Math.ceil(len / (double) gen));
+        final float[][] pcm = au.ch;
+        final MixedFft fft = new MixedFft(NF);
+        final double[] w = new double[NF];
+        for (int i = 0; i < NF; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / NF);
+        final double[] env2 = new double[chunk];
+        for (int t = 0; t < DT; t++) for (int i = 0; i < NF; i++) {
+            int q = t * H - half + i;
+            if (q >= 0 && q < chunk) env2[q] += w[i] * w[i];
+        }
+        final double[] re = new double[NF], im = new double[NF];
+        final float[] X = new float[4 * DF * DT];
+        final float[][] acc = new float[2][chunk];
+        final FloatBuffer inBuf = Accel.directFloats(X.length);
+        final long[] dims = {1, 4, DF, DT};
+        final ByteBuffer bv = ByteBuffer.allocate(gen * 4).order(ByteOrder.LITTLE_ENDIAN);
+        final ByteBuffer bi2 = ByteBuffer.allocate(gen * 4).order(ByteOrder.LITTLE_ENDIAN);
+        OutputStream oV = null, oI = null;
+        try {
+            if (outV != null) { oV = new BufferedOutputStream(new FileOutputStream(outV), 1 << 16); SpleeterNative.wavHeader(oV, len); }
+            if (outI != null) { oI = new BufferedOutputStream(new FileOutputStream(outI), 1 << 16); SpleeterNative.wavHeader(oI, len); }
+            for (int j = 0; j < nChunks; j++) {
+                final int base = j * gen - half;
+                Arrays.fill(X, 0f);
+                for (int t = 0; t < DT; t++) {
+                    int st = t * H - half;
+                    for (int i = 0; i < NF; i++) {
+                        int q = st + i;
+                        if (q < 0) q = -q; else if (q >= chunk) q = 2 * (chunk - 1) - q;   // reflect padding
+                        int a = base + q;
+                        boolean ok = a >= 0 && a < len;
+                        re[i] = (ok ? pcm[0][a] : 0f) * w[i];
+                        im[i] = (ok ? pcm[1][a] : 0f) * w[i];
+                    }
+                    fft.run(re, im);
+                    for (int k = 3; k < DF; k++) {   // split the two real signals back apart
+                        double a = re[k], b = im[k], c2 = re[NF - k], d = im[NF - k];
+                        X[(0 * DF + k) * DT + t] = (float) ((a + c2) / 2);
+                        X[(1 * DF + k) * DT + t] = (float) ((b - d) / 2);
+                        X[(2 * DF + k) * DT + t] = (float) ((b + d) / 2);
+                        X[(3 * DF + k) * DT + t] = (float) ((c2 - a) / 2);
+                    }
+                }
+                Accel.fill(inBuf, X);
+                Arrays.fill(acc[0], 0f);
+                Arrays.fill(acc[1], 0f);
+                try (OrtSession.Result res = Accel.run(env, ss, inBuf, dims)) {
+                    final FloatBuffer Y = ((OnnxTensor) res.get(0)).getFloatBuffer();
+                    for (int t = 0; t < DT; t++) {
+                        Arrays.fill(re, 0.0);
+                        Arrays.fill(im, 0.0);
+                        for (int k = 0; k < DF; k++) {
+                            double Ar = Y.get(k * DT + t), Ai = k > 0 ? Y.get((DF + k) * DT + t) : 0;
+                            double Br = Y.get((2 * DF + k) * DT + t), Bi = k > 0 ? Y.get((3 * DF + k) * DT + t) : 0;
+                            re[k] = Ar - Bi;
+                            im[k] = -(Ai + Br);
+                            if (k > 0) { re[NF - k] = Ar + Bi; im[NF - k] = Ai - Br; }
+                        }
+                        fft.run(re, im);
+                        int st = t * H - half;
+                        for (int i = 0; i < NF; i++) {
+                            int q = st + i;
+                            if (q >= 0 && q < chunk) {
+                                double g = w[i] / NF;
+                                acc[0][q] += (float) (re[i] * g);
+                                acc[1][q] -= (float) (im[i] * g);
+                            }
+                        }
+                    }
+                }
+                int start = j * gen, n = Math.min(gen, len - start);
+                bv.clear();
+                bi2.clear();
+                for (int i = 0; i < n; i++) {
+                    double e = Math.max(env2[half + i], 1e-8);
+                    float v0 = (float) (acc[0][half + i] / e * comp), v1 = (float) (acc[1][half + i] / e * comp);
+                    if (oV != null) { SpleeterNative.putSample(bv, v0); SpleeterNative.putSample(bv, v1); }
+                    if (oI != null) { SpleeterNative.putSample(bi2, pcm[0][start + i] - v0); SpleeterNative.putSample(bi2, pcm[1][start + i] - v1); }
+                }
+                if (oV != null) oV.write(bv.array(), 0, bv.position());
+                if (oI != null) oI.write(bi2.array(), 0, bi2.position());
+                if (prog != null) prog.onProgress((j + 1) / (double) nChunks);
+            }
+        } finally {
+            if (oV != null) { try { oV.close(); } catch (Exception ignored) { } }
+            if (oI != null) { try { oI.close(); } catch (Exception ignored) { } }
+        }
+    }
+
+    // ---------- Demucs (waveform in, stems out; the STFT is inside the ONNX graph) ----------
+    // rows[o] = source indices summed into output o. 25% overlap with linear cross-fades, like the JS version.
+    static final int DEMUCS_SEG = 343980;
+
+    static void demucs(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int[][] rows, File[] files,
+                       SpleeterNative.Progress prog) throws Exception {
+        demucs(env, ss, au, rows, files, prog, false);
+    }
+
+    /** fast = 12.5% overlap instead of 25%: about 15% less model time; the seams are still cross-faded. */
+    static void demucs(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int[][] rows, File[] files,
+                       SpleeterNative.Progress prog, boolean fast) throws Exception {
+        final int SEGN = DEMUCS_SEG, overlap = fast ? SEGN >> 3 : SEGN >> 2, stride = SEGN - overlap;
+        final int len = au.len, no = files.length, nChunks = Math.max(1, (int) Math.ceil(len / (double) stride));
+        final float[][] pcm = au.ch;
+        final float[][][] acc = new float[no][2][SEGN];
+        final float[] weight = new float[SEGN], w = new float[SEGN], x = new float[2 * SEGN];
+        final FloatBuffer inBuf = Accel.directFloats(x.length);
+        final long[] dims = {1, 2, SEGN};
+        final ByteBuffer bb = ByteBuffer.allocate(stride * 4).order(ByteOrder.LITTLE_ENDIAN);
+        final OutputStream[] os = new OutputStream[no];
+        try {
+            for (int o = 0; o < no; o++) {
+                os[o] = new BufferedOutputStream(new FileOutputStream(files[o]), 1 << 16);
+                SpleeterNative.wavHeader(os[o], len);
+            }
+            for (int i = 0; i < nChunks; i++) {
+                final int start = i * stride, end = Math.min(start + SEGN, len), cl = end - start;
+                final boolean last = i == nChunks - 1;
+                Arrays.fill(x, 0f);
+                System.arraycopy(pcm[0], start, x, 0, cl);
+                System.arraycopy(pcm[1], start, x, SEGN, cl);
+                Accel.fill(inBuf, x);
+                try (OrtSession.Result res = Accel.run(env, ss, inBuf, dims)) {
+                    final FloatBuffer y = ((OnnxTensor) res.get(0)).getFloatBuffer();   // [1, S, 2, SEG]
+                    for (int j = 0; j < cl; j++) {
+                        float g = 1f;
+                        if (i > 0 && j < overlap) g = j / (float) (overlap - 1);
+                        if (end < len && j >= SEGN - overlap) g = Math.min(g, (SEGN - 1 - j) / (float) (overlap - 1));
+                        w[j] = g;
+                        weight[j] += g;
+                    }
+                    for (int o = 0; o < no; o++) for (int c = 0; c < 2; c++) {
+                        final float[] a = acc[o][c];
+                        for (int r : rows[o]) {
+                            final int base = (r * 2 + c) * SEGN;
+                            for (int j = 0; j < cl; j++) a[j] += y.get(base + j) * w[j];
+                        }
+                    }
+                }
+                final int n = last ? cl : stride;
+                for (int o = 0; o < no; o++) {
+                    bb.clear();
+                    for (int j = 0; j < n; j++) {
+                        float wt = Math.max(weight[j], 1e-8f);
+                        SpleeterNative.putSample(bb, acc[o][0][j] / wt);
+                        SpleeterNative.putSample(bb, acc[o][1][j] / wt);
+                    }
+                    os[o].write(bb.array(), 0, bb.position());
+                    if (!last) for (int c = 0; c < 2; c++) {
+                        System.arraycopy(acc[o][c], stride, acc[o][c], 0, SEGN - stride);
+                        Arrays.fill(acc[o][c], SEGN - stride, SEGN, 0f);
+                    }
+                }
+                if (!last) {
+                    System.arraycopy(weight, stride, weight, 0, SEGN - stride);
+                    Arrays.fill(weight, SEGN - stride, SEGN, 0f);
+                }
+                if (prog != null) prog.onProgress((i + 1) / (double) nChunks);
+            }
+        } finally {
+            for (OutputStream o : os) if (o != null) { try { o.close(); } catch (Exception ignored) { } }
+        }
+    }
+
+    // ---------- SCNet (complex spectrogram in and out; STFT/iSTFT here) ----------
+    // Music-Source-Separation-Training's demix() as @audio/neural-separate runs it: input normalized by its mean and deviation,
+    // 11 s segments every 2.75 s, linear fades over a tenth, reflected borders. Per segment: STFT n 4096, hop 1024, no window,
+    // centered (reflect), x 1/sqrt(n), [1, 4, 2049, 476] in, [1, 16, 2049, 476] out (source, channel, re/im), iSTFT.
+    // rows[o] = source indices (drums, bass, other, vocals) summed into output o. Streams: only one segment's sums in memory.
+    static final int SC_L = 485100, SC_T = 476, SC_F = 2049, SC_N = 4096, SC_H = 1024;
+
+    private static int reflect(int i, int n) {
+        if (n == 1) return 0;
+        int p = 2 * (n - 1);
+        i %= p; if (i < 0) i += p;
+        return i < n ? i : p - i;
+    }
+
+    interface Job { void run(int i, int worker) throws Exception; }
+
+    /** Runs job(0..count-1) on the pool; worker w takes i = w, w+W, ... so each worker can keep its own buffers. */
+    private static void par(java.util.concurrent.ExecutorService pool, int count, Job job) throws Exception {
+        final int W = ((java.util.concurrent.ThreadPoolExecutor) pool).getCorePoolSize();
+        final java.util.List<java.util.concurrent.Future<?>> fs = new java.util.ArrayList<>();
+        for (int w = 0; w < Math.min(W, count); w++) {
+            final int wk = w;
+            fs.add(pool.submit(() -> { for (int i = wk; i < count; i += W) job.run(i, wk); return null; }));
+        }
+        for (java.util.concurrent.Future<?> f : fs) f.get();
+    }
+
+    static void scnet(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int[][] rows, File[] files,
+                      SpleeterNative.Progress prog) throws Exception {
+        final int L = SC_L, T = SC_T, F = SC_F, n = SC_N, hop = SC_H, half = n >> 1;
+        final int N0 = au.len, no = files.length, step = L * 3 / 5, border = L - step;   // 40% overlap: 4x overlap (the reference default) ran the model ~3x more often than Demucs for a gain nobody hears
+        final float[][] pcm = au.ch;
+        double mean = 0, sq = 0;
+        for (int i = 0; i < N0; i++) mean += (pcm[0][i] + pcm[1][i]) * 0.5;
+        mean /= Math.max(1, N0);
+        for (int i = 0; i < N0; i++) { double d = (pcm[0][i] + pcm[1][i]) * 0.5 - mean; sq += d * d; }
+        final double std = Math.sqrt(sq / Math.max(1, N0 - 1)) + 1e-8;
+        final float fm = (float) mean, inv = (float) (1 / std);
+        final boolean wide = N0 > 2 * border;
+        final int off = wide ? border : 0, M = wide ? N0 + 2 * border : N0;
+        int nSeg = 0;
+        for (int s = 0; ; s += step) { nSeg++; if (s + L >= M) break; }
+        final int fade = L / 10, P = Math.max(L, (T - 1) * hop), OL = (T - 1) * hop + n;
+        final float scale = (float) (1 / Math.sqrt(n));
+        final float[][] seg = new float[2][P];
+        final float[] X = new float[4 * F * T];
+        final float[] envl = new float[OL];
+        // The spectrogram work is spread over a few threads (it used to run on one while the model sat idle). Each worker owns its buffers.
+        final int W = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+        final float[][] wre = new float[W][n], wim = new float[W][n], wola = new float[W][OL], wZr = new float[W][T * F], wZi = new float[W][T * F];
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(W);
+        for (int t = 0; t < T; t++) for (int i = 0; i < n; i++) envl[t * hop + i] += 1f;
+        final float[][][] acc = new float[no][2][L];
+        final float[] wsum = new float[L];
+        final FloatBuffer inBuf = Accel.directFloats(X.length);
+        final long[] dims = {1, 4, F, T};
+        final ByteBuffer bb = ByteBuffer.allocate(L * 4).order(ByteOrder.LITTLE_ENDIAN);
+        final OutputStream[] os = new OutputStream[no];
+        try {
+            for (int o = 0; o < no; o++) { os[o] = new BufferedOutputStream(new FileOutputStream(files[o]), 1 << 16); SpleeterNative.wavHeader(os[o], N0); }
+            for (int k = 0; k < nSeg; k++) {
+                final int start = k * step, len = Math.min(L, M - start);
+                final boolean refl = len > L / 2, last = k == nSeg - 1;
+                par(pool, 2, (c, wk) -> {
+                    final float[] re = wre[wk], im = wim[wk];
+                    final float[] sg = seg[c], src = pcm[c];
+                    Arrays.fill(sg, 0f);
+                    for (int i = 0; i < L; i++) {
+                        int q = i < len ? i : refl ? reflect(i, len) : -1;
+                        if (q < 0) continue;
+                        int xi = start + q, j = wide ? reflect(xi - border, N0) : xi;
+                        sg[i] = (src[j] - fm) * inv;
+                    }
+                    for (int t = 0; t < T; t++) {
+                        int pos = t * hop - half;
+                        for (int i = 0; i < n; i++) { re[i] = sg[reflect(pos + i, P)]; im[i] = 0f; }
+                        SpleeterNative.fft(re, im, false);
+                        int br = (2 * c) * F * T, bi = (2 * c + 1) * F * T;
+                        for (int f = 0; f < F; f++) { X[br + f * T + t] = re[f] * scale; X[bi + f * T + t] = im[f] * scale; }
+                    }
+                });
+                Accel.fill(inBuf, X);
+                try (OrtSession.Result res = Accel.run(env, ss, inBuf, dims)) {
+                    final FloatBuffer Y = ((OnnxTensor) res.get(0)).getFloatBuffer();
+                    final boolean firstSeg = k == 0;
+                    par(pool, no * 2, (oc, wk) -> {
+                        final int o = oc >> 1, c = oc & 1;
+                        final float[] re = wre[wk], im = wim[wk], ola = wola[wk], Zr = wZr[wk], Zi = wZi[wk];
+                        Arrays.fill(ola, 0f);
+                        Arrays.fill(Zr, 0f); Arrays.fill(Zi, 0f);
+                        for (int s : rows[o]) {   // [F, T] planes read in order, stored frame-major
+                            int br = 2 * (s * 2 + c) * F * T, bi = br + F * T;
+                            for (int f = 0, q = 0; f < F; f++) for (int t = 0; t < T; t++, q++) { Zr[t * F + f] += Y.get(br + q); Zi[t * F + f] += Y.get(bi + q); }
+                        }
+                        for (int t = 0; t < T; t++) {
+                            Arrays.fill(re, 0f); Arrays.fill(im, 0f);
+                            System.arraycopy(Zr, t * F, re, 0, F); System.arraycopy(Zi, t * F, im, 0, F);
+                            for (int f = 1; f < half; f++) { re[n - f] = re[f]; im[n - f] = -im[f]; }
+                            im[0] = 0f; im[half] = 0f;
+                            SpleeterNative.fft(re, im, true);
+                            final float g = 1f / (n * scale);
+                            for (int i = 0, p = t * hop; i < n; i++) ola[p + i] += re[i] * g;
+                        }
+                        final float[] a = acc[o][c];
+                        for (int i = 0; i < len; i++) {
+                            float w = 1f;
+                            if (!firstSeg && i < fade) w = i / (float) (fade - 1);
+                            if (!last && i >= L - fade) w = Math.min(w, (L - 1 - i) / (float) (fade - 1));
+                            float e = envl[half + i];
+                            a[i] += (e > 1e-8f ? ola[half + i] / e : 0f) * w;
+                        }
+                    });
+                }
+                for (int i = 0; i < len; i++) {
+                    float w = 1f;
+                    if (k > 0 && i < fade) w = i / (float) (fade - 1);
+                    if (!last && i >= L - fade) w = Math.min(w, (L - 1 - i) / (float) (fade - 1));
+                    wsum[i] += w;
+                }
+                final int done = last ? len : step;   // samples [start, start + done) get no more segments
+                final float sc = (float) std;
+                for (int o = 0; o < no; o++) {
+                    bb.clear();
+                    for (int i = 0; i < done; i++) {
+                        int oi = start + i - off;
+                        if (oi < 0 || oi >= N0) continue;
+                        float wt = wsum[i] > 0 ? wsum[i] : 1f;
+                        SpleeterNative.putSample(bb, acc[o][0][i] / wt * sc);
+                        SpleeterNative.putSample(bb, acc[o][1][i] / wt * sc);
+                    }
+                    os[o].write(bb.array(), 0, bb.position());
+                    if (!last) for (int c = 0; c < 2; c++) { System.arraycopy(acc[o][c], step, acc[o][c], 0, L - step); Arrays.fill(acc[o][c], L - step, L, 0f); }
+                }
+                if (!last) { System.arraycopy(wsum, step, wsum, 0, L - step); Arrays.fill(wsum, L - step, L, 0f); }
+                if (prog != null) prog.onProgress((k + 1) / (double) nSeg);
+            }
+        } finally {
+            pool.shutdownNow();
+            for (OutputStream o : os) if (o != null) { try { o.close(); } catch (Exception ignored) { } }
+        }
+    }
+}

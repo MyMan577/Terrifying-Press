@@ -643,12 +643,13 @@
       spleeter4:  { g: 1, n: 'Spleeter 4 stems', sz: '79 MB', pro: 'quick, runs in the browser', con: 'watery, lots of bleed', use: 'Older. In the app SCNet is better at a similar speed.' },
       mdx4_b:     { g: 1, n: 'MDX-Net B, 4 stems', sz: '110 MB', pro: 'quick, 4 separate small models', con: '2021 quality, more bleed', use: 'Older than SCNet. Use SCNet Large unless you need this one.' },
       mdx4_a:     { g: 1, n: 'MDX-Net A, 4 stems', sz: '119 MB', pro: 'longer context than B, a bit smoother', con: '2021 quality, slower than B', use: 'Older than SCNet. Use SCNet Large.' },
-      demucs6:    { g: 2, n: 'Demucs 6 stems', sz: '316 MB', rec: 'piano and guitar', pro: 'the only model here with piano and guitar', con: 'those two stems are weaker, slow', use: 'Pick it only when you need piano or guitar.' },
+      spleeter5:  { g: 2, n: 'Spleeter 5 stems', sz: '~100 MB', rec: 'quick piano', pro: 'separate piano, much quicker than Demucs', con: 'more bleed, no guitar, new and untested', use: 'Quick piano stem. App only.' },
+      demucs6:    { g: 2, n: 'Demucs 6 stems', sz: '316 MB', rec: 'piano and guitar', pro: 'piano and guitar, cleaner than Spleeter', con: 'those two stems are weaker, slow', use: 'Pick it only when you need piano or guitar.' },
       hyb4_fast:  { g: 3, n: 'Voc FT + MDX-Net B', sz: '148 MB', pro: 'clean vocals plus quick stems', con: 'drums and bass are 2021 quality', use: 'Use SCNet Large if you want quick 4 stems.' },
       hyb4:       { g: 3, n: 'Kim Vocal 2 + Demucs', sz: '380 MB', pro: 'best vocals and best bass together', con: 'slowest, biggest', use: 'When quality matters more than time.' },
       hyb6:       { g: 3, n: 'Kim Vocal 2 + Demucs 6', sz: '380 MB', pro: 'best vocals plus piano and guitar', con: 'slowest, biggest', use: 'When you need piano or guitar and clean vocals.' }
     };
-    const MODEL_GROUPS = ['Vocals and instrumental (2 stems)', '4 stems (drums, bass, other, vocals)', '6 stems (adds piano and guitar)', 'Best vocals + stems (two models, slow)'];
+    const MODEL_GROUPS = ['Vocals and instrumental (2 stems)', '4 stems (drums, bass, other, vocals)', 'Piano and more stems', 'Best vocals + stems (two models, slow)'];
     (function modelList() {
       if (!document.getElementById('ppv-ml-css')) {
         const c = document.createElement('style'); c.id = 'ppv-ml-css';
