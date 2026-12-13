@@ -114,7 +114,7 @@
     try {
       status('Loading models…');
       if (m.kind === 'sp4') {
-        try { out = await NP.separate(Object.assign({ kind: 'sp4', prefix: m.five ? 'sp5_' : 'sp4_' }, base)); }
+        try { out = await NP.separate(Object.assign({ kind: m.five ? 'sp5' : 'sp4', prefix: m.five ? 'sp5_' : 'sp4_' }, base)); }
         catch (e) {                                                   // half precision rejected: use the full precision files
           if (m.five || !/Could not load model/.test(errText(e))) throw e;
           for (const n of ['vocals', 'drums', 'bass', 'other']) if (!(await NP.exists({ id: 'sp4f_' + n })).ready) await nativeFetch('sp4f_' + n, n + '.onnx', status);

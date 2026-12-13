@@ -90,7 +90,7 @@
   if (NATIVE) {
     // The separator only needs ort.Tensor from ORT; the real inference happens natively.
     if (!window.ort) window.ort = { Tensor: class { constructor(type, data, dims) { this.type = type; this.data = data; this.dims = dims; } } };
-    NP.addListener('download', e => { if (curStatus) curStatus('Downloading ' + e.id.replace(/^sp4?_/, '') + ' ' + e.percent + '%'); });
+    NP.addListener('download', e => { if (curStatus) curStatus('Downloading ' + e.id.replace(/^sp[45]?_/, '') + ' ' + e.percent + '%'); });
   }
   const toB64Slow = f32 => {
     const u = new Uint8Array(f32.buffer, f32.byteOffset, f32.byteLength); let s = '';
