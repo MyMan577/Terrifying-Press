@@ -48,8 +48,25 @@ final class Accel {
      *  make the pool wait at every sync point) and draw noticeably less power. Raise to 5 or 6 if you prefer speed. */
     private static final int MAX_THREADS = 4;
     /** Bump this when session settings change, so old "NNAPI vs CPU" timing verdicts are measured again. */
-    private static final String TUNE_VER = ":v4";   // v4: the accelerated road is the Qualcomm NPU (QNN HTP) on Snapdragon
+    private static final String TUNE_VER = ":v5";   // v5: timeouts no longer leave a CPU verdict, so every old CPU verdict is dropped once
     private static String tuneKey(String key, File f) { return key + ":" + f.length() + TUNE_VER; }
+
+    // "Retry the NPU every time": remembered CPU verdicts and crash guards are ignored (and not written) while a split runs.
+    private static volatile boolean ignoreVerdicts = false;
+    static void setIgnoreVerdicts(boolean b) { ignoreVerdicts = b; }
+    /** The remembered road for a model, or null when none is kept (or the retry switch is on). */
+    private static String verdict(String tk) { return ignoreVerdicts || prefs == null ? null : prefs.getString(tk, null); }
+    private static boolean isTimeout(Throwable e) { return e instanceof java.util.concurrent.TimeoutException; }
+    /** Only a real failure (error, crash, NaN) keeps a model on the CPU. A timeout never does: the compile finishes in the background. */
+    private static void rememberCpu(String tk, Throwable e) { if (!isTimeout(e)) remember(tk, "CPU"); }
+    private static void clearTrying(String tk) {
+        if (prefs != null && "TRYING".equals(prefs.getString(tk, null))) prefs.edit().remove(tk).apply();
+    }
+    /** Model files whose NPU compile is running right now (it can outlive the wait for it), and the crash-guard key to settle when it ends. */
+    private static final java.util.Set<String> COMPILING = java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+    private static final Map<String, String> TRYING_FOR = Collections.synchronizedMap(new HashMap<String, String>());
+    /** Graph finalization on the HTP: "1" prepares faster than the default "0" (the compiled graph is saved, so this is paid once). "2"/"3" prepare longer for a faster graph. */
+    private static final String QNN_FINALIZE_MODE = "1";
     private static final Map<OrtSession, Sess> REG = Collections.synchronizedMap(new IdentityHashMap<OrtSession, Sess>());
 
     static synchronized void init(Context c) {
@@ -74,6 +91,7 @@ final class Accel {
     }
 
     private static void remember(String k, String v) {
+        if (ignoreVerdicts && ("CPU".equals(v) || "TRYING".equals(v))) return;
         if (prefs != null) prefs.edit().putString(k, v).apply();
     }
 
@@ -152,7 +170,11 @@ final class Accel {
 
     /** lowMem = no extra memory pools or copies of the weights (right for one huge model, wrong for loops that run a session thousands of times). */
     static OrtSession build(OrtEnvironment env, File f, boolean nnapi, boolean lowMem) throws Exception {
-        if (nnapi && qnn()) return limited(() -> buildQnn(env, f), qnnLimitMs(f));
+        if (nnapi && qnn()) {
+            final String id = f.getAbsolutePath();
+            if (COMPILING.contains(id)) throw new java.util.concurrent.TimeoutException("the NPU is still compiling this model from the last split (it keeps going in the background); this split runs on the CPU");
+            return limited(id, () -> buildQnn(env, f), qnnLimitMs(f));
+        }
         return buildPlain(env, f, nnapi, lowMem);
     }
 
@@ -160,7 +182,7 @@ final class Accel {
      * Time limit for an NPU load. The first one compiles the model for the HTP and can take minutes (or never finish if the
      * phone's NPU driver stalls), which left every split stuck on "Loading models". Past the limit the caller gets an
      * exception, so open() remembers CPU for that model and loads it on the CPU; the late NPU session is closed when it lands.
-     * One minute plus a second per 3 MB of model (Demucs, 316 MB: about 2.7 minutes).
+     * Ten minutes plus a second per MB of model (SCNet Large: about 11 minutes, Demucs, 316 MB: about 15).
      */
     /** Why the last NPU attempt fell back to the CPU (shown on the page with the result), or null. */
     static volatile String lastNpuNote = null;
@@ -173,13 +195,15 @@ final class Accel {
     /** True when opening this model on the NPU compiles it first (slow, once per model): the page shows a note. */
     static boolean npuCompiles(String key, File f, boolean wantNpu) {
         if (!wantNpu || !qnn() || prefs == null) return false;
-        String v = prefs.getString(tuneKey(key, f), null);
+        String v = verdict(tuneKey(key, f));
         return !"CPU".equals(v) && !qnnCache(f).exists();
     }
 
-    static long qnnLimitMs(File f) { return 60_000L + f.length() / 3_000L; }
+    /** Ten minutes plus a second per MB (SCNet Large, 45 MB: about 11 minutes; Demucs, 316 MB: about 15). Past it the split runs on the CPU, the compile keeps going and the next split uses it. */
+    static long qnnLimitMs(File f) { return 600_000L + f.length() / 1_000L; }
 
-    private static OrtSession limited(java.util.concurrent.Callable<OrtSession> job, long ms) throws Exception {
+    private static OrtSession limited(final String id, java.util.concurrent.Callable<OrtSession> job, long ms) throws Exception {
+        COMPILING.add(id);
         final Object lock = new Object();
         final OrtSession[] got = new OrtSession[1];
         final Throwable[] err = new Throwable[1];
@@ -187,6 +211,9 @@ final class Accel {
         Thread t = new Thread(() -> {
             OrtSession r = null; Throwable e0 = null;
             try { r = job.call(); } catch (Throwable e) { e0 = e; }
+            COMPILING.remove(id);
+            String tk = TRYING_FOR.remove(id);                    // the compile ended without killing the app: settle its crash guard
+            if (tk != null) { if (e0 != null) rememberCpu(tk, e0); else clearTrying(tk); }
             synchronized (lock) {
                 if (late[0]) { if (r != null) { try { r.close(); } catch (Exception ignored) { } } return; }
                 got[0] = r; err[0] = e0; done[0] = true; lock.notifyAll();
@@ -201,7 +228,7 @@ final class Accel {
                 if (left <= 0) break;
                 lock.wait(left);
             }
-            if (!done[0]) { late[0] = true; throw new java.util.concurrent.TimeoutException("NPU load took over " + ms / 1000 + " s"); }
+            if (!done[0]) { late[0] = true; throw new java.util.concurrent.TimeoutException("the NPU is still compiling after " + ms / 1000 + " s. This split runs on the CPU; the compile keeps going and the next one uses it"); }
         }
         if (err[0] instanceof Exception) throw (Exception) err[0];
         if (err[0] != null) throw new RuntimeException(err[0]);
@@ -244,6 +271,7 @@ final class Accel {
         q.put("backend_path", "libQnnHtp.so");
         q.put("htp_performance_mode", "sustained_high_performance");   // long splits: fast without the burst-mode heat spike
         q.put("enable_htp_fp16_precision", "1");                       // float models run in fp16 on the NPU
+        if (dump) q.put("htp_graph_finalization_optimization_mode", QNN_FINALIZE_MODE);   // only the compiling load needs it
         o.addQnn(q);
         return o;
     }
@@ -313,22 +341,25 @@ final class Accel {
         if (!tune) shape = null;
         if (!wantNnapi) return reg(new Sess(build(env, f, false), f, key, false));
         String tk = tuneKey(key, f);
-        String v = prefs == null ? null : prefs.getString(tk, null);
-        if ("CPU".equals(v)) return reg(new Sess(build(env, f, false), f, key, false));
+        String v = verdict(tk);
+        if ("CPU".equals(v)) {
+            if (lastNpuNote == null) lastNpuNote = "an earlier NPU attempt failed or lost the speed test, so the CPU is remembered for this model (switch on \u201cRetry the NPU every time\u201d to try again)";
+            return reg(new Sess(build(env, f, false), f, key, false));
+        }
         if ("NNAPI".equals(v)) {
             try { return reg(new Sess(build(env, f, true), f, key, true)); }
-            catch (Throwable e) { npuFailed(e); remember(tk, "CPU"); return reg(new Sess(build(env, f, false), f, key, false)); }
+            catch (Throwable e) { npuFailed(e); rememberCpu(tk, e); return reg(new Sess(build(env, f, false), f, key, false)); }
         }
         OrtSession nn;
         try { nn = build(env, f, true); }
-        catch (Throwable e) { npuFailed(e); remember(tk, "CPU"); return reg(new Sess(build(env, f, false), f, key, false)); }
+        catch (Throwable e) { npuFailed(e); rememberCpu(tk, e); return reg(new Sess(build(env, f, false), f, key, false)); }
         if (shape == null) return reg(new Sess(nn, f, key, true));
         OrtSession cp = build(env, f, false);
         long tn;
         try { tn = time(env, nn, shape); }
         catch (Throwable e) {
             try { nn.close(); } catch (Exception ignored) { }
-            remember(tk, "CPU");
+            rememberCpu(tk, e);
             return reg(new Sess(cp, f, key, false));
         }
         long tc = time(env, cp, shape);
@@ -348,25 +379,41 @@ final class Accel {
      * app dies in between (compile, race or first run), the next split finds "TRYING" and uses the CPU for good.
      * Needs a roomy phone: a race loads both copies of the 316 MB model.
      */
-    static final int NPU_LIMIT_S = 240;   // outer limit (load + speed test); the compile itself has qnnLimitMs
+    static final int NPU_LIMIT_S = 1200;   // outer limit (load + speed test); the compile itself has qnnLimitMs
 
     /** True when this Demucs load will compile the NPU graph first (slow, once): the page shows a note. */
     static boolean demucsCompiles(String key, File f, boolean wantNpu) {
         if (!wantNpu || !qnn() || !roomy() || prefs == null) return false;
-        String v = prefs.getString(tuneKey(key, f), null);
-        return !"CPU".equals(v) && !"TRYING".equals(v) && !qnnCache(f).exists();
+        String v = verdict(tuneKey(key, f));
+        return !"CPU".equals(v) && !"TRYING".equals(v) && !qnnCache(f).exists() && !COMPILING.contains(f.getAbsolutePath());
     }
 
     static Sess openDemucs(OrtEnvironment env, String key, File f, boolean wantNpu, int seg, boolean tune) throws Exception {
-        if (!wantNpu || !qnn() || !roomy() || prefs == null) return open(env, key, f, false, null);
-        String tk = tuneKey(key, f), v = prefs.getString(tk, null);
-        if ("TRYING".equals(v)) { remember(tk, "CPU"); v = "CPU"; }
-        if ("CPU".equals(v)) return open(env, key, f, false, null);
+        if (!wantNpu || !qnn() || !roomy() || prefs == null) {   // each road to the CPU says why
+            lastNpuNote = !wantNpu ? "the NPU is switched off" : prefs == null ? "settings not ready"
+                : !qnn() ? "the NPU library was not found (libQnnHtp.so in " + libDir + ") or this is not a Qualcomm chip"
+                : "Demucs on the NPU needs about 6 GB of RAM (this phone reports " + totalRam / 1_000_000L + " MB)";
+            return open(env, key, f, false, null);
+        }
+        final String tk = tuneKey(key, f), id = f.getAbsolutePath();
+        String v = verdict(tk);
+        if (COMPILING.contains(id)) {                         // an earlier split's compile is still running: no second one, no verdict change
+            lastNpuNote = "the NPU is still compiling Demucs from the last split (it keeps going in the background); this split runs on the CPU";
+            return open(env, key, f, false, null);
+        }
+        if ("TRYING".equals(v)) {
+            lastNpuNote = "the NPU crashed the app last time, so Demucs stays on the CPU (switch on \u201cRetry the NPU every time\u201d to try again)";
+            remember(tk, "CPU"); return open(env, key, f, false, null);
+        }
+        if ("CPU".equals(v)) {
+            lastNpuNote = "an earlier NPU attempt failed or lost the speed test, so the CPU is remembered for Demucs (switch on \u201cRetry the NPU every time\u201d to try again)";
+            return open(env, key, f, false, null);
+        }
         final boolean race = tune && v == null;               // a verdict from an earlier race is honoured
-        prefs.edit().putString(tk, "TRYING").commit();
-        // Time limit: the first NPU load compiles the whole 316 MB graph. If that (plus the race) is not done in
-        // NPU_LIMIT_S, this split goes to the CPU and Demucs stays on the CPU (unless that late load was a speed test it won),
-        // and the late NPU session is closed. The compiled graph it saves makes any later NPU load quick.
+        if (!ignoreVerdicts) { prefs.edit().putString(tk, "TRYING").commit(); TRYING_FOR.put(id, tk); }
+        // Time limit: the first NPU load compiles the whole 316 MB graph. If that (plus the race) is not done in the limit, this
+        // split goes to the CPU. Nothing is remembered for a timeout: the compile keeps running (COMPILING), saves its graph, settles
+        // the crash guard when it ends, and the next split loads the saved graph in seconds. Only a real failure keeps Demucs on the CPU.
         final Sess[] got = new Sess[1];
         final Throwable[] err = new Throwable[1];
         final boolean[] late = new boolean[1];
@@ -374,7 +421,7 @@ final class Accel {
             Sess r = null; Throwable e0 = null;
             try { r = open(env, key, f, true, race ? new long[] {1, 2, seg} : null, race); } catch (Throwable e) { e0 = e; }
             synchronized (got) {
-                if (late[0]) { if (r != null) close(r); return; }
+                if (late[0]) { if (r != null) close(r); if (e0 != null) rememberCpu(tk, e0); return; }
                 got[0] = r; err[0] = e0; got.notifyAll();
             }
         }, "demucs-npu-load");
@@ -390,12 +437,13 @@ final class Accel {
             if (got[0] == null && err[0] == null) late[0] = true;
             s = got[0];
         }
-        if (s == null) {                                      // too slow, or failed: CPU
-            if (lastNpuNote == null) lastNpuNote = err[0] != null ? "NPU failed" : "NPU load took over " + NPU_LIMIT_S + " s";
-            remember(tk, "CPU"); return open(env, key, f, false, null);
+        if (s == null) {                                      // too slow, or failed: CPU for this split
+            if (err[0] != null) { if (lastNpuNote == null) lastNpuNote = "NPU failed: " + err[0].getMessage(); TRYING_FOR.remove(id); clearTrying(tk); rememberCpu(tk, err[0]); }
+            else if (lastNpuNote == null) lastNpuNote = "the NPU was still loading after " + NPU_LIMIT_S / 60 + " min; this split runs on the CPU and the NPU will be ready next time";
+            return open(env, key, f, false, null);
         }
-        if (!s.nn) return s;                                  // the race or the NPU build already wrote "CPU"
-        prefs.edit().putString(tk, "TRYING").commit();        // the race wrote "NNAPI": guard the first real run too
+        if (!s.nn) return s;                                  // the race, or a timeout inside the load, already left its note
+        if (!ignoreVerdicts) prefs.edit().putString(tk, "TRYING").commit();   // the load worked: guard the first real run too
         s.guard = tk;
         s.guardVal = race || "NNAPI".equals(v) ? "NNAPI" : null;   // after the first good run: keep the verdict, or no note at all
         return s;

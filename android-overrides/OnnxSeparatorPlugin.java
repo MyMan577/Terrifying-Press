@@ -568,6 +568,7 @@ public class OnnxSeparatorPlugin extends Plugin {
         final double comp = call.getDouble("comp", 1.021);
         final int cThreads = call.getInt("threads", 0);        // custom level: 0 = automatic
         final boolean cSpin = call.getBoolean("spin", false), cLean = call.getBoolean("lean", false);
+        final boolean retry = call.getBoolean("retry", false);   // "Retry the NPU every time": remembered CPU choices and crash guards are ignored
         final boolean fast = call.getBoolean("fast", false);   // no optimization level picked: full speed, rest only at critical heat
         final double duty = call.getDouble("duty", 0.0);   // optional fixed extra rest (0.2 = sleep 20% of each chunk's time); thermal easing is always on
         if (kind == null || input == null || stemsJ == null) { call.reject("kind, input and stems are required"); return; }
@@ -576,6 +577,7 @@ public class OnnxSeparatorPlugin extends Plugin {
             // Set before any session opens so the ONNX Runtime thread pool inherits it.
             try { Process.setThreadPriority(5); } catch (Throwable ignored) { }
             Accel.setCustom(cThreads, cSpin, cLean, fast);   // before any session opens; cleared in the finally below
+            Accel.setIgnoreVerdicts(retry);
             final Throttle th = new Throttle(getContext(), duty, fast);
             final List<Accel.Sess> open = new ArrayList<>();
             final Map<String, File> outs = new LinkedHashMap<>();
@@ -769,6 +771,7 @@ public class OnnxSeparatorPlugin extends Plugin {
             } finally {
                 for (Accel.Sess s : open) Accel.close(s);
                 Accel.clearCustom();
+                Accel.setIgnoreVerdicts(false);
             }
         }).start();
     }
