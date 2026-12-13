@@ -197,6 +197,7 @@
   const WH = {
     base_en: ['Xenova/whisper-base.en', 'English Base (~75 MB, recommended)', { en: 1, gpuDec: 'fp32' }],
     parakeet: ['Xenova/whisper-base.en', 'English Parakeet TDT (~650 MB, best accuracy, app only)', { en: 1, pk: 1, big: 650, noGpu: 1 }],
+    qwen: ['Xenova/whisper-base', 'Qwen3-ASR 0.6B (~2.5 GB, needs lots of RAM, experimental, app only)', { qw: 1, big: 2500, noGpu: 1 }],
     distil_en: ['onnx-community/distil-small.en', 'English Distil-Small (~170 MB, near Small accuracy, 2x faster)', { en: 1 }],
     small_en: ['Xenova/whisper-small.en', 'English Small (~250 MB, most accurate, slow)', { en: 1 }],
     tiny_en: ['Xenova/whisper-tiny.en', 'English Tiny (~40 MB, fastest)', { en: 1, gpuDec: 'fp32' }],
@@ -209,7 +210,7 @@
   };
   const whEn = k => !!(WH[k] && WH[k][2] && WH[k][2].en);
   const whPk = k => !!(WH[k] && WH[k][2] && WH[k][2].pk);
-  const whOk = k => !!WH[k] && (!whPk(k) || NATIVE);   // Parakeet only exists in the app
+  const whOk = k => !!WH[k] && ((!whPk(k) && !WH[k][2]?.qw) || NATIVE);   // Parakeet only exists in the app
   const LANGS = [['', 'Auto-detect'], ['english', 'English'], ['spanish', 'Spanish'], ['french', 'French'], ['german', 'German'], ['italian', 'Italian'], ['portuguese', 'Portuguese'], ['dutch', 'Dutch'], ['russian', 'Russian'], ['polish', 'Polish'], ['turkish', 'Turkish'], ['arabic', 'Arabic'], ['hindi', 'Hindi'], ['japanese', 'Japanese'], ['korean', 'Korean'], ['chinese', 'Chinese'], ['indonesian', 'Indonesian'], ['swedish', 'Swedish'], ['ukrainian', 'Ukrainian']];
   let tfMod = null, asr = null, asrId = '';
   // Optional: run Whisper on the phone's GPU (WebGPU). Off unless ticked in the Whisper panel; any failure drops back to the CPU for the rest of the session.

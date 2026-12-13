@@ -32,6 +32,27 @@
     }
     flush(); return cues;
   }
+  // ---------- Qwen3-ASR 0.6B (Android app, QwenNative.java). No word times: each cue is one short piece, cut at its quietest point. ----------
+  const QW_FILES = ['encoder_conv.onnx', 'encoder_conv.onnx.data', 'encoder_transformer.onnx', 'encoder_transformer.onnx.data',
+    'decoder_init.int8.onnx', 'decoder_step.int8.onnx', 'embed_tokens.bin', 'tokenizer.json'];
+  async function qwenCues(x, regs, status) {
+    for (const f of QW_FILES) if (!(await NP.exists({ id: 'qw/' + f })).ready) { status('Downloading ' + f + '…'); await nativeFetch('qw/' + f, HF_BASE + f, status); }
+    const cues = [], total = regs.reduce((n, r) => n + r[1] - r[0], 0) || 1; let done = 0;
+    const quietest = (a, b) => {
+      let best = b, low = Infinity;
+      for (let t = a; t < b; t += 0.05) { let e = 0; for (let i = Math.floor(t * 16000), n = i + 800; i < n && i < x.length; i++) e += x[i] * x[i]; if (e < low) { low = e; best = t + 0.025; } }
+      return best;
+    };
+    for (const [ra, rb] of regs) for (let q = ra; q < rb - 0.2;) {
+      const end = rb - q <= 10 ? rb : quietest(q + 5, q + 10);
+      status('Transcribing with Qwen… ' + Math.round(done / total * 100) + '%'); await tick();
+      const s = Math.floor(q * 16000), e = Math.min(x.length, Math.floor(end * 16000));
+      const r = await NP.qwenRun({ mel: await toB64(whMel(x, s, e, 128)), len: Math.max(8, Math.floor((e - s) / 160)) });
+      if (r.text) cues.push({ start: q, end, text: r.text });
+      done += end - q; q = end;
+    }
+    return cues;
+  }
   async function parakeetNative(x, regs, o, status) { return pkCues(await parakeetWords(x, regs, o, status)); }
   async function parakeetWords(x, regs, o, status) {   // every heard word with its start and end: [{ s, e, text }]
     status('Preparing Parakeet…');
@@ -522,6 +543,14 @@
     // compared, the repeated lines (choruses) are voted on, and the other wordings are kept as alternatives for the editor's Repeats tab.
     const regs = speechRegions(x, 16000);
     window.__ppvRep = null;
+    if (WH[o.size] && WH[o.size][2] && WH[o.size][2].qw) {
+      try {
+        if (!NATIVE) throw new Error('Qwen only runs in the Android app');
+        return await rpFinish([cleanCues(await qwenCues(x, regs, status), dur, x)], x);
+      }
+      catch (e) { console.warn('Qwen failed', e); status('Qwen failed: ' + errText(e) + ' Using Base instead…'); o = Object.assign({}, o, { size: 'base' }); }
+      finally { if (NATIVE) NP.qwenUnload().catch(() => {}); }
+    }
     if (whPk(o.size)) {
       try {
         if (!NATIVE) throw new Error('Parakeet only runs in the Android app');
