@@ -625,6 +625,31 @@ public class OnnxSeparatorPlugin extends Plugin {
                     int nn = 0;
                     for (Accel.Sess s : ss) if (s.nn) nn++;
                     accel = nn == 4 ? Accel.accelName() : nn == 0 ? "CPU" : Accel.accelName() + "+CPU";
+                } else if ("sp5".equals(kind)) {
+                    // Spleeter 5 stems: one model file ("sp5_all"), five outputs: vocals, piano, drums, bass, other
+                    String key = prefix + "all";
+                    File mf = modelFile(key);
+                    if (!mf.exists()) throw new IOException("Model not downloaded: " + key);
+                    npuNote(key, mf, nnapi);
+                    Accel.Sess s5;
+                    try { s5 = Accel.open(env(), key, mf, nnapi, new long[] {2, 1, SpleeterNative.T, SpleeterNative.F}, tune); }
+                    catch (Throwable e) { throw new IOException("Could not load model " + key + ": " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
+                    open.add(s5);
+                    int[][] idx = new int[want.length][];
+                    File[] files = new File[want.length];
+                    for (int i = 0; i < want.length; i++) {
+                        switch (want[i]) {
+                            case "Vocals": idx[i] = new int[] {0}; break;
+                            case "Piano": idx[i] = new int[] {1}; break;
+                            case "Drums": idx[i] = new int[] {2}; break;
+                            case "Bass": idx[i] = new int[] {3}; break;
+                            case "Other": idx[i] = new int[] {4}; break;
+                            default: idx[i] = new int[] {1, 2, 3, 4}; break;   // Instrumental
+                        }
+                        files[i] = outs.get(want[i]);
+                    }
+                    StemNative.sp5(env(), s5, au, idx, files, prog);
+                    accel = s5.nn ? Accel.accelName() : "CPU";
                 } else if ("demucs".equals(kind)) {
                     File mf = modelFile(model);
                     if (!mf.exists()) throw new IOException("Model not downloaded: " + model);

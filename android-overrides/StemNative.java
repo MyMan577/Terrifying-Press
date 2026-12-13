@@ -23,7 +23,20 @@ final class StemNative {
     // idx[o] = which stems (0 vocals, 1 drums, 2 bass, 3 other) are summed into output o.
     static void sp4(OrtEnvironment env, Accel.Sess[] ss, SpleeterNative.Audio au, int[][] idx, File[] files,
                     SpleeterNative.Progress prog) throws Exception {
-        final int len = au.len, ns = ss.length, no = files.length;
+        spMask(env, ss, ss.length, au, idx, files, prog);
+    }
+
+    // Spleeter 5 stems: ONE session whose outputs are the five stem estimates, in the order
+    // 0 vocals, 1 piano, 2 drums, 3 bass, 4 other. idx[o] indexes into those five.
+    static void sp5(OrtEnvironment env, Accel.Sess one, SpleeterNative.Audio au, int[][] idx, File[] files,
+                    SpleeterNative.Progress prog) throws Exception {
+        spMask(env, new Accel.Sess[] {one}, 5, au, idx, files, prog);
+    }
+
+    // nStems = how many stem estimates there are: ss.length (one model per stem) or, with a single session, its output count.
+    private static void spMask(OrtEnvironment env, Accel.Sess[] ss, int nStems, SpleeterNative.Audio au, int[][] idx, File[] files,
+                    SpleeterNative.Progress prog) throws Exception {
+        final int len = au.len, ns = nStems, no = files.length;
         final float[][] pcm = au.ch;
         int Lp = PAD + len + PAD;
         Lp += (HOP - ((Lp - N) % HOP)) % HOP;
@@ -65,15 +78,31 @@ final class StemNative {
                 }
                 Accel.fill(inBuf, x);
 
-                final OrtSession.Result[] rs = new OrtSession.Result[ns];
+                final OrtSession.Result[] rs = new OrtSession.Result[ss.length];
                 try {
                     final FloatBuffer[] V = new FloatBuffer[ns];
                     Arrays.fill(den, 1e-10f);
-                    for (int i = 0; i < ns; i++) {
-                        rs[i] = Accel.run(env, ss[i], inBuf, dims);
-                        V[i] = ((OnnxTensor) rs[i].get(0)).getFloatBuffer();
-                        for (int j = 0; j < den.length; j++) { float v = V[i].get(j); den[j] += v * v; }
+                    if (ss.length == 1 && ns > 1) {                 // one model, one run, several outputs
+                        rs[0] = Accel.run(env, ss[0], inBuf, dims);
+                        if (rs[0].size() >= ns) {                    // one output per stem
+                            for (int i = 0; i < ns; i++) V[i] = ((OnnxTensor) rs[0].get(i)).getFloatBuffer();
+                        } else {                                     // one output "estimates" shaped [stems, 2, 1, T, F]: stem i starts at i * (2*T*F)
+                            FloatBuffer all = ((OnnxTensor) rs[0].get(0)).getFloatBuffer();
+                            if (all.remaining() < (long) ns * den.length)
+                                throw new java.io.IOException("Model output has " + all.remaining() + " values, expected " + ((long) ns * den.length));
+                            for (int i = 0; i < ns; i++) {
+                                FloatBuffer d = all.duplicate();
+                                d.position(all.position() + i * den.length);
+                                V[i] = d.slice();
+                            }
+                        }
+                    } else {
+                        for (int i = 0; i < ns; i++) {
+                            rs[i] = Accel.run(env, ss[i], inBuf, dims);
+                            V[i] = ((OnnxTensor) rs[i].get(0)).getFloatBuffer();
+                        }
                     }
+                    for (int i = 0; i < ns; i++) for (int j = 0; j < den.length; j++) { float v = V[i].get(j); den[j] += v * v; }
                     for (int c = 0; c < 2; c++) {
                         for (int t = 0; t < T; t++) {
                             if (s * T + t >= nFrames) break;
