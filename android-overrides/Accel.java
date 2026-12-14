@@ -266,6 +266,11 @@ final class Accel {
     private static String soc() {
         try { return android.os.Build.VERSION.SDK_INT >= 31 ? android.os.Build.SOC_MODEL : ""; } catch (Throwable e) { return ""; }
     }
+    private static String badKey(File f) { return "prebuiltbad:" + f.getName() + ":" + f.length(); }
+    /** True when this model has a ready-made NPU graph for this phone's chip (whether or not it worked). */
+    static boolean hasPrebuilt(File f) { return prebuilt(f) != null; }
+    /** Forgets a failed ready-made graph (the model was deleted, so the next download tries it again). */
+    static void forgetPrebuiltFailure(File f) { if (prefs != null && f != null) prefs.edit().remove(badKey(f)).apply(); }
     /** Download address of a ready-made NPU graph for this model on this phone, or null. */
     static String prebuilt(File f) {
         if (f == null) return null;
@@ -305,9 +310,21 @@ final class Accel {
     private static OrtSession buildQnn(OrtEnvironment env, File f) throws Exception {
         File ctx = qnnCache(f);
         if (ctx.exists() && ctx.lastModified() < f.lastModified()) ctx.delete();   // model replaced: compile again
-        if (!ctx.exists()) fetchPrebuilt(f, ctx);                                // ready-made graph for this chip: no compile at all
-        if (ctx.exists()) {
+        if (hasPrebuilt(f)) {                                                    // ready-made graph for this chip: never compile on the phone
+            String bad = prefs == null ? null : prefs.getString(badKey(f), null);
+            if (bad != null) throw new Exception("the ready-made NPU version failed on this phone before (" + bad + "); the CPU is used. Delete and re-download the model to try again");
+            if (!ctx.exists() && !fetchPrebuilt(f, ctx)) throw new java.util.concurrent.TimeoutException("could not download the ready-made NPU version (no connection?); this split runs on the CPU and the next one tries again");
             try { OrtSession s = env.createSession(ctx.getAbsolutePath(), qnnOpts(false, ctx)); markSlow(f, false); return s; }
+            catch (Throwable e) {
+                ctx.delete();
+                String m = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                if (m.length() > 160) m = m.substring(0, 160) + "…";
+                if (prefs != null) prefs.edit().putString(badKey(f), m).apply();
+                throw new Exception("the ready-made NPU version did not load: " + m);
+            }
+        }
+        if (ctx.exists()) {
+            try { return env.createSession(ctx.getAbsolutePath(), qnnOpts(false, ctx)); }
             catch (Throwable e) { ctx.delete(); }
         }
         try { return env.createSession(f.getAbsolutePath(), qnnOpts(true, ctx)); }

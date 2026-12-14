@@ -1,0 +1,44 @@
+# Packs NPU pieces into one ONNX model that ONNX Runtime 1.22 (QNN EP) loads as-is: one QNN context holds every piece's graph;
+# the first EPContext node carries it (embed mode, main_context=1), the others name their graph in it (main_context=0).
+# CPU-only ops (SCNet's LSTMs) stay ordinary nodes between them.
+# Usage: assemble.py <model with piece boundary names> <out.onnx> <context.bin> <piece1.onnx> <piece2.onnx> ...
+#        (each piece's graph in the context is named after its file stem)
+import sys, os, re, json, subprocess, onnx
+from onnx import helper, TensorProto
+full, outf, ctxbin, pieces = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+subprocess.run(["qnn-context-binary-utility","--context_binary",ctxbin,"--json_file",ctxbin+".json"],check=True,capture_output=True)
+GRAPHS={gg["info"]["graphName"]:gg["info"] for gg in json.load(open(ctxbin+".json"))["info"]["graphs"]}
+CTX=open(ctxbin,"rb").read()
+m=onnx.load(full); g=m.graph
+san=lambda s: (("_" if re.match(r"\d", s) else "") + re.sub(r"[^A-Za-z0-9_]", "_", s))
+covered=set(); ep=[]; vinfo={}
+for pon in pieces:
+    sub=onnx.load(pon,load_external_data=False)
+    gi=GRAPHS[os.path.basename(pon)[:-5]]
+    q_in={t["info"]["name"]:t["info"] for t in gi["graphInputs"]}; q_out={t["info"]["name"]:t["info"] for t in gi["graphOutputs"]}
+    ins=[i.name for i in sub.graph.input if san(i.name) in q_in]; outs=[o.name for o in sub.graph.output]   # the converter drops unused inputs
+    assert len(ins)==len(q_in), (pon, ins, list(q_in))
+    for x in ins: assert q_in[san(x)]["dataType"]=="QNN_DATATYPE_FLOAT_32"; vinfo[x]=q_in[san(x)]["dimensions"]
+    for x in outs: assert san(x) in q_out and q_out[san(x)]["dataType"]=="QNN_DATATYPE_FLOAT_32", x; vinfo[x]=q_out[san(x)]["dimensions"]
+    extra=dict(main_context=1, ep_cache_context=CTX) if not ep else dict(main_context=0)
+    ep.append(helper.make_node("EPContext",[san(x) for x in ins],[san(x) for x in outs],name=gi["graphName"],domain="com.microsoft",
+        embed_mode=1, ep_sdk_version="2.33.0", partition_name=gi["graphName"], source="QNN", **extra))
+    for x in ins:
+        if san(x)!=x: ep.append(helper.make_node("Identity",[x],[san(x)],name="in_"+san(x)))
+    for x in outs:
+        if san(x)!=x: ep.append(helper.make_node("Identity",[san(x)],[x],name="out_"+san(x)))
+    covered|={o for n in sub.graph.node for o in n.output}
+allnodes=ep+[n for n in g.node if not any(o in covered for o in n.output)]
+avail={i.name for i in g.input}|{t.name for t in g.initializer}; ordered=[]; left=allnodes[:]
+while left:                                                    # topological order
+    prog=False
+    for n in list(left):
+        if all((not i) or i in avail for i in n.input):
+            ordered.append(n); avail|=set(n.output); left.remove(n); prog=True
+    assert prog, [n.name for n in left][:5]
+used={i for n in ordered for i in n.input}
+io={v.name for v in list(g.input)+list(g.output)}
+vi=[helper.make_tensor_value_info(nm, TensorProto.FLOAT, d) for x,d in vinfo.items() for nm in {x, san(x)} if nm not in io]
+gr=helper.make_graph(ordered, g.name, list(g.input), list(g.output), [t for t in g.initializer if t.name in used], value_info=vi)
+om=helper.make_model(gr, opset_imports=list(m.opset_import)+[helper.make_opsetid("com.microsoft",1)], ir_version=m.ir_version)
+onnx.save(om,outf); print("written",outf,"nodes",len(ordered),"EPContext",sum(n.op_type=="EPContext" for n in ordered))
