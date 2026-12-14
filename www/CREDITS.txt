@@ -113,6 +113,13 @@ AI on your phone: the engines
     Licence: MIT
     https://onnxruntime.ai
 
+* Qualcomm AI Runtime (QNN, QAIRT 2.33)
+    By: Qualcomm Technologies
+    Why: Runs models on the Snapdragon NPU through ONNX Runtime. Its SDK also compiles the ready-made NPU versions of
+         Demucs and SCNet the app downloads on Snapdragon 8 Gen 3 phones, so they skip the long on-phone compile.
+    Licence: Qualcomm's own licence for the AI Runtime SDK (proprietary; the runtime libraries may be shipped in apps)
+    https://www.qualcomm.com/developer/software/qualcomm-ai-engine-direct-sdk
+
 * Transformers.js
     By: Hugging Face
     Why: Runs Whisper, Moonshine, the MiniLM embeddings and small chat models inside the app.

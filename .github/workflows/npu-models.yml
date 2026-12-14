@@ -1,0 +1,71 @@
+# Builds the ready-made Snapdragon 8 Gen 3 NPU versions of Demucs and SCNet (tools/npu/build.sh) and publishes them as the
+# pre-release "npu-prebuilt-1", which the app downloads from (Accel.PREBUILT_BASE). A pre-release is never "latest", so the
+# app's own update check (releases/latest) ignores it. Run by hand: Actions > NPU models > Run workflow.
+name: NPU models
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  QAIRT_VERSION: 2.33.0.250327   # must match the QNN runtime ONNX Runtime 1.22 pulls in (com.qualcomm.qti:qnn-runtime 2.33.0)
+  RELEASE_TAG: npu-prebuilt-1
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [scnet, scnet_l, demucs4, demucs6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'   # the QAIRT converter's native modules are built for 3.10
+      - name: Tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q libc++1 libc++abi1
+          pip install -q numpy==1.26.4 onnx==1.16.1 onnxruntime==1.22.0 protobuf==3.20.3 pyyaml packaging pandas scipy tabulate mako \
+            typing-extensions absl-py attrs decorator invoke joblib jsonschema lxml psutil
+      - name: Qualcomm AI Runtime SDK
+        run: |
+          curl -fsSL --retry 4 -o qairt.zip "https://apigwx-aws.qualcomm.com/qsc/public/v1/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/${QAIRT_VERSION}/v${QAIRT_VERSION}.zip"
+          unzip -q qairt.zip "qairt/${QAIRT_VERSION}/bin/*" "qairt/${QAIRT_VERSION}/lib/x86_64-linux-clang/*" "qairt/${QAIRT_VERSION}/lib/python/*" "qairt/${QAIRT_VERSION}/share/*"
+          rm qairt.zip
+          R=$PWD/qairt/${QAIRT_VERSION}; C=$R/lib/python/qti/aisw
+          echo "QNN_SDK_ROOT=$R" >> $GITHUB_ENV
+          echo "PYTHONPATH=$R/lib/python:$C/converters/common/linux-x86_64:$C/converters/qnn_backend/linux-x86_64:$C/converters/backend/linux-x86_64:$C/dlc_utils/linux-x86_64" >> $GITHUB_ENV
+          echo "LD_LIBRARY_PATH=$R/lib/x86_64-linux-clang:${pythonLocation}/lib" >> $GITHUB_ENV
+      - name: Build ${{ matrix.model }}
+        run: PYTHON=python WORK=$PWD/npu-work DIST=$PWD/dist tools/npu/build.sh ${{ matrix.model }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npu-${{ matrix.model }}
+          path: dist/*.qnn.onnx
+          retention-days: 3
+
+  publish:
+    needs: build
+    if: ${{ !cancelled() }}   # publish whichever models built; the app only asks for the ones listed in Accel.PREBUILT
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          if gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/*.qnn.onnx --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$RELEASE_TAG" dist/*.qnn.onnx -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "NPU models (Snapdragon 8 Gen 3)" \
+              --notes "Ready-made Snapdragon NPU (HTP v75) versions of Demucs and SCNet, built by tools/npu/build.sh with Qualcomm QAIRT ${QAIRT_VERSION}. The app downloads these itself; this is not an app update."
+          fi

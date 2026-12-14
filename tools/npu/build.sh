@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Builds the ready-made Snapdragon NPU (HTP v75, Snapdragon 8 Gen 3) versions of Demucs and SCNet that the app downloads
+# (Accel.PREBUILT). Needs QNN_SDK_ROOT = Qualcomm QAIRT 2.33.0 (the QNN runtime the app's ONNX Runtime 1.22 ships), Python 3.10
+# with numpy 1.26, onnx 1.16, onnxruntime 1.22, and the SDK's converter dependencies. Output: dist/*.v75.qnn.onnx
+#
+# Why: the phone's own NPU compile never finished for these models. Their exports fold frequency bands into the batch axis
+# ([512, 48, 336] and the like), which the HTP compiler handles one item at a time, and Demucs has 6-D tensors, an Erf-based GELU and
+# per-channel scales the converter rejects. The rewrites below (unbatch.py, fix6d.py, gelu_fuse.py, chan_conv.py) give the same output
+# (verify.py) in a form the NPU compiles in minutes; the big models are compiled in pieces (split_runs.py) and packed into
+# one ONNX file with one QNN context (assemble.py). SCNet's LSTMs stay on the CPU, as they already do on the phone.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd); W=${WORK:-$PWD/npu-work}; D=${DIST:-$PWD/dist}; mkdir -p "$W" "$D"
+P=${PYTHON:-python3}; CONV="$P $QNN_SDK_ROOT/bin/x86_64-linux-clang/qairt-converter"
+export PATH=$QNN_SDK_ROOT/bin/x86_64-linux-clang:$PATH
+cd "$W"
+fetch() { [ -s "$1" ] || curl -fsSL --retry 4 -o "$1" "$2"; [ "$(stat -c %s "$1")" = "$3" ] || { echo "$1: unexpected size $(stat -c %s "$1"), want $3 (update Accel.PREBUILT)"; exit 1; }; }
+compile() {  # compile <context name> <graph> ... : all graphs in one HTP v75 context
+  local out=$1; shift; local names="" dl=""
+  for gname in "$@"; do names="$names\"$gname\","; dl="$dl$gname.dlc,"; done
+  echo "{\"graphs\":[{\"graph_names\":[${names%,}],\"fp16_relaxed_precision\":1,\"vtcm_mb\":8,\"O\":3}],\"devices\":[{\"soc_model\":57,\"dsp_arch\":\"v75\"}]}" > "$out.htp.json"
+  echo "{\"backend_extensions\":{\"shared_library_path\":\"$QNN_SDK_ROOT/lib/x86_64-linux-clang/libQnnHtpNetRunExtensions.so\",\"config_file_path\":\"$W/$out.htp.json\"}}" > "$out.be.json"
+  local s=$(date +%s)
+  qnn-context-binary-generator --backend libQnnHtp.so --model libQnnModelDlc.so --dlc_path "${dl%,}" --binary_file "$out" --output_dir . --config_file "$out.be.json" --log_level error
+  echo "$out: compiled in $(( $(date +%s) - s )) s"
+}
+convert() { $CONV -i "$1.onnx" -o "$1.dlc" --float_bitwidth 16 --preserve_io_datatype > "$1.conv.log" 2>&1 || { tail -20 "$1.conv.log"; exit 1; }; }
+
+demucs() {  # demucs <short name> <url> <size> <output file>
+  local n=$1; fetch "$n.onnx" "$2" "$3"
+  $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
+  $P "$here/fix6d.py" "$n.basic.onnx" "$n.a.onnx"
+  $P "$here/opset20.py" "$n.a.onnx" "$n.b.onnx"
+  $P "$here/gelu_fuse.py" "$n.b.onnx" "$n.c.onnx"
+  $P "$here/opset20.py" "$n.c.onnx" "$n.c.onnx"
+  $P "$here/chan_conv.py" "$n.c.onnx" "$n.d.onnx"
+  $P "$here/unbatch.py" "$n.d.onnx" "$n.npu.onnx"
+  $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
+  pieces "$n" "$4" 4
+}
+pieces() {  # pieces <short name> <output file> <N>: cut, convert and compile into one context, pack
+  local n=$1 runs=() k f
+  $P "$here/split_runs.py" "$n.npu.onnx" "$n" "$3"
+  for f in $(ls "${n}"_r[0-9]*.onnx | sort -V); do k=${f%.onnx}; convert "$k"; runs+=("$k"); done
+  compile "$n.v75" "${runs[@]}"
+  $P "$here/assemble.py" "${n}_renamed.onnx" "$D/$2" "$n.v75.bin" $(for k in "${runs[@]}"; do printf '%s.onnx ' "$k"; done)
+}
+scnet() {  # scnet <short name> <url> <size> <output file>
+  local n=$1; fetch "$n.onnx" "$2" "$3"
+  $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
+  $P "$here/unbatch.py" "$n.basic.onnx" "$n.npu.onnx"
+  $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
+  pieces "$n" "$4" 1
+}
+HF=https://huggingface.co/Myman577/Splitter/resolve/main
+case "${1:-all}" in
+  scnet)       scnet  scs  https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx 12900277 scnet.v75.qnn.onnx ;;
+  scnet_l)     scnet  scl  https://huggingface.co/audiojs/scnet-large/resolve/95f22d9e68f6cab78aef358f1a0de248d4edf805/scnet-large.int8.onnx 45082486 scnet-large.v75.qnn.onnx ;;
+  demucs4)     demucs hd4  $HF/htdemucs.onnx 316446953 htdemucs.v75.qnn.onnx ;;
+  demucs6)     demucs hd6  $HF/htdemucs_6s.onnx 258159781 htdemucs_6s.v75.qnn.onnx ;;
+  all)         for m in scnet scnet_l demucs4 demucs6; do "$0" "$m"; done ;;
+  *)           echo "usage: $0 [scnet|scnet_l|demucs4|demucs6|all]"; exit 2 ;;
+esac
