@@ -3,14 +3,59 @@
 # piece inputs/outputs, renamed b0, b1, ... so the NPU graphs keep their names. Usage: split_runs.py <in.onnx> <base> [N]
 import sys, json, onnx
 from onnx.utils import Extractor
-src, base = sys.argv[1], sys.argv[2]; CPU={"LSTM"}; PARTS=int(sys.argv[3]) if len(sys.argv)>3 else 1
+src, base = sys.argv[1], sys.argv[2]; CPU={"LSTM"}
+ARG=sys.argv[3] if len(sys.argv)>3 else "1"; BLOCK=ARG[1:] if ARG.startswith("@") else None; PARTS=1 if BLOCK else int(ARG)
 m=onnx.shape_inference.infer_shapes(onnx.load(src)); g=m.graph
 init={t.name for t in g.initializer}
-runs=[[]]; cpu=[]; per=max(1,-(-len(g.node)//PARTS))
-for n in g.node:                              # nodes are stored in topological order
+def regroup(g, prefix):
+    # "@prefix": three pieces - everything feeding the block, the block (the convex hull of the nodes named prefix*, so helper
+    # nodes between them come along), everything after. Nodes are reordered so each piece is one stretch; returns the 2 cuts.
+    nodes=list(g.node); prod={o:k for k,n in enumerate(nodes) for o in n.output}
+    cons={}
+    for k,n in enumerate(nodes):
+        for i in n.input:
+            if i in prod: cons.setdefault(prod[i],set()).add(k)
+    seed={k for k,n in enumerate(nodes) if n.name.startswith(prefix)}
+    def reach(start, nxt):
+        seen=set(start); st=list(start)
+        while st:
+            for j in nxt(st.pop()):
+                if j not in seen: seen.add(j); st.append(j)
+        return seen
+    up=lambda k: {prod[i] for i in nodes[k].input if i in prod}
+    down=lambda k: cons.get(k,())
+    hull=reach(seed,down)&reach(seed,up)
+    pre=reach(hull,up)-hull
+    order=[k for k in range(len(nodes)) if k in pre]+[k for k in range(len(nodes)) if k in hull]+[k for k in range(len(nodes)) if k not in pre and k not in hull]
+    del g.node[:]; g.node.extend(nodes[k] for k in order)
+    print(f"block {prefix}: {len(pre)} nodes before, {len(hull)} in it, {len(nodes)-len(pre)-len(hull)} after")
+    return {len(pre), len(pre)+len(hull)}
+# Cut points for PARTS: near each even split, where the fewest bytes cross (a big tensor crossing a cut becomes a graph input the
+# NPU cannot tile into its 8 MB of on-chip memory, which fails the compile).
+import numpy as np
+sh={v.name:[d.dim_value for d in v.type.tensor_type.shape.dim] for v in list(g.value_info)+list(g.input)+list(g.output)}
+N=len(g.node); idx={}; last={}
+for k,n in enumerate(g.node):
+    for o in n.output: idx[o]=k
+    for i in n.input:
+        if i: last[i]=k
+cost=np.zeros(N+1)
+for t,c in last.items():
+    if t in init or t not in idx: continue
+    b=4*int(np.prod(sh.get(t,[1<<20]) or [1]))
+    cost[idx[t]+1:c+1]+=b                     # crosses every cut i with producer < i <= last consumer
+CUTS=regroup(g, BLOCK) if BLOCK else set()
+if BLOCK:                                     # positions changed: recompute the indices used below
+    idx={o:k for k,n in enumerate(g.node) for o in n.output}
+for j in range(1,PARTS):
+    t=j*N//PARTS; lo,hi=max(1,t-N//(PARTS*4)),min(N-1,t+N//(PARTS*4))
+    c=min(range(lo,hi+1),key=lambda i:cost[i]); CUTS.add(c)
+    print(f"cut {j}: node {c} of {N}, {cost[c]/1e6:.1f} MB crossing (even split would cross {cost[t]/1e6:.1f} MB)")
+runs=[[]]; cpu=[]
+for k,n in enumerate(g.node):                 # nodes are stored in topological order
     if n.op_type in CPU: cpu.append(n); runs.append([])
     else:
-        if PARTS>1 and len(runs[-1])>=per: runs.append([])
+        if k in CUTS and runs[-1]: runs.append([])
         runs[-1].append(n)
 runs=[r for r in runs if r]
 owner={}
@@ -36,10 +81,10 @@ m=onnx.load(base+"_renamed.onnx"); g=m.graph; e=Extractor(m)
 plan=[]
 # rebuild runs on renamed graph
 runs=[[]]; order=[]
-for n in g.node:
+for k,n in enumerate(g.node):
     if n.op_type in CPU: order.append(("cpu",n.name)); runs.append([])
     else:
-        if PARTS>1 and len(runs[-1])>=per: runs.append([])
+        if k in CUTS and runs[-1]: runs.append([])
         if not runs[-1]: order.append(("npu",len(runs)-1))
         runs[-1].append(n)
 for k,r in enumerate(runs):

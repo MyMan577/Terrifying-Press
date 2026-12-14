@@ -5,6 +5,10 @@ name: NPU models
 
 on:
   workflow_dispatch:
+    inputs:
+      models:
+        description: 'Models to build (JSON list): scnet, scnet_l, demucs4, demucs6'
+        default: '["scnet","scnet_l","demucs4","demucs6"]'
 
 permissions:
   contents: write
@@ -20,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [scnet, scnet_l, demucs4, demucs6]
+        model: ${{ fromJSON(inputs.models) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
