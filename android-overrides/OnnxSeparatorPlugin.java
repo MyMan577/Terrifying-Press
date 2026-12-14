@@ -543,9 +543,11 @@ public class OnnxSeparatorPlugin extends Plugin {
         if (!Accel.npuCompiles(key, mf, nnapi)) return;
         JSObject e = new JSObject();
         e.put("fraction", 0.0);
-        e.put("note", "Preparing the NPU for this model (first time only, up to " + (Accel.qnnLimitMs(mf) / 60000 + 1) + " min; it uses the CPU if that takes too long)…");
+        e.put("note", "Preparing the NPU for this model (first time only, up to " + (Accel.qnnLimitMs(mf) / 60000 + 1) + " min; it uses the CPU if that takes too long)…" + why(mf));
         notifyListeners("progress", e);
     }
+
+    private static String why(File mf) { String w = Accel.noPrebuiltWhy(mf); return w.isEmpty() ? "" : " [" + w + "]"; }
 
     /** Tells the page when Demucs is about to compile for the NPU (first time only, up to a few minutes). */
     private void demucsNote(String key, File mf, boolean nnapi) {
@@ -553,7 +555,7 @@ public class OnnxSeparatorPlugin extends Plugin {
         if (!Accel.demucsCompiles(key, mf, nnapi)) return;
         JSObject e = new JSObject();
         e.put("fraction", 0.0);
-        e.put("note", "Preparing Demucs for the NPU (first time only, up to " + (Accel.NPU_LIMIT_S / 60 + 1) + " minutes; it uses the CPU if that takes too long)…");
+        e.put("note", "Preparing Demucs for the NPU (first time only, up to " + (Accel.NPU_LIMIT_S / 60 + 1) + " minutes; it uses the CPU if that takes too long)…" + why(mf));
         notifyListeners("progress", e);
     }
 
