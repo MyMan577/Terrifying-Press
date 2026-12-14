@@ -35,7 +35,7 @@ demucs() {  # demucs <short name> <url> <size> <output file>
   $P "$here/chan_conv.py" "$n.c.onnx" "$n.d.onnx"
   $P "$here/unbatch.py" "$n.d.onnx" "$n.npu.onnx"
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
-  pieces "$n" "$4" 4
+  pieces "$n" "$4" @/crosstransformer/
 }
 pieces() {  # pieces <short name> <output file> <N>: cut, convert and compile into one context, pack
   local n=$1 runs=() k f
