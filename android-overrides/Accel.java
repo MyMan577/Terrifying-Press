@@ -173,7 +173,7 @@ final class Accel {
         if (nnapi && qnn()) {
             final String id = f.getAbsolutePath();
             if (COMPILING.contains(id)) throw new java.util.concurrent.TimeoutException("the NPU is still compiling this model from the last split (it keeps going in the background); this split runs on the CPU");
-            if (compileTimedOut(f)) throw new java.util.concurrent.TimeoutException("the NPU compile for this model ran out of time before and never finished, so it is not started again (delete and re-download the model to try once more); this split runs on the CPU");
+            if (compileTimedOut(f) && prebuilt(f) == null) throw new java.util.concurrent.TimeoutException("the NPU compile for this model ran out of time before and never finished, so it is not started again (delete and re-download the model to try once more); this split runs on the CPU");
             return limited(id, f, () -> buildQnn(env, f), qnnLimitMs(f));
         }
         return buildPlain(env, f, nnapi, lowMem);
@@ -197,7 +197,7 @@ final class Accel {
     static boolean npuCompiles(String key, File f, boolean wantNpu) {
         if (!wantNpu || !qnn() || prefs == null) return false;
         String v = verdict(tuneKey(key, f));
-        return !"CPU".equals(v) && !qnnCache(f).exists() && !compileTimedOut(f);
+        return !"CPU".equals(v) && !qnnCache(f).exists() && !compileTimedOut(f) && prebuilt(f) == null;
     }
 
     /** Three minutes plus a second per 2 MB (SCNet Large: about 3.5 minutes; Demucs, 316 MB: about 5.5). Past it the split runs on the CPU,
@@ -249,6 +249,52 @@ final class Accel {
         return got[0];
     }
 
+    /**
+     * NPU graphs compiled ahead of time with Qualcomm's QAIRT 2.33 (the QNN runtime this ONNX Runtime ships), for models the
+     * phone's own compiler cannot finish in any usable time. Demucs and SCNet Large were also reworked for the NPU first
+     * (no 6-D tensors, GELU as one op, per-channel scales as depthwise 1x1 convs; same output). A context binary only runs on
+     * the NPU generation it was built for, so each entry names its chip. Matched on the model's id and exact size.
+     */
+    private static final String PREBUILT_BASE = "https://github.com/MyMan577/Terrifying-Press/releases/download/npu-prebuilt-1/";
+    private static final String[][] PREBUILT = {
+        // model file, its size in bytes, chip (Build.SOC_MODEL prefix), file on the release
+        {"demucs4.onnx", "316446953", "SM8650", "htdemucs.v75.qnn.onnx"},     // Snapdragon 8 Gen 3 (HTP v75)
+        {"scnet_l.onnx", "45082486", "SM8650", "scnet-large.v75.qnn.onnx"},
+        {"demucs6.onnx", "258159781", "SM8650", "htdemucs_6s.v75.qnn.onnx"},
+        {"scnet.onnx", "12900277", "SM8650", "scnet.v75.qnn.onnx"},
+    };
+    private static String soc() {
+        try { return android.os.Build.VERSION.SDK_INT >= 31 ? android.os.Build.SOC_MODEL : ""; } catch (Throwable e) { return ""; }
+    }
+    /** Download address of a ready-made NPU graph for this model on this phone, or null. */
+    static String prebuilt(File f) {
+        if (f == null) return null;
+        String soc = soc(); if (soc == null) soc = "";
+        for (String[] p : PREBUILT)
+            if (p[0].equals(f.getName()) && Long.parseLong(p[1]) == f.length() && soc.toUpperCase(java.util.Locale.ROOT).startsWith(p[2])) return PREBUILT_BASE + p[3];
+        return null;
+    }
+    /** Fetches the ready-made graph into the cache file. False when there is none or the download fails (the phone then compiles as before). */
+    private static boolean fetchPrebuilt(File f, File ctx) {
+        String url = prebuilt(f);
+        if (url == null) return false;
+        File part = new File(ctx.getPath() + ".part");
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setInstanceFollowRedirects(true);
+            c.setConnectTimeout(20000); c.setReadTimeout(45000);
+            if (c.getResponseCode() != 200) { c.disconnect(); return false; }
+            long want = c.getContentLengthLong();
+            try (java.io.InputStream in = c.getInputStream(); java.io.OutputStream out = new java.io.FileOutputStream(part)) {
+                byte[] b = new byte[1 << 16]; int n;
+                while ((n = in.read(b)) > 0) out.write(b, 0, n);
+            } finally { c.disconnect(); }
+            if (want > 0 && part.length() != want) { part.delete(); return false; }
+            ctx.delete();
+            return part.renameTo(ctx);
+        } catch (Throwable e) { part.delete(); return false; }
+    }
+
     /** Compiled NPU graph saved next to the model, so only the first load pays the (long) compile. */
     static File qnnCache(File f) { return new File(f.getParentFile(), f.getName() + ".qnn.onnx"); }
 
@@ -259,8 +305,9 @@ final class Accel {
     private static OrtSession buildQnn(OrtEnvironment env, File f) throws Exception {
         File ctx = qnnCache(f);
         if (ctx.exists() && ctx.lastModified() < f.lastModified()) ctx.delete();   // model replaced: compile again
+        if (!ctx.exists()) fetchPrebuilt(f, ctx);                                // ready-made graph for this chip: no compile at all
         if (ctx.exists()) {
-            try { return env.createSession(ctx.getAbsolutePath(), qnnOpts(false, ctx)); }
+            try { OrtSession s = env.createSession(ctx.getAbsolutePath(), qnnOpts(false, ctx)); markSlow(f, false); return s; }
             catch (Throwable e) { ctx.delete(); }
         }
         try { return env.createSession(f.getAbsolutePath(), qnnOpts(true, ctx)); }
@@ -402,7 +449,7 @@ final class Accel {
     static boolean demucsCompiles(String key, File f, boolean wantNpu) {
         if (!wantNpu || !qnn() || !roomy() || prefs == null) return false;
         String v = verdict(tuneKey(key, f));
-        return !"CPU".equals(v) && !"TRYING".equals(v) && !qnnCache(f).exists() && !COMPILING.contains(f.getAbsolutePath()) && !compileTimedOut(f);
+        return !"CPU".equals(v) && !"TRYING".equals(v) && !qnnCache(f).exists() && !COMPILING.contains(f.getAbsolutePath()) && !compileTimedOut(f) && prebuilt(f) == null;
     }
 
     static Sess openDemucs(OrtEnvironment env, String key, File f, boolean wantNpu, int seg, boolean tune) throws Exception {

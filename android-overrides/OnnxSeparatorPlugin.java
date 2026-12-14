@@ -527,8 +527,18 @@ public class OnnxSeparatorPlugin extends Plugin {
         }
     }
 
+    /** Tells the page when the ready-made NPU graph is downloaded (first time only, instead of compiling it on the phone). */
+    private void prebuiltNote(File mf, boolean nnapi) {
+        if (!nnapi || !Accel.qnn() || Accel.qnnCache(mf).exists() || Accel.prebuilt(mf) == null) return;
+        JSObject e = new JSObject();
+        e.put("fraction", 0.0);
+        e.put("note", "Downloading the ready-made NPU version of this model (first time only, no compiling on the phone)…");
+        notifyListeners("progress", e);
+    }
+
     /** Tells the page when a model is about to be compiled for the NPU (first time only). */
     private void npuNote(String key, File mf, boolean nnapi) {
+        prebuiltNote(mf, nnapi);
         if (!Accel.npuCompiles(key, mf, nnapi)) return;
         JSObject e = new JSObject();
         e.put("fraction", 0.0);
@@ -538,6 +548,7 @@ public class OnnxSeparatorPlugin extends Plugin {
 
     /** Tells the page when Demucs is about to compile for the NPU (first time only, up to a few minutes). */
     private void demucsNote(String key, File mf, boolean nnapi) {
+        prebuiltNote(mf, nnapi);
         if (!Accel.demucsCompiles(key, mf, nnapi)) return;
         JSObject e = new JSObject();
         e.put("fraction", 0.0);
