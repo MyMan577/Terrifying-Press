@@ -48,6 +48,12 @@ public class OnnxSeparatorPlugin extends Plugin {
     @Override
     public void load() {
         Accel.init(getContext());
+        Accel.stageListener = note -> {                   // live NPU steps (download progress, loading, CPU fallback) on the page
+            JSObject e = new JSObject();
+            e.put("fraction", 0.0);
+            e.put("note", note);
+            notifyListeners("progress", e);
+        };
     }
 
     private synchronized OrtEnvironment env() {

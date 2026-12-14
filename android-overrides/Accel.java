@@ -174,6 +174,7 @@ final class Accel {
             final String id = f.getAbsolutePath();
             if (COMPILING.contains(id)) throw new java.util.concurrent.TimeoutException("the NPU is still compiling this model from the last split (it keeps going in the background); this split runs on the CPU");
             if (compileTimedOut(f) && prebuilt(f) == null) throw new java.util.concurrent.TimeoutException("the NPU compile for this model ran out of time before and never finished, so it is not started again (delete and re-download the model to try once more); this split runs on the CPU");
+            ensurePrebuilt(f);                                   // the download is not part of the load time limit
             return limited(id, f, () -> buildQnn(env, f), qnnLimitMs(f));
         }
         return buildPlain(env, f, nnapi, lowMem);
@@ -185,6 +186,11 @@ final class Accel {
      * exception, so open() remembers CPU for that model and loads it on the CPU; the late NPU session is closed when it lands.
      * Three minutes plus a second per 2 MB of model (SCNet Large: about 3.5 minutes, Demucs, 316 MB: about 5.5).
      */
+    /** Live step notes for the page (download progress, loading, fallback). Set by the separator plugin; may be null. */
+    interface StageListener { void stage(String note); }
+    static volatile StageListener stageListener = null;
+    static void stage(String note) { StageListener l = stageListener; if (l != null) { try { l.stage(note); } catch (Throwable ignored) { } } }
+
     /** Why the last NPU attempt fell back to the CPU (shown on the page with the result), or null. */
     static volatile String lastNpuNote = null;
     private static void npuFailed(Throwable e) {
@@ -242,7 +248,7 @@ final class Accel {
                 if (left <= 0) break;
                 lock.wait(left);
             }
-            if (!done[0]) { late[0] = true; markSlow(f, true); throw new java.util.concurrent.TimeoutException("the NPU is still compiling after " + ms / 1000 + " s. This split runs on the CPU; the compile keeps going and the next one uses it"); }
+            if (!done[0]) { late[0] = true; markSlow(f, true); stage("The NPU load passed " + ms / 1000 + " s; switching to the CPU…"); throw new java.util.concurrent.TimeoutException("the NPU is still compiling after " + ms / 1000 + " s. This split runs on the CPU; the compile keeps going and the next one uses it"); }
         }
         if (err[0] instanceof Exception) throw (Exception) err[0];
         if (err[0] != null) throw new RuntimeException(err[0]);
@@ -286,6 +292,17 @@ final class Accel {
         String soc = soc(); if (soc == null || soc.isEmpty()) soc = "unknown chip";
         return "no ready-made NPU version for " + f.getName() + " (" + f.length() + " bytes) on " + soc;
     }
+    /** Downloads the ready-made graph if this model has one and it is not on the phone yet. Throws when the download fails. */
+    static void ensurePrebuilt(File f) throws Exception {
+        if (prebuilt(f) == null) return;
+        if (prefs != null && prefs.getString(badKey(f), null) != null) return;   // buildQnn explains it
+        File ctx = qnnCache(f);
+        if (ctx.exists() && ctx.lastModified() < f.lastModified()) ctx.delete();
+        if (ctx.exists()) return;
+        if (!fetchPrebuilt(f, ctx)) throw new java.util.concurrent.TimeoutException("could not download the ready-made NPU version (" + lastFetchError + "); this split runs on the CPU and the next one tries again");
+        stage("Loading the ready-made NPU version (" + ctx.length() / 1_000_000L + " MB)…");
+    }
+    private static volatile String lastFetchError = "no connection?";
     /** Fetches the ready-made graph into the cache file. False when there is none or the download fails (the phone then compiles as before). */
     private static boolean fetchPrebuilt(File f, File ctx) {
         String url = prebuilt(f);
@@ -295,16 +312,26 @@ final class Accel {
             java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
             c.setInstanceFollowRedirects(true);
             c.setConnectTimeout(20000); c.setReadTimeout(45000);
-            if (c.getResponseCode() != 200) { c.disconnect(); return false; }
-            long want = c.getContentLengthLong();
+            int code = c.getResponseCode();
+            if (code != 200) { c.disconnect(); lastFetchError = "server answered " + code; return false; }
+            long want = c.getContentLengthLong(), got = 0, t0 = System.currentTimeMillis(), shown = 0;
+            stage("Downloading the ready-made NPU version (first time only, no compiling on the phone)… 0 of " + Math.max(0, want) / 1_000_000L + " MB");
             try (java.io.InputStream in = c.getInputStream(); java.io.OutputStream out = new java.io.FileOutputStream(part)) {
                 byte[] b = new byte[1 << 16]; int n;
-                while ((n = in.read(b)) > 0) out.write(b, 0, n);
+                while ((n = in.read(b)) > 0) {
+                    out.write(b, 0, n); got += n;
+                    long now = System.currentTimeMillis();
+                    if (now - shown > 1000) {
+                        shown = now;
+                        long kbs = got / Math.max(1, now - t0);   // bytes per ms = kB/s
+                        stage("Downloading the ready-made NPU version (first time only)… " + got / 1_000_000L + " of " + Math.max(0, want) / 1_000_000L + " MB, " + kbs / 1000 + "." + (kbs % 1000) / 100 + " MB/s");
+                    }
+                }
             } finally { c.disconnect(); }
-            if (want > 0 && part.length() != want) { part.delete(); return false; }
+            if (want > 0 && part.length() != want) { part.delete(); lastFetchError = "download cut off at " + part.length() / 1_000_000L + " MB"; return false; }
             ctx.delete();
             return part.renameTo(ctx);
-        } catch (Throwable e) { part.delete(); return false; }
+        } catch (Throwable e) { part.delete(); lastFetchError = e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : ""); return false; }
     }
 
     /** Compiled NPU graph saved next to the model, so only the first load pays the (long) compile. */
@@ -321,7 +348,9 @@ final class Accel {
             String bad = prefs == null ? null : prefs.getString(badKey(f), null);
             if (bad != null) throw new Exception("the ready-made NPU version failed on this phone before (" + bad + "); the CPU is used. Delete and re-download the model to try again");
             if (!ctx.exists() && !fetchPrebuilt(f, ctx)) throw new java.util.concurrent.TimeoutException("could not download the ready-made NPU version (no connection?); this split runs on the CPU and the next one tries again");
-            try { OrtSession s = env.createSession(ctx.getAbsolutePath(), qnnOpts(false, ctx)); markSlow(f, false); return s; }
+            stage("Loading the ready-made NPU version (" + ctx.length() / 1_000_000L + " MB)…");
+            long t0 = System.currentTimeMillis();
+            try { OrtSession s = env.createSession(ctx.getAbsolutePath(), qnnOpts(false, ctx)); markSlow(f, false); stage("NPU ready (loaded in " + (System.currentTimeMillis() - t0) / 1000 + " s)"); return s; }
             catch (Throwable e) {
                 ctx.delete();
                 String m = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
@@ -497,6 +526,8 @@ final class Accel {
             lastNpuNote = "an earlier NPU attempt failed or lost the speed test, so the CPU is remembered for Demucs (switch on \u201cRetry the NPU every time\u201d to try again)";
             return open(env, key, f, false, null);
         }
+        try { ensurePrebuilt(f); }                            // the download is not part of the load time limit
+        catch (Exception e) { lastNpuNote = e.getMessage(); stage("Running Demucs on the CPU: " + e.getMessage()); return open(env, key, f, false, null); }
         final boolean race = tune && v == null;               // a verdict from an earlier race is honoured
         if (!ignoreVerdicts) { prefs.edit().putString(tk, "TRYING").commit(); TRYING_FOR.put(id, tk); }
         // Time limit: the first NPU load compiles the whole 316 MB graph. If that (plus the race) is not done in the limit, this
@@ -528,6 +559,7 @@ final class Accel {
         if (s == null) {                                      // too slow, or failed: CPU for this split
             if (err[0] != null) { if (lastNpuNote == null) lastNpuNote = "NPU failed: " + err[0].getMessage(); TRYING_FOR.remove(id); clearTrying(tk); rememberCpu(tk, err[0]); }
             else if (lastNpuNote == null) lastNpuNote = "the NPU was still loading after " + NPU_LIMIT_S / 60 + " min; this split runs on the CPU and the NPU will be ready next time";
+            stage("Running Demucs on the CPU instead: " + lastNpuNote);
             return open(env, key, f, false, null);
         }
         if (!s.nn) return s;                                  // the race, or a timeout inside the load, already left its note
