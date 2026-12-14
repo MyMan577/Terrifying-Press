@@ -1,5 +1,5 @@
 # Builds the ready-made Snapdragon 8 Gen 3 NPU versions of Demucs and SCNet (tools/npu/build.sh) and publishes them as the
-# pre-release "npu-prebuilt-1", which the app downloads from (Accel.PREBUILT_BASE). A pre-release is never "latest", so the
+# pre-release named in "release" (npu-prebuilt-N), which the app downloads from (Accel.PREBUILT; a new N makes phones fetch again). A pre-release is never "latest", so the
 # app's own update check (releases/latest) ignores it. Run by hand: Actions > NPU models > Run workflow.
 name: NPU models
 
@@ -9,13 +9,16 @@ on:
       models:
         description: 'Models to build (JSON list): scnet, scnet_l, demucs4, demucs6'
         default: '["scnet","scnet_l","demucs4","demucs6"]'
+      release:
+        description: 'Pre-release to publish to (must match the entries in Accel.PREBUILT)'
+        default: 'npu-prebuilt-2'
 
 permissions:
   contents: write
 
 env:
   QAIRT_VERSION: 2.33.0.250327   # must match the QNN runtime ONNX Runtime 1.22 pulls in (com.qualcomm.qti:qnn-runtime 2.33.0)
-  RELEASE_TAG: npu-prebuilt-1
+  RELEASE_TAG: ${{ inputs.release }}
 
 jobs:
   build:
