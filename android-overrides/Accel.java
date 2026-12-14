@@ -173,7 +173,8 @@ final class Accel {
         if (nnapi && qnn()) {
             final String id = f.getAbsolutePath();
             if (COMPILING.contains(id)) throw new java.util.concurrent.TimeoutException("the NPU is still compiling this model from the last split (it keeps going in the background); this split runs on the CPU");
-            return limited(id, () -> buildQnn(env, f), qnnLimitMs(f));
+            if (compileTimedOut(f)) throw new java.util.concurrent.TimeoutException("the NPU compile for this model ran out of time before and never finished, so it is not started again (delete and re-download the model to try once more); this split runs on the CPU");
+            return limited(id, f, () -> buildQnn(env, f), qnnLimitMs(f));
         }
         return buildPlain(env, f, nnapi, lowMem);
     }
@@ -182,7 +183,7 @@ final class Accel {
      * Time limit for an NPU load. The first one compiles the model for the HTP and can take minutes (or never finish if the
      * phone's NPU driver stalls), which left every split stuck on "Loading models". Past the limit the caller gets an
      * exception, so open() remembers CPU for that model and loads it on the CPU; the late NPU session is closed when it lands.
-     * Ten minutes plus a second per MB of model (SCNet Large: about 11 minutes, Demucs, 316 MB: about 15).
+     * Three minutes plus a second per 2 MB of model (SCNet Large: about 3.5 minutes, Demucs, 316 MB: about 5.5).
      */
     /** Why the last NPU attempt fell back to the CPU (shown on the page with the result), or null. */
     static volatile String lastNpuNote = null;
@@ -196,13 +197,25 @@ final class Accel {
     static boolean npuCompiles(String key, File f, boolean wantNpu) {
         if (!wantNpu || !qnn() || prefs == null) return false;
         String v = verdict(tuneKey(key, f));
-        return !"CPU".equals(v) && !qnnCache(f).exists();
+        return !"CPU".equals(v) && !qnnCache(f).exists() && !compileTimedOut(f);
     }
 
-    /** Ten minutes plus a second per MB (SCNet Large, 45 MB: about 11 minutes; Demucs, 316 MB: about 15). Past it the split runs on the CPU, the compile keeps going and the next split uses it. */
-    static long qnnLimitMs(File f) { return 600_000L + f.length() / 1_000L; }
+    /** Three minutes plus a second per 2 MB (SCNet Large: about 3.5 minutes; Demucs, 316 MB: about 5.5). Past it the split runs on the CPU,
+     *  the compile keeps going in the background and the next split uses its saved graph. If it never lands (app closed, driver stall),
+     *  the model is marked and the NPU compile is not started again, so a split never waits on it twice. */
+    static long qnnLimitMs(File f) { return 180_000L + f.length() / 2_000L; }
 
-    private static OrtSession limited(final String id, java.util.concurrent.Callable<OrtSession> job, long ms) throws Exception {
+    /** Marker: this model's NPU compile ran past its limit and no saved graph came of it. Honoured even with "Retry the NPU every time"
+     *  (that switch retries remembered CPU verdicts, not a compile known to run for ages). Cleared when a graph is saved, the model is replaced or deleted. */
+    private static String slowKey(File f) { return "qnnslow:" + f.getAbsolutePath() + ":" + f.length(); }
+    static boolean compileTimedOut(File f) { return prefs != null && prefs.getBoolean(slowKey(f), false) && !qnnCache(f).exists(); }
+    private static void markSlow(File f, boolean slow) {
+        if (prefs == null) return;
+        if (slow) prefs.edit().putBoolean(slowKey(f), true).commit(); else prefs.edit().remove(slowKey(f)).apply();
+    }
+    static void forgetSlow(File f) { markSlow(f, false); }
+
+    private static OrtSession limited(final String id, final File f, java.util.concurrent.Callable<OrtSession> job, long ms) throws Exception {
         COMPILING.add(id);
         final Object lock = new Object();
         final OrtSession[] got = new OrtSession[1];
@@ -212,6 +225,7 @@ final class Accel {
             OrtSession r = null; Throwable e0 = null;
             try { r = job.call(); } catch (Throwable e) { e0 = e; }
             COMPILING.remove(id);
+            if (r != null && qnnCache(f).exists()) markSlow(f, false);   // the graph was saved: the next load takes seconds
             String tk = TRYING_FOR.remove(id);                    // the compile ended without killing the app: settle its crash guard
             if (tk != null) { if (e0 != null) rememberCpu(tk, e0); else clearTrying(tk); }
             synchronized (lock) {
@@ -228,7 +242,7 @@ final class Accel {
                 if (left <= 0) break;
                 lock.wait(left);
             }
-            if (!done[0]) { late[0] = true; throw new java.util.concurrent.TimeoutException("the NPU is still compiling after " + ms / 1000 + " s. This split runs on the CPU; the compile keeps going and the next one uses it"); }
+            if (!done[0]) { late[0] = true; markSlow(f, true); throw new java.util.concurrent.TimeoutException("the NPU is still compiling after " + ms / 1000 + " s. This split runs on the CPU; the compile keeps going and the next one uses it"); }
         }
         if (err[0] instanceof Exception) throw (Exception) err[0];
         if (err[0] != null) throw new RuntimeException(err[0]);
@@ -252,7 +266,10 @@ final class Accel {
         try { return env.createSession(f.getAbsolutePath(), qnnOpts(true, ctx)); }
         catch (Throwable e) {
             ctx.delete();
-            return env.createSession(f.getAbsolutePath(), qnnOpts(false, ctx));    // the context dump itself can fail on some graphs
+            // The context dump itself can fail on some graphs. Compiling again without it is fine for small models, but for big ones
+            // (Demucs, SCNet Large) it doubles a many-minute compile and still saves nothing, so every split would compile again.
+            if (f.length() > 40_000_000L) throw (e instanceof Exception) ? (Exception) e : new RuntimeException(e);
+            return env.createSession(f.getAbsolutePath(), qnnOpts(false, ctx));
         }
     }
 
@@ -379,13 +396,13 @@ final class Accel {
      * app dies in between (compile, race or first run), the next split finds "TRYING" and uses the CPU for good.
      * Needs a roomy phone: a race loads both copies of the 316 MB model.
      */
-    static final int NPU_LIMIT_S = 1200;   // outer limit (load + speed test); the compile itself has qnnLimitMs
+    static final int NPU_LIMIT_S = 480;    // outer limit (load + speed test); the compile itself has qnnLimitMs (Demucs: about 5.5 min)
 
     /** True when this Demucs load will compile the NPU graph first (slow, once): the page shows a note. */
     static boolean demucsCompiles(String key, File f, boolean wantNpu) {
         if (!wantNpu || !qnn() || !roomy() || prefs == null) return false;
         String v = verdict(tuneKey(key, f));
-        return !"CPU".equals(v) && !"TRYING".equals(v) && !qnnCache(f).exists() && !COMPILING.contains(f.getAbsolutePath());
+        return !"CPU".equals(v) && !"TRYING".equals(v) && !qnnCache(f).exists() && !COMPILING.contains(f.getAbsolutePath()) && !compileTimedOut(f);
     }
 
     static Sess openDemucs(OrtEnvironment env, String key, File f, boolean wantNpu, int seg, boolean tune) throws Exception {
