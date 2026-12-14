@@ -81,6 +81,7 @@ public class OnnxSeparatorPlugin extends Plugin {
             if (id.startsWith("llm_")) { llm.cancel(); llm.close(); }
             if (id.startsWith("lm_")) { lite.close(); }
             Accel.qnnCache(modelFile(id)).delete();
+            Accel.forgetSlow(modelFile(id));
             modelFile(id).delete();
         }
         call.resolve();
