@@ -5,7 +5,7 @@
 #
 # Why: the phone's own NPU compile never finished for these models. Their exports fold frequency bands into the batch axis
 # ([512, 48, 336] and the like), which the HTP compiler handles one item at a time, and Demucs has 6-D tensors, an Erf-based GELU and
-# per-channel scales the converter rejects. The rewrites below (unbatch.py, fix6d.py, gelu_fuse.py, chan_conv.py) give the same output
+# per-channel scales the converter rejects. The rewrites below (unbatch.py, fix6d.py, gelu_fuse.py, chan_conv.py, stft_fix.py) give the same output
 # (verify.py) in a form the NPU compiles in minutes; the big models are compiled in pieces (split_runs.py) and packed into
 # one ONNX file with one QNN context (assemble.py). SCNet's LSTMs stay on the CPU, as they already do on the phone.
 set -euo pipefail
@@ -33,7 +33,8 @@ demucs() {  # demucs <short name> <url> <size> <output file>
   $P "$here/gelu_fuse.py" "$n.b.onnx" "$n.c.onnx"
   $P "$here/opset20.py" "$n.c.onnx" "$n.c.onnx"
   $P "$here/chan_conv.py" "$n.c.onnx" "$n.d.onnx"
-  $P "$here/unbatch.py" "$n.d.onnx" "$n.npu.onnx"
+  $P "$here/unbatch.py" "$n.d.onnx" "$n.e.onnx"
+  $P "$here/stft_fix.py" "$n.e.onnx" "$n.npu.onnx"
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
   pieces "$n" "$4" @/crosstransformer/
 }

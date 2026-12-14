@@ -263,18 +263,21 @@ final class Accel {
      * (no 6-D tensors, GELU as one op, per-channel scales as depthwise 1x1 convs; same output). A context binary only runs on
      * the NPU generation it was built for, so each entry names its chip. Matched on the model's id and exact size.
      */
-    private static final String PREBUILT_BASE = "https://github.com/MyMan577/Terrifying-Press/releases/download/npu-prebuilt-1/";
+    private static final String PREBUILT_BASE = "https://github.com/MyMan577/Terrifying-Press/releases/download/";
     private static final String[][] PREBUILT = {
         // model file, its size in bytes, chip (Build.SOC_MODEL prefix), file on the release
-        {"demucs4.onnx", "316446953", "SM8650", "htdemucs.v75.qnn.onnx"},     // Snapdragon 8 Gen 3 (HTP v75)
-        {"demucs4s.onnx", "165612636", "SM8650", "htdemucs.v75.qnn.onnx"},    // same network, half-precision weights: same graph
-        {"scnet_l.onnx", "45082486", "SM8650", "scnet-large.v75.qnn.onnx"},
-        {"demucs6.onnx", "258159781", "SM8650", "htdemucs_6s.v75.qnn.onnx"},
-        {"scnet.onnx", "12900277", "SM8650", "scnet.v75.qnn.onnx"},
+        // npu-prebuilt-2: Demucs with the STFT and inverse STFT as 4-wide convolutions over 1024 channels (stft_fix.py);
+        // in -1 they were 4096-wide one-channel convolutions and one 8-second piece took over 90 s on the NPU.
+        {"demucs4.onnx", "316446953", "SM8650", "npu-prebuilt-2/htdemucs.v75.qnn.onnx"},     // Snapdragon 8 Gen 3 (HTP v75)
+        {"demucs4s.onnx", "165612636", "SM8650", "npu-prebuilt-2/htdemucs.v75.qnn.onnx"},    // same network, half-precision weights: same graph
+        {"scnet_l.onnx", "45082486", "SM8650", "npu-prebuilt-1/scnet-large.v75.qnn.onnx"},
+        {"demucs6.onnx", "258159781", "SM8650", "npu-prebuilt-2/htdemucs_6s.v75.qnn.onnx"},
+        {"scnet.onnx", "12900277", "SM8650", "npu-prebuilt-1/scnet.v75.qnn.onnx"},
     };
     private static String soc() {
         try { return android.os.Build.VERSION.SDK_INT >= 31 ? android.os.Build.SOC_MODEL : ""; } catch (Throwable e) { return ""; }
     }
+    private static String fromKey(File f) { return "prebuiltfrom:" + f.getName() + ":" + f.length(); }
     private static String badKey(File f) { return "prebuiltbad:" + f.getName() + ":" + f.length(); }
     /** True when this model has a ready-made NPU graph for this phone's chip (whether or not it worked). */
     static boolean hasPrebuilt(File f) { return prebuilt(f) != null; }
@@ -300,8 +303,14 @@ final class Accel {
         if (prefs != null && prefs.getString(badKey(f), null) != null) return;   // buildQnn explains it
         File ctx = qnnCache(f);
         if (ctx.exists() && ctx.lastModified() < f.lastModified()) ctx.delete();
+        String url = prebuilt(f), had = prefs == null ? null : prefs.getString(fromKey(f), null);
+        if (ctx.exists() && !url.equals(had)) {               // downloaded from an older release (or compiled here): fetch the new one
+            ctx.delete();
+            if (prefs != null) prefs.edit().remove(tuneKey(f.getName().replace(".onnx", ""), f)).remove(badKey(f)).apply();
+        }
         if (ctx.exists()) return;
         if (!fetchPrebuilt(f, ctx)) throw new java.util.concurrent.TimeoutException("could not download the ready-made NPU version (" + lastFetchError + "); this split runs on the CPU and the next one tries again");
+        if (prefs != null) prefs.edit().putString(fromKey(f), url).apply();
         stage("Loading the ready-made NPU version (" + ctx.length() / 1_000_000L + " MB)…");
     }
     private static volatile String lastFetchError = "no connection?";
@@ -349,7 +358,10 @@ final class Accel {
         if (hasPrebuilt(f)) {                                                    // ready-made graph for this chip: never compile on the phone
             String bad = prefs == null ? null : prefs.getString(badKey(f), null);
             if (bad != null) throw new Exception("the ready-made NPU version failed on this phone before (" + bad + "); the CPU is used. Delete and re-download the model to try again");
-            if (!ctx.exists() && !fetchPrebuilt(f, ctx)) throw new java.util.concurrent.TimeoutException("could not download the ready-made NPU version (no connection?); this split runs on the CPU and the next one tries again");
+            if (!ctx.exists()) {
+                if (!fetchPrebuilt(f, ctx)) throw new java.util.concurrent.TimeoutException("could not download the ready-made NPU version (" + lastFetchError + "); this split runs on the CPU and the next one tries again");
+                if (prefs != null) prefs.edit().putString(fromKey(f), prebuilt(f)).apply();
+            }
             stage("Loading the ready-made NPU version (" + ctx.length() / 1_000_000L + " MB)…");
             long t0 = System.currentTimeMillis();
             try { OrtSession s = env.createSession(ctx.getAbsolutePath(), qnnOpts(false, ctx)); markSlow(f, false); stage("NPU ready (loaded in " + (System.currentTimeMillis() - t0) / 1000 + " s)"); return s; }
