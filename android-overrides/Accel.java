@@ -127,6 +127,7 @@ final class Accel {
         }
         String accel() { return nn ? accelName() : "CPU"; }
         String guard, guardVal;   // openDemucs crash guard: pref key to settle after the first good accelerated run
+        boolean ranOnce;          // the first NPU run is timed and has a limit (a stuck NPU run would otherwise hang the split)
     }
 
     private static Sess reg(Sess x) { REG.put(x.s, x); return x; }
@@ -609,7 +610,76 @@ final class Accel {
     }
 
     /** Runs the model. If an NNAPI session fails or returns NaN/Inf, swaps it for a CPU one, remembers that, and retries once. */
+    /** Limit for the very first NPU run of a session (one piece of audio; normally a few seconds). */
+    static final int FIRST_RUN_LIMIT_S = 90;
+
+    /** First NPU run of a session, with a time limit. Null when it ran past the limit (it is abandoned: a native run can't be stopped). */
+    private static OrtSession.Result firstRun(OrtEnvironment env, Sess x, FloatBuffer in, long[] dims) throws Exception {
+        stage("Running the first piece on the NPU…");
+        final Object lock = new Object();
+        final OrtSession.Result[] got = new OrtSession.Result[1];
+        final Exception[] err = new Exception[1];
+        final boolean[] done = new boolean[1], late = new boolean[1];
+        final long t0 = System.currentTimeMillis();
+        Thread t = new Thread(() -> {
+            OrtSession.Result r = null; Exception e0 = null;
+            try { r = once(env, x, in, dims); } catch (Exception e) { e0 = e; } catch (Throwable e) { e0 = new RuntimeException(e); }
+            synchronized (lock) {
+                if (late[0]) { if (r != null) { try { r.close(); } catch (Exception ignored) { } } return; }
+                got[0] = r; err[0] = e0; done[0] = true; lock.notifyAll();
+            }
+        }, "npu-first-run");
+        t.setDaemon(true);
+        t.start();
+        synchronized (lock) {
+            long end = t0 + FIRST_RUN_LIMIT_S * 1000L;
+            while (!done[0]) {
+                long left = end - System.currentTimeMillis();
+                if (left <= 0) break;
+                lock.wait(left);
+            }
+            if (!done[0]) { late[0] = true; return null; }
+        }
+        if (err[0] != null) throw err[0];
+        stage("NPU running (first piece took " + (System.currentTimeMillis() - t0) / 100 / 10.0 + " s)");
+        return got[0];
+    }
+
     static OrtSession.Result run(OrtEnvironment env, Sess x, FloatBuffer in, long[] dims) throws Exception {
+        if (x.nn && x.f != null && !x.ranOnce) synchronized (x) { if (!x.ranOnce) {   // other threads wait for the first run's verdict
+            x.ranOnce = true;
+            OrtSession.Result r0 = null; boolean failed = false;
+            try { r0 = firstRun(env, x, in, dims); } catch (Exception e) { failed = true; npuFailed(e); }
+            if (r0 == null && !failed) {             // stuck or far too slow: leave that run behind (its session is not closed under it)
+                lastNpuNote = "the NPU took over " + FIRST_RUN_LIMIT_S + " s on the first piece (it should take a few seconds), so this split runs on the CPU";
+                stage("The NPU was too slow on the first piece; switching to the CPU…");
+                REG.remove(x.s);
+                x.s = build(env, x.f, false);
+                x.nn = false;
+                REG.put(x.s, x);
+                if (x.guard != null) { remember(x.guard, "CPU"); x.guard = null; }
+                remember(tuneKey(x.key, x.f), "CPU");
+                return once(env, x, in, dims);
+            }
+            if (r0 != null) {
+                if (allFinite(r0)) {
+                    if (x.guard != null && prefs != null) {
+                        if (x.guardVal == null) prefs.edit().remove(x.guard).apply(); else remember(x.guard, x.guardVal);
+                        x.guard = null;
+                    }
+                    return r0;
+                }
+                try { r0.close(); } catch (Exception ignored) { }
+            }
+            OrtSession old = x.s;                     // failed or NaN: CPU from here, as below
+            x.s = build(env, x.f, false);
+            x.nn = false;
+            REG.remove(old);
+            REG.put(x.s, x);
+            try { old.close(); } catch (Exception ignored) { }
+            remember(tuneKey(x.key, x.f), "CPU");
+            return once(env, x, in, dims);
+        } }
         try {
             OrtSession.Result r = once(env, x, in, dims);
             if (!x.nn || x.f == null || allFinite(r)) {
