@@ -126,6 +126,7 @@ final class Accel {
             outName = s.getOutputNames().iterator().next();
         }
         String accel() { return nn ? accelName() : "CPU"; }
+        void names() throws Exception { inName = s.getInputNames().iterator().next(); outName = s.getOutputNames().iterator().next(); }
         String guard, guardVal;   // openDemucs crash guard: pref key to settle after the first good accelerated run
         boolean ranOnce;          // the first NPU run is timed and has a limit (a stuck NPU run would otherwise hang the split)
     }
@@ -649,12 +650,13 @@ final class Accel {
         if (x.nn && x.f != null && !x.ranOnce) synchronized (x) { if (!x.ranOnce) {   // other threads wait for the first run's verdict
             x.ranOnce = true;
             OrtSession.Result r0 = null; boolean failed = false;
-            try { r0 = firstRun(env, x, in, dims); } catch (Exception e) { failed = true; npuFailed(e); }
+            try { r0 = firstRun(env, x, in, dims); } catch (Exception e) { failed = true; npuFailed(e); stage("The NPU failed on the first piece (" + lastNpuNote + "); switching to the CPU…"); }
             if (r0 == null && !failed) {             // stuck or far too slow: leave that run behind (its session is not closed under it)
                 lastNpuNote = "the NPU took over " + FIRST_RUN_LIMIT_S + " s on the first piece (it should take a few seconds), so this split runs on the CPU";
                 stage("The NPU was too slow on the first piece; switching to the CPU…");
                 REG.remove(x.s);
                 x.s = build(env, x.f, false);
+                x.names();                                // the CPU model has its own input/output names (the NPU file's are b0, b1…)
                 x.nn = false;
                 REG.put(x.s, x);
                 if (x.guard != null) { remember(x.guard, "CPU"); x.guard = null; }
@@ -673,6 +675,7 @@ final class Accel {
             }
             OrtSession old = x.s;                     // failed or NaN: CPU from here, as below
             x.s = build(env, x.f, false);
+            x.names();                                // the CPU model has its own input/output names (the NPU file's are b0, b1…)
             x.nn = false;
             REG.remove(old);
             REG.put(x.s, x);
@@ -695,6 +698,7 @@ final class Accel {
         }
         OrtSession old = x.s;
         x.s = build(env, x.f, false);
+        x.names();                                // the CPU model has its own input/output names (the NPU file's are b0, b1…)
         x.nn = false;
         REG.remove(old);
         REG.put(x.s, x);
