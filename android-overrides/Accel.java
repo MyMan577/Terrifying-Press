@@ -259,6 +259,7 @@ final class Accel {
     private static final String[][] PREBUILT = {
         // model file, its size in bytes, chip (Build.SOC_MODEL prefix), file on the release
         {"demucs4.onnx", "316446953", "SM8650", "htdemucs.v75.qnn.onnx"},     // Snapdragon 8 Gen 3 (HTP v75)
+        {"demucs4s.onnx", "165612636", "SM8650", "htdemucs.v75.qnn.onnx"},    // same network, half-precision weights: same graph
         {"scnet_l.onnx", "45082486", "SM8650", "scnet-large.v75.qnn.onnx"},
         {"demucs6.onnx", "258159781", "SM8650", "htdemucs_6s.v75.qnn.onnx"},
         {"scnet.onnx", "12900277", "SM8650", "scnet.v75.qnn.onnx"},
@@ -278,6 +279,12 @@ final class Accel {
         for (String[] p : PREBUILT)
             if (p[0].equals(f.getName()) && Long.parseLong(p[1]) == f.length() && soc.toUpperCase(java.util.Locale.ROOT).startsWith(p[2])) return PREBUILT_BASE + p[3];
         return null;
+    }
+    /** Why this model has no ready-made NPU graph on this phone (shown in the compile note), or "" when it has one. */
+    static String noPrebuiltWhy(File f) {
+        if (f == null || prebuilt(f) != null || !(f.getName().startsWith("demucs") || f.getName().startsWith("scnet"))) return "";
+        String soc = soc(); if (soc == null || soc.isEmpty()) soc = "unknown chip";
+        return "no ready-made NPU version for " + f.getName() + " (" + f.length() + " bytes) on " + soc;
     }
     /** Fetches the ready-made graph into the cache file. False when there is none or the download fails (the phone then compiles as before). */
     private static boolean fetchPrebuilt(File f, File ctx) {
