@@ -213,6 +213,10 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
     // The VLC player draws through this view too (VlcPicture), so its videos get the same filters, smoothing and
     // enhancement with libVLC still decoding in hardware. It hands over the size, rate and play state itself.
 
+    /** Video frames put on the screen so far (the VLC player checks the picture really shows). */
+    @Volatile var framesShown = 0L
+        private set
+
     /** Told the surface to decode into, as soon as it exists (at once if it already does). */
     var onInput: ((Surface) -> Unit)? = null
         set(cb) { field = cb; input?.let { s -> cb?.invoke(s) } }
@@ -408,6 +412,8 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         if (hasFrame) {
             placeQuad(outW.toFloat(), outH.toFloat(), view)
             progOes?.draw(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oes, texM, frameW, frameH, filter)
+            if (EGL14.eglSwapBuffers(dpy, win)) framesShown++
+            return
         }
         EGL14.eglSwapBuffers(dpy, win)
     }
@@ -417,7 +423,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         if (!beginWindow()) return
         placeQuad(outW.toFloat(), outH.toFloat(), view)
         prog2d?.draw(GLES20.GL_TEXTURE_2D, tex, identity, w, h, filter)
-        EGL14.eglSwapBuffers(dpy, win)
+        if (EGL14.eglSwapBuffers(dpy, win)) framesShown++
     }
 
     /** The picture's rectangle in the box, as CSS would lay it out: object-fit, then the transform about the centre. */

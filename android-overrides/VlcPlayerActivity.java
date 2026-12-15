@@ -266,6 +266,9 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
                 applyPictureSettings();
                 // No surface from the renderer in time (its GL setup failed): VLC's own view instead.
                 main.postDelayed(() -> { if (useRenderer && inputSurface == null && session != null && !session.over) switchToOwnView(); }, 2500);
+                blackSecs = 0;
+                main.removeCallbacks(rendererWatch);
+                main.postDelayed(rendererWatch, 1000);
                 return;
             } catch (Throwable t) {
                 useRenderer = false;
@@ -275,6 +278,28 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
         videoLayout = new VLCVideoLayout(this);
         videoBox.addView(videoLayout, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
+
+    /**
+     * Playing with nothing reaching the screen for 3 s: this phone's libVLC will not decode into the renderer, so
+     * VLC's own view from now on (picked under Picture > Drawn by, where the renderer can be tried again).
+     */
+    private int blackSecs;
+    private final Runnable rendererWatch = new Runnable() {
+        @Override public void run() {
+            if (!useRenderer || picture == null || session == null || session.over) return;
+            if (picture.shown() > 0) return;                       // the picture is getting through
+            if (session.isPlaying() && !session.videoHidden) blackSecs++;
+            if (blackSecs >= 3) {
+                prefs.edit().putBoolean("vlcOwnView", true).apply();
+                switchToOwnView();
+                session.restartHere();                             // a fresh video output, made for the new view
+                onPicture();
+                Toast.makeText(VlcPlayerActivity.this, "Showing the picture with VLC's own view (Picture > Drawn by)", Toast.LENGTH_LONG).show();
+                return;
+            }
+            main.postDelayed(this, 1000);
+        }
+    };
 
     private void switchToOwnView() {
         if (!useRenderer) return;
