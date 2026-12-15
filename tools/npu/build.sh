@@ -58,6 +58,11 @@ pieces() {  # pieces <short name> <output file> <N>: cut, convert and compile in
     return 0
   fi
   for k in "${runs[@]}"; do convert "$k"; done
+  if [ -n "${SEPCTX:-}" ]; then   # one context per piece, compiled one after another: one compile holding every piece ran a runner out of memory
+    local ctx=""; for k in "${runs[@]}"; do compile "$k.v75" "$k"; ctx="$ctx$k.v75.bin,"; done
+    $P "$here/assemble.py" "${n}_renamed.onnx" "$D/$2" "${ctx%,}" $(for k in "${runs[@]}"; do printf '%s.onnx ' "$k"; done)
+    return 0
+  fi
   compile "$n.v75" "${runs[@]}"
   $P "$here/assemble.py" "${n}_renamed.onnx" "$D/$2" "$n.v75.bin" $(for k in "${runs[@]}"; do printf '%s.onnx ' "$k"; done)
 }
@@ -78,7 +83,7 @@ rofo() {  # rofo <short name> <weights url> <size> <output file> <app model file
   $P "$here/gelu_fuse.py" "$n.b.onnx" "$n.c.onnx"           # the converter takes Gelu, not the Erf form torch exports
   $P "$here/opset20.py" "$n.c.onnx" "$n.npu.onnx"
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
-  pieces "$n" "$4" 6
+  SEPCTX=1 pieces "$n" "$4" 6
 }
 HF=https://huggingface.co/Myman577/Splitter/resolve/main
 case "${1:-all}" in
