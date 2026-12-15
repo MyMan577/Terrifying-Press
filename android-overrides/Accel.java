@@ -42,8 +42,12 @@ final class Accel {
 
     /** Custom level: NPU sessions opened while this is set run the HTP at its top clock ("burst"; hotter). */
     static volatile boolean burst = false;
+    /** Custom level: which ready-made NPU build to load: "" = standard (16-bit float), "w8" = forced 8-bit (every layer: smaller and
+     *  faster, slightly worse), "hyb" = hybrid 8-bit (norms, softmax, attention and each piece's ends kept 16-bit float: between the two).
+     *  A model with no such build uses the standard one (the page is told). */
+    static volatile String quant = "";
 
-    static void clearCustom() { customThreads = 0; customSpin = false; customLean = false; fastMode = false; burst = false; }
+    static void clearCustom() { customThreads = 0; customSpin = false; customLean = false; fastMode = false; burst = false; quant = ""; }
 
     /** Demucs (316 MB) with the arena on peaks around 1-1.5 GB: only on phones with about 6 GB of RAM or more. */
     private static boolean roomy() { return totalRam >= 5_500_000_000L; }
@@ -284,19 +288,29 @@ final class Accel {
     private static String soc() {
         try { return android.os.Build.VERSION.SDK_INT >= 31 ? android.os.Build.SOC_MODEL : ""; } catch (Throwable e) { return ""; }
     }
-    private static String fromKey(File f) { return "prebuiltfrom:" + f.getName() + ":" + f.length(); }
-    private static String badKey(File f) { return "prebuiltbad:" + f.getName() + ":" + f.length(); }
+    private static String fromKey(File f) { return "prebuiltfrom:" + f.getName() + variantTag(f) + ":" + f.length(); }
+    private static String badKey(File f) { return "prebuiltbad:" + f.getName() + variantTag(f) + ":" + f.length(); }
+    /** The 8-bit build in use for this model ("" = standard): the asked one if this model and chip have it. */
+    static String variant(File f) { String q = quant; return q == null || q.isEmpty() || row(f, q) == null ? "" : q; }
+    private static String variantTag(File f) { String v = variant(f); return v.isEmpty() ? "" : "#" + v; }
+    /** Readable name of the asked build, for notes. */
+    static String quantName(String q) { return "w8".equals(q) ? "forced 8-bit" : "hyb".equals(q) ? "hybrid 8-bit" : "standard"; }
+    private static String[] row(File f, String q) {
+        if (f == null) return null;
+        String soc = soc(); if (soc == null) soc = "";
+        String name = f.getName() + (q.isEmpty() ? "" : "#" + q);
+        for (String[] p : PREBUILT)
+            if (p[0].equals(name) && Long.parseLong(p[1]) == f.length() && soc.toUpperCase(java.util.Locale.ROOT).startsWith(p[2])) return p;
+        return null;
+    }
     /** True when this model has a ready-made NPU graph for this phone's chip (whether or not it worked). */
     static boolean hasPrebuilt(File f) { return prebuilt(f) != null; }
     /** Forgets a failed ready-made graph (the model was deleted, so the next download tries it again). */
     static void forgetPrebuiltFailure(File f) { if (prefs != null && f != null) prefs.edit().remove(badKey(f)).apply(); }
     /** Download address of a ready-made NPU graph for this model on this phone, or null. */
     static String prebuilt(File f) {
-        if (f == null) return null;
-        String soc = soc(); if (soc == null) soc = "";
-        for (String[] p : PREBUILT)
-            if (p[0].equals(f.getName()) && Long.parseLong(p[1]) == f.length() && soc.toUpperCase(java.util.Locale.ROOT).startsWith(p[2])) return PREBUILT_BASE + p[3];
-        return null;
+        String[] p = row(f, variant(f));
+        return p == null ? null : PREBUILT_BASE + p[3];
     }
     /** Why this model has no ready-made NPU graph on this phone (shown in the compile note), or "" when it has one. */
     static String noPrebuiltWhy(File f) {
@@ -307,6 +321,9 @@ final class Accel {
     /** Downloads the ready-made graph if this model has one and it is not on the phone yet. Throws when the download fails. */
     static void ensurePrebuilt(File f) throws Exception {
         if (prebuilt(f) == null) return;
+        String q = quant;
+        if (q != null && !q.isEmpty() && variant(f).isEmpty())
+            stage("No " + quantName(q) + " NPU version of " + f.getName() + " yet; using the standard one");
         if (prefs != null && prefs.getString(badKey(f), null) != null) return;   // buildQnn explains it
         File ctx = qnnCache(f);
         if (ctx.exists() && ctx.lastModified() < f.lastModified()) ctx.delete();
@@ -353,7 +370,15 @@ final class Accel {
     }
 
     /** Compiled NPU graph saved next to the model, so only the first load pays the (long) compile. */
-    static File qnnCache(File f) { return new File(f.getParentFile(), f.getName() + ".qnn.onnx"); }
+    static File qnnCache(File f) { String v = variant(f); return new File(f.getParentFile(), f.getName() + (v.isEmpty() ? "" : "." + v) + ".qnn.onnx"); }
+    /** Deletes the saved NPU graphs of every build of this model (standard and 8-bit), and their failure marks. */
+    static void deleteQnnCaches(File f) {
+        if (f == null) return;
+        for (String v : new String[] {"", "w8", "hyb"}) {
+            new File(f.getParentFile(), f.getName() + (v.isEmpty() ? "" : "." + v) + ".qnn.onnx").delete();
+            if (prefs != null) prefs.edit().remove("prebuiltbad:" + f.getName() + (v.isEmpty() ? "" : "#" + v) + ":" + f.length()).apply();
+        }
+    }
 
     /**
      * Qualcomm NPU (HTP) in fp16. Ops the NPU cannot take stay on the CPU. Free batch dims are fixed to 1 (the NPU

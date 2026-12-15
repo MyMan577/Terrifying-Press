@@ -23,10 +23,22 @@ compile() {  # compile <context name> <graph> ... : all graphs in one HTP v75 co
   qnn-context-binary-generator --backend libQnnHtp.so --model libQnnModelDlc.so --dlc_path "${dl%,}" --binary_file "$out" --output_dir . --config_file "$out.be.json" --log_level error
   echo "$out: compiled in $(( $(date +%s) - s )) s"
 }
-convert() { $CONV -i "$1.onnx" -o "$1.dlc" --float_bitwidth 16 --preserve_io_datatype > "$1.conv.log" 2>&1 || { tail -20 "$1.conv.log"; exit 1; }; }
+# QUANT: unset = 16-bit float (the standard build); w8 = "Forced 8-bit": every layer gets 8-bit weights (per channel)
+# and 16-bit activations; hyb = "Hybrid 8-bit": the same, except the layers 8-bit hurts most stay 16-bit float (hybrid.py).
+# Activation ranges come from calib.py's clips. The output file gets .w8 / .hyb before .v75.qnn.onnx (Accel.PREBUILT variants).
+V=${QUANT:+.$QUANT}
+QFLAGS="--weights_bitwidth 8 --act_bitwidth 16 --bias_bitwidth 32 --use_per_channel_quantization"
+convert() {
+  if [ -z "${QUANT:-}" ]; then $CONV -i "$1.onnx" -o "$1.dlc" --float_bitwidth 16 --preserve_io_datatype > "$1.conv.log" 2>&1 || { tail -20 "$1.conv.log"; exit 1; }; return; fi
+  [ -s "$1.il.txt" ] || { echo "$1: no calibration input list (calib.py runs in the export step when QUANT is set)"; exit 1; }
+  $P "$here/add_bias.py" "$1.onnx" "qb_$1.onnx"          # the per-channel quantizer needs a bias on every convolution
+  local ov=""; [ "$QUANT" = hyb ] && { $P "$here/hybrid.py" "qb_$1.onnx" "$1.hyb.json"; ov="--quantization_overrides $1.hyb.json"; }
+  $CONV -i "qb_$1.onnx" -o "$1.f.dlc" --preserve_io_datatype $ov > "$1.conv.log" 2>&1 || { tail -20 "$1.conv.log"; exit 1; }
+  qairt-quantizer --input_dlc "$1.f.dlc" --output_dlc "$1.dlc" --input_list "$1.il.txt" $QFLAGS --preserve_io_datatype > "$1.quant.log" 2>&1 || { tail -20 "$1.quant.log"; exit 1; }
+}
 
 demucs() {  # demucs <short name> <url> <size> <output file>
-  if later; then pieces "$1" "$4" x; return; fi
+  KIND=demucs; if later; then pieces "$1" "$4" x; return; fi
   local n=$1; fetch "$n.onnx" "$2" "$3"
   $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
   $P "$here/fix6d.py" "$n.basic.onnx" "$n.a.onnx"
@@ -45,24 +57,27 @@ demucs() {  # demucs <short name> <url> <size> <output file>
 # its own; pack = put the pieces' contexts into the output file. Unset = everything here, all pieces in one context.
 later() { [ "${STAGE:-}" = piece ] || [ "${STAGE:-}" = pack ]; }
 pieces() {  # pieces <short name> <output file> <N>: cut, convert and compile into one context, pack
-  local n=$1 runs=() k f
-  later || $P "$here/split_runs.py" "$n.npu.onnx" "$n" "$3"
+  local n=$1 out=${2%.v75.qnn.onnx}$V.v75.qnn.onnx runs=() k f
+  if ! later; then
+    $P "$here/split_runs.py" "$n.npu.onnx" "$n" "$3"
+    [ -z "${QUANT:-}${CALIB:-}" ] || $P "$here/calib.py" "$KIND" "${n}_renamed.onnx" "${n}_plan.json" "$n" "${CLIPS:-4}"
+  fi
   case "${STAGE:-}" in
     prep) return 0 ;;
-    piece) k=${n}_r$PIECE; [ -f "$k.onnx" ] || { echo "$n has no piece $PIECE"; return 0; }; convert "$k"; compile "$k.v75" "$k"; return 0 ;;
+    piece) k=${n}_r$PIECE; [ -f "$k.onnx" ] || { echo "$n has no piece $PIECE"; return 0; }; convert "$k"; compile "$k$V.v75" "$k"; return 0 ;;
   esac
   for f in $(ls "${n}"_r[0-9]*.onnx | sort -V); do runs+=("${f%.onnx}"); done
   if [ "${STAGE:-}" = pack ]; then
-    local ctx=""; for k in "${runs[@]}"; do ctx="$ctx$k.v75.bin,"; done
-    $P "$here/assemble.py" "${n}_renamed.onnx" "$D/$2" "${ctx%,}" $(for k in "${runs[@]}"; do printf '%s.onnx ' "$k"; done)
+    local ctx=""; for k in "${runs[@]}"; do ctx="$ctx$k$V.v75.bin,"; done
+    $P "$here/assemble.py" "${n}_renamed.onnx" "$D/$out" "${ctx%,}" $(for k in "${runs[@]}"; do printf '%s.onnx ' "$k"; done)
     return 0
   fi
   for k in "${runs[@]}"; do convert "$k"; done
-  compile "$n.v75" "${runs[@]}"
-  $P "$here/assemble.py" "${n}_renamed.onnx" "$D/$2" "$n.v75.bin" $(for k in "${runs[@]}"; do printf '%s.onnx ' "$k"; done)
+  compile "$n$V.v75" "${runs[@]}"
+  $P "$here/assemble.py" "${n}_renamed.onnx" "$D/$out" "$n$V.v75.bin" $(for k in "${runs[@]}"; do printf '%s.onnx ' "$k"; done)
 }
 scnet() {  # scnet <short name> <url> <size> <output file>
-  if later; then pieces "$1" "$4" x; return; fi
+  KIND=scnet; if later; then pieces "$1" "$4" x; return; fi
   local n=$1; fetch "$n.onnx" "$2" "$3"
   $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
   $P "$here/unbatch.py" "$n.basic.onnx" "$n.npu.onnx"
@@ -70,7 +85,7 @@ scnet() {  # scnet <short name> <url> <size> <output file>
   pieces "$n" "$4" 1
 }
 rofo() {  # rofo <short name> <weights url> <size> <output file> <app model file>: BS-RoFormer SW, written for the NPU by rofo_export.py
-  if later; then pieces "$1" "$4" x; return; fi
+  KIND=rofo; if later; then pieces "$1" "$4" x; return; fi
   local n=$1; fetch "$n.safetensors" "$2" "$3"
   $P "$here/rofo_export.py" "$n.safetensors" 512 "$n.onnx" "$D/$5"
   $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
@@ -88,5 +103,5 @@ case "${1:-all}" in
   demucs6)     demucs hd6  $HF/htdemucs_6s.onnx 258159781 htdemucs_6s.v75.qnn.onnx ;;
   rofo6)       rofo   rf6  https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors 698840448 bsrofo_sw.v75.qnn.onnx bsrofo_sw.onnx ;;
   all)         for m in scnet scnet_l demucs4 demucs6 rofo6; do "$0" "$m"; done ;;
-  *)           echo "usage: $0 [scnet|scnet_l|demucs4|demucs6|all]"; exit 2 ;;
+  *)           echo "usage: [QUANT=w8|hyb] $0 [scnet|scnet_l|demucs4|demucs6|rofo6|all]"; exit 2 ;;
 esac

@@ -1,6 +1,7 @@
 # The same NPU models as npu-models.yml, built faster: every piece of a model is compiled on its own runner at the same time
 # (tools/npu/build.sh STAGE=prep / piece / pack), each into a QNN context of its own, then packed into one ONNX file
 # (assemble.py, one EPContext main context per piece, which ONNX Runtime 1.22 loads one by one). Publishes like npu-models.yml.
+# variants: fp16 = the standard build; w8 = Forced 8-bit; hyb = Hybrid 8-bit (build.sh QUANT), each its own file (.w8 / .hyb).
 name: NPU models (parallel)
 
 on:
@@ -9,6 +10,9 @@ on:
       models:
         description: 'Models to build (JSON list): scnet, scnet_l, demucs4, demucs6, rofo6'
         default: '["rofo6"]'
+      variants:
+        description: 'Builds of each model (JSON list): fp16, w8 (forced 8-bit), hyb (hybrid 8-bit)'
+        default: '["fp16"]'
       release:
         description: 'Pre-release to publish to (must match the entries in Accel.PREBUILT)'
         default: 'npu-prebuilt-6'
@@ -38,11 +42,17 @@ jobs:
           pip install -q numpy==1.26.4 onnx==1.16.1 onnxruntime==1.22.0 protobuf==3.20.3 pyyaml packaging
           if [ "${{ matrix.model }}" = rofo6 ]; then pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu && pip install -q safetensors==0.4.5; fi
       - name: Export and cut ${{ matrix.model }}
-        run: QNN_SDK_ROOT=/nonexistent STAGE=prep PYTHON=python WORK=$PWD/npu-work DIST=$PWD/dist tools/npu/build.sh ${{ matrix.model }}
+        run: |
+          case '${{ inputs.variants }}' in *w8*|*hyb*) export CALIB=1 ;; esac   # 8-bit builds need calibration inputs (calib.py)
+          QNN_SDK_ROOT=/nonexistent STAGE=prep PYTHON=python WORK=$PWD/npu-work DIST=$PWD/dist tools/npu/build.sh ${{ matrix.model }}
       - name: Sort the pieces for upload
         run: |
           mkdir -p up/base; mv npu-work/*_renamed.onnx up/base/; if ls dist/*.onnx >/dev/null 2>&1; then mv dist/*.onnx up/base/; fi
           for f in npu-work/*_r[0-9]*.onnx; do k=$(echo "$f" | sed 's/.*_r\([0-9]*\)\.onnx/\1/'); mkdir -p up/r$k; mv "$f" up/r$k/; done
+          for f in npu-work/*_r[0-9]*.il.txt; do   # each piece's calibration list and the raw inputs it names (absolute paths, same on every runner)
+            [ -f "$f" ] || continue; k=$(echo "$f" | sed 's/.*_r\([0-9]*\)\.il\.txt/\1/'); mv "$f" up/r$k/
+            for p in $(tr ' ' '\n' < "up/r$k/$(basename "$f")" | sed 's/^.*:=//' | sort -u); do r=${p#$PWD/npu-work/}; mkdir -p "up/r$k/$(dirname "$r")"; cp "$p" "up/r$k/$r"; done
+          done
           ls -R up
       - uses: actions/upload-artifact@v4
         with: { name: 'prep-${{ matrix.model }}-base', path: up/base, retention-days: 2 }
@@ -63,10 +73,11 @@ jobs:
       fail-fast: false
       matrix:
         model: ${{ fromJSON(inputs.models) }}
+        variant: ${{ fromJSON(inputs.variants) }}
         piece: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v4
-      - name: Piece ${{ matrix.piece }} of ${{ matrix.model }}
+      - name: Piece ${{ matrix.piece }} of ${{ matrix.model }} (${{ matrix.variant }})
         id: get
         continue-on-error: true   # models with fewer pieces: nothing to do
         uses: actions/download-artifact@v4
@@ -93,10 +104,10 @@ jobs:
           echo "LD_LIBRARY_PATH=$R/lib/x86_64-linux-clang:${pythonLocation}/lib" >> $GITHUB_ENV
       - name: Compile
         if: steps.get.outcome == 'success'
-        run: STAGE=piece PIECE=${{ matrix.piece }} PYTHON=python WORK=$PWD/npu-work DIST=$PWD/dist tools/npu/build.sh ${{ matrix.model }}
+        run: QUANT=${{ matrix.variant != 'fp16' && matrix.variant || '' }} STAGE=piece PIECE=${{ matrix.piece }} PYTHON=python WORK=$PWD/npu-work DIST=$PWD/dist tools/npu/build.sh ${{ matrix.model }}
       - uses: actions/upload-artifact@v4
         if: steps.get.outcome == 'success'
-        with: { name: 'ctx-${{ matrix.model }}-r${{ matrix.piece }}', path: 'npu-work/*.v75.bin', retention-days: 2 }
+        with: { name: 'ctx-${{ matrix.model }}-${{ matrix.variant }}-r${{ matrix.piece }}', path: 'npu-work/*.v75.bin', retention-days: 2 }
 
   pack:
     needs: piece
@@ -106,12 +117,13 @@ jobs:
       fail-fast: false
       matrix:
         model: ${{ fromJSON(inputs.models) }}
+        variant: ${{ fromJSON(inputs.variants) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { pattern: 'prep-${{ matrix.model }}-*', path: npu-work, merge-multiple: true }
       - uses: actions/download-artifact@v4
-        with: { pattern: 'ctx-${{ matrix.model }}-*', path: npu-work, merge-multiple: true }
+        with: { pattern: 'ctx-${{ matrix.model }}-${{ matrix.variant }}-*', path: npu-work, merge-multiple: true }
       - uses: actions/setup-python@v5
         with:
           python-version: '3.10'
@@ -127,14 +139,14 @@ jobs:
           R=$PWD/qairt/${QAIRT_VERSION}
           echo "QNN_SDK_ROOT=$R" >> $GITHUB_ENV
           echo "LD_LIBRARY_PATH=$R/lib/x86_64-linux-clang" >> $GITHUB_ENV
-      - name: Pack ${{ matrix.model }}
+      - name: Pack ${{ matrix.model }} (${{ matrix.variant }})
         run: |
           ls -la npu-work
-          mkdir -p dist; for f in npu-work/*.onnx; do case "$f" in *_renamed.onnx|*_r[0-9]*.onnx) ;; *) mv "$f" dist/ ;; esac; done
-          STAGE=pack PYTHON=python WORK=$PWD/npu-work DIST=$PWD/dist tools/npu/build.sh ${{ matrix.model }}
+          mkdir -p dist; if [ "${{ matrix.variant }}" = fp16 ]; then for f in npu-work/*.onnx; do case "$f" in *_renamed.onnx|*_r[0-9]*.onnx) ;; *) mv "$f" dist/ ;; esac; done; fi
+          QUANT=${{ matrix.variant != 'fp16' && matrix.variant || '' }} STAGE=pack PYTHON=python WORK=$PWD/npu-work DIST=$PWD/dist tools/npu/build.sh ${{ matrix.model }}
           ls -la dist
       - uses: actions/upload-artifact@v4
-        with: { name: 'npu-${{ matrix.model }}', path: dist/*.onnx, retention-days: 3 }
+        with: { name: 'npu-${{ matrix.model }}-${{ matrix.variant }}', path: dist/*.onnx, retention-days: 3 }
 
   publish:
     needs: pack

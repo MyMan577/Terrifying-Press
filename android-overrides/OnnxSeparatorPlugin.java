@@ -86,7 +86,7 @@ public class OnnxSeparatorPlugin extends Plugin {
             unloadById(id);
             if (id.startsWith("llm_")) { llm.cancel(); llm.close(); }
             if (id.startsWith("lm_")) { lite.close(); }
-            Accel.qnnCache(modelFile(id)).delete();
+            Accel.deleteQnnCaches(modelFile(id));
             Accel.forgetSlow(modelFile(id));
             Accel.forgetPrebuiltFailure(modelFile(id));
             modelFile(id).delete();
@@ -595,6 +595,8 @@ public class OnnxSeparatorPlugin extends Plugin {
         // Custom level speed-ups: less = less overlap between pieces (RoFormer, SCNet, Demucs), burst = NPU at its top clock,
         // pipe = the next piece is prepared on the CPU while the NPU runs (RoFormer)
         final boolean less = call.getBoolean("less", false), burst = call.getBoolean("burst", false), pipe = call.getBoolean("pipe", false);
+        // NPU build: "" standard 16-bit float, "w8" forced 8-bit, "hyb" hybrid 8-bit (Accel.quant)
+        final String quantJ = call.getString("quant", ""), quant = "w8".equals(quantJ) || "hyb".equals(quantJ) ? quantJ : "";
         final double duty = call.getDouble("duty", 0.0);   // optional fixed extra rest (0.2 = sleep 20% of each chunk's time); thermal easing is always on
         if (kind == null || input == null || stemsJ == null) { call.reject("kind, input and stems are required"); return; }
         new Thread(() -> {
@@ -603,6 +605,7 @@ public class OnnxSeparatorPlugin extends Plugin {
             try { Process.setThreadPriority(5); } catch (Throwable ignored) { }
             Accel.setCustom(cThreads, cSpin, cLean, fast);   // before any session opens; cleared in the finally below
             Accel.burst = burst;
+            Accel.quant = quant;
             Accel.setIgnoreVerdicts(retry);
             final Throttle th = new Throttle(getContext(), duty, fast);
             final List<Accel.Sess> open = new ArrayList<>();

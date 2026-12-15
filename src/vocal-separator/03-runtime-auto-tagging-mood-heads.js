@@ -110,7 +110,7 @@
     // fast: no optimization level picked, so run flat out (spinning pool, big-model memory arena, less Demucs overlap, rest only at critical heat).
     const base = { tune: !!opts.tune, retry: !!opts.retry, fast: !opts.lv, input: saved.path, stems: W, nnapi: useNn, duty: opts.lv ? (opts.lv.custom ? opts.lv.duty : ({ Light: 0, Medium: 0.2, Max: 0.5 }[opts.lv.name] || 0)) : 0,
       threads: opts.lv && opts.lv.custom ? opts.lv.threads : 0, spin: !!(opts.lv && opts.lv.custom && opts.lv.spin), lean: !!(opts.lv && opts.lv.custom && opts.lv.lean),
-      less: !!(opts.lv && opts.lv.custom && opts.lv.less), burst: !!(opts.lv && opts.lv.custom && opts.lv.burst), pipe: !!(opts.lv && opts.lv.custom && opts.lv.pipe) };
+      less: !!(opts.lv && opts.lv.custom && opts.lv.less), burst: !!(opts.lv && opts.lv.custom && opts.lv.burst), pipe: !!(opts.lv && opts.lv.custom && opts.lv.pipe), quant: (opts.lv && opts.lv.custom && opts.lv.quant) || '' };
     let out;
     try {
       status('Loading models…');
