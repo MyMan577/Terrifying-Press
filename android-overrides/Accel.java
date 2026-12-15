@@ -296,6 +296,12 @@ final class Accel {
         {"dft_drums.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_drums.v75.qnn.onnx"},
         {"dft_bass.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_bass.v75.qnn.onnx"},
         {"dft_other.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_other.v75.qnn.onnx"},
+        // DrumSep v2 (its LSTMs and the attention after them on the CPU), UVR VR (window 2 x 673 x 512, LSTMs on the CPU)
+        {"drumsep2.onnx", "168050967", "SM8650", "npu-prebuilt-6/drumsep_v2.v75.qnn.onnx"},
+        {"vr_deecho.onnx", "126805755", "SM8650", "npu-prebuilt-6/uvr_deecho_normal.v75.qnn.onnx"},
+        {"vr_deecho_a.onnx", "126805755", "SM8650", "npu-prebuilt-6/uvr_deecho_aggressive.v75.qnn.onnx"},
+        {"vr_dereverb.onnx", "223250504", "SM8650", "npu-prebuilt-6/uvr_deecho_dereverb.v75.qnn.onnx"},
+        {"vr_bve.onnx", "223250504", "SM8650", "npu-prebuilt-6/uvr_bve.v75.qnn.onnx"},
     };
     private static String soc() {
         try { return android.os.Build.VERSION.SDK_INT >= 31 ? android.os.Build.SOC_MODEL : ""; } catch (Throwable e) { return ""; }
