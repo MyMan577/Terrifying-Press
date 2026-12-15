@@ -213,18 +213,37 @@ public final class VlcSession {
         for (String f : extraSubs) mp.addSlave(IMedia.Slave.Type.Subtitle, Uri.fromFile(new File(f)), true);
         applyEq();
         ended = false;
-        mp.play();
+        if (isLocalVideo() && !videoHidden && !mp.getVLCVout().areViewsAttached()) {
+            // Nothing to draw the picture in yet (the player screen hands its surface over a moment later). Started
+            // now, libVLC opens the video with no window and the picture stays black, so wait for attachSurface /
+            // attachViews; if none comes, play anyway (the sound at least).
+            pendingPlay = true;
+            main.removeCallbacks(playPending);
+            main.postDelayed(playPending, 2500);
+        } else {
+            mp.play();
+        }
         if (rate != 1f) mp.setRate(rate);
         updateMediaSession();
         if (newPlayer) emit(CHANGED_PLAYER);
         return true;
     }
 
+    /** Started before the picture had a surface: plays once one is attached (see startMedia). */
+    private boolean pendingPlay;
+    private final Runnable playPending = () -> {
+        if (!pendingPlay) return;
+        pendingPlay = false;
+        if (mp != null && !over) mp.play();
+    };
+    private void playIfPending() { if (pendingPlay) { main.removeCallbacks(playPending); playPending.run(); } }
+
     void restartHere() { if (mp != null) startMedia(time()); }
 
     void attachViews(VLCVideoLayout layout) {
         if (mp == null || castTo != null || !isVideo) return;
         if (!mp.getVLCVout().areViewsAttached()) mp.attachViews(layout, null, true, false);
+        playIfPending();
     }
     void detachViews() { if (mp != null) detachAll(mp); }
 
@@ -257,11 +276,12 @@ public final class VlcSession {
         if (subs != null) vo.setSubtitlesView(subs);
         if (w > 0 && h > 0) vo.setWindowSize(w, h);
         vo.attachViews();
+        playIfPending();
     }
     void setWindowSize(int w, int h) { if (mp != null && w > 0 && h > 0) mp.getVLCVout().setWindowSize(w, h); }
 
     void play() { if (mp == null || over) return; if (ended) { startMedia(0); return; } requestFocus(); mp.play(); }
-    void pause() { if (mp != null && mp.isPlaying()) mp.pause(); }
+    void pause() { if (pendingPlay) { pendingPlay = false; main.removeCallbacks(playPending); } if (mp != null && mp.isPlaying()) mp.pause(); }
     void toggle() { if (isPlaying()) pause(); else play(); }
     void seekTo(long ms) { seekTo(ms, false); }
     /** [fast]: jump to the nearest key frame (instant, for the seek bar) instead of decoding up to the exact time. */
@@ -336,6 +356,8 @@ public final class VlcSession {
         VlcPlaybackService.stop(app);
         main.removeCallbacks(abWatch);
         main.removeCallbacks(sleepTick);
+        main.removeCallbacks(playPending);
+        pendingPlay = false;
         reportState(uri, Math.max(0, pos), length, finished, error, stateJson());
         emit(CHANGED_OVER);
     }
