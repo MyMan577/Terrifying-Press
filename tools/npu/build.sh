@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the ready-made Snapdragon NPU (HTP v75, Snapdragon 8 Gen 3) versions of Demucs and SCNet that the app downloads
+# Builds the ready-made Snapdragon NPU (HTP v75, Snapdragon 8 Gen 3) versions of Demucs, SCNet and BS-RoFormer SW that the app downloads
 # (Accel.PREBUILT). Needs QNN_SDK_ROOT = Qualcomm QAIRT 2.33.0 (the QNN runtime the app's ONNX Runtime 1.22 ships), Python 3.10
 # with numpy 1.26, onnx 1.16, onnxruntime 1.22, and the SDK's converter dependencies. Output: dist/*.v75.qnn.onnx
 #
@@ -54,12 +54,23 @@ scnet() {  # scnet <short name> <url> <size> <output file>
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
   pieces "$n" "$4" 1
 }
+rofo() {  # rofo <short name> <weights url> <size> <output file> <app model file>: BS-RoFormer SW, written for the NPU by rofo_export.py
+  local n=$1; fetch "$n.safetensors" "$2" "$3"
+  $P "$here/rofo_export.py" "$n.safetensors" 512 "$n.onnx" "$D/$5"
+  $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
+  $P "$here/opset20.py" "$n.basic.onnx" "$n.b.onnx"
+  $P "$here/gelu_fuse.py" "$n.b.onnx" "$n.c.onnx"           # the converter takes Gelu, not the Erf form torch exports
+  $P "$here/opset20.py" "$n.c.onnx" "$n.npu.onnx"
+  $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
+  pieces "$n" "$4" 6
+}
 HF=https://huggingface.co/Myman577/Splitter/resolve/main
 case "${1:-all}" in
   scnet)       scnet  scs  https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx 12900277 scnet.v75.qnn.onnx ;;
   scnet_l)     scnet  scl  https://huggingface.co/audiojs/scnet-large/resolve/95f22d9e68f6cab78aef358f1a0de248d4edf805/scnet-large.int8.onnx 45082486 scnet-large.v75.qnn.onnx ;;
   demucs4)     demucs hd4  $HF/htdemucs.onnx 316446953 htdemucs.v75.qnn.onnx ;;
   demucs6)     demucs hd6  $HF/htdemucs_6s.onnx 258159781 htdemucs_6s.v75.qnn.onnx ;;
-  all)         for m in scnet scnet_l demucs4 demucs6; do "$0" "$m"; done ;;
+  rofo6)       rofo   rf6  https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors 698840448 bsrofo_sw.v75.qnn.onnx bsrofo_sw.onnx ;;
+  all)         for m in scnet scnet_l demucs4 demucs6 rofo6; do "$0" "$m"; done ;;
   *)           echo "usage: $0 [scnet|scnet_l|demucs4|demucs6|all]"; exit 2 ;;
 esac

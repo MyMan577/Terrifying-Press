@@ -650,6 +650,7 @@
       mdx4_b:     { g: 1, n: 'MDX-Net B, 4 stems', sz: '110 MB', pro: 'quick, 4 separate small models', con: '2021 quality, more bleed', use: 'Older. Demucs is cleaner.' },
       mdx4_a:     { g: 1, n: 'MDX-Net A, 4 stems', sz: '119 MB', pro: 'longer context than B, a bit smoother', con: '2021 quality, slower than B', use: 'Older. Use Demucs.' },
       spleeter5:  { g: 2, n: 'Spleeter 5 stems', sz: '~100 MB', rec: 'quick piano', pro: 'separate piano, much quicker than Demucs', con: 'more bleed, no guitar, new and untested', use: 'Quick piano stem. App only.' },
+      rofo6:      { g: 2, n: 'BS-RoFormer SW', sz: '350 MB', pro: 'cleanest 6 stems here, much better piano and guitar than Demucs, runs on the Snapdragon NPU', con: 'big download, new (first NPU run on your phone)', use: 'Try it first for piano, guitar or a clean full split.' },
       demucs6:    { g: 2, n: 'Demucs 6 stems', sz: '316 MB', rec: 'piano and guitar', pro: 'piano and guitar, cleaner than Spleeter', con: 'those two stems are weaker, big download', use: 'Pick it only when you need piano or guitar.' },
       hyb4_fast:  { g: 3, n: 'Voc FT + MDX-Net B', sz: '148 MB', pro: 'clean vocals plus quick stems', con: 'drums and bass are 2021 quality', use: 'For 4 stems, Demucs is cleaner.' },
       hyb4:       { g: 3, n: 'Kim Vocal 2 + Demucs', sz: '380 MB', pro: 'best vocals and best bass together', con: 'slowest, biggest', use: 'When quality matters more than time.' },
@@ -757,7 +758,7 @@
           return pd.length ? pd : [[-10, -9]];
         };
         status('Decoding audio…');
-        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
+        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
         const mask = null, nmask = null, wantJ = agree.checked && !want.includes('Vocals') ? want.concat('Vocals') : want;
         const res = await run(id, pcm, pcm ? wantJ : want, { judge: agree.checked && !pcm ? (u => { judgedNative = true; return judge(u); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
         pcm = null;

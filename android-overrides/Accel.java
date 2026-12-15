@@ -297,7 +297,7 @@ final class Accel {
     }
     /** Why this model has no ready-made NPU graph on this phone (shown in the compile note), or "" when it has one. */
     static String noPrebuiltWhy(File f) {
-        if (f == null || prebuilt(f) != null || !(f.getName().startsWith("demucs") || f.getName().startsWith("scnet"))) return "";
+        if (f == null || prebuilt(f) != null || !(f.getName().startsWith("demucs") || f.getName().startsWith("scnet") || f.getName().startsWith("rofo"))) return "";
         String soc = soc(); if (soc == null || soc.isEmpty()) soc = "unknown chip";
         return "no ready-made NPU version for " + f.getName() + " (" + f.length() + " bytes) on " + soc;
     }

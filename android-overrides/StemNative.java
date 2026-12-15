@@ -546,4 +546,123 @@ final class StemNative {
             for (OutputStream o : os) if (o != null) { try { o.close(); } catch (Exception ignored) { } }
         }
     }
+
+    // ---------- BS-RoFormer SW (6 stems; complex masks out; STFT/iSTFT and the mask multiply here) ----------
+    // Music-Source-Separation-Training's BSRoformer as tools/npu/rofo_export.py rewrote it for the NPU. Per segment: STFT n 2048,
+    // hop 512, Hann window, centered (reflect), no scaling; in [1, T, 4100] (frame, then freq * 2 stereo * 2 re/im), out
+    // [1, 6, T, 4100] complex masks (bass, drums, other, vocals, guitar, piano). 5.9 s segments (512 frames; the 13 s the model
+    // was trained on needs a 1.3 GB attention table) every half segment, linear fades over a tenth, reflected borders, DC bin zeroed.
+    // rows[o] = source indices summed into output o.
+    static final int RF_T = 512, RF_N = 2048, RF_H = 512, RF_F = 1025, RF_C = 4100;
+
+    static void rofo(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int[][] rows, File[] files,
+                     SpleeterNative.Progress prog) throws Exception {
+        final int T = RF_T, n = RF_N, hop = RF_H, F = RF_F, C = RF_C, half = n >> 1;
+        final int L = (T - 1) * hop;
+        final int N0 = au.len, no = files.length, step = L / 2, border = L - step;
+        final float[][] pcm = au.ch;
+        final boolean wide = N0 > 2 * border;
+        final int off = wide ? border : 0, M = wide ? N0 + 2 * border : N0;
+        int nSeg = 0;
+        for (int s = 0; ; s += step) { nSeg++; if (s + L >= M) break; }
+        final int fade = L / 10, OL = (T - 1) * hop + n;
+        final float[] win = new float[n];
+        for (int i = 0; i < n; i++) win[i] = (float) (0.5 - 0.5 * Math.cos(2 * Math.PI * i / n));   // torch.hann_window (periodic)
+        final float[] envl = new float[OL];
+        for (int t = 0; t < T; t++) for (int i = 0; i < n; i++) envl[t * hop + i] += win[i] * win[i];
+        final float[][] seg = new float[2][L];
+        final float[] X = new float[T * C];
+        final int W = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+        final float[][] wre = new float[W][n], wim = new float[W][n], wola = new float[W][OL], wZr = new float[W][T * F], wZi = new float[W][T * F];
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(W);
+        final float[][][] acc = new float[no][2][L];
+        final float[] wsum = new float[L];
+        final FloatBuffer inBuf = Accel.directFloats(X.length);
+        final long[] dims = {1, T, C};
+        final ByteBuffer bb = ByteBuffer.allocate(L * 4).order(ByteOrder.LITTLE_ENDIAN);
+        final OutputStream[] os = new OutputStream[no];
+        try {
+            for (int o = 0; o < no; o++) { os[o] = new BufferedOutputStream(new FileOutputStream(files[o]), 1 << 16); SpleeterNative.wavHeader(os[o], N0); }
+            for (int k = 0; k < nSeg; k++) {
+                final int start = k * step, len = Math.min(L, M - start);
+                final boolean refl = len > L / 2, last = k == nSeg - 1;
+                par(pool, 2, (c, wk) -> {
+                    final float[] re = wre[wk], im = wim[wk];
+                    final float[] sg = seg[c], src = pcm[c];
+                    Arrays.fill(sg, 0f);
+                    for (int i = 0; i < L; i++) {
+                        int q = i < len ? i : refl ? reflect(i, len) : -1;
+                        if (q < 0) continue;
+                        int xi = start + q, j = wide ? reflect(xi - border, N0) : xi;
+                        sg[i] = src[j];
+                    }
+                    for (int t = 0; t < T; t++) {
+                        int pos = t * hop - half;
+                        for (int i = 0; i < n; i++) { re[i] = sg[reflect(pos + i, L)] * win[i]; im[i] = 0f; }
+                        SpleeterNative.fft(re, im, false);
+                        for (int f = 0, b = t * C + c * 2; f < F; f++, b += 4) { X[b] = re[f]; X[b + 1] = im[f]; }
+                    }
+                });
+                Accel.fill(inBuf, X);
+                try (OrtSession.Result res = Accel.run(env, ss, inBuf, dims)) {
+                    final FloatBuffer Y = ((OnnxTensor) res.get(0)).getFloatBuffer();
+                    final boolean firstSeg = k == 0;
+                    par(pool, no * 2, (oc, wk) -> {
+                        final int o = oc >> 1, c = oc & 1;
+                        final float[] re = wre[wk], im = wim[wk], ola = wola[wk], Zr = wZr[wk], Zi = wZi[wk];
+                        Arrays.fill(ola, 0f);
+                        Arrays.fill(Zr, 0f); Arrays.fill(Zi, 0f);
+                        for (int s : rows[o]) {   // spectrogram x complex mask, summed over the stems of this output
+                            final int base = s * T * C;
+                            for (int t = 0; t < T; t++) for (int f = 1; f < F; f++) {   // f = 0: DC bin zeroed
+                                int b = t * C + (f * 2 + c) * 2;
+                                float xr = X[b], xi = X[b + 1], mr = Y.get(base + b), mi = Y.get(base + b + 1);
+                                Zr[t * F + f] += xr * mr - xi * mi; Zi[t * F + f] += xr * mi + xi * mr;
+                            }
+                        }
+                        for (int t = 0; t < T; t++) {
+                            Arrays.fill(re, 0f); Arrays.fill(im, 0f);
+                            System.arraycopy(Zr, t * F, re, 0, F); System.arraycopy(Zi, t * F, im, 0, F);
+                            for (int f = 1; f < half; f++) { re[n - f] = re[f]; im[n - f] = -im[f]; }
+                            im[0] = 0f; im[half] = 0f;
+                            SpleeterNative.fft(re, im, true);
+                            for (int i = 0, p = t * hop; i < n; i++) ola[p + i] += re[i] / n * win[i];
+                        }
+                        final float[] a = acc[o][c];
+                        for (int i = 0; i < len; i++) {
+                            float w = 1f;
+                            if (!firstSeg && i < fade) w = i / (float) (fade - 1);
+                            if (!last && i >= L - fade) w = Math.min(w, (L - 1 - i) / (float) (fade - 1));
+                            float e = envl[half + i];
+                            a[i] += (e > 1e-8f ? ola[half + i] / e : 0f) * w;
+                        }
+                    });
+                }
+                for (int i = 0; i < len; i++) {
+                    float w = 1f;
+                    if (k > 0 && i < fade) w = i / (float) (fade - 1);
+                    if (!last && i >= L - fade) w = Math.min(w, (L - 1 - i) / (float) (fade - 1));
+                    wsum[i] += w;
+                }
+                final int done = last ? len : step;   // samples [start, start + done) get no more segments
+                for (int o = 0; o < no; o++) {
+                    bb.clear();
+                    for (int i = 0; i < done; i++) {
+                        int oi = start + i - off;
+                        if (oi < 0 || oi >= N0) continue;
+                        float wt = wsum[i] > 0 ? wsum[i] : 1f;
+                        SpleeterNative.putSample(bb, acc[o][0][i] / wt);
+                        SpleeterNative.putSample(bb, acc[o][1][i] / wt);
+                    }
+                    os[o].write(bb.array(), 0, bb.position());
+                    if (!last) for (int c = 0; c < 2; c++) { System.arraycopy(acc[o][c], step, acc[o][c], 0, L - step); Arrays.fill(acc[o][c], L - step, L, 0f); }
+                }
+                if (!last) { System.arraycopy(wsum, step, wsum, 0, L - step); Arrays.fill(wsum, L - step, L, 0f); }
+                if (prog != null) prog.onProgress((k + 1) / (double) nSeg);
+            }
+        } finally {
+            pool.shutdownNow();
+            for (OutputStream o : os) if (o != null) { try { o.close(); } catch (Exception ignored) { } }
+        }
+    }
 }
