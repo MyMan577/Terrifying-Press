@@ -571,7 +571,8 @@ final class StemNative {
     // hop 512, Hann window, centered (reflect), no scaling; in [1, T, 4100] (frame, then freq * 2 stereo * 2 re/im), out
     // [1, 6, T, 4100] complex masks (bass, drums, other, vocals, guitar, piano). 5.9 s segments (512 frames; the 13 s the model
     // was trained on needs a 1.3 GB attention table) every half segment, linear fades over a tenth, reflected borders, DC bin zeroed.
-    // rows[o] = source indices summed into output o.
+    // rows[o] = masks summed into output o: r adds mask r, ~r subtracts it, MIX adds the spectrogram itself (mask 1), so a 1-stem
+    // model's Instrumental is {MIX, ~0}. The same code runs the 1-stem RoFormers (BS karaoke, hop 512; Mel-Band, hop 441: 5.1 s segments).
     static final int RF_T = 512, RF_N = 2048, RF_H = 512, RF_F = 1025, RF_C = 4100;
 
     /** Radix-2 FFT of any power-of-two size (SpleeterNative.fft is fixed at 4096). Inverse is unscaled. */
@@ -609,7 +610,12 @@ final class StemNative {
      *  pipe: the next piece's spectrogram is made on the CPU while the NPU runs this one. */
     static void rofo(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int[][] rows, File[] files,
                      SpleeterNative.Progress prog, boolean less, boolean pipe) throws Exception {
-        final int T = RF_T, n = RF_N, hop = RF_H, F = RF_F, C = RF_C, half = n >> 1;
+        rofo(env, ss, au, rows, files, prog, less, pipe, RF_H);
+    }
+
+    static void rofo(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int[][] rows, File[] files,
+                     SpleeterNative.Progress prog, boolean less, boolean pipe, int hop) throws Exception {
+        final int T = RF_T, n = RF_N, F = RF_F, C = RF_C, half = n >> 1;
         final int L = (T - 1) * hop;
         final int N0 = au.len, no = files.length, step = less ? L * 9 / 10 : L / 2, border = L - step;
         final float[][] pcm = au.ch;
@@ -680,10 +686,15 @@ final class StemNative {
                         Arrays.fill(ola, 0f);
                         Arrays.fill(Zr, 0f); Arrays.fill(Zi, 0f);
                         for (int s : rows[o]) {   // spectrogram x complex mask, summed over the stems of this output
-                            final int base = s * T * C;
+                            if (s == MIX) {       // the spectrogram itself
+                                for (int t = 0; t < T; t++) for (int f = 1; f < F; f++) { int b = t * C + (f * 2 + c) * 2; Zr[t * F + f] += X[b]; Zi[t * F + f] += X[b + 1]; }
+                                continue;
+                            }
+                            final float sg = s < 0 ? -1f : 1f;
+                            final int base = (s < 0 ? ~s : s) * T * C;
                             for (int t = 0; t < T; t++) for (int f = 1; f < F; f++) {   // f = 0: DC bin zeroed
                                 int b = t * C + (f * 2 + c) * 2;
-                                float xr = X[b], xi = X[b + 1], mr = Y.get(base + b), mi = Y.get(base + b + 1);
+                                float xr = X[b], xi = X[b + 1], mr = sg * Y.get(base + b), mi = sg * Y.get(base + b + 1);
                                 Zr[t * F + f] += xr * mr - xi * mi; Zi[t * F + f] += xr * mi + xi * mr;
                             }
                         }

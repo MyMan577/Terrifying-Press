@@ -1,18 +1,54 @@
-# Exports BS-RoFormer SW (6 stems: bass, drums, other, vocals, guitar, piano) for the app, rewritten for the Snapdragon NPU.
-# The network is written here from scratch (Music-Source-Separation-Training's BSRoformer, same weights): what the NPU needs -
+# Exports a RoFormer separator for the app: BS-RoFormer SW (6 stems, also rewritten for the Snapdragon NPU), and the 1-stem
+# BS-RoFormer karaoke and Mel-Band RoFormer models (vocals, dereverb), which the app runs on the CPU.
+# The network is written here from scratch (Music-Source-Separation-Training's BSRoformer / MelBandRoformer, same weights): what the NPU needs -
 #   * no value is squared before it is scaled down: RMSNorm's sum of squares overflows fp16 (max 65504) on raw spectrogram
 #     values of a few hundred, which is what made Demucs' stems silent (see fp16_fix.py); every norm divides by the largest |x| first;
 #   * rotary position embedding as fixed cos/sin tables, its pair swap folded into the q/k weights;
 #   * bands of one width run as one batched MatMul; every tensor has rank <= 4; no STFT inside (Java does it);
 #   * norm gains and the attention scale folded into the next weights; attention heads merged without a transpose.
-# In:  X [1, T, 4100]  spectrogram, last axis ((freq * 2 + stereo) * 2 + re/im)   Out: [1, 6, T, 4100] complex masks, same layout.
-# Usage: rofo_export.py <weights.safetensors> <T> <out npu fp32.onnx> <out app.onnx (fp16 weights, fp32 maths)>
+# Mel-Band RoFormer: its bands overlap (a mel filter bank decides which bins each band reads), so the inputs are picked with one
+# Gather per band width and the masks of overlapping bands are averaged inside the graph (a Gather per overlap layer): the app sees
+# the same input and output as for BS-RoFormer. Each of its transformers ends in an RMSNorm, and it has no final norm.
+# In:  X [1, T, 4100]  spectrogram, last axis ((freq * 2 + stereo) * 2 + re/im)   Out: [1, S, T, 4100] complex masks, same layout.
+# Usage: rofo_export.py <weights .safetensors or .ckpt> <T> <out npu fp32.onnx> <out app.onnx (fp16 weights, fp32 maths)> [model]
+#   model: sw (default), kara (anvuew BS-RoFormer karaoke), melvoc (Kim Mel-Band RoFormer vocals), melderev (anvuew dereverb)
 import sys, math, torch, torch.nn as nn, numpy as np, onnx
 from onnx import helper, numpy_helper, TensorProto
-from safetensors.torch import load_file
 
-CFG = dict(dim=256, depth=12, heads=8, dim_head=64, num_stems=6,
-           freqs_per_bands=(2,) * 24 + (4,) * 12 + (12,) * 8 + (24,) * 8 + (48,) * 8 + (128, 129))   # BS-Rofo-SW-Fixed.yaml
+SW = (2,) * 24 + (4,) * 12 + (12,) * 8 + (24,) * 8 + (48,) * 8 + (128, 129)
+CFGS = {
+    'sw':       dict(dim=256, depth=12, heads=8, dim_head=64, num_stems=6, freqs_per_bands=SW),   # BS-Rofo-SW-Fixed.yaml
+    'kara':     dict(dim=256, depth=12, heads=8, dim_head=64, num_stems=1, freqs_per_bands=SW),   # karaoke_bs_roformer_anvuew.yaml
+    'melvoc':   dict(dim=384, depth=6, heads=8, dim_head=64, num_stems=1, mel_bands=60),          # config_vocals_mel_band_roformer_kj.yaml
+    'melderev': dict(dim=384, depth=6, heads=8, dim_head=64, num_stems=1, mel_bands=60),          # dereverb_mel_band_roformer_anvuew.yaml
+}
+CFG = CFGS['sw']
+
+
+def mel_bands(n_bands, sr=44100, n_fft=2048):
+    """Which STFT bins each band reads: librosa.filters.mel(sr, n_fft, n_mels) > 0 (Slaney scale and norm), with the first and the
+    last bin forced in, as MelBandRoformer does. Returns a list of bin lists."""
+    def hz_to_mel(f):
+        f = np.asanyarray(f, dtype=np.float64); fsp = 200.0 / 3; mels = f / fsp
+        min_log_hz = 1000.0; min_log_mel = min_log_hz / fsp; logstep = np.log(6.4) / 27.0
+        return np.where(f >= min_log_hz, min_log_mel + np.log(np.maximum(f, 1e-10) / min_log_hz) / logstep, mels)
+    def mel_to_hz(m):
+        m = np.asanyarray(m, dtype=np.float64); fsp = 200.0 / 3; freqs = fsp * m
+        min_log_hz = 1000.0; min_log_mel = min_log_hz / fsp; logstep = np.log(6.4) / 27.0
+        return np.where(m >= min_log_mel, min_log_hz * np.exp(logstep * (m - min_log_mel)), freqs)
+    nb = 1 + n_fft // 2
+    fftfreqs = np.fft.rfftfreq(n=n_fft, d=1.0 / sr)
+    mel_f = mel_to_hz(np.linspace(hz_to_mel(0.0), hz_to_mel(sr / 2.0), n_bands + 2))
+    fdiff = np.diff(mel_f); ramps = np.subtract.outer(mel_f, fftfreqs)
+    w = np.zeros((n_bands, nb), dtype=np.float32)
+    for i in range(n_bands):
+        w[i] = np.maximum(0, np.minimum(-ramps[i] / fdiff[i], ramps[i + 2] / fdiff[i + 1]))
+    w *= (2.0 / (mel_f[2:n_bands + 2] - mel_f[:n_bands]))[:, None]
+    w[0, 0] = 1.0; w[-1, -1] = 1.0
+    m = w > 0
+    assert m.any(0).all(), 'every bin must be in a band'
+    return [list(np.nonzero(m[b])[0]) for b in range(n_bands)]
+
 
 def groups(fpb):
     """consecutive bands of the same width: (first band, count, width in inputs = f * 2 stereo * 2 complex)"""
@@ -31,15 +67,27 @@ def safe_norm(x, g):
 
 
 class Rofo(nn.Module):
-    def __init__(self, T, W):
+    def __init__(self, T, W, c=None):
         super().__init__()
-        c = CFG
+        c = c or CFG
         self.T, self.depth, self.H, self.dh, self.dim = T, c['depth'], c['heads'], c['dim_head'], c['dim']
-        self.fpb = c['freqs_per_bands']; self.nb = len(self.fpb); self.G = groups(self.fpb); self.S = c['num_stems']
-        assert sum(self.fpb) == 1025
+        self.S = c['num_stems']
+        self.mel = 'mel_bands' in c
+        if self.mel:
+            self.bins = mel_bands(c['mel_bands'])
+            self.fpb = tuple(len(b) for b in self.bins)
+        else:
+            self.fpb = c['freqs_per_bands']; assert sum(self.fpb) == 1025
+            self.bins, f0 = [], 0
+            for w in self.fpb: self.bins.append(list(range(f0, f0 + w))); f0 += w
+        self.nb = len(self.fpb); self.G = groups(self.fpb)
         P = lambda t: nn.Parameter(t.float().contiguous(), requires_grad=False)
         sd = math.sqrt(self.dim)
-        # band split: per group gamma [nb, din], W [nb, din, 256], b [nb, 1, 256]
+        # inputs each band reads, in MelBandRoformer's order: bin, stereo, re/im
+        cols = [[(f * 2 + ch) * 2 + ri for f in bb for ch in (0, 1) for ri in (0, 1)] for bb in self.bins]
+        if self.mel:   # one Gather per group of same-width bands: index [n, din]
+            self.gidx = [torch.tensor([cols[b] for b in range(b0, b0 + n)], dtype=torch.long) for (b0, n, din) in self.G]
+        # band split: per group gamma [nb, din], W [nb, din, dim], b [nb, 1, dim]
         self.bs_g, self.bs_w, self.bs_b = nn.ParameterList(), nn.ParameterList(), nn.ParameterList()
         for (b0, n, din) in self.G:
             self.bs_g.append(P(torch.stack([W[f'band_split.to_features.{b}.0.gamma'] * math.sqrt(din) for b in range(b0, b0 + n)])[:, None, :]))
@@ -50,35 +98,54 @@ class Rofo(nn.Module):
         for i in range(self.dh // 2): R[2 * i + 1, 2 * i] = -1; R[2 * i, 2 * i + 1] = 1
         Rb = torch.block_diag(*[R] * self.H)
         self.blocks = nn.ModuleList()
+        self.onorm = []   # MelBandRoformer: the RMSNorm that ends each transformer (gain * sqrt(dim)), or None
         for l in range(self.depth):
             for t in (0, 1):   # 0 time, 1 freq
                 p = f'layers.{l}.{t}.layers.0.'
                 m = nn.Module()
-                qkv = W[p + '0.to_qkv.weight']  # [1536, 256] rows: (qkv h d)
+                qkv = W[p + '0.to_qkv.weight']  # [3 * inner, dim] rows: (qkv h d)
                 inner = self.H * self.dh
                 g = W[p + '0.norm.gamma'] * sd
-                wq, wk, wv = (qkv[i * inner:(i + 1) * inner].t() * g[:, None] for i in range(3))   # [256, 512], norm gamma folded in
+                wq, wk, wv = (qkv[i * inner:(i + 1) * inner].t() * g[:, None] for i in range(3))   # [dim, inner], norm gamma folded in
                 wq = wq * self.dh ** -0.5
                 m.wq, m.wqr, m.wk, m.wkr, m.wv = P(wq), P(wq @ Rb), P(wk), P(wk @ Rb), P(wv)
                 m.wg, m.bg = P(W[p + '0.to_gates.weight'].t() * g[:, None]), P(W[p + '0.to_gates.bias'])
-                m.wo = P(W[p + '0.to_out.0.weight'].t().reshape(self.H, self.dh, self.dim))   # [8, 64, 256]: per head, rows (h d)
+                m.wo = P(W[p + '0.to_out.0.weight'].t().reshape(self.H, self.dh, self.dim))   # [H, dh, dim]: per head, rows (h d)
                 g2 = W[p + '1.net.0.gamma'] * sd
                 m.w1, m.b1 = P(W[p + '1.net.1.weight'].t() * g2[:, None]), P(W[p + '1.net.1.bias'])
                 m.w2, m.b2 = P(W[p + '1.net.4.weight'].t()), P(W[p + '1.net.4.bias'])
                 N = T if t == 0 else self.nb
                 fr = W[p + '0.rotary_embed.freqs']
                 ang = torch.arange(N).float()[:, None] * fr[None, :]
-                ang = ang.repeat_interleave(2, -1)   # [N, 64]
-                m.cos, m.sin = P(ang.cos().repeat(1, self.H)), P(ang.sin().repeat(1, self.H))   # [N, 512]
+                ang = ang.repeat_interleave(2, -1)   # [N, dh]
+                m.cos, m.sin = P(ang.cos().repeat(1, self.H)), P(ang.sin().repeat(1, self.H))   # [N, inner]
+                on = f'layers.{l}.{t}.norm.gamma'
+                if on in W: m.og = P(W[on] * sd)
                 self.blocks.append(m)
-        self.fg = P(W['final_norm.gamma'] * sd)
-        # mask estimators per group: W1 [S, n, 256, 1024], W2 [S, n, 1024, 2 din]
-        self.m_w1, self.m_b1, self.m_w2, self.m_b2 = (nn.ParameterList() for _ in range(4))
+        self.has_final = 'final_norm.gamma' in W
+        self.fg = P(W['final_norm.gamma'] * sd) if self.has_final else None
+        # mask estimators per group: a stack of Linear layers with Tanh between, then GLU. Layer k: W [S, n, in, out], b [S, n, 1, out]
+        nlin = 0
+        while f'mask_estimators.0.to_freqs.0.0.{2 * nlin}.weight' in W: nlin += 1
+        self.nlin = nlin
+        self.m_w = nn.ModuleList()
         for (b0, n, din) in self.G:
-            st = lambda k, tr: torch.stack([torch.stack([(W[f'mask_estimators.{s}.to_freqs.{b}.0.{k}'].t() if tr else W[f'mask_estimators.{s}.to_freqs.{b}.0.{k}'][None, :]) for b in range(b0, b0 + n)]) for s in range(self.S)])
-            w1, b1, w2, b2 = st('0.weight', 1), st('0.bias', 0), st('2.weight', 1), st('2.bias', 0)
-            w1 = w1 * self.fg[None, None, :, None]   # final norm gamma folded in
-            self.m_w1.append(P(w1)); self.m_b1.append(P(b1)); self.m_w2.append(P(w2)); self.m_b2.append(P(b2))
+            gm = nn.Module(); gm.w = nn.ParameterList(); gm.b = nn.ParameterList()
+            for k in range(nlin):
+                w = torch.stack([torch.stack([W[f'mask_estimators.{s}.to_freqs.{b}.0.{2 * k}.weight'].t() for b in range(b0, b0 + n)]) for s in range(self.S)])
+                bb = torch.stack([torch.stack([W[f'mask_estimators.{s}.to_freqs.{b}.0.{2 * k}.bias'][None, :] for b in range(b0, b0 + n)]) for s in range(self.S)])
+                if k == 0 and self.has_final: w = w * self.fg[None, None, :, None]   # final norm gamma folded in
+                gm.w.append(P(w)); gm.b.append(P(bb))
+            self.m_w.append(gm)
+        if self.mel:   # averaging the overlapping bands: out[p] = sum over layers L of O[idx_L[p]] / count[p]; O has a zero last column
+            Dtot = sum(len(cc) for cc in cols); zero = Dtot
+            owner = [[] for _ in range(4100)]; off = 0
+            for cc in cols:
+                for j, pidx in enumerate(cc): owner[pidx].append(off + j)
+                off += len(cc)
+            nl = max(len(o) for o in owner)
+            self.oidx = [torch.tensor([o[L] if L < len(o) else zero for o in owner], dtype=torch.long) for L in range(nl)]
+            self.ocnt = P(1.0 / torch.tensor([max(1, len(o)) for o in owner], dtype=torch.float32))
 
     def attn_ff(self, m, x):
         B, N, _ = x.shape
@@ -95,30 +162,40 @@ class Rofo(nn.Module):
         x = x + ((a * gate) @ m.wo).sum(1)
         y = safe_norm(x, 1.0)
         h = torch.nn.functional.gelu(y @ m.w1 + m.b1)
-        return x + h @ m.w2 + m.b2
+        x = x + h @ m.w2 + m.b2
+        if hasattr(m, 'og'): x = safe_norm(x, m.og)                      # MelBandRoformer: the transformer's output norm
+        return x
 
     def forward(self, X):
         T = self.T
         x = X.reshape(T, 4100)
         feats = []
         for gi, (b0, n, din) in enumerate(self.G):
-            s = sum(self.fpb[:b0]) * 4
-            xs = x[:, s:s + n * din].reshape(T, n, din).transpose(0, 1)        # [n, T, din]
+            if self.mel: xs = x[:, self.gidx[gi]].permute(1, 0, 2)               # [n, T, din]
+            else:
+                s = sum(self.fpb[:b0]) * 4
+                xs = x[:, s:s + n * din].reshape(T, n, din).transpose(0, 1)    # [n, T, din]
             feats.append(safe_norm(xs, self.bs_g[gi]) @ self.bs_w[gi] + self.bs_b[gi])
-        x = torch.cat(feats, 0)                                                # [62, T, 256]  (band, time)
+        x = torch.cat(feats, 0)                                                # [bands, T, dim]  (band, time)
         for l in range(self.depth):
             x = self.attn_ff(self.blocks[2 * l], x)                            # attention over time
             x = self.attn_ff(self.blocks[2 * l + 1], x.transpose(0, 1))        # attention over bands
             x = x.transpose(0, 1)
-        y = safe_norm(x, 1.0)                                                  # final norm (gamma in m_w1)
+        y = safe_norm(x, 1.0) if self.has_final else x                         # final norm (gamma in the first mask layer)
         outs = []
         for gi, (b0, n, din) in enumerate(self.G):
-            yg = y[b0:b0 + n][None]                                            # [1, n, T, 256]
-            h = torch.tanh(yg @ self.m_w1[gi] + self.m_b1[gi])                  # [S, n, T, 1024]
-            o = h @ self.m_w2[gi] + self.m_b2[gi]                              # [S, n, T, 2 din]
-            o = o[..., :din] * torch.sigmoid(o[..., din:])                     # GLU
+            h = y[b0:b0 + n][None]                                             # [1, n, T, dim]
+            gm = self.m_w[gi]
+            for k in range(self.nlin):
+                h = h @ gm.w[k] + gm.b[k]                                      # [S, n, T, out]
+                if k < self.nlin - 1: h = torch.tanh(h)
+            o = h[..., :din] * torch.sigmoid(h[..., din:])                     # GLU
             outs.append(o.transpose(1, 2).reshape(self.S, T, n * din))
-        return torch.cat(outs, -1)[None]                                       # [1, 6, T, 4100]
+        o = torch.cat(outs, -1)                                                # [S, T, bands' inputs]
+        if self.mel:
+            o = torch.cat([o, torch.zeros_like(o[..., :1])], -1)
+            o = sum(o[..., ix] for ix in self.oidx) * self.ocnt
+        return o[None]                                                         # [1, S, T, 4100]
 
 
 def half_weights(src, dst):
@@ -134,9 +211,19 @@ def half_weights(src, dst):
     onnx.save(m, dst)
 
 
+def load_weights(f):
+    if f.endswith('.safetensors'):
+        from safetensors.torch import load_file
+        return load_file(f)
+    sd = torch.load(f, map_location='cpu', weights_only=True)   # tensors only: no code runs from the file
+    if 'state_dict' in sd: sd = sd['state_dict']
+    return {k[6:] if k.startswith('model.') else k: v for k, v in sd.items()}
+
+
 if __name__ == '__main__':
     wf, T, out_npu, out_app = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
-    m = Rofo(T, load_file(wf)).eval()
+    CFG = CFGS[sys.argv[5] if len(sys.argv) > 5 else 'sw']
+    m = Rofo(T, load_weights(wf), CFG).eval()
     X = torch.randn(1, T, 4100) * 10
     with torch.no_grad():
         torch.onnx.export(m, (X,), out_npu, input_names=['spec'], output_names=['masks'], opset_version=17, do_constant_folding=True, dynamo=False)
