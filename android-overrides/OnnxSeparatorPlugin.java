@@ -787,12 +787,15 @@ public class OnnxSeparatorPlugin extends Plugin {
                     for (String w2 : want) if (!w2.equals(sStem) && !w2.equals(oStem)) throw new IOException("This model has no stem " + w2);
                     File mf = modelFile(model);
                     if (!mf.exists()) throw new IOException("Model not downloaded: " + model);
+                    // NPU only with a ready-made graph (Snapdragon 8 Gen 3; window fixed at 2 x 673 x 512, LSTMs on the CPU), else CPU
+                    final boolean vrNpu = nnapi && Accel.hasPrebuilt(mf);
+                    if (vrNpu) npuNote(model, mf, true);
                     Accel.Sess s;
-                    try { s = Accel.open(env(), model, mf, false, null); }
+                    try { s = Accel.open(env(), model, mf, vrNpu, null); }
                     catch (Throwable e) { throw new IOException("Could not load model " + model + ": " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
                     open.add(s);
                     StemNative.vr(env(), s, au, c, call.getBoolean("invert", false), outs.get(sStem), outs.get(oStem), prog);
-                    accel = "CPU";
+                    accel = s.accel();
                 } else if ("tiger".equals(kind)) {
                     JSONArray partsJ = call.getArray("parts");
                     if (partsJ == null) throw new IOException("parts are required");
@@ -820,12 +823,15 @@ public class OnnxSeparatorPlugin extends Plugin {
                         if (ss[g] != null) continue;
                         File mf = modelFile(pModel[g]);
                         if (!mf.exists()) throw new IOException("Model not downloaded: " + pModel[g]);
-                        try { ss[g] = Accel.open(env(), pModel[g], mf, false, null); }
+                        final boolean tgNpu = nnapi && Accel.hasPrebuilt(mf);   // NPU only with a ready-made graph (fixed 534016-sample chunk)
+                        if (tgNpu) npuNote(pModel[g], mf, true);
+                        try { ss[g] = Accel.open(env(), pModel[g], mf, tgNpu, null); }
                         catch (Throwable e) { throw new IOException("Could not load model " + pModel[g] + ": " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
                         open.add(ss[g]);
                     }
                     StemNative.tiger(env(), ss, src, au, rows, files, prog);
                     accel = "CPU";
+                    for (Accel.Sess x : ss) if (x != null) { accel = x.accel(); break; }
                 } else if ("multi".equals(kind)) {
                     if (passesJ == null) throw new IOException("passes are required");
                     List<JSONObject> todo = new ArrayList<>();      // only the passes that supply a wanted stem
