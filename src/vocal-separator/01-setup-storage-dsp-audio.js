@@ -18,7 +18,6 @@
   // four fine-tuned copies of the network, each trusted for one stem only (the Demucs "htdemucs_ft" bag).
   const FT = st => ({ kind: 'demucs', key: 'dft_' + st, file: 'https://huggingface.co/StemSplitio/htdemucs-ft-onnx/resolve/main/htdemucs_ft_' + st + '_fp16weights.onnx',
     sources: ['drums', 'bass', 'other', 'vocals'], stems: st === 'vocals' ? ['Vocals', 'Instrumental'] : [st[0].toUpperCase() + st.slice(1)] });
-  const TG = (g, src, stem) => ({ key: 'tg_' + g, file: RF + 'tiger_' + g + '.onnx', src, stem });   // one TIGER-DnR graph
   // UVR VR models (v5.1, 4 bands; ONNX by LeeAeron, pinned): their band settings, from UVR's model data (4band_v3 / 4band_v3_sn).
   const VRB = (cc) => ({ bins: 672, pre_filter_start: 668, pre_filter_stop: 672, offset: 64, window: 512, bands: [
     { sr: 7350, hl: 80, n_fft: 640, crop_start: 0, crop_stop: 85, hpf_start: 0, hpf_stop: 0, lpf_start: 25, lpf_stop: 53 },
@@ -73,12 +72,6 @@
     // Male/female (Sucial, CC BY-NC-SA 4.0): splits a vocal (best a Vocals stem) into the male and the female voices. stems replaces
     // the usual Vocals/Instrumental pair: Java finds each stem by its lower-case name in sources.
     rofo_mf:   { label: 'Male / female voices · BS-RoFormer (~270 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['male', 'female'], stems: ['Male', 'Female'], file: RF + 'bsrofo_male_female.onnx' },
-    // TIGER-DnR (Xu, Li, Chen, Hu; weights Apache-2.0): film and video sound into dialogue, sound effects and music. Three small
-    // graphs, one per stem (LiteRT files by litert-community, converted by tools/npu/tiger_export.py), run on the CPU in Java
-    // (StemNative.tiger) on the mono mix. Background = the film minus the dialogue. Only the graphs a picked stem needs run.
-    tiger_dlg: { label: 'Dialogue / background · TIGER for films and videos (~20 MB, app only)', kind: 'tiger', nativeOnly: true, cpu: true, sources: [], stems: ['Dialogue', 'Background'], parts: [TG('dialog', 2, 'Dialogue')] },
-    tiger_dnr: { label: 'Dialogue, effects, music · TIGER for films and videos (~60 MB, slow, app only)', kind: 'tiger', nativeOnly: true, cpu: true, sources: [], stems: ['Dialogue', 'Effects', 'Music', 'Background'],
-                 parts: [TG('dialog', 2, 'Dialogue'), TG('effect', 1, 'Effects'), TG('music', 0, 'Music')] },
     // UVR VR models, run by StemNative.vr (UVR's band pipeline in Java); the network on the NPU with npu-prebuilt-6's files, else CPU. invert: the file written from the model is the
     // removed part (echo, reverb) and the other stem the input minus it, so the top end above the models' 17.5 kHz stays in the cleaned stem.
     vr_deecho: { label: 'Remove echo · UVR De-Echo Normal (~127 MB, app only)', kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-De-Echo-Normal.onnx', vr: VRB(''), invert: true },
@@ -238,7 +231,7 @@
   const idbPut = async (k, v) => { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('models', 'readwrite'); tx.objectStore('models').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); };
   const idbDel = async k => { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('models', 'readwrite'); tx.objectStore('models').delete(k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); };
   // [storage key, file name] pairs a model needs
-  const parts = id => { const m = MODELS[id]; return m.kind === 'spleeter' ? Object.entries(m.files).map(([k, f]) => ['sp_' + k, f]) : m.kind === 'sp4' ? Object.entries(m.files).map(([k, f]) => [(m.five ? 'sp5_' : 'sp4_') + k, f]) : m.kind === 'multi' ? m.passes.map(p => [p.key, p.file]) : m.kind === 'tiger' ? m.parts.map(p => [p.key, p.file]) : [[id, m.file]]; };
+  const parts = id => { const m = MODELS[id]; return m.kind === 'spleeter' ? Object.entries(m.files).map(([k, f]) => ['sp_' + k, f]) : m.kind === 'sp4' ? Object.entries(m.files).map(([k, f]) => [(m.five ? 'sp5_' : 'sp4_') + k, f]) : m.kind === 'multi' ? m.passes.map(p => [p.key, p.file]) : [[id, m.file]]; };
   const legacyKey = k => k.replace('sp_', '');                      // v1 stored spleeter files as 'vocals'/'accomp'
   const getPart = async k => { const v = (await idbGet(k)) || (k.startsWith('sp_') ? await idbGet(legacyKey(k)) : null); return v instanceof Blob ? v.arrayBuffer() : v; };
 
