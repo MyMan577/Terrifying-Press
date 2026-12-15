@@ -1,5 +1,5 @@
-# Exports the 1-stem RoFormer models the app runs on the CPU (tools/npu/rofo_export.py: BS-RoFormer karaoke, Mel-Band RoFormer
-# vocals and dereverb) and publishes the app files as the pre-release named in "release", which the app downloads from
+# Exports the RoFormer models the app runs on the CPU (tools/npu/rofo_export.py: BS-RoFormer karaoke, ViperX 1297 and male/female,
+# Mel-Band RoFormer vocals, dereverb, crowd and denoise) and MDX23C InstVoc HQ (tools/npu/mdx23c_export.py), and publishes the app files as the pre-release named in "release", which the app downloads from
 # (MODELS in src/vocal-separator/01-setup-storage-dsp-audio.js). A pre-release is never "latest", so the app's own update check
 # (releases/latest) ignores it. Run by hand: Actions > RoFormer models > Run workflow.
 name: RoFormer models
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx'
+        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c'
         default: '["kara","melvoc","melderev"]'
       release:
         description: 'Pre-release to publish to (must match the file addresses in MODELS)'
@@ -44,12 +44,14 @@ jobs:
             meldenoise) url=https://huggingface.co/poiqazwsx/melband-roformer-denoise/resolve/main/denoise_mel_band_roformer_aufr33_sdr_27.9959.ckpt; size=913097300; out=melrofo_denoise.onnx ;;
             malefemale) url=https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer/resolve/main/model_chorus_bs_roformer_ep_267_sdr_24.1275.ckpt; size=527121477; out=bsrofo_male_female.onnx ;;
             viperx)   url=https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt; size=639331213; out=bsrofo_vocals_viperx.onnx ;;
+            mdx23c)   url=https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/MDX23C-8KFFT-InstVoc_HQ.ckpt; size=448101203; out=mdx23c_instvoc_hq.onnx ;;
             *) echo "unknown model ${{ matrix.model }}"; exit 2 ;;
           esac
           curl -fsSL --retry 4 -o w.ckpt "$url"
           [ "$(stat -c %s w.ckpt)" = "$size" ] || { echo "w.ckpt: unexpected size $(stat -c %s w.ckpt), want $size"; exit 1; }
           mkdir -p dist
-          python tools/npu/rofo_export.py w.ckpt 512 npu.onnx "dist/$out" ${{ matrix.model }}
+          if [ "${{ matrix.model }}" = mdx23c ]; then python tools/npu/mdx23c_export.py w.ckpt "dist/$out" 256   # MDX23C: the app's MDX-Net path
+          else python tools/npu/rofo_export.py w.ckpt 512 npu.onnx "dist/$out" ${{ matrix.model }}; fi
           ls -la dist
       - uses: actions/upload-artifact@v4
         with:

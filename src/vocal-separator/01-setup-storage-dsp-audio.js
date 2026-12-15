@@ -53,6 +53,9 @@
     rofo_kara: { label: 'Karaoke · BS-RoFormer, lead vocal only (~116 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 512, sources: ['vocals'], file: RF + 'bsrofo_karaoke.onnx' },
     // dereverb: the model gives the voice without reverb; with swap that is the Instrumental and the reverb is Vocals (as Reverb HQ)
     rofo_derev:{ label: 'Remove reverb · Mel-Band RoFormer dereverb (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_dereverb.onnx' },
+    // MDX23C InstVoc HQ (UVR, TFC-TDF-Net v3): rewritten as spectrogram in, Vocals spectrogram out (tools/npu/mdx23c_export.py), so it runs
+    // on the MDX-Net path (8192-point FFT, 4096 bins, 256 frames). On the CPU: about as clean as Kim's RoFormer and nearly 3x faster.
+    mdx23c:    { label: 'Clean vocals · MDX23C InstVoc HQ (~225 MB, app only)', kind: 'mdx', nativeOnly: true, cpu: true, sources: [], file: RF + 'mdx23c_instvoc_hq.onnx', nfft: 8192, dimF: 4096, dimT: 256, comp: 1.0 },
     // ViperX 1297: the BS-RoFormer that started the RoFormer line in UVR (vocals SDR 12.97 against Kim's 11.4 on its test set).
     rofo_viperx:{ label: 'Vocals · BS-RoFormer ViperX 1297 (~350 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 441, sources: ['vocals'], file: RF + 'bsrofo_vocals_viperx.onnx' },
     // denoise (aufr33): the model gives the sound without noise; with swap that is the Instrumental and the noise is Vocals (as Reverb HQ)
