@@ -125,4 +125,4 @@ if __name__ == '__main__':
         y = ort.InferenceSession(f, providers=['CPUExecutionProvider']).run(None, {'input': X.numpy()})[0]
         err = np.sqrt(np.mean((y - ref) ** 2) / np.mean(ref ** 2))
         print(f, 'rel rms err vs torch %.2e' % err); assert err < (1e-4 if f == full else 5e-2), f
-    os.remove(full)
+    if not os.environ.get('KEEP_FULL'): os.remove(full)   # build.sh keeps the full-precision graph for the NPU build
