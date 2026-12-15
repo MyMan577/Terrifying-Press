@@ -455,7 +455,11 @@
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-smooth"> Keep the app responsive while processing</label>' +
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-wake"> Keep the screen awake</label>' +
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-blob"> Low-RAM model download</label>' +
-      '<label id="ppv-c-spinl" class="ppv-c" style="display:none;margin-top:6px"><input type="checkbox" id="ppv-c-spin"> Keep threads busy between steps (faster, hotter, uses more battery)</label></div>' +
+      '<label id="ppv-c-spinl" class="ppv-c" style="display:none;margin-top:6px"><input type="checkbox" id="ppv-c-spin"> Keep threads busy between steps (faster, hotter, uses more battery)</label>' +
+      '<div id="ppv-c-npu" style="display:none"><div style="margin-top:10px;opacity:.8">Speed-ups (app)</div>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-less"> Less overlap between pieces (BS-RoFormer ~1.8x, SCNet ~1.5x, Demucs ~1.15x faster; a faint seam is possible on long held notes)</label>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-burst"> NPU burst mode (top NPU speed; hotter, may slow down on long songs when the phone heats up)</label>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-pipe"> Prepare the next piece while the NPU works (BS-RoFormer; a little faster, same result)</label></div></div>' +
       '<div id="ppv-stems"></div>' +
       '<div style="margin-top:8px">Mute vocal gaps</div><select id="ppv-gate"><option value="0">Off</option><option value="1">Gentle</option><option value="2">Normal</option><option value="3">Strong</option></select><div style="opacity:.6;font-size:11px;margin-top:4px">Silences leftover noise between sung lines, soft piano or drums in a solo included. That sound goes to the instrumental.</div>' +
       '<label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-agree"> Keep only real vocals (AIs check the Vocals stem)</label><div style="opacity:.6;font-size:11px;margin-top:4px">After the split, three taggers listen to the Vocals stem 2 seconds at a time and say voice or instrument. Parts with no voice (solos, synths) move to Instrumental / Other, and you are told what was moved. Parts they are unsure about are listed for you to hear and keep or cut, and so are parts that sound like a cut part elsewhere in the song (repeats of the same solo or synth line) or a cut part that sounds like the singing.</div>' +
@@ -606,12 +610,12 @@
     qsel.value = ls('ppvQuality') || '1'; qsel.onchange = () => ls('ppvQuality', qsel.value);
     lsel.onchange = () => { ls('ppvLevel', lsel.value); syncCust(); showLv(); refresh(); };
     // ---- Custom level controls (stored as JSON under ppvCustom) ----
-    const cEl = { th: $('#ppv-c-th'), rest: $('#ppv-c-rest'), rv: $('#ppv-c-rv'), lean: $('#ppv-c-lean'), skip: $('#ppv-c-skip'), smooth: $('#ppv-c-smooth'), wake: $('#ppv-c-wake'), blob: $('#ppv-c-blob'), spin: $('#ppv-c-spin') };
-    const cRead = () => ({ threads: +cEl.th.value, rest: +cEl.rest.value, lean: cEl.lean.checked, skip: cEl.skip.checked, smooth: cEl.smooth.checked, wake: cEl.wake.checked, blob: cEl.blob.checked, spin: cEl.spin.checked });
+    const cEl = { th: $('#ppv-c-th'), rest: $('#ppv-c-rest'), rv: $('#ppv-c-rv'), lean: $('#ppv-c-lean'), skip: $('#ppv-c-skip'), smooth: $('#ppv-c-smooth'), wake: $('#ppv-c-wake'), blob: $('#ppv-c-blob'), spin: $('#ppv-c-spin'), less: $('#ppv-c-less'), burst: $('#ppv-c-burst'), pipe: $('#ppv-c-pipe') };
+    const cRead = () => ({ threads: +cEl.th.value, rest: +cEl.rest.value, lean: cEl.lean.checked, skip: cEl.skip.checked, smooth: cEl.smooth.checked, wake: cEl.wake.checked, blob: cEl.blob.checked, spin: cEl.spin.checked, less: cEl.less.checked, burst: cEl.burst.checked, pipe: cEl.pipe.checked });
     const cSave = () => { cEl.rv.textContent = cEl.rest.value; ls('ppvCustom', JSON.stringify(cRead())); showLv(); };
     function syncCust() { $('#ppv-cust').style.display = +lsel.value === 4 ? 'block' : 'none'; }
-    { const c = customLoad(); cEl.th.value = String(c.threads); cEl.rest.value = c.rest; cEl.rv.textContent = c.rest; cEl.lean.checked = !!c.lean; cEl.skip.checked = !!c.skip; cEl.smooth.checked = !!c.smooth; cEl.wake.checked = !!c.wake; cEl.blob.checked = !!c.blob; cEl.spin.checked = !!c.spin;
-      if (NATIVE) $('#ppv-c-spinl').style.display = 'block';
+    { const c = customLoad(); cEl.th.value = String(c.threads); cEl.rest.value = c.rest; cEl.rv.textContent = c.rest; cEl.lean.checked = !!c.lean; cEl.skip.checked = !!c.skip; cEl.smooth.checked = !!c.smooth; cEl.wake.checked = !!c.wake; cEl.blob.checked = !!c.blob; cEl.spin.checked = !!c.spin; cEl.less.checked = !!c.less; cEl.burst.checked = !!c.burst; cEl.pipe.checked = !!c.pipe;
+      if (NATIVE) { $('#ppv-c-spinl').style.display = 'block'; $('#ppv-c-npu').style.display = 'block'; }
       $('#ppv-c-thn').textContent = 'This phone reports ' + (navigator.hardwareConcurrency || '?') + ' cores. Auto uses the fast ones only (max 4). More threads is not always faster.';
       Object.values(cEl).forEach(e => { e.onchange = cSave; }); cEl.rest.oninput = cSave; syncCust(); showLv(); }
     const picked = () => [...p.querySelectorAll('#ppv-stems input:checked')].map(i => i.value);

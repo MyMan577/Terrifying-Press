@@ -40,7 +40,10 @@ final class Accel {
         customThreads = Math.max(0, threads); customSpin = spin || fast; customLean = lean; fastMode = fast && !lean;
     }
 
-    static void clearCustom() { customThreads = 0; customSpin = false; customLean = false; fastMode = false; }
+    /** Custom level: NPU sessions opened while this is set run the HTP at its top clock ("burst"; hotter). */
+    static volatile boolean burst = false;
+
+    static void clearCustom() { customThreads = 0; customSpin = false; customLean = false; fastMode = false; burst = false; }
 
     /** Demucs (316 MB) with the arena on peaks around 1-1.5 GB: only on phones with about 6 GB of RAM or more. */
     private static boolean roomy() { return totalRam >= 5_500_000_000L; }
@@ -404,7 +407,7 @@ final class Accel {
         }
         Map<String, String> q = new HashMap<>();
         q.put("backend_path", "libQnnHtp.so");
-        q.put("htp_performance_mode", "sustained_high_performance");   // long splits: fast without the burst-mode heat spike
+        q.put("htp_performance_mode", burst ? "burst" : "sustained_high_performance");   // long splits: fast without the burst-mode heat spike, unless the custom level asks for burst
         q.put("enable_htp_fp16_precision", "1");                       // float models run in fp16 on the NPU
         if (dump) q.put("htp_graph_finalization_optimization_mode", QNN_FINALIZE_MODE);   // only the compiling load needs it
         o.addQnn(q);

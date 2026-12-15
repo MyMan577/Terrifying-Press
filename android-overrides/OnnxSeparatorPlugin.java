@@ -592,6 +592,9 @@ public class OnnxSeparatorPlugin extends Plugin {
         final boolean cSpin = call.getBoolean("spin", false), cLean = call.getBoolean("lean", false);
         final boolean retry = call.getBoolean("retry", false);   // "Retry the NPU every time": remembered CPU choices and crash guards are ignored
         final boolean fast = call.getBoolean("fast", false);   // no optimization level picked: full speed, rest only at critical heat
+        // Custom level speed-ups: less = less overlap between pieces (RoFormer, SCNet, Demucs), burst = NPU at its top clock,
+        // pipe = the next piece is prepared on the CPU while the NPU runs (RoFormer)
+        final boolean less = call.getBoolean("less", false), burst = call.getBoolean("burst", false), pipe = call.getBoolean("pipe", false);
         final double duty = call.getDouble("duty", 0.0);   // optional fixed extra rest (0.2 = sleep 20% of each chunk's time); thermal easing is always on
         if (kind == null || input == null || stemsJ == null) { call.reject("kind, input and stems are required"); return; }
         new Thread(() -> {
@@ -599,6 +602,7 @@ public class OnnxSeparatorPlugin extends Plugin {
             // Set before any session opens so the ONNX Runtime thread pool inherits it.
             try { Process.setThreadPriority(5); } catch (Throwable ignored) { }
             Accel.setCustom(cThreads, cSpin, cLean, fast);   // before any session opens; cleared in the finally below
+            Accel.burst = burst;
             Accel.setIgnoreVerdicts(retry);
             final Throttle th = new Throttle(getContext(), duty, fast);
             final List<Accel.Sess> open = new ArrayList<>();
@@ -699,7 +703,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                         }
                         files[i] = outs.get(want[i]);
                     }
-                    StemNative.demucs(env(), s, au, rows, files, prog, fast);
+                    StemNative.demucs(env(), s, au, rows, files, prog, fast || less);
                     accel = s.accel();
                 } else if ("scnet".equals(kind)) {
                     // SCNet: sources drums, bass, other, vocals. NPU/NNAPI when it wins the timing race, CPU otherwise (Accel)
@@ -718,7 +722,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                         if (rows[i][0] < 0) throw new IOException("SCNet has no stem " + want[i]);
                         files[i] = outs.get(want[i]);
                     }
-                    StemNative.scnet(env(), s, au, rows, files, prog);
+                    StemNative.scnet(env(), s, au, rows, files, prog, less);
                     accel = s.accel();
                 } else if ("rofo".equals(kind)) {
                     // BS-RoFormer SW: sources bass, drums, other, vocals, guitar, piano. NPU (ready-made context) as for Demucs.
@@ -737,7 +741,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                         if (rows[i][0] < 0) throw new IOException("BS-RoFormer has no stem " + want[i]);
                         files[i] = outs.get(want[i]);
                     }
-                    StemNative.rofo(env(), s, au, rows, files, prog);
+                    StemNative.rofo(env(), s, au, rows, files, prog, less, pipe);
                     accel = s.accel();
                 } else if ("multi".equals(kind)) {
                     if (passesJ == null) throw new IOException("passes are required");
@@ -783,7 +787,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                                 int[][] rows = new int[mine.size()][];
                                 File[] files = new File[mine.size()];
                                 for (int k = 0; k < rows.length; k++) { rows[k] = new int[] {srcs.indexOf(mine.get(k).toLowerCase())}; files[k] = outs.get(mine.get(k)); }
-                                StemNative.demucs(env(), s, demucsIn, rows, files, pp, fast);
+                                StemNative.demucs(env(), s, demucsIn, rows, files, pp, fast || less);
                             } else {
                                 String st = p.getString("stem");
                                 boolean feed = "Vocals".equals(st) && demucsNeeded && demucsIn == au;

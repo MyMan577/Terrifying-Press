@@ -4,7 +4,7 @@
 #     values of a few hundred, which is what made Demucs' stems silent (see fp16_fix.py); every norm divides by the largest |x| first;
 #   * rotary position embedding as fixed cos/sin tables, its pair swap folded into the q/k weights;
 #   * bands of one width run as one batched MatMul; every tensor has rank <= 4; no STFT inside (Java does it);
-#   * norm gains and the attention scale folded into the next weights.
+#   * norm gains and the attention scale folded into the next weights; attention heads merged without a transpose.
 # In:  X [1, T, 4100]  spectrogram, last axis ((freq * 2 + stereo) * 2 + re/im)   Out: [1, 6, T, 4100] complex masks, same layout.
 # Usage: rofo_export.py <weights.safetensors> <T> <out npu fp32.onnx> <out app.onnx (fp16 weights, fp32 maths)>
 import sys, math, torch, torch.nn as nn, numpy as np, onnx
@@ -61,7 +61,7 @@ class Rofo(nn.Module):
                 wq = wq * self.dh ** -0.5
                 m.wq, m.wqr, m.wk, m.wkr, m.wv = P(wq), P(wq @ Rb), P(wk), P(wk @ Rb), P(wv)
                 m.wg, m.bg = P(W[p + '0.to_gates.weight'].t() * g[:, None]), P(W[p + '0.to_gates.bias'])
-                m.wo = P(W[p + '0.to_out.0.weight'].t())
+                m.wo = P(W[p + '0.to_out.0.weight'].t().reshape(self.H, self.dh, self.dim))   # [8, 64, 256]: per head, rows (h d)
                 g2 = W[p + '1.net.0.gamma'] * sd
                 m.w1, m.b1 = P(W[p + '1.net.1.weight'].t() * g2[:, None]), P(W[p + '1.net.1.bias'])
                 m.w2, m.b2 = P(W[p + '1.net.4.weight'].t()), P(W[p + '1.net.4.bias'])
@@ -90,8 +90,9 @@ class Rofo(nn.Module):
         q, k, v = (z.reshape(B, N, H, dh).transpose(1, 2) for z in (q, k, v))
         a = torch.softmax(q @ k.transpose(-1, -2), -1) @ v              # [B, H, N, dh]
         gate = torch.sigmoid(y @ m.wg + m.bg).transpose(1, 2)[..., None]  # [B, H, N, 1]
-        o = (a * gate).transpose(1, 2).reshape(B, N, H * dh)
-        x = x + o @ m.wo
+        # heads merged by a per-head MatMul and a sum, not transpose + reshape + MatMul: the HTP compiler cannot tile that
+        # for 512 frames into the 8 MB of VTCM ("not sufficiently tiled to fit in TCM")
+        x = x + ((a * gate) @ m.wo).sum(1)
         y = safe_norm(x, 1.0)
         h = torch.nn.functional.gelu(y @ m.w1 + m.b1)
         return x + h @ m.w2 + m.b2
