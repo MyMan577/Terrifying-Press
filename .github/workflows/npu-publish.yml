@@ -1,0 +1,39 @@
+# Publishes NPU files already built by "NPU models" runs (their npu-* artifacts, kept 3 days) as the pre-release named in
+# "release", without building again. For runs started from a branch, whose own publish step cannot create releases.
+name: NPU publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: 'NPU models run ids, space-separated'
+        required: true
+      release:
+        description: 'Pre-release to publish to (must match the entries in Accel.PREBUILT)'
+        default: 'npu-prebuilt-6'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: ${{ inputs.runs }}
+          RELEASE_TAG: ${{ inputs.release }}
+        run: |
+          mkdir dist
+          for r in $RUNS; do gh run download "$r" -R "$GITHUB_REPOSITORY" -p 'npu-*' -D "got-$r"; done
+          find got-* -name '*.onnx' -exec mv {} dist/ \;
+          ls -la dist
+          if gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/*.onnx --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$RELEASE_TAG" dist/*.onnx -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "NPU models (Snapdragon 8 Gen 3)" \
+              --notes "Ready-made Snapdragon NPU (HTP v75) versions of stem models, built by tools/npu/build.sh with Qualcomm QAIRT. The app downloads these itself; this is not an app update."
+          fi
