@@ -65,21 +65,55 @@ public final class VlcEngine {
         if (lib != null) return lib;
         if (loadError != null) return null;
         try {
-            ArrayList<String> opts = new ArrayList<>(Arrays.asList(
-                "--http-reconnect",
-                "--audio-time-stretch",
-                "--avcodec-skiploopfilter=1",     // the "nonref" loop-filter skip VLC for Android uses: faster, invisible
-                "--aout=android_audiotrack",      // the output that can pass Dolby / DTS through to a receiver
-                "--network-caching=1500",         // shares and streams: a little more buffer, so Wi-Fi hiccups don't stall the picture
-                "--no-stats",                     // per-frame statistics nobody reads
-                "--verbose=0"));                  // errors only: "-v" logged every late or dropped picture, which itself cost time
-            lib = new LibVLC(ctx.getApplicationContext(), opts);
+            lib = new LibVLC(ctx.getApplicationContext(), baseOptions());
             Dialog.setCallbacks(lib, new Dialogs(ctx.getApplicationContext()));
             return lib;
         } catch (Throwable t) {                     // UnsatisfiedLinkError on 32-bit / x86 phones
             loadError = String.valueOf(t.getMessage());
             Log.w(TAG, "libVLC unavailable: " + loadError);
             return null;
+        }
+    }
+
+    private static ArrayList<String> baseOptions() {
+        return new ArrayList<>(Arrays.asList(
+            "--http-reconnect",
+            "--audio-time-stretch",
+            "--avcodec-skiploopfilter=1",     // the "nonref" loop-filter skip VLC for Android uses: faster, invisible
+            "--aout=android_audiotrack",      // the output that can pass Dolby / DTS through to a receiver
+            "--network-caching=1500",         // shares and streams: a little more buffer, so Wi-Fi hiccups don't stall the picture
+            "--no-stats",                     // per-frame statistics nobody reads
+            "--verbose=0"));                  // errors only: "-v" logged every late or dropped picture, which itself cost time
+    }
+
+    private static LibVLC playerLib;
+    private static String playerKey;
+
+    /**
+     * The instance the VLC player plays with: the shared options plus [extra] (the subtitle look, which libVLC only
+     * reads when an instance is made). A different look makes a new instance; the old one is let go once nothing
+     * plays on it. Falls back to the shared instance if a new one cannot be made.
+     */
+    static synchronized LibVLC playerLib(Context ctx, List<String> extra) {
+        LibVLC base = get(ctx);
+        if (base == null) return null;
+        if (extra == null || extra.isEmpty()) return base;
+        String key = String.join("\n", extra);
+        if (playerLib != null && key.equals(playerKey)) return playerLib;
+        try {
+            ArrayList<String> o = baseOptions();
+            o.addAll(extra);
+            LibVLC nl = new LibVLC(ctx.getApplicationContext(), o);
+            Dialog.setCallbacks(nl, new Dialogs(ctx.getApplicationContext()));
+            final LibVLC old = playerLib;
+            playerLib = nl;
+            playerKey = key;
+            // A player still releasing holds its own reference, so this only drops ours.
+            if (old != null) main.postDelayed(() -> { try { old.release(); } catch (Throwable ignored) {} }, 10000);
+            return nl;
+        } catch (Throwable t) {
+            Log.w(TAG, "player instance with subtitle options failed: " + t.getMessage());
+            return base;
         }
     }
 

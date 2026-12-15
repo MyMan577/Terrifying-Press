@@ -209,6 +209,34 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         }
     }
 
+    // ---------------------------------------------------------------- a decoder that is not a Player (main thread)
+    // The VLC player draws through this view too (VlcPicture), so its videos get the same filters, smoothing and
+    // enhancement with libVLC still decoding in hardware. It hands over the size, rate and play state itself.
+
+    /** Told the surface to decode into, as soon as it exists (at once if it already does). */
+    var onInput: ((Surface) -> Unit)? = null
+        set(cb) { field = cb; input?.let { s -> cb?.invoke(s) } }
+
+    /** The decoded picture's size in pixels, its pixel aspect ratio (1 = square) and frame rate (0 = unknown). */
+    fun setSourceVideo(width: Int, height: Int, pixelRatio: Float, fps: Float) {
+        if (width > 0 && height > 0) {
+            frameW = width; frameH = height
+            aspect = width * (if (pixelRatio > 0f) pixelRatio else 1f) / height
+            requestRender()
+        }
+        videoFps = if (fps > 0f) fps else -1f
+        applyFrameRate()
+    }
+
+    fun setSourcePlaying(isPlaying: Boolean) {
+        if (playing == isPlaying) return
+        playing = isPlaying
+        gl.post { if (isPlaying) kickLoop() else { E.resetTiming(); present(hold = true) } }
+    }
+
+    /** A seek: never blend across it. */
+    fun sourceSeeked() { gl.post { E.resetStream() } }
+
     // ---------------------------------------------------------------- video properties (main thread)
 
     private var videoFps = -1f
@@ -305,6 +333,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 if (released) { s.release(); return@post }
                 input = s
                 player?.setVideoSurface(s)
+                onInput?.invoke(s)
             }
         } catch (e: Throwable) {
             Log.e(TAG, "video GL setup failed", e)

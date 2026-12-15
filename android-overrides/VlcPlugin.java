@@ -58,13 +58,14 @@ public class VlcPlugin extends Plugin {
             o.put("text", text == null ? "" : text);
             notifyListeners("login", o);
         };
-        VlcSession.onClosed = (uri, posMs, durMs, ended, error) -> {
+        VlcSession.onClosed = (uri, posMs, durMs, ended, error, state) -> {
             JSObject o = new JSObject();
             o.put("uri", uri);
             o.put("posMs", posMs);
             o.put("durMs", durMs);
             o.put("ended", ended);
             if (error != null) o.put("error", error);
+            if (state != null) o.put("state", state);    // what was changed in the player (JSON), for the page to keep
             notifyListeners("closed", o);
         };
     }
@@ -91,6 +92,7 @@ public class VlcPlugin extends Plugin {
         Intent i = VlcPlayerActivity.intent(ctx, uri, call.getString("title", ""), call.getString("kind", "video"), startMs, call.getString("subtitle", ""));
         i.putExtra("stopMs", call.getData().optLong("stopMs", 0L));
         saveTheme(call);
+        i.putExtra("ctx", call.getData().toString());   // EQ, filters, A-B loop, bookmarks, sleep, subtitle look, gestures
         if (act != null) { i.removeFlags(Intent.FLAG_ACTIVITY_NEW_TASK); act.runOnUiThread(() -> act.startActivity(i)); }
         else ctx.startActivity(i);
         call.resolve();
@@ -132,6 +134,7 @@ public class VlcPlugin extends Plugin {
         Intent i = VlcPlayerActivity.intent(ctx, uri, call.getString("title", ""), call.getString("kind", "video"), startMs, "", device);
         i.putExtra("stopMs", call.getData().optLong("stopMs", 0L));
         saveTheme(call);
+        i.putExtra("ctx", call.getData().toString());   // EQ, filters, A-B loop, bookmarks, sleep, subtitle look, gestures
         if (act != null) { i.removeFlags(Intent.FLAG_ACTIVITY_NEW_TASK); act.runOnUiThread(() -> act.startActivity(i)); }
         else ctx.startActivity(i);
         call.resolve();

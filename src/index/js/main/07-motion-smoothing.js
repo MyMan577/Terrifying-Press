@@ -1579,17 +1579,21 @@
   // Native video (beta): the same settings drive the native renderer's port of this engine (NativeVideoView.kt).
   // The picture delay there is just the Bluetooth latency: the native player keeps sound and picture in sync itself,
   // so the web decoder's +300 ms compensation doesn't apply.
-  function nativeMemcPush(){
-    if (!(window.PPNative && PPNative.videoActive && PPNative.videoActive() && PPNative.setMemc)) return;
+  // The settings as the native renderer takes them (also sent to the VLC player, which draws through the same renderer).
+  function nativeMemcConfig(){
     let strength = 0.5; try { strength = memcStrength; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // declared further down the file
-    PPNative.setMemc({
+    return {
       mode: (memcMode !== 'off' && !perfLightActive()) ? memcMode : 'off',
       delayMs: Math.max(0, subtitleLatencyMs || 0),
       maxIn: memcMaxIn, outFps: memcOutFps, strength, quality: memcQuality,
       // Picture enhance only when its Apply button is on
       upscale: enhMaster ? memcUpscale : 0, sharp: enhMaster ? enhSharp / 100 : 0, deband: !!enhMaster && enhDeband, deblock: !!enhMaster && enhDeblock,
       anime: !!enhMaster && enhAnime, compare: !!enhMaster && enhCompare, split: Math.round(enhCompareX * 1000) / 1000, ai: enhMaster ? enhAI : 'off'
-    });
+    };
+  }
+  function nativeMemcPush(){
+    if (!(window.PPNative && PPNative.videoActive && PPNative.videoActive() && PPNative.setMemc)) return;
+    PPNative.setMemc(nativeMemcConfig());
     // The AI upscaler's shader passes, built here once and handed to the native engine (8 outputs per pass, frames
     // stored bottom row first there too).
     if (enhMaster && enhAI !== 'off' && PPNative.setSrModel){
