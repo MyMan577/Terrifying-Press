@@ -4,6 +4,10 @@
 import sys, json, onnx
 from onnx.utils import Extractor
 src, base = sys.argv[1], sys.argv[2]; CPU={"LSTM"}
+import os, re
+# CPU_NODES (a regex on node names): more nodes kept on the CPU, e.g. attention whose scores pass the 16-bit float range (DrumSep)
+CPURE=re.compile(os.environ["CPU_NODES"]) if os.environ.get("CPU_NODES") else None
+oncpu=lambda n: n.op_type in CPU or bool(CPURE and CPURE.search(n.name))
 ARG=sys.argv[3] if len(sys.argv)>3 else "1"; BLOCK=ARG[1:] if ARG.startswith("@") else None; PARTS=1 if BLOCK else int(ARG)
 m=onnx.shape_inference.infer_shapes(onnx.load(src)); g=m.graph
 init={t.name for t in g.initializer}
@@ -53,7 +57,7 @@ for j in range(1,PARTS):
     print(f"cut {j}: node {c} of {N}, {cost[c]/1e6:.1f} MB crossing (even split would cross {cost[t]/1e6:.1f} MB)")
 runs=[[]]; cpu=[]
 for k,n in enumerate(g.node):                 # nodes are stored in topological order
-    if n.op_type in CPU: cpu.append(n); runs.append([])
+    if oncpu(n): cpu.append(n); runs.append([])
     else:
         if k in CUTS and runs[-1]: runs.append([])
         runs[-1].append(n)
@@ -66,7 +70,7 @@ gouts={o.name for o in g.output}; gins={i.name for i in g.input}
 cross=set()
 for n in g.node:
     for i in n.input:
-        if i and i in owner and (n.op_type in CPU or owner[i]!=owner.get(n.output[0],-1)): cross.add(i)
+        if i and i in owner and (oncpu(n) or owner[i]!=owner.get(n.output[0],-1)): cross.add(i)
 cross|= {i for n in cpu for i in n.input if i and i not in init}|{o for n in cpu for o in n.output if o}|gouts|gins
 ren={t:f"b{k}" for k,t in enumerate(sorted(cross))}
 for n in g.node:
@@ -82,7 +86,7 @@ plan=[]
 # rebuild runs on renamed graph
 runs=[[]]; order=[]
 for k,n in enumerate(g.node):
-    if n.op_type in CPU: order.append(("cpu",n.name)); runs.append([])
+    if oncpu(n): order.append(("cpu",n.name)); runs.append([])
     else:
         if k in CUTS and runs[-1]: runs.append([])
         if not runs[-1]: order.append(("npu",len(runs)-1))

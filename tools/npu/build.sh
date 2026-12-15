@@ -41,6 +41,35 @@ demucs() {  # demucs <short name> <url> <size> <output file>
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
   pieces "$n" "$4" @/crosstransformer/
 }
+drumsep() {  # drumsep <short name> <url> <size> <output file>: DrumSep v2 (HDemucs, inputs mix and mag); its LSTMs stay on the CPU
+  if later; then pieces "$1" "$4" x; return; fi
+  local n=$1; fetch "$n.onnx" "$2" "$3"
+  $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
+  $P -c "import sys,onnx,onnxsim; m,ok=onnxsim.simplify(onnx.load(sys.argv[1])); assert ok; onnx.save(m,sys.argv[2])" "$n.basic.onnx" "$n.s.onnx"   # folds the shape plumbing (NonZero) away
+  $P "$here/einsum_fix.py" "$n.s.onnx" "$n.a.onnx"
+  $P "$here/opset20.py" "$n.a.onnx" "$n.b.onnx"
+  $P "$here/gelu_fuse.py" "$n.b.onnx" "$n.c.onnx"
+  $P "$here/opset20.py" "$n.c.onnx" "$n.c.onnx"
+  $P "$here/chan_conv.py" "$n.c.onnx" "$n.d.onnx"      # as Demucs: channel-wise constants, frequency-branch layout, N/(N-1), dilations
+  $P "$here/unbatch.py" "$n.d.onnx" "$n.e.onnx"
+  $P "$here/fp16_fix.py" "$n.e.onnx" "$n.f.onnx"
+  $P "$here/dilation_fix.py" "$n.f.onnx" "$n.g.onnx"
+  $P "$here/gelu_fuse.py" "$n.g.onnx" "$n.h.onnx"       # the GELUs unbatch.py rewrote
+  $P "$here/opset20.py" "$n.h.onnx" "$n.npu.onnx"
+  $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
+  # the attention after the LSTMs of the two deepest encoders scores past 65504 (16-bit floats): it stays on the CPU with them
+  CPU_NODES='/encoder\.[45]/dconv/layers\.[01]/layers\.[01]\.[3-6]/' SEPCTX=1 pieces "$n" "$4" 2
+}
+graph() {  # graph <short name> <url> <size> <output file> <input shape, or - when fixed already> <pieces>: a graph the NPU takes as it is
+  # (UVR VR, TIGER): fixed input shape, constants folded; LSTMs stay on the CPU (split_runs.py)
+  if later; then pieces "$1" "$4" x; return; fi
+  local n=$1; fetch "$n.onnx" "$2" "$3"
+  if [ "$5" = - ]; then $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
+  else $P "$here/fix_dims.py" "$n.onnx" "$n.fixed.onnx" "$5"; $P "$here/basic_opt.py" "$n.fixed.onnx" "$n.basic.onnx"; fi
+  $P "$here/opset20.py" "$n.basic.onnx" "$n.npu.onnx"
+  $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
+  pieces "$n" "$4" "$6"
+}
 # STAGE (npu-models-parallel.yml): prep = export and cut only; piece (with PIECE=k) = convert and compile piece k into a context of
 # its own; pack = put the pieces' contexts into the output file. Unset = everything here, all pieces in one context.
 later() { [ "${STAGE:-}" = piece ] || [ "${STAGE:-}" = pack ]; }
@@ -74,13 +103,27 @@ scnet() {  # scnet <short name> <url> <size> <output file>
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
   pieces "$n" "$4" 1
 }
-rofo() {  # rofo <short name> <weights url> <size> <output file> <app model file>: BS-RoFormer SW, written for the NPU by rofo_export.py
+rofo() {  # rofo <short name> <weights url> <size> <output file> <app model file or -> [config] [pieces]: a RoFormer written for the NPU by
+  # rofo_export.py (config: a CFGS name, default sw). "-": the app's file is published elsewhere (rofo-models.yml), only the NPU file is made here.
   if later; then pieces "$1" "$4" x; return; fi
-  local n=$1; fetch "$n.safetensors" "$2" "$3"
-  $P "$here/rofo_export.py" "$n.safetensors" 512 "$n.onnx" "$D/$5"
+  local n=$1 w; case "$2" in *.safetensors) w=$n.safetensors ;; *) w=$n.ckpt ;; esac
+  fetch "$w" "$2" "$3"
+  local app="$D/$5"; [ "$5" = - ] && app="$n.app.onnx"
+  $P "$here/rofo_export.py" "$w" 512 "$n.onnx" "$app" "${6:-sw}"
   $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
   $P "$here/opset20.py" "$n.basic.onnx" "$n.b.onnx"
   $P "$here/gelu_fuse.py" "$n.b.onnx" "$n.c.onnx"           # the converter takes Gelu, not the Erf form torch exports
+  $P "$here/opset20.py" "$n.c.onnx" "$n.npu.onnx"
+  $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
+  SEPCTX=1 pieces "$n" "$4" "${7:-6}"
+}
+mdx23c() {  # mdx23c <short name> <weights url> <size> <output file>: MDX23C written out by mdx23c_export.py (spectrogram in and out)
+  if later; then pieces "$1" "$4" x; return; fi
+  local n=$1; fetch "$n.ckpt" "$2" "$3"
+  KEEP_FULL=1 $P "$here/mdx23c_export.py" "$n.ckpt" "$n.app.onnx" 256 && mv "$n.app.onnx.full.onnx" "$n.onnx"
+  $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
+  $P "$here/opset20.py" "$n.basic.onnx" "$n.b.onnx"
+  $P "$here/gelu_fuse.py" "$n.b.onnx" "$n.c.onnx"
   $P "$here/opset20.py" "$n.c.onnx" "$n.npu.onnx"
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
   SEPCTX=1 pieces "$n" "$4" 6
@@ -92,6 +135,28 @@ case "${1:-all}" in
   demucs4)     demucs hd4  $HF/htdemucs.onnx 316446953 htdemucs.v75.qnn.onnx ;;
   demucs6)     demucs hd6  $HF/htdemucs_6s.onnx 258159781 htdemucs_6s.v75.qnn.onnx ;;
   rofo6)       rofo   rf6  https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors 698840448 bsrofo_sw.v75.qnn.onnx bsrofo_sw.onnx ;;
+  # the CPU RoFormers (app files on the rofo-cpu-1 release) and MDX23C: weights as in rofo-models.yml
+  rofo_kara)   rofo rka https://huggingface.co/anvuew/karaoke_bs_roformer/resolve/main/karaoke_bs_roformer_anvuew.ckpt 204486925 bsrofo_karaoke.v75.qnn.onnx - kara 6 ;;
+  rofo_kim)    rofo rkm https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt 913106900 melrofo_vocals_kim.v75.qnn.onnx - melvoc 8 ;;
+  rofo_derev)  rofo rdv https://huggingface.co/anvuew/dereverb_mel_band_roformer/resolve/main/dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt 913107578 melrofo_dereverb.v75.qnn.onnx - melderev 8 ;;
+  rofo_crowd)  rofo rcw https://huggingface.co/oulianov/mel_band_roformer_crowd_aufr33_viperx/resolve/main/mel_band_roformer_crowd_aufr33_viperx_sdr_8.7144.ckpt 913096801 melrofo_crowd.v75.qnn.onnx - melcrowd 8 ;;
+  rofo_denoise) rofo rdn https://huggingface.co/poiqazwsx/melband-roformer-denoise/resolve/main/denoise_mel_band_roformer_aufr33_sdr_27.9959.ckpt 913097300 melrofo_denoise.v75.qnn.onnx - meldenoise 8 ;;
+  rofo_mf)     rofo rmf https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer/resolve/main/model_chorus_bs_roformer_ep_267_sdr_24.1275.ckpt 527121477 bsrofo_male_female.v75.qnn.onnx - malefemale 8 ;;
+  rofo_viperx) rofo rvx https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt 639331213 bsrofo_vocals_viperx.v75.qnn.onnx - viperx 8 ;;
+  mdx23c)      mdx23c m23 https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/MDX23C-8KFFT-InstVoc_HQ.ckpt 448101203 mdx23c_instvoc_hq.v75.qnn.onnx ;;
+  # Demucs FT (StemSplitio's export, pinned): the same network as htdemucs with other weights, so the same rewrite; the app runs
+  # the half-precision-weight copies, which get these (built from the full-precision files, as demucs4s gets htdemucs's)
+  dft_vocals|dft_drums|dft_bass|dft_other)
+               st=${1#dft_}; demucs "ft$st" https://huggingface.co/StemSplitio/htdemucs-ft-onnx/resolve/8616370ed541bc183dbe15fb0d54d5f49918f47e/htdemucs_ft_$st.onnx 316446953 htdemucs_ft_$st.v75.qnn.onnx ;;
+  drumsep)     drumsep dsp https://huggingface.co/Acapellas/drumsep-v2-onnx/resolve/6ea700a7b5318266443ba9a1a23fdb3958a62599/drumsep_v2_w10_f16w.onnx 168050967 drumsep_v2.v75.qnn.onnx ;;
+  # UVR VR (the app's window: 2 channels, 673 bins, 512 frames) and TIGER-DnR (one 12 s chunk, padded)
+  vr_deecho)   graph vde  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-De-Echo-Normal.onnx 126805755 uvr_deecho_normal.v75.qnn.onnx 1,2,673,512 2 ;;
+  vr_deecho_a) graph vda  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-De-Echo-Aggressive.onnx 126805755 uvr_deecho_aggressive.v75.qnn.onnx 1,2,673,512 2 ;;
+  vr_dereverb) graph vdr  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-DeEcho-DeReverb.onnx 223250504 uvr_deecho_dereverb.v75.qnn.onnx 1,2,673,512 2 ;;
+  vr_bve)      graph vbv  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-BVE-4B_SN-44100-1.onnx 223250504 uvr_bve.v75.qnn.onnx 1,2,673,512 2 ;;
+  tiger_dialog) graph tgd https://github.com/MyMan577/Terrifying-Press/releases/download/rofo-cpu-1/tiger_dialog.onnx 19585468 tiger_dialog.v75.qnn.onnx - 4 ;;
+  tiger_effect) graph tge https://github.com/MyMan577/Terrifying-Press/releases/download/rofo-cpu-1/tiger_effect.onnx 19584210 tiger_effect.v75.qnn.onnx - 4 ;;
+  tiger_music)  graph tgm https://github.com/MyMan577/Terrifying-Press/releases/download/rofo-cpu-1/tiger_music.onnx 19583028 tiger_music.v75.qnn.onnx - 4 ;;
   all)         for m in scnet scnet_l demucs4 demucs6 rofo6; do "$0" "$m"; done ;;
   *)           echo "usage: $0 [scnet|scnet_l|demucs4|demucs6|all]"; exit 2 ;;
 esac
