@@ -80,6 +80,32 @@
     return o;
   }
 
+  // The app's theme for the VLC player screen, so it looks like the rest of the app: colours as #rrggbb (drawn on a
+  // canvas, so any CSS colour the theme uses comes out right) and the corner roundness.
+  function vlcTheme(){
+    const out = {};
+    try {
+      const cs = getComputedStyle(document.body);
+      const cv = document.createElement('canvas'); cv.width = cv.height = 1;
+      const cx = cv.getContext('2d', { willReadFrequently: true });
+      const hex = (name, fb) => {
+        const v = (cs.getPropertyValue(name) || '').trim();
+        if (!v) return fb;
+        cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = v; cx.fillRect(0, 0, 1, 1);
+        const d = cx.getImageData(0, 0, 1, 1).data;
+        return '#' + [d[0], d[1], d[2]].map(n => n.toString(16).padStart(2, '0')).join('');
+      };
+      out.accent = hex('--accent', '#6ee7d0');
+      out.onAccent = hex('--on-accent', '');
+      out.surface = hex('--bg-elev', '#16171b');
+      out.text = hex('--text', '#e8e8ea');
+      out.textDim = hex('--text-dim', '#8b8c93');
+      const r = parseFloat(cs.getPropertyValue('--ui-round'));
+      out.round = isFinite(r) ? r : 1;
+    } catch(e){}
+    return out;
+  }
+
   function ppVlcOpen(t, why){
     if (!PPVlc || vlcOpening) return Promise.resolve(false);
     vlcOpening = true;
@@ -95,7 +121,7 @@
         isPlaying = false; updatePlayIcon();
         vlcTrack = t;
         if (why) ppToast(why);
-        return PPVlc.open(Object.assign({ uri, title: t.title || '', kind: t.kind === 'video' ? 'video' : 'audio' }, vlcSpan(t, start))).then(() => true);
+        return PPVlc.open(Object.assign({ uri, title: t.title || '', kind: t.kind === 'video' ? 'video' : 'audio' }, vlcSpan(t, start), { theme: vlcTheme() })).then(() => true);
       });
     }).catch(e => { ppToast("Couldn't open the VLC engine: " + ((e && e.message) || e)); return false; })
       .finally(() => { vlcOpening = false; });
@@ -581,7 +607,7 @@
       try { m.pause(); } catch(e){}
       isPlaying = false; updatePlayIcon();
       vlcTrack = t;
-      await PPVlc.cast(Object.assign({ uri, device: dev.name, title: t.title || '', kind: t.kind === 'video' ? 'video' : 'audio' }, vlcSpan(t, start)));
+      await PPVlc.cast(Object.assign({ uri, device: dev.name, title: t.title || '', kind: t.kind === 'video' ? 'video' : 'audio' }, vlcSpan(t, start), { theme: vlcTheme() }));
       ppToast('Casting to ' + dev.label + '. Close the cast screen to stop.');
     } catch(e){
       ppToast("Couldn't cast: " + ((e && e.message) || e));

@@ -32,7 +32,7 @@ public final class VlcSession {
 
     public interface Closed { void closed(String uri, long posMs, long durMs, boolean ended, String error); }
     public interface Listener { void changed(int what); }
-    public static final int CHANGED_STATE = 1, CHANGED_TIME = 2, CHANGED_PICTURE = 3, CHANGED_OVER = 4;
+    public static final int CHANGED_STATE = 1, CHANGED_TIME = 2, CHANGED_PICTURE = 3, CHANGED_OVER = 4, CHANGED_BUFFER = 5;
 
     /** Set by {@link VlcPlugin}; told once when a session ends, with where it stopped. */
     static volatile Closed onClosed;
@@ -55,6 +55,8 @@ public final class VlcSession {
     String error;
     long lastTime, length;
     float rate = 1f;
+    /** How full the buffer is, 0-100 (below 100 the picture waits for data). */
+    float buffering = 100f;
     IMedia.VideoTrack videoTrack;
 
     private MediaSession ms;
@@ -90,7 +92,9 @@ public final class VlcSession {
         stopMs = in.getLongExtra("stopMs", 0);
         castTo = r;
         prefs = app.getSharedPreferences("pp_vlc_player", Context.MODE_PRIVATE);
-        deint = prefs.getBoolean("deinterlace", false);
+        // Deinterlacing is for this file only: it forces software decoding, and left on it made every later video
+        // (4K and HEVC above all) stutter and drop frames.
+        deint = false;
         passthrough = prefs.getBoolean("passthrough", false);
         setUpMediaSession();
     }
@@ -162,17 +166,19 @@ public final class VlcSession {
     void play() { if (mp == null || over) return; if (ended) { startMedia(0); return; } requestFocus(); mp.play(); }
     void pause() { if (mp != null && mp.isPlaying()) mp.pause(); }
     void toggle() { if (isPlaying()) pause(); else play(); }
-    void seekTo(long ms) {
+    void seekTo(long ms) { seekTo(ms, false); }
+    /** [fast]: jump to the nearest key frame (instant, for the seek bar) instead of decoding up to the exact time. */
+    void seekTo(long ms, boolean fast) {
         if (mp == null) return;
         long t = Math.max(0, ms);
         if (length > 0) t = Math.min(t, length - 500);
-        mp.setTime(t, false);
+        mp.setTime(t, fast);
         lastTime = t;
         updateMediaSession();
     }
     void skip(long ms) { seekTo(time() + ms); }
     void setRate(float r) { rate = r; if (mp != null) mp.setRate(r); updateMediaSession(); }
-    void setDeinterlace(boolean on) { deint = on; prefs.edit().putBoolean("deinterlace", on).apply(); restartHere(); }
+    void setDeinterlace(boolean on) { deint = on; restartHere(); }
     void setPassthrough(boolean on) { passthrough = on; prefs.edit().putBoolean("passthrough", on).apply(); restartHere(); }
 
     private void onVlcEvent(MediaPlayer.Event ev) {
@@ -181,6 +187,13 @@ public final class VlcSession {
                 updateMediaSession(); VlcPlaybackService.refresh(); emit(CHANGED_STATE); break;
             case MediaPlayer.Event.LengthChanged: length = ev.getLengthChanged(); updateMediaSession(); emit(CHANGED_TIME); break;
             case MediaPlayer.Event.TimeChanged: lastTime = ev.getTimeChanged(); break;
+            case MediaPlayer.Event.Buffering: {
+                float b = ev.getBuffering();
+                boolean was = buffering < 100f, now = b < 100f;
+                buffering = b;
+                if (was != now || now) emit(CHANGED_BUFFER);
+                break;
+            }
             case MediaPlayer.Event.Vout:
                 if (ev.getVoutCount() > 0) {
                     videoTrack = mp.getCurrentVideoTrack();
@@ -202,10 +215,17 @@ public final class VlcSession {
         long pos = time();
         if (current == this) current = null;
         final MediaPlayer p = mp;
+        final VlcEngine.Opened o = opened;
         mp = null;
+        opened = null;
         main.post(() -> {                         // never release a player from inside its own event callback
-            if (p != null) { try { p.setEventListener(null); p.stop(); p.detachViews(); p.release(); } catch (Throwable ignored) {} }
-            if (opened != null) opened.closeFd();
+            if (p != null) { try { p.setEventListener(null); p.detachViews(); } catch (Throwable ignored) {} }
+            // Stopping waits for libVLC's decoder and network threads, which can take seconds on a slow share:
+            // off the main thread, so closing the player never freezes the app.
+            new Thread(() -> {
+                if (p != null) { try { p.stop(); p.release(); } catch (Throwable ignored) {} }
+                if (o != null) o.closeFd();      // after the player has let go of the file
+            }, "pp-vlc-release").start();
         });
         if (audio != null && focusReq != null) audio.abandonAudioFocusRequest(focusReq);
         if (ms != null) { try { ms.setActive(false); ms.release(); } catch (Throwable ignored) {} ms = null; }

@@ -90,6 +90,7 @@ public class VlcPlugin extends Plugin {
         long startMs = call.getData().optLong("startMs", 0L);
         Intent i = VlcPlayerActivity.intent(ctx, uri, call.getString("title", ""), call.getString("kind", "video"), startMs, call.getString("subtitle", ""));
         i.putExtra("stopMs", call.getData().optLong("stopMs", 0L));
+        saveTheme(call);
         if (act != null) { i.removeFlags(Intent.FLAG_ACTIVITY_NEW_TASK); act.runOnUiThread(() -> act.startActivity(i)); }
         else ctx.startActivity(i);
         call.resolve();
@@ -130,9 +131,16 @@ public class VlcPlugin extends Plugin {
         long startMs = call.getData().optLong("startMs", 0L);
         Intent i = VlcPlayerActivity.intent(ctx, uri, call.getString("title", ""), call.getString("kind", "video"), startMs, "", device);
         i.putExtra("stopMs", call.getData().optLong("stopMs", 0L));
+        saveTheme(call);
         if (act != null) { i.removeFlags(Intent.FLAG_ACTIVITY_NEW_TASK); act.runOnUiThread(() -> act.startActivity(i)); }
         else ctx.startActivity(i);
         call.resolve();
+    }
+
+    /** The page's colours ({accent, onAccent, surface, text, textDim, round}), so the VLC player looks like the app. */
+    private void saveTheme(PluginCall call) {
+        com.getcapacitor.JSObject th = call.getObject("theme");
+        if (th != null) VlcPlayerActivity.saveTheme(getContext(), th.toString());
     }
 
     /** Brings the running VLC playback / cast screen back. Resolves {running}. */
