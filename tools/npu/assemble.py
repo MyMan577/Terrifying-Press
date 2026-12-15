@@ -1,17 +1,21 @@
 # Packs NPU pieces into one ONNX model that ONNX Runtime 1.22 (QNN EP) loads as-is: one QNN context holds every piece's graph;
 # the first EPContext node carries it (embed mode, main_context=1), the others name their graph in it (main_context=0).
 # CPU-only ops (SCNet's LSTMs) stay ordinary nodes between them.
-# Usage: assemble.py <model with piece boundary names> <out.onnx> <context.bin> <piece1.onnx> <piece2.onnx> ...
-#        (each piece's graph in the context is named after its file stem)
+# Usage: assemble.py <model with piece boundary names> <out.onnx> <context.bin>[,<context2.bin>,...] <piece1.onnx> <piece2.onnx> ...
+#        (each piece's graph in the context is named after its file stem). With one context per piece (comma list, in piece order;
+#        compiled in parallel by npu-models-parallel.yml) every piece's EPContext node carries its own context (main_context=1):
+#        ONNX Runtime 1.22's QNN EP loads each main context and shares the largest spill-fill buffer between them.
 import sys, os, re, json, subprocess, onnx
 from onnx import helper, TensorProto
-full, outf, ctxbin, pieces = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
-subprocess.run(["qnn-context-binary-utility","--context_binary",ctxbin,"--json_file",ctxbin+".json"],check=True,capture_output=True)
-GRAPHS={gg["info"]["graphName"]:gg["info"] for gg in json.load(open(ctxbin+".json"))["info"]["graphs"]}
-CTX=open(ctxbin,"rb").read()
+full, outf, ctxarg, pieces = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+CTXS=ctxarg.split(","); assert len(CTXS) in (1, len(pieces)), "one context, or one per piece"
+GRAPHS={}; BLOB={}
+for ctxbin in CTXS:
+    subprocess.run(["qnn-context-binary-utility","--context_binary",ctxbin,"--json_file",ctxbin+".json"],check=True,capture_output=True)
+    for gg in json.load(open(ctxbin+".json"))["info"]["graphs"]: GRAPHS[gg["info"]["graphName"]]=gg["info"]; BLOB[gg["info"]["graphName"]]=ctxbin
 m=onnx.load(full); g=m.graph
 san=lambda s: (("_" if re.match(r"\d", s) else "") + re.sub(r"[^A-Za-z0-9_]", "_", s))
-covered=set(); ep=[]; vinfo={}
+covered=set(); ep=[]; vinfo={}; loaded=set()
 for pon in pieces:
     sub=onnx.load(pon,load_external_data=False)
     gi=GRAPHS[os.path.basename(pon)[:-5]]
@@ -20,7 +24,8 @@ for pon in pieces:
     assert len(ins)==len(q_in), (pon, ins, list(q_in))
     for x in ins: assert q_in[san(x)]["dataType"]=="QNN_DATATYPE_FLOAT_32"; vinfo[x]=q_in[san(x)]["dimensions"]
     for x in outs: assert san(x) in q_out and q_out[san(x)]["dataType"]=="QNN_DATATYPE_FLOAT_32", x; vinfo[x]=q_out[san(x)]["dimensions"]
-    extra=dict(main_context=1, ep_cache_context=CTX) if not ep else dict(main_context=0)
+    cb=BLOB[gi["graphName"]]; first=cb not in loaded; loaded.add(cb)
+    extra=dict(main_context=1, ep_cache_context=open(cb,"rb").read()) if first else dict(main_context=0)
     ep.append(helper.make_node("EPContext",[san(x) for x in ins],[san(x) for x in outs],name=gi["graphName"],domain="com.microsoft",
         embed_mode=1, ep_sdk_version="2.33.0", partition_name=gi["graphName"], source="QNN", **extra))
     for x in ins:

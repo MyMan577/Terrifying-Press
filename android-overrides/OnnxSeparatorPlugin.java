@@ -569,6 +569,7 @@ public class OnnxSeparatorPlugin extends Plugin {
      * Whole separation in Java (decode, STFT, model, masks, WAV out) for Spleeter 4 stems and MDX-Net.
      * kind "demucs": model, sources (model order). kind "sp4": prefix ("sp4_" or "sp4f_"), stems = wanted names. kind "mdx": model, nfft, dimF, dimT, comp, swap.
      * kind "scnet": model (SCNet spectrogram graph; stems from drums, bass, other, vocals).
+     * kind "rofo": model (BS-RoFormer SW mask graph; stems from bass, drums, other, vocals, guitar, piano).
      * kind "multi": passes = [{kind:"mdx", model, nfft, dimF, dimT, comp, stem} | {kind:"demucs", model, sources, stems:[names it supplies]}].
      * Each pass is one model run (one model in memory at a time) and writes only the wanted stems it supplies. The mdx pass whose
      * stem is "Vocals" also writes Instrumental (mix minus its vocals).
@@ -591,6 +592,9 @@ public class OnnxSeparatorPlugin extends Plugin {
         final boolean cSpin = call.getBoolean("spin", false), cLean = call.getBoolean("lean", false);
         final boolean retry = call.getBoolean("retry", false);   // "Retry the NPU every time": remembered CPU choices and crash guards are ignored
         final boolean fast = call.getBoolean("fast", false);   // no optimization level picked: full speed, rest only at critical heat
+        // Custom level speed-ups: less = less overlap between pieces (RoFormer, SCNet, Demucs), burst = NPU at its top clock,
+        // pipe = the next piece is prepared on the CPU while the NPU runs (RoFormer)
+        final boolean less = call.getBoolean("less", false), burst = call.getBoolean("burst", false), pipe = call.getBoolean("pipe", false);
         final double duty = call.getDouble("duty", 0.0);   // optional fixed extra rest (0.2 = sleep 20% of each chunk's time); thermal easing is always on
         if (kind == null || input == null || stemsJ == null) { call.reject("kind, input and stems are required"); return; }
         new Thread(() -> {
@@ -598,6 +602,7 @@ public class OnnxSeparatorPlugin extends Plugin {
             // Set before any session opens so the ONNX Runtime thread pool inherits it.
             try { Process.setThreadPriority(5); } catch (Throwable ignored) { }
             Accel.setCustom(cThreads, cSpin, cLean, fast);   // before any session opens; cleared in the finally below
+            Accel.burst = burst;
             Accel.setIgnoreVerdicts(retry);
             final Throttle th = new Throttle(getContext(), duty, fast);
             final List<Accel.Sess> open = new ArrayList<>();
@@ -698,7 +703,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                         }
                         files[i] = outs.get(want[i]);
                     }
-                    StemNative.demucs(env(), s, au, rows, files, prog, fast);
+                    StemNative.demucs(env(), s, au, rows, files, prog, fast || less);
                     accel = s.accel();
                 } else if ("scnet".equals(kind)) {
                     // SCNet: sources drums, bass, other, vocals. NPU/NNAPI when it wins the timing race, CPU otherwise (Accel)
@@ -717,7 +722,26 @@ public class OnnxSeparatorPlugin extends Plugin {
                         if (rows[i][0] < 0) throw new IOException("SCNet has no stem " + want[i]);
                         files[i] = outs.get(want[i]);
                     }
-                    StemNative.scnet(env(), s, au, rows, files, prog);
+                    StemNative.scnet(env(), s, au, rows, files, prog, less);
+                    accel = s.accel();
+                } else if ("rofo".equals(kind)) {
+                    // BS-RoFormer SW: sources bass, drums, other, vocals, guitar, piano. NPU (ready-made context) as for Demucs.
+                    File mf = modelFile(model);
+                    if (!mf.exists()) throw new IOException("Model not downloaded: " + model);
+                    npuNote(model, mf, nnapi);
+                    Accel.Sess s;
+                    try { s = Accel.open(env(), model, mf, nnapi, new long[] {1, StemNative.RF_T, StemNative.RF_C}, tune); }
+                    catch (Throwable e) { throw new IOException("Could not load model " + model + ": " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
+                    open.add(s);
+                    List<String> srcs = java.util.Arrays.asList("bass", "drums", "other", "vocals", "guitar", "piano");
+                    int[][] rows = new int[want.length][];
+                    File[] files = new File[want.length];
+                    for (int i = 0; i < want.length; i++) {
+                        rows[i] = "Instrumental".equals(want[i]) ? new int[] {0, 1, 2, 4, 5} : new int[] {srcs.indexOf(want[i].toLowerCase())};
+                        if (rows[i][0] < 0) throw new IOException("BS-RoFormer has no stem " + want[i]);
+                        files[i] = outs.get(want[i]);
+                    }
+                    StemNative.rofo(env(), s, au, rows, files, prog, less, pipe);
                     accel = s.accel();
                 } else if ("multi".equals(kind)) {
                     if (passesJ == null) throw new IOException("passes are required");
@@ -763,7 +787,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                                 int[][] rows = new int[mine.size()][];
                                 File[] files = new File[mine.size()];
                                 for (int k = 0; k < rows.length; k++) { rows[k] = new int[] {srcs.indexOf(mine.get(k).toLowerCase())}; files[k] = outs.get(mine.get(k)); }
-                                StemNative.demucs(env(), s, demucsIn, rows, files, pp, fast);
+                                StemNative.demucs(env(), s, demucsIn, rows, files, pp, fast || less);
                             } else {
                                 String st = p.getString("stem");
                                 boolean feed = "Vocals".equals(st) && demucsNeeded && demucsIn == au;
