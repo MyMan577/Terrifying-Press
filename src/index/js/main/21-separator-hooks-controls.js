@@ -218,6 +218,8 @@
     document.title = `${t.title} · Player`;
     requestAnimationFrame(() => setupMarquee(npTitle));
 
+    // The song being left keeps what was changed while it played, from anywhere (menus, gestures, widgets, Bloopy), like the other overrides.
+    if (_prevTrack && _prevTrack !== t) try { ppTrackOvCapture(_prevTrack); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     // Reset per-track extras, then restore anything saved for this track.
     abLoop = getSavedABLoop(t.dbId) || { a: null, b: null };
     const savedBoost = getSavedTrackBoost(t.dbId);

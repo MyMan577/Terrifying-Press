@@ -192,6 +192,13 @@
     songSoundBase = b;
     try { if (b) localStorage.setItem('ppSongSoundBase', JSON.stringify(b)); else localStorage.removeItem('ppSongSoundBase'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
   }
+  // The saved "all songs" speed and reverb stay the parked ones while a remembered song plays (it used to save the song's own
+  // speed as everyone's, so after a restart every song played at it).
+  (window.__ppSettingsPatch = window.__ppSettingsPatch || []).push(st => {
+    if (!songSoundBase) return;
+    if (typeof songSoundBase.s === 'number') st.playbackSpeed = songSoundBase.s;
+    if (typeof songSoundBase.r === 'number') st.reverbMix = songSoundBase.r;
+  });
   function songSoundNow(){ return { s: playbackSpeed, f: pitchFollowsSpeed, r: Math.round(reverbMix * 100) / 100, p: pitchSemis }; }
   function songSoundApply(o){
     if (!o) return;
