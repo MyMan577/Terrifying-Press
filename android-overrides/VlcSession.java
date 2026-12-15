@@ -231,6 +231,8 @@ public final class VlcSession {
 
     /** Video outputs libVLC has open (0: it is not drawing a picture anywhere). For the picture details. */
     int voutCount;
+    /** The picture size libVLC reported to the renderer (0 until it has: its fast output is not running). */
+    int layoutW, layoutH;
     boolean waitingForPicture() { return pendingPlay; }
 
     /** Started before the picture had a surface: plays once one is attached (see startMedia). */
@@ -279,7 +281,13 @@ public final class VlcSession {
         vo.setVideoSurface(video, null);
         if (subs != null) vo.setSubtitlesView(subs);
         if (w > 0 && h > 0) vo.setWindowSize(w, h);
-        vo.attachViews();
+        // The listener is not optional: libVLC's Android video output (MediaCodec decoding straight into the surface)
+        // only opens when the app says it lays the picture out itself. Without one it falls back to its OpenGL
+        // output, which drew nothing into this surface: a black screen. The renderer does the layout, from onPicture.
+        vo.attachViews((vout, width, height, visW, visH, sarNum, sarDen) -> {
+            layoutW = visW; layoutH = visH;
+            emit(CHANGED_PICTURE);
+        });
         playIfPending();
     }
     void setWindowSize(int w, int h) { if (mp != null && w > 0 && h > 0) mp.getVLCVout().setWindowSize(w, h); }

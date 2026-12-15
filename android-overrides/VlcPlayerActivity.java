@@ -224,6 +224,8 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
         if (Build.VERSION.SDK_INT >= 28)
             w.getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
+        // Once: the black-screen check of an earlier version may have switched this on by itself (it no longer saves it)
+        if (!prefs.getBoolean("vlcOwnViewReset1", false)) prefs.edit().remove("vlcOwnView").putBoolean("vlcOwnViewReset1", true).apply();
         useRenderer = session.isLocalVideo() && !prefs.getBoolean("vlcOwnView", false) && !session.spherical;
         buildUi();
         attachVideo();
@@ -280,8 +282,8 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
     }
 
     /**
-     * Playing with nothing reaching the screen for 3 s: this phone's libVLC will not decode into the renderer, so
-     * VLC's own view from now on (picked under Picture > Drawn by, where the renderer can be tried again).
+     * Playing with nothing reaching the screen for 3 s: VLC's own view for this video (a safety net; the setting under
+     * Picture > Drawn by is left as it is).
      */
     private int blackSecs;
     private final Runnable rendererWatch = new Runnable() {
@@ -290,11 +292,10 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
             if (picture.shown() > 0) return;                       // the picture is getting through
             if (session.isPlaying() && !session.videoHidden) blackSecs++;
             if (blackSecs >= 3) {
-                prefs.edit().putBoolean("vlcOwnView", true).apply();
                 switchToOwnView();
                 session.restartHere();                             // a fresh video output, made for the new view
                 onPicture();
-                Toast.makeText(VlcPlayerActivity.this, "Showing the picture with VLC's own view (Picture > Drawn by)", Toast.LENGTH_LONG).show();
+                Toast.makeText(VlcPlayerActivity.this, "No picture from the app's renderer: showing this video with VLC's own view", Toast.LENGTH_LONG).show();
                 return;
             }
             main.postDelayed(this, 1000);
@@ -306,6 +307,7 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
         StringBuilder b = new StringBuilder();
         b.append(useRenderer ? "App's renderer" : "VLC's own view");
         b.append(" · VLC outputs ").append(session.voutCount);
+        if (useRenderer) b.append(" · layout ").append(session.layoutW).append('x').append(session.layoutH);
         if (session.waitingForPicture()) b.append(" · waiting for a surface");
         IMedia.VideoTrack vt = session.videoTrack;
         if (vt != null) b.append(" · track ").append(vt.width).append('x').append(vt.height).append(' ').append(vt.codec);
