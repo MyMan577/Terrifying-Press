@@ -270,10 +270,12 @@ final class Accel {
         // in -1 they were 4096-wide one-channel convolutions and one 8-second piece took over 90 s on the NPU.
         // npu-prebuilt-3: the input's spread no longer comes out as 0 on the NPU (N/(N-1) with N above the 16-bit float
         // limit, fp16_fix.py); in -2 every stem was multiplied by 0 and came out silent.
-        {"demucs4.onnx", "316446953", "SM8650", "npu-prebuilt-3/htdemucs.v75.qnn.onnx"},     // Snapdragon 8 Gen 3 (HTP v75)
-        {"demucs4s.onnx", "165612636", "SM8650", "npu-prebuilt-3/htdemucs.v75.qnn.onnx"},    // same network, half-precision weights: same graph
+        // npu-prebuilt-4: no dilated convolutions (dilation_fix.py); in -3 they were wrong at every 2000-sample tile edge on
+        // the NPU, which put clicks and noise into the stems (drums 9.5 dB from the CPU result).
+        {"demucs4.onnx", "316446953", "SM8650", "npu-prebuilt-4/htdemucs.v75.qnn.onnx"},     // Snapdragon 8 Gen 3 (HTP v75)
+        {"demucs4s.onnx", "165612636", "SM8650", "npu-prebuilt-4/htdemucs.v75.qnn.onnx"},    // same network, half-precision weights: same graph
         {"scnet_l.onnx", "45082486", "SM8650", "npu-prebuilt-1/scnet-large.v75.qnn.onnx"},
-        {"demucs6.onnx", "258159781", "SM8650", "npu-prebuilt-3/htdemucs_6s.v75.qnn.onnx"},
+        {"demucs6.onnx", "258159781", "SM8650", "npu-prebuilt-4/htdemucs_6s.v75.qnn.onnx"},
         {"scnet.onnx", "12900277", "SM8650", "npu-prebuilt-1/scnet.v75.qnn.onnx"},
     };
     private static String soc() {
