@@ -282,6 +282,26 @@ final class Accel {
         {"scnet.onnx", "12900277", "SM8650", "npu-prebuilt-1/scnet.v75.qnn.onnx"},
         // npu-prebuilt-5: BS-RoFormer SW written for the NPU (tools/npu/rofo_export.py), six pieces, one context each
         {"rofo6.onnx", "363276766", "SM8650", "npu-prebuilt-5/bsrofo_sw.v75.qnn.onnx"},
+        // npu-prebuilt-6: the 1-stem RoFormers and MDX23C (app files on rofo-cpu-1), the four Demucs FT networks (built from the
+        // full-precision copies of the half-precision files the app runs)
+        {"rofo_kara.onnx", "116065900", "SM8650", "npu-prebuilt-6/bsrofo_karaoke.v75.qnn.onnx"},
+        {"rofo_kim.onnx", "467514238", "SM8650", "npu-prebuilt-6/melrofo_vocals_kim.v75.qnn.onnx"},
+        {"rofo_derev.onnx", "467514238", "SM8650", "npu-prebuilt-6/melrofo_dereverb.v75.qnn.onnx"},
+        {"rofo_crowd.onnx", "467514238", "SM8650", "npu-prebuilt-6/melrofo_crowd.v75.qnn.onnx"},
+        {"rofo_denoise.onnx", "467514238", "SM8650", "npu-prebuilt-6/melrofo_denoise.v75.qnn.onnx"},
+        {"rofo_mf.onnx", "277283193", "SM8650", "npu-prebuilt-6/bsrofo_male_female.v75.qnn.onnx"},
+        {"rofo_viperx.onnx", "346054357", "SM8650", "npu-prebuilt-6/bsrofo_vocals_viperx.v75.qnn.onnx"},
+        {"mdx23c.onnx", "224370793", "SM8650", "npu-prebuilt-6/mdx23c_instvoc_hq.v75.qnn.onnx"},
+        {"dft_vocals.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_vocals.v75.qnn.onnx"},
+        {"dft_drums.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_drums.v75.qnn.onnx"},
+        {"dft_bass.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_bass.v75.qnn.onnx"},
+        {"dft_other.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_other.v75.qnn.onnx"},
+        // DrumSep v2 (its LSTMs and the attention after them on the CPU), UVR VR (window 2 x 673 x 512, LSTMs on the CPU)
+        {"drumsep2.onnx", "168050967", "SM8650", "npu-prebuilt-6/drumsep_v2.v75.qnn.onnx"},
+        {"vr_deecho.onnx", "126805755", "SM8650", "npu-prebuilt-6/uvr_deecho_normal.v75.qnn.onnx"},
+        {"vr_deecho_a.onnx", "126805755", "SM8650", "npu-prebuilt-6/uvr_deecho_aggressive.v75.qnn.onnx"},
+        {"vr_dereverb.onnx", "223250504", "SM8650", "npu-prebuilt-6/uvr_deecho_dereverb.v75.qnn.onnx"},
+        {"vr_bve.onnx", "223250504", "SM8650", "npu-prebuilt-6/uvr_bve.v75.qnn.onnx"},
     };
     private static String soc() {
         try { return android.os.Build.VERSION.SDK_INT >= 31 ? android.os.Build.SOC_MODEL : ""; } catch (Throwable e) { return ""; }
@@ -302,7 +322,7 @@ final class Accel {
     }
     /** Why this model has no ready-made NPU graph on this phone (shown in the compile note), or "" when it has one. */
     static String noPrebuiltWhy(File f) {
-        if (f == null || prebuilt(f) != null || !(f.getName().startsWith("demucs") || f.getName().startsWith("scnet") || f.getName().startsWith("rofo"))) return "";
+        if (f == null || prebuilt(f) != null || !(f.getName().startsWith("demucs") || f.getName().startsWith("scnet") || f.getName().startsWith("rofo") || f.getName().startsWith("dft_") || f.getName().startsWith("mdx23c") || f.getName().startsWith("drumsep"))) return "";
         String soc = soc(); if (soc == null || soc.isEmpty()) soc = "unknown chip";
         return "no ready-made NPU version for " + f.getName() + " (" + f.length() + " bytes) on " + soc;
     }
