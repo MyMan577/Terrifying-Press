@@ -79,6 +79,9 @@ object Catalog {
 
     fun root(): MediaItem = folder(ROOT, "Press Play")
 
+    /** The songs (not videos) in the library, for the Rediscover widget. */
+    fun songs(ctx: Context): List<Item> { ensureLoaded(ctx); return items.filter { it.kind != "video" } }
+
     fun children(parent: String): List<MediaItem> = when {
         parent == ROOT -> listOf(
             folder(SONGS, "Songs"), folder(PLAYLISTS, "Playlists", MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS),

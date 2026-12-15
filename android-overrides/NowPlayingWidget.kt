@@ -14,6 +14,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -76,7 +77,12 @@ class NowPlayingWidget : AppWidgetProvider() {
                 val mgr = AppWidgetManager.getInstance(ctx)
                 val np = mgr.getAppWidgetIds(ComponentName(ctx, NowPlayingWidget::class.java))
                 val cv = mgr.getAppWidgetIds(ComponentName(ctx, CoverWidget::class.java))
-                if (np.isEmpty() && cv.isEmpty()) { main.removeCallbacks(tick); return }
+                if (np.isEmpty() && cv.isEmpty()) {
+                    main.removeCallbacks(tick)
+                    val p = PlaybackService.instance?.sessionPlayer()
+                    MoreWidgets.onPlayer(ctx, p != null && p.mediaItemCount > 0 && p.playWhenReady)
+                    return
+                }
                 val s = snap(ctx)
                 val now = SystemClock.elapsedRealtime()
                 // Web videos report their position every second; only a real change (or a seek) needs a redraw.
@@ -91,6 +97,7 @@ class NowPlayingWidget : AppWidgetProvider() {
                     mgr.updateAppWidget(id, build(ctx, layout, s))
                 }
                 if (cv.isNotEmpty()) mgr.updateAppWidget(cv, build(ctx, "pp_widget_cover", s))
+                MoreWidgets.onPlayer(ctx, s.playing)
                 main.removeCallbacks(tick)
                 if (s.playing && s.dur > 0 && drawnWith.values.any { it != "pp_widget_small" && it != "pp_widget_cover" }) main.postDelayed(tick, TICK_MS)
             } catch (_: Exception) {}
@@ -204,6 +211,20 @@ class NowPlayingWidget : AppWidgetProvider() {
         }
 
         // ---------- what a tap does ----------
+        /** For the other widgets. */
+        internal fun openAppIntent(ctx: Context) = openApp(ctx)
+        /** Play-pause: drives the player when one is loaded, else opens the app and resumes. */
+        internal fun playIntent(ctx: Context): PendingIntent {
+            val p = PlaybackService.instance?.sessionPlayer()
+            return if (p != null && p.mediaItemCount > 0) cmd(ctx, "toggle", 12) else WidgetActionActivity.intent(ctx, "resume")
+        }
+        /** (playing, loaded) */
+        internal fun playState(): Pair<Boolean, Boolean> {
+            val p = PlaybackService.instance?.sessionPlayer()
+            val live = p != null && p.mediaItemCount > 0
+            return Pair(live && p!!.playWhenReady, live)
+        }
+
         private fun openApp(ctx: Context): PendingIntent = PendingIntent.getActivity(
             ctx, 10, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), FLAGS
         )
@@ -314,27 +335,40 @@ class ActionsWidget : AppWidgetProvider() {
 class WidgetActionActivity : Activity() {
     companion object {
         const val ACTION = "com.pressplay.media.WIDGET_ACTION"
-        /** Widget button name -> the page's action name (pp-widgets.js ACTIONS). Anything else is ignored. */
+        /** Quick Actions button name -> the page's action name (pp-widgets.js ACTIONS). */
         val PAGE = mapOf("shuffle" to "shuffleall", "resume" to "resume", "random" to "random", "sleep" to "sleep30", "library" to "library")
-        /** These may run without bringing the app up. */
-        private val QUIET = setOf("shuffle", "resume", "random", "sleep")
+        /** Page actions with an argument (play a song or a playlist, set the sleep timer), from the other widgets. Anything else is ignored. */
+        private val ARG = Regex("^(sleep:\\d{1,3}|track:[A-Za-z0-9_.:-]{1,160}|pl:[A-Za-z0-9_.:-]{1,160}|sleepoff|sleepend|playpause)$")
+        /** The page's action for a widget's [act], or null if it is not one. */
+        fun page(act: String): String? = PAGE[act] ?: act.takeIf { ARG.matches(it) }
+        fun valid(page: String) = page in PAGE.values || ARG.matches(page)
 
         fun intent(ctx: Context, act: String): PendingIntent = PendingIntent.getActivity(
-            ctx, 40 + PAGE.keys.indexOf(act),
+            ctx, 40,
             Intent(ctx, WidgetActionActivity::class.java).setAction(ACTION).putExtra("act", act)
+                .setData(Uri.parse("ppw://act/" + Uri.encode(act)))   // one PendingIntent per action, not one rewritten for each
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        /** For list rows: each row fills in its own "act". Mutable so that it can. */
+        fun template(ctx: Context): PendingIntent = PendingIntent.getActivity(
+            ctx, 41,
+            Intent(ctx, WidgetActionActivity::class.java).setAction(ACTION)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+            PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val act = intent?.getStringExtra("act") ?: ""
-        val page = PAGE[act]
+        val page = page(act)
         if (page != null) {
             val lib = LibraryPlugin.instance
             val awake = lib != null && NativePlayerPlugin.instance != null && PlaybackService.instance?.onCommand != null && PageAwake.active()
-            if (act in QUIET && awake) lib!!.pushAction(page)
+            // Everything but opening the library can run without bringing the app up, when the page is running.
+            if (page != "library" && awake) lib!!.pushAction(page)
             else startActivity(Intent(this, MainActivity::class.java).setAction(ACTION).putExtra("act", page)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         }
