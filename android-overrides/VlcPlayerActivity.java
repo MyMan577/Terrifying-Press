@@ -301,6 +301,24 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
         }
     };
 
+    /** What the picture pipeline is doing, to tell where a missing picture gets lost (tap to refresh). */
+    private String pictureDetails() {
+        StringBuilder b = new StringBuilder();
+        b.append(useRenderer ? "App's renderer" : "VLC's own view");
+        b.append(" · VLC outputs ").append(session.voutCount);
+        if (session.waitingForPicture()) b.append(" · waiting for a surface");
+        IMedia.VideoTrack vt = session.videoTrack;
+        if (vt != null) b.append(" · track ").append(vt.width).append('x').append(vt.height).append(' ').append(vt.codec);
+        else b.append(" · no video track yet");
+        if (useRenderer) {
+            b.append(" · surface ").append(inputSurface == null ? "none" : inputSurface.isValid() ? "ok" : "invalid");
+            if (picture != null) b.append(" · ").append(picture.details());
+        } else if (videoLayout != null) {
+            b.append(" · view ").append(videoLayout.getWidth()).append('x').append(videoLayout.getHeight());
+        }
+        return b.toString();
+    }
+
     private void switchToOwnView() {
         if (!useRenderer) return;
         session.detachViews();
@@ -1457,6 +1475,11 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
 
     private void fillPicture(LinearLayout list) {
         list.removeAllViews();
+        list.addView(groupLabel("Picture details"));
+        TextView det = text(pictureDetails(), 13, fgDim, null);
+        det.setPadding(dp(20), dp(4), dp(16), dp(10));
+        det.setOnClickListener(v -> fillPicture(list));
+        list.addView(det);
         if (useRenderer) {
             JSONObject f = session.ctx.optJSONObject("filter");
             JSONArray ps = f == null ? null : f.optJSONArray("presets");

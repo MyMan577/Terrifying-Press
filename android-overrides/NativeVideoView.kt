@@ -216,6 +216,13 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
     /** Video frames put on the screen so far (the VLC player checks the picture really shows). */
     @Volatile var framesShown = 0L
         private set
+    /** Frames the decoder has handed over so far. */
+    @Volatile var framesIn = 0L
+        private set
+    /** For the VLC player's picture details: what the renderer has to draw on, and how. */
+    fun details(): String = "screen ${outW}x$outH" + (if (win == EGL14.EGL_NO_SURFACE) " (no window)" else "") +
+        (if (!glOk) ", GL failed" else "") + (if (E.wanted()) ", smoothing/enhance" else ", direct") + ", video ${frameW}x$frameH"
+
 
     /** Told the surface to decode into, as soon as it exists (at once if it already does). */
     var onInput: ((Surface) -> Unit)? = null
@@ -373,7 +380,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         if (released || !glOk) return
         val t = st ?: return
         current()
-        try { t.updateTexImage(); t.getTransformMatrix(texM); hasFrame = true } catch (e: Throwable) { Log.w(TAG, "updateTexImage", e); return }
+        try { t.updateTexImage(); t.getTransformMatrix(texM); hasFrame = true; framesIn++ } catch (e: Throwable) { Log.w(TAG, "updateTexImage", e); return }
         if (E.wanted()) {
             val arrival = System.nanoTime()
             var ts = t.timestamp
