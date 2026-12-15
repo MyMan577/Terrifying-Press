@@ -563,7 +563,7 @@ async function ppMp4Chapters(blob){
     if (tracks[currentIndex] === track) ppLoadLyricsFor(track);
   }
 
-  // ---------- Override for this song (filters, visualizer, motion smoothing, picture enhance, FX, video fit) ----------
+  // ---------- Override for this song (filters, visualizer, motion smoothing, picture enhance, FX, subtitle look, video fit) ----------
   // One shared layer for every menu that can keep its own settings per song. (EQ, volume boost and visualizer
   // sensitivity have their own older switches; speed, pitch and reverb have "Remember for this song".)
   // Each group knows how to read its current settings (get) and put a saved copy back (set). Ticking "Override for this
@@ -627,6 +627,19 @@ async function ppMp4Chapters(blob){
         refreshFxUI(); applyFxAll();
       }
     },
+    subs: {   // subtitle size, spot, colour, font and style (the timing offset is already kept per video)
+      host: 'subtitle-dropdown', where: 'start', label: 'Override subtitle look for this video', videoOnly: true,
+      get: () => ({ z: subtitleSize, p: subtitlePos, x: subtitleX, y: subtitleY, c: subtitleColor, f: subtitleFont, st: Object.assign({}, subtitleStyle) }),
+      set: (v) => {
+        subtitleSize = v.z;
+        subtitleOverlay.classList.remove('size-s', 'size-l');
+        if (subtitleSize === 's' || subtitleSize === 'l') subtitleOverlay.classList.add('size-' + subtitleSize);
+        subtitleSizeRow.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.size === subtitleSize));
+        subtitlePos = v.p; subtitleX = v.x; subtitleY = v.y; applySubtitlePos();
+        applySubtitleColor(v.c); applySubtitleFont(v.f);
+        Object.assign(subtitleStyle, v.st || {}); applySubtitleStyle();
+      }
+    },
     view: {
       host: 'view-autoreset', where: 'after-label', label: 'Override fit & zoom for this video', videoOnly: true,
       get: () => ({ f: viewFitIdx, z: viewZoomIdx }),
@@ -637,6 +650,15 @@ async function ppMp4Chapters(blob){
   try { songOv = JSON.parse(localStorage.getItem(SONG_OV_KEY) || '{}') || {}; } catch (e){ songOv = {}; }
   try { songOvBase = JSON.parse(localStorage.getItem(SONG_OV_BASE_KEY) || '{}') || {}; } catch (e){ songOvBase = {}; }
   const songOvSave = () => { try { localStorage.setItem(SONG_OV_KEY, JSON.stringify(songOv)); localStorage.setItem(SONG_OV_BASE_KEY, JSON.stringify(songOvBase)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+  // The saved "all songs" filters and FX stay the parked ones while a song shows its own (the settings save used to write the
+  // song's values as everyone's, so after a restart every song had them).
+  (window.__ppSettingsPatch = window.__ppSettingsPatch || []).push(st => {
+    const f = songOvBase.filters, x = songOvBase.fx;
+    if (f){ st.activeFilter = f.f; st.filterStrength = f.s; st.duotoneDark = f.dd; st.duotoneLight = f.dl; st.sharpenAmount = f.sh; st.clarityAmount = f.cl; st.autoLevelsOn = !!f.al; }
+    const u = songOvBase.subs;
+    if (u){ st.subtitleSize = u.z; st.subtitlePos = u.p; st.subtitleX = u.x; st.subtitleY = u.y; st.subtitleColor = u.c; st.subtitleFont = u.f; st.subtitleStyle = u.st; }
+    if (x){ st.bassBoost = x.b; st.filterAmount = x.f; st.distortionAmount = x.d; st.bitcrushAmount = x.c; st.echoMix = x.e; st.tremoloAmount = x.t; }
+  });
   const songOvSafeSet = (g, v) => { try { songOvGroups[g].set(v); } catch (e){ console.warn('[song override]', g, e); } };
   function songOvActive(g){ const t = songOvTrack; return !!(t && songOv[t.dbId] && songOv[t.dbId][g]); }
   // Keep what was changed while this song played.
@@ -684,7 +706,7 @@ async function ppMp4Chapters(blob){
     songOvSave();
     songOvPaint();
   }
-  function songOvName(g){ return { filters: 'filters', viz: 'visualizer style', memc: 'motion smoothing', enhance: 'picture enhance', fx: 'FX', view: 'fit & zoom' }[g] || 'settings'; }
+  function songOvName(g){ return { filters: 'filters', viz: 'visualizer style', memc: 'motion smoothing', enhance: 'picture enhance', fx: 'FX', subs: 'subtitle look', view: 'fit & zoom' }[g] || 'settings'; }
   const songOvBoxes = {};
   function songOvPaint(){
     const t = songOvTrack;

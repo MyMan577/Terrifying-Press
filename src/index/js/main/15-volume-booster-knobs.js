@@ -405,6 +405,18 @@
     }
   }
 
+  // EQ, boost and visualizer sensitivity of a song with its own: saved from the live values (also when the song is left and when
+  // the app goes to the background), so a change made outside their menus is kept too.
+  function ppTrackOvCapture(t){
+    if (!t || t.dbId == null) return;
+    if (trackEqOverrideActive){ const o = getSavedTrackEqOverride(t.dbId), v = { gains: eqGains.slice(), enabled: eqEnabled }; if (JSON.stringify(o) !== JSON.stringify(v)) saveTrackEqOverride(t.dbId, v); }
+    if (trackBoostOverrideActive && getSavedTrackBoost(t.dbId) !== trackBoost) saveTrackBoostOverride(t.dbId, trackBoost);
+    if (trackVizSensOverrideActive && getSavedTrackVizSens(t.dbId) !== vizSensitivity) saveTrackVizSensOverride(t.dbId, vizSensitivity);
+  }
+  const ppTrackOvNow = () => { if (currentIndex !== -1) ppTrackOvCapture(tracks[currentIndex]); };
+  window.addEventListener('pagehide', ppTrackOvNow);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) ppTrackOvNow(); });
+
   function refreshEqPowerUI(){
     eqPowerBtn.textContent = eqEnabled ? 'On' : 'Off';
     eqPowerBtn.classList.toggle('on', eqEnabled);
