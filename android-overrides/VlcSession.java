@@ -229,6 +229,10 @@ public final class VlcSession {
         return true;
     }
 
+    /** Video outputs libVLC has open (0: it is not drawing a picture anywhere). For the picture details. */
+    int voutCount;
+    boolean waitingForPicture() { return pendingPlay; }
+
     /** Started before the picture had a surface: plays once one is attached (see startMedia). */
     private boolean pendingPlay;
     private final Runnable playPending = () -> {
@@ -315,6 +319,7 @@ public final class VlcSession {
                 break;
             }
             case MediaPlayer.Event.Vout:
+                voutCount = ev.getVoutCount();
                 if (ev.getVoutCount() > 0) {
                     videoTrack = mp.getCurrentVideoTrack();
                     if (videoTrack != null && videoTrack.projection != IMedia.VideoTrack.Projection.Rectangular) spherical = true;
