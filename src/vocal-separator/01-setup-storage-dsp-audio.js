@@ -19,6 +19,13 @@
   const FT = st => ({ kind: 'demucs', key: 'dft_' + st, file: 'https://huggingface.co/StemSplitio/htdemucs-ft-onnx/resolve/main/htdemucs_ft_' + st + '_fp16weights.onnx',
     sources: ['drums', 'bass', 'other', 'vocals'], stems: st === 'vocals' ? ['Vocals', 'Instrumental'] : [st[0].toUpperCase() + st.slice(1)] });
   const TG = (g, src, stem) => ({ key: 'tg_' + g, file: RF + 'tiger_' + g + '.onnx', src, stem });   // one TIGER-DnR graph
+  // UVR VR models (v5.1, 4 bands; ONNX by LeeAeron, pinned): their band settings, from UVR's model data (4band_v3 / 4band_v3_sn).
+  const VRB = (cc) => ({ bins: 672, pre_filter_start: 668, pre_filter_stop: 672, offset: 64, window: 512, bands: [
+    { sr: 7350, hl: 80, n_fft: 640, crop_start: 0, crop_stop: 85, hpf_start: 0, hpf_stop: 0, lpf_start: 25, lpf_stop: 53 },
+    { sr: 7350, hl: 80, n_fft: 320, crop_start: 4, crop_stop: 87, hpf_start: 25, hpf_stop: 12, lpf_start: 31, lpf_stop: 62 },
+    { sr: 14700, hl: 160, n_fft: 512, crop_start: 17, crop_stop: 216, hpf_start: 48, hpf_stop: 24, lpf_start: 139, lpf_stop: 210 },
+    { sr: 44100, hl: 480, n_fft: 960, crop_start: 78, crop_stop: 383, hpf_start: 130, hpf_stop: 86, lpf_start: 0, lpf_stop: 0, convert_channels: cc }] });
+  const VRF = 'https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/';
   const KIM2 = { kind: 'mdx', key: 'mdx_kim2', file: UVR + 'Kim_Vocal_2.onnx', stem: 'Vocals', nfft: 7680, dimF: 3072, comp: 1.009 };
   const MODELS = {
     spleeter2: { label: 'Fast · 2 stems (~80 MB)', kind: 'spleeter', files: { vocals: 'spleeter-vocals.onnx', accomp: 'spleeter-accompaniment.onnx' }, sources: [] },
@@ -72,6 +79,13 @@
     tiger_dlg: { label: 'Dialogue / background · TIGER for films and videos (~20 MB, app only)', kind: 'tiger', nativeOnly: true, cpu: true, sources: [], stems: ['Dialogue', 'Background'], parts: [TG('dialog', 2, 'Dialogue')] },
     tiger_dnr: { label: 'Dialogue, effects, music · TIGER for films and videos (~60 MB, slow, app only)', kind: 'tiger', nativeOnly: true, cpu: true, sources: [], stems: ['Dialogue', 'Effects', 'Music', 'Background'],
                  parts: [TG('dialog', 2, 'Dialogue'), TG('effect', 1, 'Effects'), TG('music', 0, 'Music')] },
+    // UVR VR models, run by StemNative.vr (UVR's band pipeline in Java) on the CPU. invert: the file written from the model is the
+    // removed part (echo, reverb) and the other stem the input minus it, so the top end above the models' 17.5 kHz stays in the cleaned stem.
+    vr_deecho: { label: 'Remove echo · UVR De-Echo Normal (~127 MB, app only)', kind: 'vr', nativeOnly: true, cpu: true, sources: [], file: VRF + 'UVR-De-Echo-Normal.onnx', vr: VRB(''), invert: true },
+    vr_deecho_a:{ label: 'Remove echo, stronger · UVR De-Echo Aggressive (~127 MB, app only)', kind: 'vr', nativeOnly: true, cpu: true, sources: [], file: VRF + 'UVR-De-Echo-Aggressive.onnx', vr: VRB(''), invert: true },
+    vr_dereverb:{ label: 'Remove echo and reverb · UVR DeEcho-DeReverb (~223 MB, app only)', kind: 'vr', nativeOnly: true, cpu: true, sources: [], file: VRF + 'UVR-DeEcho-DeReverb.onnx', vr: VRB(''), invert: true },
+    // BVE: the model's own stem is the backing vocals; Lead = the input minus them (and keeps the top end).
+    vr_bve:    { label: 'Lead / backing vocals · UVR BVE (~223 MB, app only)', kind: 'vr', nativeOnly: true, cpu: true, sources: [], stems: ['Lead', 'Backing'], file: VRF + 'UVR-BVE-4B_SN-44100-1.onnx', vr: VRB('stereo_n'), sstem: 'Backing', ostem: 'Lead' },
     // SCNet (starrytong/SCNet, MIT; int8 ONNX by audiojs): small 4-stem models; the STFT runs in Java, the network on the NPU (SCNet Large's LSTMs on the CPU).
     // On the S24 Ultra they are not faster than Demucs on the NPU and usually not cleaner, so they are not offered as the quick pick.
     scnet:     { label: 'Small 4 stems · SCNet (~13 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },

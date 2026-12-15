@@ -745,6 +745,271 @@ final class StemNative {
         }
     }
 
+    // ---------- UVR VR architecture (v5.1 multi-band models: De-Echo, DeEcho-DeReverb, BVE) ----------
+    // The ONNX file is UVR's predict_mask: magnitudes [1, 2, bins + 1, window] scaled by the song's peak -> mask [1, 2, bins + 1,
+    // window - 2 * offset]. Around it, UVR's band pipeline: the song resampled to each band's rate (whole-number factors only),
+    // an STFT per band, the bands' crops stacked into one spectrogram, a low-pass at the top; after the mask each band is cut back
+    // out, filtered with linear fades, inverted and resampled up, and the bands are added. Above the top band (about 17.5 kHz) the
+    // models give nothing, so the stem that is not synthesized gets it (it is the input minus the synthesized one).
+    static final class VrBand { int sr, hl, nfft, cropStart, cropStop, hpfStart, hpfStop, lpfStart, lpfStop; boolean stereoN; }
+    static final class VrCfg { VrBand[] b; int bins, preStart, preStop, offset, window; }
+
+    private static double besselI0(double x) {
+        double s = 1, t = 1;
+        for (int k = 1; k < 60; k++) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; if (t < 1e-16 * s) break; }
+        return s;
+    }
+
+    /** Low-pass for whole-number resampling by q: Kaiser-windowed sinc (beta 8), 24 * q taps each side, gain 1. */
+    static double[] vrFir(int q) {
+        final int half = 24 * q, m = 2 * half + 1;
+        final double[] h = new double[m];
+        double sum = 0;
+        for (int i = 0; i < m; i++) {
+            double xx = (i - half) / (double) q, sinc = xx == 0 ? 1 : Math.sin(Math.PI * xx) / (Math.PI * xx);
+            double r = 2.0 * i / (m - 1) - 1;
+            h[i] = sinc * besselI0(8.0 * Math.sqrt(Math.max(0, 1 - r * r))) / besselI0(8.0);
+            sum += h[i];
+        }
+        for (int i = 0; i < m; i++) h[i] /= sum;
+        return h;
+    }
+
+    static float[] vrDown(float[] x, int q) {
+        if (q == 1) return x;
+        final double[] h = vrFir(q); final int H = (h.length - 1) / 2, n = x.length, no = (n + q - 1) / q;
+        final float[] y = new float[no];
+        for (int o = 0; o < no; o++) {
+            final int i = o * q; double acc = 0;
+            for (int k = 0; k < h.length; k++) { int j = i + H - k; if (j >= 0 && j < n) acc += h[k] * x[j]; }
+            y[o] = (float) acc;
+        }
+        return y;
+    }
+
+    static float[] vrUp(float[] x, int q) {
+        if (q == 1) return x;
+        final double[] h = vrFir(q); final int H = (h.length - 1) / 2, n = x.length * q;
+        final float[] y = new float[n];
+        for (int i = 0; i < n; i++) {
+            double acc = 0;
+            int k0 = (i + H) % q;                                       // only every q-th tap meets a non-zero input sample
+            for (int k = k0; k < h.length; k += q) { int j = i + H - k; if (j >= 0 && j < n) acc += h[k] * x[j / q]; }
+            y[i] = (float) (acc * q);
+        }
+        return y;
+    }
+
+    /** librosa.stft(center=True, reflect padding), periodic Hann: re/im [F][T], T = 1 + len / hl. */
+    static float[][][] vrStft(float[] x, int n, int hl) {
+        final int len = x.length, T = 1 + len / hl, F = n / 2 + 1;
+        final MixedFft fft = new MixedFft(n);
+        final double[] re = new double[n], im = new double[n], w = new double[n];
+        for (int i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n);
+        final float[][] R = new float[F][T], I = new float[F][T];
+        for (int t = 0; t < T; t++) {
+            for (int i = 0; i < n; i++) {
+                int q = t * hl + i - n / 2;
+                if (q < 0) q = -q; if (q >= len) q = 2 * (len - 1) - q; if (q < 0) q = 0;
+                re[i] = x[q] * w[i]; im[i] = 0;
+            }
+            fft.run(re, im);
+            for (int f = 0; f < F; f++) { R[f][t] = (float) re[f]; I[f][t] = (float) im[f]; }
+        }
+        return new float[][][] {R, I};
+    }
+
+    /** librosa.istft (center=True), length (T - 1) * hl. */
+    static float[] vrIstft(float[][] R, float[][] I, int n, int hl, int T) {
+        final int F = n / 2 + 1, L = (T - 1) * hl;
+        final MixedFft fft = new MixedFft(n);
+        final double[] re = new double[n], im = new double[n], w = new double[n];
+        for (int i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n);
+        final double[] y = new double[L], e = new double[L];
+        for (int t = 0; t < T; t++) {
+            for (int f = 0; f < F; f++) { re[f] = R[f][t]; im[f] = -I[f][t]; }       // conj(X), then fft, then conj: ifft
+            im[0] = 0; im[F - 1] = 0;                                              // irfft drops the imaginary DC and Nyquist parts
+            for (int f = 1; f < F - 1; f++) { re[n - f] = re[f]; im[n - f] = -im[f]; }
+            fft.run(re, im);
+            for (int i = 0; i < n; i++) {
+                int j = t * hl + i - n / 2;
+                if (j >= 0 && j < L) { y[j] += re[i] / n * w[i]; e[j] += w[i] * w[i]; }
+            }
+        }
+        final float[] out = new float[L];
+        for (int j = 0; j < L; j++) out[j] = (float) (y[j] / Math.max(e[j], 1e-11));
+        return out;
+    }
+
+    private static double[] vrLp(int nb, int a, int b) {
+        final double[] m = new double[nb];
+        for (int i = 0; i < nb; i++) m[i] = i < a - 1 ? 1 : i <= b - 1 ? (b - a == 0 ? 1 : 1 - (i - (a - 1)) / (double) (b - a)) : 0;
+        return m;
+    }
+
+    private static double[] vrHp(int nb, int a, int b) {    // b = hpf_stop - 1
+        final double[] m = new double[nb];
+        for (int i = 0; i < nb; i++) m[i] = i <= b ? 0 : i <= a + 1 ? (a - b == 0 ? 1 : (i - (b + 1)) / (double) (a - b)) : 1;
+        return m;
+    }
+
+    /** The stacked spectrogram of one stretch of audio: [0] re, [1] im, each [2][bins + 1][l]. */
+    static float[][][][] vrAnalyse(float[][] seg, VrCfg c) {
+        final int nb = c.b.length, NB = c.bins + 1;
+        final float[][][] waves = new float[nb][][];
+        final float[][][][] sR = new float[nb][2][][], sI = new float[nb][2][][];
+        waves[nb - 1] = seg;
+        int l = Integer.MAX_VALUE;
+        for (int d = nb - 1; d >= 0; d--) {
+            if (d < nb - 1) { int q = c.b[d + 1].sr / c.b[d].sr; waves[d] = new float[][] {vrDown(waves[d + 1][0], q), vrDown(waves[d + 1][1], q)}; }
+            float[][] w = waves[d];
+            if (c.b[d].stereoN) {
+                final int n = w[0].length; float[][] v = new float[2][n];
+                for (int i = 0; i < n; i++) { v[0][i] = (w[0][i] + w[1][i] * .25f) / .9375f; v[1][i] = (w[1][i] + w[0][i] * .25f) / .9375f; }
+                w = v;
+            }
+            for (int ch = 0; ch < 2; ch++) { float[][][] s = vrStft(w[ch], c.b[d].nfft, c.b[d].hl); sR[d][ch] = s[0]; sI[d][ch] = s[1]; }
+            l = Math.min(l, sR[d][0][0].length);
+        }
+        final double[] pre = vrLp(NB, c.preStart, c.preStop);
+        final float[][][] R = new float[2][NB][l], I = new float[2][NB][l];
+        int off = 0;
+        for (int d = 0; d < nb; d++) {
+            final int h = c.b[d].cropStop - c.b[d].cropStart;
+            for (int ch = 0; ch < 2; ch++) for (int k = 0; k < h; k++) {
+                final float g = (float) pre[off + k];
+                for (int t = 0; t < l; t++) { R[ch][off + k][t] = sR[d][ch][c.b[d].cropStart + k][t] * g; I[ch][off + k][t] = sI[d][ch][c.b[d].cropStart + k][t] * g; }
+            }
+            off += h;
+        }
+        return new float[][][][] {R, I};
+    }
+
+    /** Back to audio at the top band's rate: [2][(l - 1) * hl of the top band]. */
+    static float[][] vrSynth(float[][][] R, float[][][] I, VrCfg c) {
+        final int nb = c.b.length, l = R[0][0].length;
+        float[][] wave = null;
+        int off = 0;
+        for (int d = 0; d < nb; d++) {
+            final VrBand b = c.b[d]; final int F = b.nfft / 2 + 1, h = b.cropStop - b.cropStart;
+            final double[] g = new double[F]; Arrays.fill(g, 1);
+            if (d == nb - 1) { double[] hp = vrHp(F, b.hpfStart, b.hpfStop - 1); for (int f = 0; f < F; f++) g[f] *= hp[f]; }
+            else if (d == 0) { double[] lp = vrLp(F, b.lpfStart, b.lpfStop); for (int f = 0; f < F; f++) g[f] *= lp[f]; }
+            else { double[] hp = vrHp(F, b.hpfStart, b.hpfStop - 1), lp = vrLp(F, b.lpfStart, b.lpfStop); for (int f = 0; f < F; f++) g[f] *= hp[f] * lp[f]; }
+            final float[][] w = new float[2][];
+            for (int ch = 0; ch < 2; ch++) {
+                final float[][] sr = new float[F][l], si = new float[F][l];
+                for (int k = 0; k < h; k++) {
+                    final int f = b.cropStart + k; final float gg = (float) g[f];
+                    if (gg == 0f) continue;
+                    for (int t = 0; t < l; t++) { sr[f][t] = R[ch][off + k][t] * gg; si[f][t] = I[ch][off + k][t] * gg; }
+                }
+                w[ch] = vrIstft(sr, si, b.nfft, b.hl, l);
+            }
+            if (b.stereoN) {
+                final int n = w[0].length;
+                for (int i = 0; i < n; i++) { float a = w[0][i], bb2 = w[1][i]; w[0][i] = a - bb2 * .25f; w[1][i] = bb2 - a * .25f; }
+            }
+            off += h;
+            if (d == nb - 1) { for (int ch = 0; ch < 2; ch++) for (int i = 0; i < w[ch].length; i++) wave[ch][i] += w[ch][i]; }
+            else {
+                if (d > 0) for (int ch = 0; ch < 2; ch++) for (int i = 0; i < w[ch].length; i++) w[ch][i] += wave[ch][i];
+                final int q = c.b[d + 1].sr / b.sr;
+                wave = new float[][] {vrUp(w[0], q), vrUp(w[1], q)};
+            }
+        }
+        return wave;
+    }
+
+    /** UVR VR model. invert = false: outS gets the masked spectrogram (the model's primary stem), outO = the input minus it;
+     *  invert = true: outS gets (1 - mask) (the model's other stem), outO = the input minus that. Either file may be null.
+     *  30 s pieces with 2 s cross-fades; the magnitudes are scaled by the whole song's peak, as UVR does. */
+    static void vr(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, VrCfg c, boolean invert, File outS, File outO,
+                   SpleeterNative.Progress prog) throws Exception {
+        final int SEG = 30 * 44100, overlap = 2 * 44100, stride = SEG - overlap, len = au.len, NB = c.bins + 1;
+        final int W = c.window, off = c.offset, roi = W - 2 * off;
+        final int nChunks = Math.max(1, (int) Math.ceil(Math.max(0, len - overlap) / (double) stride));
+        double peak = 0;                                                 // first pass: the song's peak magnitude
+        for (int ci = 0; ci < nChunks; ci++) {
+            final int start = ci * stride, cl = Math.min(start + SEG, len) - start;
+            final float[][] seg = {Arrays.copyOfRange(au.ch[0], start, start + cl), Arrays.copyOfRange(au.ch[1], start, start + cl)};
+            final float[][][][] sp = vrAnalyse(seg, c);
+            for (int ch = 0; ch < 2; ch++) for (int f = 0; f < NB; f++) for (int t = 0; t < sp[0][ch][f].length; t++)
+                peak = Math.max(peak, Math.hypot(sp[0][ch][f][t], sp[1][ch][f][t]));
+            if (prog != null) prog.onProgress(0.1 * (ci + 1) / nChunks);
+        }
+        final float sc = (float) (peak > 0 ? 1 / peak : 1);
+        final float[][] accS = new float[2][SEG], accO = new float[2][SEG];
+        final float[] weight = new float[SEG], wt = new float[SEG];
+        final ByteBuffer bb = ByteBuffer.allocate(SEG * 8).order(ByteOrder.LITTLE_ENDIAN);
+        final OrtSession sess = ss.s;
+        final String in0 = sess.getInputNames().iterator().next();
+        final float[] X = new float[2 * NB * W];
+        OutputStream oS = null, oO = null;
+        try {
+            if (outS != null) { oS = new BufferedOutputStream(new FileOutputStream(outS), 1 << 16); SpleeterNative.wavHeader(oS, len); }
+            if (outO != null) { oO = new BufferedOutputStream(new FileOutputStream(outO), 1 << 16); SpleeterNative.wavHeader(oO, len); }
+            for (int ci = 0; ci < nChunks; ci++) {
+                final int start = ci * stride, end = Math.min(start + SEG, len), cl = end - start;
+                final boolean last = ci == nChunks - 1;
+                final float[][] seg = {Arrays.copyOfRange(au.ch[0], start, end), Arrays.copyOfRange(au.ch[1], start, end)};
+                final float[][][][] sp = vrAnalyse(seg, c);
+                final float[][][] R = sp[0], I = sp[1];
+                final int l = R[0][0].length, pr = roi - l % roi + off, nWin = (off + l + pr - 2 * off) / roi;
+                final float[][][] mask = new float[2][NB][l];
+                for (int wi = 0; wi < nWin; wi++) {
+                    Arrays.fill(X, 0f);
+                    for (int ch = 0; ch < 2; ch++) for (int f = 0; f < NB; f++) for (int k = 0; k < W; k++) {
+                        final int t = wi * roi + k - off;                      // frame in the unpadded spectrogram
+                        if (t >= 0 && t < l) X[(ch * NB + f) * W + k] = (float) Math.hypot(R[ch][f][t], I[ch][f][t]) * sc;
+                    }
+                    try (OnnxTensor tx = OnnxTensor.createTensor(env, FloatBuffer.wrap(X), new long[] {1, 2, NB, W});
+                         OrtSession.Result res = sess.run(java.util.Collections.singletonMap(in0, tx))) {
+                        final FloatBuffer M = ((OnnxTensor) res.get(0)).getFloatBuffer();
+                        for (int ch = 0; ch < 2; ch++) for (int f = 0; f < NB; f++) for (int k = 0; k < roi; k++) {
+                            final int t = wi * roi + k;
+                            if (t < l) mask[ch][f][t] = M.get((ch * NB + f) * roi + k);
+                        }
+                    }
+                    if (prog != null) prog.onProgress(0.1 + 0.9 * (ci + (wi + 1) / (double) (nWin + 1)) / nChunks);
+                }
+                for (int ch = 0; ch < 2; ch++) for (int f = 0; f < NB; f++) for (int t = 0; t < l; t++) {
+                    final float m = invert ? 1f - mask[ch][f][t] : mask[ch][f][t];
+                    R[ch][f][t] *= m; I[ch][f][t] *= m;
+                }
+                final float[][] y = vrSynth(R, I, c);
+                for (int j = 0; j < cl; j++) {
+                    float gg = 1f;
+                    if (ci > 0 && j < overlap) gg = j / (float) (overlap - 1);
+                    if (end < len && j >= SEG - overlap) gg = Math.min(gg, (SEG - 1 - j) / (float) (overlap - 1));
+                    wt[j] = gg; weight[j] += gg;
+                }
+                for (int ch = 0; ch < 2; ch++) for (int j = 0; j < cl; j++) {
+                    final float v = j < y[ch].length ? y[ch][j] : 0f;
+                    accS[ch][j] += v * wt[j]; accO[ch][j] += (seg[ch][j] - v) * wt[j];
+                }
+                final int nn = last ? cl : stride;
+                for (int o = 0; o < 2; o++) {
+                    final OutputStream os = o == 0 ? oS : oO; final float[][] a = o == 0 ? accS : accO;
+                    if (os == null) continue;
+                    bb.clear();
+                    for (int j = 0; j < nn; j++) {
+                        final float w = Math.max(weight[j], 1e-8f);
+                        SpleeterNative.putSample(bb, a[0][j] / w); SpleeterNative.putSample(bb, a[1][j] / w);
+                    }
+                    os.write(bb.array(), 0, bb.position());
+                }
+                if (!last) {
+                    for (float[][] a : new float[][][] {accS, accO}) for (int ch = 0; ch < 2; ch++) { System.arraycopy(a[ch], stride, a[ch], 0, SEG - stride); Arrays.fill(a[ch], SEG - stride, SEG, 0f); }
+                    System.arraycopy(weight, stride, weight, 0, SEG - stride); Arrays.fill(weight, SEG - stride, SEG, 0f);
+                }
+            }
+        } finally {
+            if (oS != null) try { oS.close(); } catch (Exception ignored) { }
+            if (oO != null) try { oO.close(); } catch (Exception ignored) { }
+        }
+    }
+
     // ---------- TIGER-DnR (cinematic audio: dialogue, sound effects, music) ----------
     // Three ONNX graphs (tools/npu/tiger_export.py), one per stem, each the same small band-split network with its own weights.
     // In mix [1, 534016]: a 12.06 s mono chunk (531968 samples) reflect-padded by 1024 at both ends; the graph does its own STFT.

@@ -579,6 +579,9 @@ public class OnnxSeparatorPlugin extends Plugin {
      * stem is "Vocals" also writes Instrumental (mix minus its vocals).
      * kind "tiger": parts = [{model, src, stem}] (TIGER-DnR graphs, one stem each: Dialogue, Effects, Music). "Background" = the
      * input minus the Dialogue part. Only the graphs a wanted stem needs are loaded; they run on the CPU.
+     * kind "vr": model (UVR VR v5.1 mask graph), vr = {bins, pre_filter_start, pre_filter_stop, offset, window, bands: [{sr, hl,
+     * n_fft, crop_start, crop_stop, hpf_start, hpf_stop, lpf_start, lpf_stop, convert_channels}]}, invert (synthesize 1 - mask),
+     * sstem (name of the synthesized stem), ostem (name of the input minus it). CPU.
      */
     @PluginMethod
     public void separate(PluginCall call) {
@@ -762,6 +765,34 @@ public class OnnxSeparatorPlugin extends Plugin {
                     }
                     StemNative.rofo(env(), s, au, rows, files, prog, less, pipe, call.getInt("hop", StemNative.RF_H));
                     accel = s.accel();
+                } else if ("vr".equals(kind)) {
+                    JSObject vj = call.getObject("vr");
+                    if (vj == null) throw new IOException("vr settings are required");
+                    StemNative.VrCfg c = new StemNative.VrCfg();
+                    c.bins = vj.getInt("bins"); c.preStart = vj.getInt("pre_filter_start"); c.preStop = vj.getInt("pre_filter_stop");
+                    c.offset = vj.getInt("offset"); c.window = vj.getInt("window");
+                    JSONArray bj = vj.getJSONArray("bands");
+                    c.b = new StemNative.VrBand[bj.length()];
+                    for (int d = 0; d < c.b.length; d++) {
+                        JSONObject o = bj.getJSONObject(d); StemNative.VrBand b = new StemNative.VrBand();
+                        b.sr = o.getInt("sr"); b.hl = o.getInt("hl"); b.nfft = o.getInt("n_fft"); b.cropStart = o.getInt("crop_start"); b.cropStop = o.getInt("crop_stop");
+                        b.hpfStart = o.getInt("hpf_start"); b.hpfStop = o.getInt("hpf_stop"); b.lpfStart = o.getInt("lpf_start"); b.lpfStop = o.getInt("lpf_stop");
+                        b.stereoN = "stereo_n".equals(o.optString("convert_channels"));
+                        if (d > 0 && c.b[d - 1].sr > b.sr) throw new IOException("VR bands must go up in rate");
+                        c.b[d] = b;
+                    }
+                    if (c.b[c.b.length - 1].sr != 44100) throw new IOException("The top VR band must be 44.1 kHz");
+                    for (int d = 0; d + 1 < c.b.length; d++) if (c.b[d + 1].sr % c.b[d].sr != 0) throw new IOException("VR band rates must divide each other");
+                    final String sStem = call.getString("sstem", "Vocals"), oStem = call.getString("ostem", "Instrumental");
+                    for (String w2 : want) if (!w2.equals(sStem) && !w2.equals(oStem)) throw new IOException("This model has no stem " + w2);
+                    File mf = modelFile(model);
+                    if (!mf.exists()) throw new IOException("Model not downloaded: " + model);
+                    Accel.Sess s;
+                    try { s = Accel.open(env(), model, mf, false, null); }
+                    catch (Throwable e) { throw new IOException("Could not load model " + model + ": " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
+                    open.add(s);
+                    StemNative.vr(env(), s, au, c, call.getBoolean("invert", false), outs.get(sStem), outs.get(oStem), prog);
+                    accel = "CPU";
                 } else if ("tiger".equals(kind)) {
                     JSONArray partsJ = call.getArray("parts");
                     if (partsJ == null) throw new IOException("parts are required");
