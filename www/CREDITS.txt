@@ -231,6 +231,24 @@ AI on your phone: the models
     https://huggingface.co/anvuew/karaoke_bs_roformer
     https://huggingface.co/anvuew/dereverb_mel_band_roformer
 
+* BS-RoFormer ViperX 1297 (vocals), Mel-Band RoFormer crowd and Mel-Band RoFormer denoise
+    By: viperx (BS-RoFormer 1297); aufr33 and viperx (crowd); aufr33 (denoise); shared through Ultimate Vocal Remover and
+        Music-Source-Separation-Training (the crowd weights re-uploaded by oulianov, the denoise weights by poiqazwsx)
+    Why: A second very clean vocal model, and crowd and noise removal, exported for the app by tools/npu/rofo_export.py. The
+        converted files are published on this project's "rofo-cpu-1" release; the original checkpoints are at the addresses below.
+    Licence: none stated by the authors; released freely for use with UVR and Music-Source-Separation-Training.
+    https://github.com/TRvlvr/model_repo/releases/tag/all_public_uvr_models
+    https://huggingface.co/oulianov/mel_band_roformer_crowd_aufr33_viperx
+    https://huggingface.co/poiqazwsx/melband-roformer-denoise
+    https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v.1.0.4
+
+* BS-RoFormer male / female chorus
+    By: Sucial (fine-tuned from BS-RoFormer ViperX 1297 on the opencpop and M4Singer datasets)
+    Why: Splits a vocal into its male and female voices, exported for the app by tools/npu/rofo_export.py (published on
+        "rofo-cpu-1").
+    Licence: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
+    https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer
+
 * SCNet (SCNet and SCNet-large stem models)
     By: Weinan Tong et al. (starrytong/SCNet, ICASSP 2024); checkpoints as released by Roman Solovyev (ZFTurbo, Music-Source-Separation-Training); ONNX int8 export by audiojs
     Why: Fast, good 4-stem split (vocals, drums, bass, other), run on the phone's NPU when that is quicker.

@@ -11,7 +11,8 @@
 # the same input and output as for BS-RoFormer. Each of its transformers ends in an RMSNorm, and it has no final norm.
 # In:  X [1, T, 4100]  spectrogram, last axis ((freq * 2 + stereo) * 2 + re/im)   Out: [1, S, T, 4100] complex masks, same layout.
 # Usage: rofo_export.py <weights .safetensors or .ckpt> <T> <out npu fp32.onnx> <out app.onnx (fp16 weights, fp32 maths)> [model]
-#   model: sw (default), kara (anvuew BS-RoFormer karaoke), melvoc (Kim Mel-Band RoFormer vocals), melderev (anvuew dereverb)
+#   model: sw (default), kara (anvuew BS-RoFormer karaoke), melvoc (Kim Mel-Band RoFormer vocals), melderev (anvuew dereverb),
+#          melcrowd (crowd removal), meldenoise (noise removal), malefemale (male / female voices), viperx (BS-RoFormer ViperX 1297 vocals)
 import sys, math, torch, torch.nn as nn, numpy as np, onnx
 from onnx import helper, numpy_helper, TensorProto
 
@@ -21,6 +22,10 @@ CFGS = {
     'kara':     dict(dim=256, depth=12, heads=8, dim_head=64, num_stems=1, freqs_per_bands=SW),   # karaoke_bs_roformer_anvuew.yaml
     'melvoc':   dict(dim=384, depth=6, heads=8, dim_head=64, num_stems=1, mel_bands=60),          # config_vocals_mel_band_roformer_kj.yaml
     'melderev': dict(dim=384, depth=6, heads=8, dim_head=64, num_stems=1, mel_bands=60),          # dereverb_mel_band_roformer_anvuew.yaml
+    'melcrowd': dict(dim=384, depth=6, heads=8, dim_head=64, num_stems=1, mel_bands=60),          # model_mel_band_roformer_crowd.yaml (aufr33, viperx)
+    'meldenoise': dict(dim=384, depth=6, heads=8, dim_head=64, num_stems=1, mel_bands=60),        # model_mel_band_roformer_denoise.yaml (aufr33)
+    'malefemale': dict(dim=384, depth=8, heads=8, dim_head=64, num_stems=2, freqs_per_bands=SW),  # config_chorus_male_female_bs_roformer.yaml (Sucial)
+    'viperx':   dict(dim=512, depth=12, heads=8, dim_head=64, num_stems=1, freqs_per_bands=SW),   # model_bs_roformer_ep_317_sdr_12.9755.yaml
 }
 CFG = CFGS['sw']
 
