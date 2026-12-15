@@ -274,16 +274,6 @@ AI on your phone: the models
     https://github.com/tsurumeso/vocal-remover
     https://huggingface.co/LeeAeron/uvr_vr
 
-* TIGER-DnR (dialogue, sound effects and music of films and videos)
-    By: Mohan Xu, Kai Li, Guo Chen and Xiaolin Hu (TIGER, ICASSP 2025; JusperLee/TIGER); LiteRT graphs by litert-community;
-        trained on the Divide and Remaster (DnR) dataset by Darius Petermann et al.
-    Why: Splits a film or video's sound into speech, effects and music. The LiteRT graphs are converted to ONNX by
-        tools/npu/tiger_export.py (with tf2onnx) and published on this project's "rofo-cpu-1" release.
-    Licence: weights Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0); code MIT.
-    https://huggingface.co/JusperLee/TIGER-DnR
-    https://huggingface.co/litert-community/TIGER-DnR-LiteRT
-    https://github.com/JusperLee/TIGER
-
 * SCNet (SCNet and SCNet-large stem models)
     By: Weinan Tong et al. (starrytong/SCNet, ICASSP 2024); checkpoints as released by Roman Solovyev (ZFTurbo, Music-Source-Separation-Training); ONNX int8 export by audiojs
     Why: Fast, good 4-stem split (vocals, drums, bass, other), run on the phone's NPU when that is quicker.

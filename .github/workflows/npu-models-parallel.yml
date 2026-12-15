@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'Models to build (JSON list): scnet, scnet_l, demucs4, demucs6, rofo6, rofo_kara, rofo_kim, rofo_derev, rofo_crowd, rofo_denoise, rofo_mf, rofo_viperx, mdx23c, dft_vocals, dft_drums, dft_bass, dft_other, drumsep, vr_deecho, vr_deecho_a, vr_dereverb, vr_bve, tiger_dialog, tiger_effect, tiger_music'
+        description: 'Models to build (JSON list): scnet, scnet_l, demucs4, demucs6, rofo6, rofo_kara, rofo_kim, rofo_derev, rofo_crowd, rofo_denoise, rofo_mf, rofo_viperx, mdx23c, dft_vocals, dft_drums, dft_bass, dft_other, drumsep, vr_deecho, vr_deecho_a, vr_dereverb, vr_bve'
         default: '["rofo6"]'
       release:
         description: 'Pre-release to publish to (must match the entries in Accel.PREBUILT)'

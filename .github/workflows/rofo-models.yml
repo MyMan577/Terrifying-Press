@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c, tiger_dialog, tiger_effect, tiger_music'
+        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c'
         default: '["kara","melvoc","melderev"]'
       release:
         description: 'Pre-release to publish to (must match the file addresses in MODELS)'
@@ -29,13 +29,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          # 3.10: the same tools as npu-models.yml, which built the BS-RoFormer SW file the app runs. TIGER: the versions tiger_export.py was checked with.
-          python-version: ${{ startsWith(matrix.model, 'tiger') && '3.13' || '3.10' }}
-      - name: Tools (TIGER)
-        if: ${{ startsWith(matrix.model, 'tiger') }}
-        run: pip install -q tensorflow-cpu==2.22.0 tf2onnx==1.17.0 ai-edge-litert==2.4.1 onnx==1.23.2 onnxruntime==1.32.0 numpy==2.2.6 protobuf==7.37.0
+          python-version: '3.10'   # the same tools as npu-models.yml, which built the BS-RoFormer SW file the app runs
       - name: Tools
-        if: ${{ !startsWith(matrix.model, 'tiger') }}
         run: |
           pip install -q numpy==1.26.4 onnx==1.16.1 onnxruntime==1.22.0 protobuf==3.20.3
           pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu && pip install -q safetensors==0.4.5
@@ -50,12 +45,6 @@ jobs:
             malefemale) url=https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer/resolve/main/model_chorus_bs_roformer_ep_267_sdr_24.1275.ckpt; size=527121477; out=bsrofo_male_female.onnx ;;
             viperx)   url=https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt; size=639331213; out=bsrofo_vocals_viperx.onnx ;;
             mdx23c)   url=https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/MDX23C-8KFFT-InstVoc_HQ.ckpt; size=448101203; out=mdx23c_instvoc_hq.onnx ;;
-            tiger_*)  g=${{ matrix.model }}; g=${g#tiger_}; mkdir -p dist
-                      curl -fsSL --retry 4 -o in.tflite "https://huggingface.co/litert-community/TIGER-DnR-LiteRT/resolve/main/tiger_${g}_fp16.tflite"
-                      case $g in dialog) sum=318e0cec4ded4e73e646ba876eab1244e667c3bc0fb52cfbd20edcce29214d3d ;; effect) sum=46c608782339106f6e13c7c94d08f7dd54989210f880de361daae975507ba219 ;;
-                                 music) sum=7a97fe583d5bea5fec57635fdcf8498aad97b8b97006c6e7492d305711d2aaa5 ;; esac
-                      echo "$sum  in.tflite" | sha256sum -c -
-                      python tools/npu/tiger_export.py in.tflite "dist/tiger_$g.onnx"; ls -la dist; exit 0 ;;
             *) echo "unknown model ${{ matrix.model }}"; exit 2 ;;
           esac
           curl -fsSL --retry 4 -o w.ckpt "$url"
