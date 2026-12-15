@@ -722,13 +722,25 @@ public class OnnxSeparatorPlugin extends Plugin {
                 } else if ("multi".equals(kind)) {
                     if (passesJ == null) throw new IOException("passes are required");
                     List<JSONObject> todo = new ArrayList<>();      // only the passes that supply a wanted stem
+                    boolean demucsNeeded = false;
+                    for (int i = 0; i < passesJ.length(); i++) {
+                        JSONObject p = passesJ.getJSONObject(i);
+                        if (!"demucs".equals(p.optString("kind"))) continue;
+                        JSONArray st = p.getJSONArray("stems");
+                        for (int k = 0; k < st.length(); k++) if (outs.containsKey(st.getString(k))) demucsNeeded = true;
+                    }
                     for (int i = 0; i < passesJ.length(); i++) {
                         JSONObject p = passesJ.getJSONObject(i);
                         boolean need = false;
                         if ("demucs".equals(p.optString("kind"))) { JSONArray st = p.getJSONArray("stems"); for (int k = 0; k < st.length(); k++) if (outs.containsKey(st.getString(k))) need = true; }
-                        else { String st = p.getString("stem"); need = outs.containsKey(st) || ("Vocals".equals(st) && outs.containsKey("Instrumental")); }
+                        else {
+                            String st = p.getString("stem");
+                            // a vocal pass before Demucs always runs: Demucs then gets the song without those vocals (less singing leaks into piano, guitar, other)
+                            need = outs.containsKey(st) || ("Vocals".equals(st) && (outs.containsKey("Instrumental") || demucsNeeded));
+                        }
                         if (need) todo.add(p);
                     }
+                    SpleeterNative.Audio demucsIn = au;                // what Demucs separates: the song, or the song minus the vocal pass's vocals
                     List<String> used = new ArrayList<>();
                     for (int pi = 0; pi < todo.size(); pi++) {
                         final JSONObject p = todo.get(pi);
@@ -751,11 +763,14 @@ public class OnnxSeparatorPlugin extends Plugin {
                                 int[][] rows = new int[mine.size()][];
                                 File[] files = new File[mine.size()];
                                 for (int k = 0; k < rows.length; k++) { rows[k] = new int[] {srcs.indexOf(mine.get(k).toLowerCase())}; files[k] = outs.get(mine.get(k)); }
-                                StemNative.demucs(env(), s, au, rows, files, pp, fast);
+                                StemNative.demucs(env(), s, demucsIn, rows, files, pp, fast);
                             } else {
                                 String st = p.getString("stem");
+                                boolean feed = "Vocals".equals(st) && demucsNeeded && demucsIn == au;
+                                float[][] rest = feed ? new float[2][au.len] : null;
                                 StemNative.mdx(env(), s, au, p.getInt("nfft"), p.getInt("dimF"), p.optInt("dimT", 256), p.optDouble("comp", 1.035),
-                                        outs.get(st), "Vocals".equals(st) ? outs.get("Instrumental") : null, pp);
+                                        outs.get(st), "Vocals".equals(st) ? outs.get("Instrumental") : null, rest, pp);
+                                if (feed) { SpleeterNative.Audio r = new SpleeterNative.Audio(); r.ch = rest; r.len = au.len; demucsIn = r; }
                             }
                             String a = s.accel();
                             if (!used.contains(a)) used.add(a);
