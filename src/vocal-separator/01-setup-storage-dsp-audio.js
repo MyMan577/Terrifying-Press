@@ -53,6 +53,15 @@
     rofo_kara: { label: 'Karaoke · BS-RoFormer, lead vocal only (~116 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 512, sources: ['vocals'], file: RF + 'bsrofo_karaoke.onnx' },
     // dereverb: the model gives the voice without reverb; with swap that is the Instrumental and the reverb is Vocals (as Reverb HQ)
     rofo_derev:{ label: 'Remove reverb · Mel-Band RoFormer dereverb (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_dereverb.onnx' },
+    // ViperX 1297: the BS-RoFormer that started the RoFormer line in UVR (vocals SDR 12.97 against Kim's 11.4 on its test set).
+    rofo_viperx:{ label: 'Vocals · BS-RoFormer ViperX 1297 (~350 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 441, sources: ['vocals'], file: RF + 'bsrofo_vocals_viperx.onnx' },
+    // denoise (aufr33): the model gives the sound without noise; with swap that is the Instrumental and the noise is Vocals (as Reverb HQ)
+    rofo_denoise:{ label: 'Remove noise · Mel-Band RoFormer denoise (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_denoise.onnx' },
+    // crowd (aufr33, viperx): the model gives the crowd, so Vocals = the crowd and Instrumental = the recording without it (as Crowd HQ 1)
+    rofo_crowd:{ label: 'Remove crowd noise · Mel-Band RoFormer crowd (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 441, sources: ['vocals'], file: RF + 'melrofo_crowd.onnx' },
+    // Male/female (Sucial, CC BY-NC-SA 4.0): splits a vocal (best a Vocals stem) into the male and the female voices. stems replaces
+    // the usual Vocals/Instrumental pair: Java finds each stem by its lower-case name in sources.
+    rofo_mf:   { label: 'Male / female voices · BS-RoFormer (~270 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 441, sources: ['male', 'female'], stems: ['Male', 'Female'], file: RF + 'bsrofo_male_female.onnx' },
     // SCNet (starrytong/SCNet, MIT; int8 ONNX by audiojs): small 4-stem models; the STFT runs in Java, the network on the NPU (SCNet Large's LSTMs on the CPU).
     // On the S24 Ultra they are not faster than Demucs on the NPU and usually not cleaner, so they are not offered as the quick pick.
     scnet:     { label: 'Small 4 stems · SCNet (~13 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },

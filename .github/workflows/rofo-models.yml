@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'Models to export (JSON list): kara, melvoc, melderev'
+        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx'
         default: '["kara","melvoc","melderev"]'
       release:
         description: 'Pre-release to publish to (must match the file addresses in MODELS)'
@@ -40,6 +40,10 @@ jobs:
             kara)     url=https://huggingface.co/anvuew/karaoke_bs_roformer/resolve/main/karaoke_bs_roformer_anvuew.ckpt; size=204486925; out=bsrofo_karaoke.onnx ;;
             melvoc)   url=https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt; size=913106900; out=melrofo_vocals_kim.onnx ;;
             melderev) url=https://huggingface.co/anvuew/dereverb_mel_band_roformer/resolve/main/dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt; size=913107578; out=melrofo_dereverb.onnx ;;
+            melcrowd) url=https://huggingface.co/oulianov/mel_band_roformer_crowd_aufr33_viperx/resolve/main/mel_band_roformer_crowd_aufr33_viperx_sdr_8.7144.ckpt; size=913096801; out=melrofo_crowd.onnx ;;
+            meldenoise) url=https://huggingface.co/poiqazwsx/melband-roformer-denoise/resolve/main/denoise_mel_band_roformer_aufr33_sdr_27.9959.ckpt; size=913097300; out=melrofo_denoise.onnx ;;
+            malefemale) url=https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer/resolve/main/model_chorus_bs_roformer_ep_267_sdr_24.1275.ckpt; size=527121477; out=bsrofo_male_female.onnx ;;
+            viperx)   url=https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt; size=639331213; out=bsrofo_vocals_viperx.onnx ;;
             *) echo "unknown model ${{ matrix.model }}"; exit 2 ;;
           esac
           curl -fsSL --retry 4 -o w.ckpt "$url"
