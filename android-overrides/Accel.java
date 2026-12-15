@@ -280,6 +280,8 @@ final class Accel {
         {"scnet_l.onnx", "45082486", "SM8650", "npu-prebuilt-1/scnet-large.v75.qnn.onnx"},
         {"demucs6.onnx", "258159781", "SM8650", "npu-prebuilt-4/htdemucs_6s.v75.qnn.onnx"},
         {"scnet.onnx", "12900277", "SM8650", "npu-prebuilt-1/scnet.v75.qnn.onnx"},
+        // npu-prebuilt-5: BS-RoFormer SW written for the NPU (tools/npu/rofo_export.py), six pieces, one context each
+        {"rofo6.onnx", "363276766", "SM8650", "npu-prebuilt-5/bsrofo_sw.v75.qnn.onnx"},
     };
     private static String soc() {
         try { return android.os.Build.VERSION.SDK_INT >= 31 ? android.os.Build.SOC_MODEL : ""; } catch (Throwable e) { return ""; }
