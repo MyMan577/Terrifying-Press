@@ -216,6 +216,10 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
     /** Video frames put on the screen so far (the VLC player checks the picture really shows). */
     @Volatile var framesShown = 0L
         private set
+    /** Told once, on the main thread, when the next decoded frame reaches the screen. */
+    @Volatile private var frameNotice: (() -> Unit)? = null
+    fun onNextFrame(cb: () -> Unit) { frameNotice = cb }
+
     /** Frames the decoder has handed over so far. */
     @Volatile var framesIn = 0L
         private set
@@ -381,6 +385,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         val t = st ?: return
         current()
         try { t.updateTexImage(); t.getTransformMatrix(texM); hasFrame = true; framesIn++ } catch (e: Throwable) { Log.w(TAG, "updateTexImage", e); return }
+        frameNotice?.let { cb -> frameNotice = null; main.postDelayed({ cb() }, 20) }   // drawn by then
         if (E.wanted()) {
             val arrival = System.nanoTime()
             var ts = t.timestamp
