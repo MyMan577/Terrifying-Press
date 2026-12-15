@@ -87,6 +87,7 @@ class NativePlayerPlugin : Plugin() {
     // What must stop is this plugin hearing the player: a newer page/activity attaches its own plugin instead.
     override fun handleOnDestroy() {
         PlaybackService.instance?.clearMirror(); main.removeCallbacksAndMessages(null)
+        abTicking = false; abGapping = false
         svc?.let { s ->
             try { s.player.removeListener(listener) } catch (_: Exception) {}
             if (s.onCommand === onCmd) s.onCommand = null
@@ -249,7 +250,7 @@ class NativePlayerPlugin : Plugin() {
         if (AlarmRing.owns) o.put("alarm", true)      // the alarm's song, not the app's (native-bridge.js leaves it alone)
         if (p == null) return o
         o.put("playing", p.isPlaying)
-        o.put("playWhenReady", p.playWhenReady)
+        o.put("playWhenReady", p.playWhenReady || abGapping)   // an A-B pause between repeats is not the user's pause
         o.put("state", when (p.playbackState) {
             Player.STATE_IDLE -> "idle"; Player.STATE_BUFFERING -> "buffering"
             Player.STATE_READY -> "ready"; else -> "ended"
@@ -472,6 +473,7 @@ class NativePlayerPlugin : Plugin() {
         }
     }
     private fun updateTicker() {
+        if (abUri != null && !abTicking && svc?.player?.isPlaying == true) { abTicking = true; main.post(abTick) }
         if (!ticking && svc?.player?.isPlaying == true) { ticking = true; main.post(ticker) }
         if (viz && !vizTicking && svc?.player?.isPlaying == true) { vizTicking = true; main.post(vizTick) }
     }
@@ -492,6 +494,78 @@ class NativePlayerPlugin : Plugin() {
         }
     }
 
+    // ---------- A-B loop ----------
+    // The page sets the loop (setAB); the jump back from B to A is made here. It used to be made by the page's own
+    // timer, but while the app is hidden Android holds the page's scripts, so a song in the background just played on
+    // past B. The page is told each time round ("ab") and keeps its counter, speed ramp and labels in step.
+    private var abUri: String? = null       // the song the loop belongs to (the uri the page knows it by); null: no loop
+    private var abA = 0L
+    private var abB = 0L
+    private var abPre = 0L                  // start this far before A
+    private var abGap = 0L                  // pause this long between repeats
+    private var abCount = 0                 // stop looping after this many times round; 0: forever
+    private var abDone = 0
+    private var abFinished = false
+    private var abGapping = false
+    private var abTicking = false
+
+    @PluginMethod fun setAB(call: PluginCall) {
+        val d = call.data
+        val a = d.optLong("aMs", -1L); val b = d.optLong("bMs", -1L)
+        val uri = d.optString("uri", "")
+        val on = d.optBoolean("on", false) && a >= 0 && b > a && uri.isNotEmpty()
+        withSvc(call) { s ->
+            if (!on) { abUri = null; endAbGap(s.player, true) }
+            else {
+                if (uri != abUri) endAbGap(s.player, false)
+                abUri = uri; abA = a; abB = b
+                abPre = d.optLong("preMs", 0L).coerceIn(0L, 30_000L)
+                abGap = d.optLong("gapMs", 0L).coerceIn(0L, 60_000L)
+                abCount = d.optInt("count", 0).coerceIn(0, 999)
+                abDone = d.optInt("done", 0).coerceAtLeast(0)
+                abFinished = d.optBoolean("finished", false)
+            }
+            updateTicker()
+            call.resolve()
+        }
+    }
+    private fun emitAb() {
+        notifyListeners("ab", JSObject().put("uri", abUri).put("done", abDone).put("finished", abFinished))
+    }
+    private val abGapEnd = Runnable { if (abGapping) { abGapping = false; svc?.player?.play() } }
+    private fun endAbGap(p: Player?, resume: Boolean) {
+        if (!abGapping) return
+        abGapping = false; main.removeCallbacks(abGapEnd)
+        if (resume) p?.play()
+    }
+    private val abTick = object : Runnable {
+        override fun run() {
+            val p = svc?.player
+            if (p == null || abUri == null || !p.isPlaying) { abTicking = false; return }
+            var wait = 250L
+            if (!AlarmRing.owns && origOf(p.currentMediaItem) == abUri) {
+                val pos = p.currentPosition
+                if (abFinished) {
+                    if (pos < abA - 500) { abDone = 0; abFinished = false; emitAb() }   // sought back before A: loop again
+                } else if (pos >= abB - 15) {
+                    abDone++
+                    if (abCount > 0 && abDone >= abCount) abFinished = true            // done: play on past B
+                    else {
+                        val to = (abA - abPre).coerceAtLeast(0L)
+                        if (abGap > 0) { abGapping = true; p.pause(); p.seekTo(to); main.postDelayed(abGapEnd, abGap) }
+                        else p.seekTo(to)
+                    }
+                    emitAb()
+                } else {
+                    // Wake just before B rather than polling fast the whole time.
+                    val speed = p.playbackParameters.speed.coerceAtLeast(0.1f)
+                    wait = ((abB - pos) / speed - 8f).toLong().coerceIn(5L, 250L)
+                }
+            }
+            main.postDelayed(this, wait)
+        }
+    }
+
     // ---------- transport ----------
     @PluginMethod
     fun loadMedia(call: PluginCall) {
@@ -508,6 +582,7 @@ class NativePlayerPlugin : Plugin() {
         nextGen++                                   // any queued "next" belongs to the previous track
         main.post { navInvalidate() }               // the page picked a song: it sends the Next / Previous list for it
         if (!companion) main.post { PlaybackService.instance?.cancelCrossfade() }   // a new song was picked: the old one's fade-out stops
+        if (!companion) main.post { endAbGap(svc?.player, false) }   // nor does an A-B pause between repeats carry over
         srcOrig = orig; probedDurMs = -1L
         runBg {
             // Off the main thread: verify the source can be seeked (copy it locally if it can't).
@@ -566,8 +641,8 @@ class NativePlayerPlugin : Plugin() {
     /** CUE-sheet tracks share one file; the page tells them apart by a "#pp-cue=N" marker that the file does not have. */
     private fun cueFile(uri: String): String = uri.substringBefore("#pp-cue=")
 
-    @PluginMethod fun play(call: PluginCall) = withSvc(call) { it.syncFocus(); it.player.play(); call.resolve() }
-    @PluginMethod fun pause(call: PluginCall) = withSvc(call) { it.player.pause(); call.resolve() }
+    @PluginMethod fun play(call: PluginCall) = withSvc(call) { endAbGap(it.player, false); it.syncFocus(); it.player.play(); call.resolve() }
+    @PluginMethod fun pause(call: PluginCall) = withSvc(call) { endAbGap(it.player, false); it.player.pause(); call.resolve() }
     @PluginMethod fun seek(call: PluginCall) {
         val ms = call.data.optLong("ms", 0L).coerceAtLeast(0)         // see loadMedia: getLong("ms") was always null here, so every seek went to 0
         withSvc(call) { s ->
@@ -603,7 +678,7 @@ class NativePlayerPlugin : Plugin() {
         }
     }
     @PluginMethod fun stop(call: PluginCall) = withSvc(call) {
-        it.cancelCrossfade(); it.player.stop(); it.player.clearMediaItems(); videoPlaying = false
+        endAbGap(it.player, false); it.cancelCrossfade(); it.player.stop(); it.player.clearMediaItems(); videoPlaying = false
         MainActivity.instance?.keepScreenOn(false); call.resolve()
     }
     @PluginMethod fun setRate(call: PluginCall) {
