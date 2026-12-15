@@ -7,7 +7,7 @@ init = {t.name: t for t in g.initializer}
 out = []; k = 0
 for n in g.node:
     if n.op_type != "Einsum": out.append(n); continue
-    eq = helper.get_attribute_value(n.attribute[0]).decode().replace(" ", ""); a, b = n.input; y = n.output[0]; p = f"/einsum_fix{k}"; k += 1
+    eq = helper.get_attribute_value(n.attribute[0]).decode().replace(" ", ""); a, b = n.input; y = n.output[0]; p = n.name + f"_fix{k}"; k += 1; first = len(out)
     if eq == "bhct,bhcs->bhts":
         out += [helper.make_node("Transpose", [a], [p + "_t"], perm=[0, 1, 3, 2]), helper.make_node("MatMul", [p + "_t", b], [y])]
     elif eq == "bhts,bhct->bhcs":
@@ -24,5 +24,8 @@ for n in g.node:
             nm = y if f == F - 1 else f"{p}_s{f}"; out.append(helper.make_node("Add", [acc, terms[f]], [nm])); acc = nm
     else:
         sys.exit(f"einsum_fix: no rewrite for {eq}")
+    for j, x in enumerate(out[first:]): x.name = f"{p}_{j}"
+for j, x in enumerate(out):                    # new nodes are named after the Einsum they replace (split_runs.py's CPU_NODES matches names)
+    if not x.name: x.name = f"node_fix{j}"
 del g.node[:]; g.node.extend(out)
 onnx.checker.check_model(m); onnx.save(m, sys.argv[2]); print(f"{sys.argv[2]}: {k} Einsum rewritten")

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'Models to build (JSON list): scnet, scnet_l, demucs4, demucs6, rofo6, rofo_kara, rofo_kim, rofo_derev, rofo_crowd, rofo_denoise, rofo_mf, rofo_viperx, mdx23c, dft_vocals, dft_drums, dft_bass, dft_other, drumsep'
+        description: 'Models to build (JSON list): scnet, scnet_l, demucs4, demucs6, rofo6, rofo_kara, rofo_kim, rofo_derev, rofo_crowd, rofo_denoise, rofo_mf, rofo_viperx, mdx23c, dft_vocals, dft_drums, dft_bass, dft_other, drumsep, vr_deecho, vr_deecho_a, vr_dereverb, vr_bve, tiger_dialog, tiger_effect, tiger_music'
         default: '["rofo6"]'
       release:
         description: 'Pre-release to publish to (must match the entries in Accel.PREBUILT)'
@@ -36,7 +36,7 @@ jobs:
       - name: Tools
         run: |
           pip install -q numpy==1.26.4 onnx==1.16.1 onnxruntime==1.22.0 protobuf==3.20.3 pyyaml packaging
-          if [ "${{ matrix.model }}" = drumsep ]; then pip install -q onnxsim==0.4.36; fi
+          if [[ "${{ matrix.model }}" == drumsep || "${{ matrix.model }}" == vr_* ]]; then pip install -q onnxsim==0.4.36; fi
           if [[ "${{ matrix.model }}" == rofo* || "${{ matrix.model }}" == mdx23c ]]; then pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu && pip install -q safetensors==0.4.5; fi
       - name: Export and cut ${{ matrix.model }}
         run: QNN_SDK_ROOT=/nonexistent STAGE=prep PYTHON=python WORK=$PWD/npu-work DIST=$PWD/dist tools/npu/build.sh ${{ matrix.model }}

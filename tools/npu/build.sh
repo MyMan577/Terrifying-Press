@@ -49,9 +49,26 @@ drumsep() {  # drumsep <short name> <url> <size> <output file>: DrumSep v2 (HDem
   $P "$here/einsum_fix.py" "$n.s.onnx" "$n.a.onnx"
   $P "$here/opset20.py" "$n.a.onnx" "$n.b.onnx"
   $P "$here/gelu_fuse.py" "$n.b.onnx" "$n.c.onnx"
-  $P "$here/opset20.py" "$n.c.onnx" "$n.npu.onnx"
+  $P "$here/opset20.py" "$n.c.onnx" "$n.c.onnx"
+  $P "$here/chan_conv.py" "$n.c.onnx" "$n.d.onnx"      # as Demucs: channel-wise constants, frequency-branch layout, N/(N-1), dilations
+  $P "$here/unbatch.py" "$n.d.onnx" "$n.e.onnx"
+  $P "$here/fp16_fix.py" "$n.e.onnx" "$n.f.onnx"
+  $P "$here/dilation_fix.py" "$n.f.onnx" "$n.g.onnx"
+  $P "$here/gelu_fuse.py" "$n.g.onnx" "$n.h.onnx"       # the GELUs unbatch.py rewrote
+  $P "$here/opset20.py" "$n.h.onnx" "$n.npu.onnx"
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
-  pieces "$n" "$4" 2
+  # the attention after the LSTMs of the two deepest encoders scores past 65504 (16-bit floats): it stays on the CPU with them
+  CPU_NODES='/encoder\.[45]/dconv/layers\.[01]/layers\.[01]\.[3-6]/' SEPCTX=1 pieces "$n" "$4" 2
+}
+graph() {  # graph <short name> <url> <size> <output file> <input shape, or - when fixed already> <pieces>: a graph the NPU takes as it is
+  # (UVR VR, TIGER): fixed input shape, constants folded; LSTMs stay on the CPU (split_runs.py)
+  if later; then pieces "$1" "$4" x; return; fi
+  local n=$1; fetch "$n.onnx" "$2" "$3"
+  if [ "$5" = - ]; then $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
+  else $P "$here/fix_dims.py" "$n.onnx" "$n.fixed.onnx" "$5"; $P "$here/basic_opt.py" "$n.fixed.onnx" "$n.basic.onnx"; fi
+  $P "$here/opset20.py" "$n.basic.onnx" "$n.npu.onnx"
+  $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
+  pieces "$n" "$4" "$6"
 }
 # STAGE (npu-models-parallel.yml): prep = export and cut only; piece (with PIECE=k) = convert and compile piece k into a context of
 # its own; pack = put the pieces' contexts into the output file. Unset = everything here, all pieces in one context.
@@ -132,6 +149,14 @@ case "${1:-all}" in
   dft_vocals|dft_drums|dft_bass|dft_other)
                st=${1#dft_}; demucs "ft$st" https://huggingface.co/StemSplitio/htdemucs-ft-onnx/resolve/8616370ed541bc183dbe15fb0d54d5f49918f47e/htdemucs_ft_$st.onnx 316446953 htdemucs_ft_$st.v75.qnn.onnx ;;
   drumsep)     drumsep dsp https://huggingface.co/Acapellas/drumsep-v2-onnx/resolve/6ea700a7b5318266443ba9a1a23fdb3958a62599/drumsep_v2_w10_f16w.onnx 168050967 drumsep_v2.v75.qnn.onnx ;;
+  # UVR VR (the app's window: 2 channels, 673 bins, 512 frames) and TIGER-DnR (one 12 s chunk, padded)
+  vr_deecho)   graph vde  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-De-Echo-Normal.onnx 126805755 uvr_deecho_normal.v75.qnn.onnx 1,2,673,512 2 ;;
+  vr_deecho_a) graph vda  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-De-Echo-Aggressive.onnx 126805755 uvr_deecho_aggressive.v75.qnn.onnx 1,2,673,512 2 ;;
+  vr_dereverb) graph vdr  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-DeEcho-DeReverb.onnx 223250504 uvr_deecho_dereverb.v75.qnn.onnx 1,2,673,512 2 ;;
+  vr_bve)      graph vbv  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-BVE-4B_SN-44100-1.onnx 223250504 uvr_bve.v75.qnn.onnx 1,2,673,512 2 ;;
+  tiger_dialog) graph tgd https://github.com/MyMan577/Terrifying-Press/releases/download/rofo-cpu-1/tiger_dialog.onnx 19585468 tiger_dialog.v75.qnn.onnx - 4 ;;
+  tiger_effect) graph tge https://github.com/MyMan577/Terrifying-Press/releases/download/rofo-cpu-1/tiger_effect.onnx 19584210 tiger_effect.v75.qnn.onnx - 4 ;;
+  tiger_music)  graph tgm https://github.com/MyMan577/Terrifying-Press/releases/download/rofo-cpu-1/tiger_music.onnx 19583028 tiger_music.v75.qnn.onnx - 4 ;;
   all)         for m in scnet scnet_l demucs4 demucs6 rofo6; do "$0" "$m"; done ;;
   *)           echo "usage: $0 [scnet|scnet_l|demucs4|demucs6|all]"; exit 2 ;;
 esac

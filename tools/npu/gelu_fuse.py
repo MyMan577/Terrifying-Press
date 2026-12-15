@@ -18,17 +18,21 @@ for e in [n for n in g.node if n.op_type=="Erf"]:
     if len(a)!=1 or a[0].op_type!="Add" or not sc(other(a[0],e.output[0]),1.0): continue
     a=a[0]; m1=cons[a.output[0]]
     if len(m1)!=1 or m1[0].op_type!="Mul" or other(m1[0],a.output[0])!=x: continue
-    m1=m1[0]; m2=cons[m1.output[0]]
-    if len(m2)!=1 or m2[0].op_type!="Mul" or not sc(other(m2[0],m1.output[0]),0.5): continue
-    m2=m2[0]
+    m1=m1[0]; m2=cons.get(m1.output[0],[])
     if len(cons[dv.output[0]])!=1: continue
-    drop.update(id(n) for n in (dv,e,a,m1,m2))
-    new.append((m2, helper.make_node("Gelu",[x],[m2.output[0]],name=e.name+"_gelu")))
+    if len(m2)==1 and m2[0].op_type=="Mul" and sc(other(m2[0],m1.output[0]),0.5):
+        m2=m2[0]
+        drop.update(id(n) for n in (dv,e,a,m1,m2))
+        new.append((m2, [helper.make_node("Gelu",[x],[m2.output[0]],name=e.name+"_gelu")]))
+    else:   # x * (1 + erf(x / sqrt 2)) with the 0.5 folded elsewhere (DrumSep): 2 * Gelu(x)
+        two=e.name+"_two"; g.initializer.append(nh.from_array(np.array(2.0,np.float32),two)); init[two]=np.array(2.0,np.float32)
+        drop.update(id(n) for n in (dv,e,a,m1))
+        new.append((m1, [helper.make_node("Gelu",[x],[e.name+"_g"],name=e.name+"_gelu"), helper.make_node("Mul",[e.name+"_g",two],[m1.output[0]],name=e.name+"_gelu2")]))
     cnt+=1
 nodes=[]
 rep={id(a):b for a,b in new}
 for n in g.node:
-    if id(n) in rep: nodes.append(rep[id(n)])
+    if id(n) in rep: nodes.extend(rep[id(n)])
     elif id(n) not in drop: nodes.append(n)
 del g.node[:]; g.node.extend(nodes)
 for o in m.opset_import:
