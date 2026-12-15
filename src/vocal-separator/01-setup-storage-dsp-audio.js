@@ -10,6 +10,7 @@
   // Official UVR5 model release (settings from UVR's mdx_model_data/model_data.json). GitHub sends no CORS headers,
   // so these files can only be downloaded by the Android app (Java); models marked nativeOnly are hidden in the browser.
   const UVR = 'https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/';
+  const RF = 'https://github.com/MyMan577/Terrifying-Press/releases/download/rofo-cpu-1/';
   // One MDX pass of a multi-stem set. key: where the file is stored (shared with the 2-stem model of the same file, so nothing downloads twice).
   const KL = (set, stem, nfft, dimT) => ({ kind: 'mdx', key: 'mx_kl' + set + '_' + stem, file: UVR + 'kuielab_' + set + '_' + stem + '.onnx', stem: stem[0].toUpperCase() + stem.slice(1), nfft, dimF: 2048, dimT, comp: 1.035 });
   const VFT = { kind: 'mdx', key: 'mdx_voc', file: 'UVR-MDX-NET-Voc_FT.onnx', stem: 'Vocals', nfft: 7680, dimF: 3072, comp: 1.021 };
@@ -46,6 +47,12 @@
     // BS-RoFormer SW (jarredou, CC BY-NC-SA 4.0): 6 stems, rewritten for the Snapdragon NPU (tools/npu/rofo_export.py); the file is built
     // and published with the NPU version (npu-prebuilt-5). STFT, masks and iSTFT run in Java (StemNative.rofo).
     rofo6:     { label: '6 stems, cleanest · BS-RoFormer SW (~360 MB + 640 MB NPU version, app only)', kind: 'rofo', nativeOnly: true, file: 'https://github.com/MyMan577/Terrifying-Press/releases/download/npu-prebuilt-5/bsrofo_sw.onnx', sources: ['bass', 'drums', 'other', 'vocals', 'guitar', 'piano'] },
+    // 1-stem RoFormers on the CPU (no NPU version): exported by tools/npu/rofo_export.py, published by .github/workflows/rofo-models.yml.
+    // StemNative.rofo with hop (Mel-Band: 441) and Instrumental = the song minus the model's stem (swap: the stem is the Instrumental).
+    rofo_kim:  { label: 'Cleanest vocals · Mel-Band RoFormer Kim (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 441, sources: ['vocals'], file: RF + 'melrofo_vocals_kim.onnx' },
+    rofo_kara: { label: 'Karaoke · BS-RoFormer, lead vocal only (~116 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 512, sources: ['vocals'], file: RF + 'bsrofo_karaoke.onnx' },
+    // dereverb: the model gives the voice without reverb; with swap that is the Instrumental and the reverb is Vocals (as Reverb HQ)
+    rofo_derev:{ label: 'Remove reverb · Mel-Band RoFormer dereverb (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_dereverb.onnx' },
     // SCNet (starrytong/SCNet, MIT; int8 ONNX by audiojs): small 4-stem models; the STFT runs in Java, the network on the NPU (SCNet Large's LSTMs on the CPU).
     // On the S24 Ultra they are not faster than Demucs on the NPU and usually not cleaner, so they are not offered as the quick pick.
     scnet:     { label: 'Small 4 stems · SCNet (~13 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },

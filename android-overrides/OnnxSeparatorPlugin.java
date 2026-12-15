@@ -569,7 +569,9 @@ public class OnnxSeparatorPlugin extends Plugin {
      * Whole separation in Java (decode, STFT, model, masks, WAV out) for Spleeter 4 stems and MDX-Net.
      * kind "demucs": model, sources (model order). kind "sp4": prefix ("sp4_" or "sp4f_"), stems = wanted names. kind "mdx": model, nfft, dimF, dimT, comp, swap.
      * kind "scnet": model (SCNet spectrogram graph; stems from drums, bass, other, vocals).
-     * kind "rofo": model (BS-RoFormer SW mask graph; stems from bass, drums, other, vocals, guitar, piano).
+     * kind "rofo": model (RoFormer mask graph), sources (default bass, drums, other, vocals, guitar, piano: BS-RoFormer SW), hop
+     * (STFT hop, default 512; Mel-Band RoFormer 441). A 1-stem model's other output is the mix minus its stem; swap puts its stem
+     * in Instrumental and the rest in Vocals (dereverb: Instrumental = the song without reverb).
      * kind "multi": passes = [{kind:"mdx", model, nfft, dimF, dimT, comp, stem} | {kind:"demucs", model, sources, stems:[names it supplies]}
      * | {kind:"drumsep", model, stems:[Kick, Snare, Cymbals, Toms]}]. A Demucs pass's "Instrumental" is its input minus its vocals.
      * A DrumSep pass splits the Drums of the Demucs pass before it (kept in memory, also when Drums itself is not wanted).
@@ -727,7 +729,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                     StemNative.scnet(env(), s, au, rows, files, prog, less);
                     accel = s.accel();
                 } else if ("rofo".equals(kind)) {
-                    // BS-RoFormer SW: sources bass, drums, other, vocals, guitar, piano. NPU (ready-made context) as for Demucs.
+                    // RoFormer: BS-RoFormer SW (6 stems, NPU via its ready-made context, as for Demucs), or a 1-stem BS / Mel-Band RoFormer (CPU).
                     File mf = modelFile(model);
                     if (!mf.exists()) throw new IOException("Model not downloaded: " + model);
                     npuNote(model, mf, nnapi);
@@ -735,15 +737,28 @@ public class OnnxSeparatorPlugin extends Plugin {
                     try { s = Accel.open(env(), model, mf, nnapi, new long[] {1, StemNative.RF_T, StemNative.RF_C}, tune); }
                     catch (Throwable e) { throw new IOException("Could not load model " + model + ": " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
                     open.add(s);
-                    List<String> srcs = java.util.Arrays.asList("bass", "drums", "other", "vocals", "guitar", "piano");
+                    List<String> srcs = new ArrayList<>();
+                    if (srcJ != null) for (int i = 0; i < srcJ.length(); i++) srcs.add(srcJ.getString(i));
+                    if (srcs.isEmpty()) srcs.addAll(java.util.Arrays.asList("bass", "drums", "other", "vocals", "guitar", "piano"));
+                    final boolean one = srcs.size() == 1, rswap = call.getBoolean("swap", false);
                     int[][] rows = new int[want.length][];
                     File[] files = new File[want.length];
                     for (int i = 0; i < want.length; i++) {
-                        rows[i] = "Instrumental".equals(want[i]) ? new int[] {0, 1, 2, 4, 5} : new int[] {srcs.indexOf(want[i].toLowerCase())};
-                        if (rows[i][0] < 0) throw new IOException("BS-RoFormer has no stem " + want[i]);
+                        boolean inst = "Instrumental".equals(want[i]);
+                        if (one) {            // 1-stem model: its stem (Vocals, or Instrumental with swap) and the mix minus it
+                            if (!inst && !"Vocals".equals(want[i])) throw new IOException("This RoFormer has no stem " + want[i]);
+                            rows[i] = inst != rswap ? new int[] {StemNative.MIX, ~0} : new int[] {0};
+                        } else if (inst) {    // everything but the vocals
+                            List<Integer> r = new ArrayList<>();
+                            for (int k = 0; k < srcs.size(); k++) if (!"vocals".equals(srcs.get(k))) r.add(k);
+                            rows[i] = new int[r.size()]; for (int k = 0; k < r.size(); k++) rows[i][k] = r.get(k);
+                        } else {
+                            rows[i] = new int[] {srcs.indexOf(want[i].toLowerCase())};
+                            if (rows[i][0] < 0) throw new IOException("BS-RoFormer has no stem " + want[i]);
+                        }
                         files[i] = outs.get(want[i]);
                     }
-                    StemNative.rofo(env(), s, au, rows, files, prog, less, pipe);
+                    StemNative.rofo(env(), s, au, rows, files, prog, less, pipe, call.getInt("hop", StemNative.RF_H));
                     accel = s.accel();
                 } else if ("multi".equals(kind)) {
                     if (passesJ == null) throw new IOException("passes are required");

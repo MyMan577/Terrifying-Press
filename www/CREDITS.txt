@@ -216,6 +216,21 @@ AI on your phone: the models
     https://huggingface.co/gridshiftstudio/drumsep-onnx
     https://huggingface.co/Acapellas/drumsep-v2-onnx
 
+* Mel-Band RoFormer vocals (Kim)
+    By: Kimberley Jensen (KimberleyJSN/melbandroformer); Mel-Band RoFormer architecture by Ju-Chiang Wang, Wei-Tsung Lu and Minz Won
+        (ByteDance); code by Phil Wang (lucidrains) and Roman Solovyev (ZFTurbo, Music-Source-Separation-Training)
+    Why: The cleanest vocal / instrumental split, exported for the app by tools/npu/rofo_export.py.
+    Licence: MIT
+    https://huggingface.co/KimberleyJSN/melbandroformer
+
+* BS-RoFormer karaoke and Mel-Band RoFormer dereverb (anvuew)
+    By: anvuew (karaoke dataset by becruily; the dereverb model is fine-tuned from Kim's Mel-Band RoFormer)
+    Why: Karaoke (lead vocal only) and reverb removal, exported for the app by tools/npu/rofo_export.py. The converted files are
+        published on this project's "rofo-cpu-1" release; the original checkpoints are at the addresses below.
+    Licence: GPL-3.0 (https://www.gnu.org/licenses/gpl-3.0.html)
+    https://huggingface.co/anvuew/karaoke_bs_roformer
+    https://huggingface.co/anvuew/dereverb_mel_band_roformer
+
 * SCNet (SCNet and SCNet-large stem models)
     By: Weinan Tong et al. (starrytong/SCNet, ICASSP 2024); checkpoints as released by Roman Solovyev (ZFTurbo, Music-Source-Separation-Training); ONNX int8 export by audiojs
     Why: Fast, good 4-stem split (vocals, drums, bass, other), run on the phone's NPU when that is quicker.
@@ -1569,6 +1584,9 @@ Library.
 ===========================================================================
 GNU General Public License 3.0 (referenced by the LGPL 3.0)
 ===========================================================================
+
+Used by: the BS-RoFormer karaoke and Mel-Band RoFormer dereverb models by anvuew (see Part 1), which Press Play
+downloads as separate files and does not change other than converting them to ONNX (tools/npu/rofo_export.py).
 
                     GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
