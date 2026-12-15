@@ -73,6 +73,12 @@ Playing music and video
     Licence: LGPL 2.1 or later. libVLC bundles many other open-source libraries (among them FFmpeg, libass, libsmb2, libdsm, libupnp, live555, libmicrodns, libbluray, libdvdread, TagLib, libxml2, FreeType, HarfBuzz, Opus, Vorbis, FLAC), each under its own licence (LGPL, GPL, BSD, MIT, zlib and others). Their full list and texts are in VLC's source. The source code of the libVLC build used is available from VideoLAN at https://code.videolan.org/videolan/vlc-android and as the libvlc-all package on Maven Central.
     https://www.videolan.org
 
+* Material Design icons
+    By: Google
+    Why: The buttons of the VLC player (play, skip, audio track, subtitles, picture size, brightness, volume and others).
+    Licence: Apache 2.0
+    https://fonts.google.com/icons
+
 * lamejs (LAME MP3 encoder in JavaScript)
     By: Zhuker, on LAME by the LAME project
     Why: Turns songs, stems and videos into MP3 files.

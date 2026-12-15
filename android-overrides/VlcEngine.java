@@ -70,7 +70,9 @@ public final class VlcEngine {
                 "--audio-time-stretch",
                 "--avcodec-skiploopfilter=1",     // the "nonref" loop-filter skip VLC for Android uses: faster, invisible
                 "--aout=android_audiotrack",      // the output that can pass Dolby / DTS through to a receiver
-                "-v"));
+                "--network-caching=1500",         // shares and streams: a little more buffer, so Wi-Fi hiccups don't stall the picture
+                "--no-stats",                     // per-frame statistics nobody reads
+                "--verbose=0"));                  // errors only: "-v" logged every late or dropped picture, which itself cost time
             lib = new LibVLC(ctx.getApplicationContext(), opts);
             Dialog.setCallbacks(lib, new Dialogs(ctx.getApplicationContext()));
             return lib;
