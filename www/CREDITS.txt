@@ -258,6 +258,16 @@ AI on your phone: the models
     Licence: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
     https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer
 
+* UVR VR models: De-Echo Normal and Aggressive, DeEcho-DeReverb, BVE (lead / backing vocals)
+    By: FoxJoy (De-Echo, DeEcho-DeReverb), aufr33 and the Ultimate Vocal Remover project (BVE); VR architecture by tsurumeso
+        (vocal-remover); ONNX files by LeeAeron
+    Why: Echo and reverb removal and splitting lead from backing vocals. UVR's band pipeline is rewritten in Java
+        (StemNative.vr) around the ONNX mask networks.
+    Licence: MIT (Ultimate Vocal Remover, vocal-remover; the ONNX files are published under MIT)
+    https://github.com/Anjok07/ultimatevocalremovergui
+    https://github.com/tsurumeso/vocal-remover
+    https://huggingface.co/LeeAeron/uvr_vr
+
 * TIGER-DnR (dialogue, sound effects and music of films and videos)
     By: Mohan Xu, Kai Li, Guo Chen and Xiaolin Hu (TIGER, ICASSP 2025; JusperLee/TIGER); LiteRT graphs by litert-community;
         trained on the Divide and Remaster (DnR) dataset by Darius Petermann et al.

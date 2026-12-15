@@ -655,6 +655,10 @@
       rofo_crowd: { g: 0, n: 'Crowd RoFormer', sz: '470 MB', pro: 'removes applause and cheering better than Crowd HQ 1', con: 'big, slow: runs on the CPU', use: 'Live recordings when you can wait. The Vocals stem is the crowd that was removed.' },
       rofo_denoise:{ g: 0, n: 'Denoise RoFormer', sz: '470 MB', pro: 'removes hiss, hum and background noise', con: 'made for vocals; big, slow: runs on the CPU', use: 'Best on a Vocals stem or a voice recording. Instrumental is the cleaned sound, Vocals the noise removed.' },
       rofo_mf:    { g: 0, n: 'Male / female voices', sz: '270 MB', pro: 'splits a duet or choir into the male and the female voices', con: 'only for vocals (run it on a Vocals stem); cannot split voices that take turns, only ones singing together; trained on Chinese pop; slow: runs on the CPU', use: 'Split a song first (Kim Vocal 2 or a RoFormer), then run this on its Vocals.' },
+      vr_deecho:  { g: 0, n: 'De-Echo Normal', sz: '127 MB', pro: 'takes out echo (repeats of the voice), keeps the voice natural', con: 'made for vocals; nothing above 17.5 kHz is processed', use: 'On a Vocals stem with echo. Instrumental is the voice without echo, Vocals the echo removed.' },
+      vr_deecho_a:{ g: 0, n: 'De-Echo Aggressive', sz: '127 MB', pro: 'removes more echo than Normal', con: 'can thin the voice a little', use: 'When Normal leaves echo in.' },
+      vr_dereverb:{ g: 0, n: 'DeEcho-DeReverb', sz: '223 MB', pro: 'removes echo and reverb together', con: 'made for vocals; slower than De-Echo', use: 'On a Vocals stem with a big room sound. The RoFormer dereverb is cleaner on reverb alone.' },
+      vr_bve:     { g: 0, n: 'Lead / backing vocals (BVE)', sz: '223 MB', pro: 'splits the lead singer from the backing vocals and harmonies', con: 'for vocals only: run it on a Vocals stem', use: 'Split a song first, then run this on its Vocals: Lead is the main singer, Backing the harmonies.' },
       mdx_crowd:  { g: 0, n: 'Crowd HQ 1', sz: '59 MB', pro: 'removes audience noise from live recordings', con: 'live recordings only', use: 'Special use. The Vocals stem is the crowd that was removed.' },
       tiger_dlg:  { g: 0, n: 'TIGER dialogue', sz: '20 MB', pro: 'made for films and videos: pulls the speech out from music and sound effects; tiny download', con: 'not for songs (use a vocal model); runs on the CPU', use: 'Dialogue = the voices, Background = everything else (to remix a clip or make speech clearer).' },
       tiger_dnr:  { g: 0, n: 'TIGER dialogue, effects, music', sz: '60 MB', pro: 'splits a film or video into speech, sound effects and music', con: 'not for songs; three times slower than dialogue only (CPU)', use: 'When you want the music or the effects of a clip on their own.' },
@@ -776,7 +780,7 @@
           return pd.length ? pd : [[-10, -9]];
         };
         status('Decoding audio…');
-        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo', 'tiger'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
+        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo', 'tiger', 'vr'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
         const mask = null, nmask = null, wantJ = agree.checked && !want.includes('Vocals') ? want.concat('Vocals') : want;
         const res = await run(id, pcm, pcm ? wantJ : want, { judge: agree.checked && !pcm ? (u => { judgedNative = true; return judge(u); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
         pcm = null;
