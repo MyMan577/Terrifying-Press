@@ -577,6 +577,8 @@ public class OnnxSeparatorPlugin extends Plugin {
      * A DrumSep pass splits the Drums of the Demucs pass before it (kept in memory, also when Drums itself is not wanted).
      * Each pass is one model run (one model in memory at a time) and writes only the wanted stems it supplies. The mdx pass whose
      * stem is "Vocals" also writes Instrumental (mix minus its vocals).
+     * kind "tiger": parts = [{model, src, stem}] (TIGER-DnR graphs, one stem each: Dialogue, Effects, Music). "Background" = the
+     * input minus the Dialogue part. Only the graphs a wanted stem needs are loaded; they run on the CPU.
      */
     @PluginMethod
     public void separate(PluginCall call) {
@@ -760,6 +762,39 @@ public class OnnxSeparatorPlugin extends Plugin {
                     }
                     StemNative.rofo(env(), s, au, rows, files, prog, less, pipe, call.getInt("hop", StemNative.RF_H));
                     accel = s.accel();
+                } else if ("tiger".equals(kind)) {
+                    JSONArray partsJ = call.getArray("parts");
+                    if (partsJ == null) throw new IOException("parts are required");
+                    final int ng = partsJ.length();
+                    final String[] pStem = new String[ng], pModel = new String[ng];
+                    final int[] src = new int[ng];
+                    int dlg = -1;
+                    for (int g = 0; g < ng; g++) {
+                        JSONObject p = partsJ.getJSONObject(g);
+                        pStem[g] = p.getString("stem"); pModel[g] = p.getString("model"); src[g] = p.getInt("src");
+                        if ("Dialogue".equals(pStem[g])) dlg = g;
+                    }
+                    int[] rows = new int[want.length];
+                    File[] files = new File[want.length];
+                    for (int i = 0; i < want.length; i++) {
+                        int r = -1;
+                        if ("Background".equals(want[i])) { if (dlg < 0) throw new IOException("Background needs the Dialogue model"); r = ~dlg; }
+                        else for (int g = 0; g < ng; g++) if (pStem[g].equals(want[i])) r = g;
+                        if (r == -1 && !"Background".equals(want[i])) throw new IOException("TIGER has no stem " + want[i]);
+                        rows[i] = r; files[i] = outs.get(want[i]);
+                    }
+                    Accel.Sess[] ss = new Accel.Sess[ng];
+                    for (int r : rows) {
+                        int g = r >= 0 ? r : ~r;
+                        if (ss[g] != null) continue;
+                        File mf = modelFile(pModel[g]);
+                        if (!mf.exists()) throw new IOException("Model not downloaded: " + pModel[g]);
+                        try { ss[g] = Accel.open(env(), pModel[g], mf, false, null); }
+                        catch (Throwable e) { throw new IOException("Could not load model " + pModel[g] + ": " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
+                        open.add(ss[g]);
+                    }
+                    StemNative.tiger(env(), ss, src, au, rows, files, prog);
+                    accel = "CPU";
                 } else if ("multi".equals(kind)) {
                     if (passesJ == null) throw new IOException("passes are required");
                     List<JSONObject> todo = new ArrayList<>();      // only the passes that supply a wanted stem

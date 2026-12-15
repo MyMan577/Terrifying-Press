@@ -656,6 +656,8 @@
       rofo_denoise:{ g: 0, n: 'Denoise RoFormer', sz: '470 MB', pro: 'removes hiss, hum and background noise', con: 'made for vocals; big, slow: runs on the CPU', use: 'Best on a Vocals stem or a voice recording. Instrumental is the cleaned sound, Vocals the noise removed.' },
       rofo_mf:    { g: 0, n: 'Male / female voices', sz: '270 MB', pro: 'splits a duet or choir into the male and the female voices', con: 'only for vocals (run it on a Vocals stem); cannot split voices that take turns, only ones singing together; trained on Chinese pop; slow: runs on the CPU', use: 'Split a song first (Kim Vocal 2 or a RoFormer), then run this on its Vocals.' },
       mdx_crowd:  { g: 0, n: 'Crowd HQ 1', sz: '59 MB', pro: 'removes audience noise from live recordings', con: 'live recordings only', use: 'Special use. The Vocals stem is the crowd that was removed.' },
+      tiger_dlg:  { g: 0, n: 'TIGER dialogue', sz: '20 MB', pro: 'made for films and videos: pulls the speech out from music and sound effects; tiny download', con: 'not for songs (use a vocal model); runs on the CPU', use: 'Dialogue = the voices, Background = everything else (to remix a clip or make speech clearer).' },
+      tiger_dnr:  { g: 0, n: 'TIGER dialogue, effects, music', sz: '60 MB', pro: 'splits a film or video into speech, sound effects and music', con: 'not for songs; three times slower than dialogue only (CPU)', use: 'When you want the music or the effects of a clip on their own.' },
       scnet_l:    { g: 1, n: 'SCNet Large', sz: '45 MB', pro: 'small download', con: 'not faster than Demucs on the NPU (its LSTM layers run on the CPU), usually not cleaner than Demucs, no piano or guitar', use: 'Demucs is the better pick. SCNet Large only if storage is tight.' },
       scnet:      { g: 1, n: 'SCNet', sz: '13 MB', pro: 'tiny download', con: 'weaker than Demucs and SCNet Large, not much faster', use: 'Only if storage is very tight.' },
       demucs4s:   { g: 1, n: 'Demucs 4 stems, small', sz: '166 MB', rec: '4 stems', pro: 'best 4 stems here, best bass, runs on the Snapdragon NPU, same quality as the big file', con: 'bigger download', use: 'Use over the 316 MB file: identical output, half the download.' },
@@ -774,7 +776,7 @@
           return pd.length ? pd : [[-10, -9]];
         };
         status('Decoding audio…');
-        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
+        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo', 'tiger'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
         const mask = null, nmask = null, wantJ = agree.checked && !want.includes('Vocals') ? want.concat('Vocals') : want;
         const res = await run(id, pcm, pcm ? wantJ : want, { judge: agree.checked && !pcm ? (u => { judgedNative = true; return judge(u); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
         pcm = null;
