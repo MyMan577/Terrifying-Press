@@ -233,6 +233,12 @@ final class StemNative {
     // outV gets what the model outputs (its primary stem), outI gets the mix minus that.
     static void mdx(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int NF, int DF, int DT, double comp,
                     File outV, File outI, SpleeterNative.Progress prog) throws Exception {
+        mdx(env, ss, au, NF, DF, DT, comp, outV, outI, null, prog);
+    }
+
+    // rest (optional, [2][au.len]): also gets the mix minus the model's stem, in memory (the hybrids feed it to Demucs).
+    static void mdx(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int NF, int DF, int DT, double comp,
+                    File outV, File outI, float[][] rest, SpleeterNative.Progress prog) throws Exception {
         final int H = 1024, half = NF >> 1, chunk = H * (DT - 1), gen = chunk - NF;
         final int len = au.len, nChunks = Math.max(1, (int) Math.ceil(len / (double) gen));
         final float[][] pcm = au.ch;
@@ -312,6 +318,7 @@ final class StemNative {
                     float v0 = (float) (acc[0][half + i] / e * comp), v1 = (float) (acc[1][half + i] / e * comp);
                     if (oV != null) { SpleeterNative.putSample(bv, v0); SpleeterNative.putSample(bv, v1); }
                     if (oI != null) { SpleeterNative.putSample(bi2, pcm[0][start + i] - v0); SpleeterNative.putSample(bi2, pcm[1][start + i] - v1); }
+                    if (rest != null) { rest[0][start + i] = pcm[0][start + i] - v0; rest[1][start + i] = pcm[1][start + i] - v1; }
                 }
                 if (oV != null) oV.write(bv.array(), 0, bv.position());
                 if (oI != null) oI.write(bi2.array(), 0, bi2.position());
