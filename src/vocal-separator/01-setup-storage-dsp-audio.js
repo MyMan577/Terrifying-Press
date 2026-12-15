@@ -20,7 +20,7 @@
     spleeter5: { label: 'Spleeter · 5 stems with piano (~100 MB, app only)', kind: 'sp4', five: true, nativeOnly: true, files: { all: 'https://huggingface.co/PaulChana/divider-models/resolve/main/spleeter_5stems/spleeter_5stems.onnx' }, sources: ['vocals', 'piano', 'drums', 'bass', 'other'] },
     // Middle tier: MDX-Net with 2048 bins, about 3x faster than Voc_FT on CPU, far cleaner than Spleeter.
     mdx_lite:  { label: 'Balanced vocals · MDX-Net Lite (~30 MB)', kind: 'mdx', file: UVR + 'UVR_MDXNET_1_9703.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 2048, comp: 1.03 },
-    mdx_kara:  { label: 'Karaoke · lead vocal only, keeps backing vocals (~30 MB)', kind: 'mdx', file: UVR + 'UVR_MDXNET_KARA.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 2048, comp: 1.035 },
+    mdx_kara:  { label: 'Karaoke 1 · lead vocal only, keeps backing vocals (~30 MB)', kind: 'mdx', file: UVR + 'UVR_MDXNET_KARA.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 2048, comp: 1.035 },
     mdx_voc:   { label: 'Cleaner vocals · MDX-Net (~67 MB)', kind: 'mdx', file: 'UVR-MDX-NET-Voc_FT.onnx', sources: [], nfft: 7680, dimF: 3072, comp: 1.021 },
     // More 2-stem UVR models. swap: the model outputs the instrumental, so the vocals are what is left.
     mdx_kim2:  { label: 'Clearest vocals · Kim Vocal 2 (~64 MB, app only)', kind: 'mdx', file: UVR + 'Kim_Vocal_2.onnx', nativeOnly: true, sources: [], nfft: 7680, dimF: 3072, comp: 1.009 },
@@ -28,6 +28,11 @@
     mdx_insthq5:{ label: 'Newest instrumental · MDX Inst HQ 5 (~59 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET-Inst_HQ_5.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2560, comp: 1.01, swap: true },
     mdx_insthq4:{ label: 'Clean instrumental · MDX Inst HQ 4 (~59 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET-Inst_HQ_4.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2560, comp: 1.01, swap: true },
     mdx_kiminst:{ label: 'Clean instrumental · Kim Inst (~67 MB, app only)', kind: 'mdx', file: UVR + 'Kim_Inst.onnx', nativeOnly: true, sources: [], nfft: 7680, dimF: 3072, comp: 1.02, swap: true },
+    // Karaoke 2: outputs the instrumental with the backing vocals kept, so the lead vocal is what is left.
+    mdx_kara2: { label: 'Karaoke 2 · lead vocal only, keeps backing vocals (~53 MB, app only)', kind: 'mdx', file: UVR + 'UVR_MDXNET_KARA_2.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2048, comp: 1.065, swap: true },
+    // Reverb HQ (FoxJoy): outputs the reverb. Vocals = the reverb that was removed, Instrumental = the song without it (as Crowd HQ 1).
+    // It hears reverb as what differs between left and right, so reverb that is the same in both channels (mono) stays.
+    mdx_reverb:{ label: 'Remove reverb · Reverb HQ (~67 MB, app only)', kind: 'mdx', file: UVR + 'Reverb_HQ_By_FoxJoy.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 3072, dimT: 512, comp: 1.035 },
     // Crowd HQ 1: Instrumental = the recording with the crowd taken out, Vocals = the crowd that was removed.
     mdx_crowd: { label: 'Remove crowd noise · Crowd HQ 1 (~59 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET_Crowd_HQ_1.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2560, comp: 1.0, swap: true },
     demucs4:   { label: 'Best · 4 stems (316 MB)', kind: 'demucs', file: 'htdemucs.onnx',    sources: ['drums', 'bass', 'other', 'vocals'] },
