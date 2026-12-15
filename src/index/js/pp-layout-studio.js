@@ -383,12 +383,14 @@
     return '<div class="ls-part"><div class="ls-pname">Sections of Settings</div><p class="ls-note">Move any part of Settings up or down, into another group, hide it, or put it on Home as a widget.</p>' +
       lists.map(function(g){
         return '<div class="ls-sgh">' + esc(g.name) + '</div>' + (g.secs.length ? g.secs.map(function(sec, i){
-          var k = P.key(sec), off = a.hide.indexOf(k) >= 0, canOrder = g.id !== 'adv';
+          // Credits must always stay visible (licences require it), so it has no hide button.
+          var k = P.key(sec), lock = k === 'credits-section', off = !lock && a.hide.indexOf(k) >= 0, canOrder = g.id !== 'adv';
           return '<div class="ls-orow ls-secrow' + (off ? ' ls-off' : '') + '"><span>' + esc(secName(sec)) + '</span>' +
             (canOrder ? '<button type="button" class="ls-ic" data-sec-mv="' + esc(g.id) + '|' + i + '|-1" aria-label="Move up"' + (i ? '' : ' disabled') + '>' + svg('up') + '</button>' +
               '<button type="button" class="ls-ic" data-sec-mv="' + esc(g.id) + '|' + i + '|1" aria-label="Move down"' + (i < g.secs.length - 1 ? '' : ' disabled') + '>' + svg('down') + '</button>' : '') +
             '<select class="ls-secto" data-sec-to="' + esc(k) + '" aria-label="Move to group">' + opts.map(function(o){ return '<option value="' + o[0] + '"' + (o[0] === g.id ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>' +
-            '<button type="button" class="ls-ic' + (off ? '' : ' on') + '" data-sec-hide="' + esc(k) + '" aria-label="' + (off ? 'Show' : 'Hide') + '">' + svg('eye') + '</button>' +
+            (lock ? '<button type="button" class="ls-ic on" disabled aria-label="Credits is always shown" title="Credits is always shown">' + svg('eye') + '</button>' :
+              '<button type="button" class="ls-ic' + (off ? '' : ' on') + '" data-sec-hide="' + esc(k) + '" aria-label="' + (off ? 'Show' : 'Hide') + '">' + svg('eye') + '</button>') +
             '<button type="button" class="ls-ic" data-sec-pin="' + esc(k) + '" aria-label="Put on Home as a widget">' + svg('pin') + '</button></div>';
         }).join('') : '<div class="ls-note">Nothing here.</div>');
       }).join('') +
@@ -837,7 +839,7 @@
     if ((b = t.closest('[data-mid]'))){ var mm = b.dataset.mid.split('|'); window.PPWidgets.zopt(mm[0], { after: +mm[1] }); change(); return; }
     if ((b = t.closest('[data-ls-edit]'))){ var zz = b.dataset.lsEdit; close(); if (window.PPWidgets) window.PPWidgets.edit(zz); return; }
     if ((b = t.closest('[data-sec-mv]'))){ var sm = b.dataset.secMv.split('|'); secMove(sm[0], +sm[1], +sm[2]); change(); return; }
-    if ((b = t.closest('[data-sec-hide]'))){ var sa = sArr(), hk = b.dataset.secHide, hi = sa.hide.indexOf(hk); if (hi >= 0) sa.hide.splice(hi, 1); else sa.hide.push(hk); sArrSave(sa); change(); return; }
+    if ((b = t.closest('[data-sec-hide]'))){ var sa = sArr(), hk = b.dataset.secHide, hi = sa.hide.indexOf(hk); if (hk === 'credits-section') return; if (hi >= 0) sa.hide.splice(hi, 1); else sa.hide.push(hk); sArrSave(sa); change(); return; }
     if ((b = t.closest('[data-sec-pin]'))){ if (window.PPWidgets && window.PPWidgets.addWidget('home', 'setsec', { sec: b.dataset.secPin })) toast('Added to Home as a widget. Move it with Edit layout.'); return; }
     if ((b = t.closest('[data-sec-reset]'))){ sArrSave({}); change(); toast('Every section is back in its place.'); return; }
     if (!(b = t.closest('[data-ls]'))) return;

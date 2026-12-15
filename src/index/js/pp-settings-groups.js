@@ -126,7 +126,8 @@
       sorted.forEach(function(x){ card.insertBefore(x,anchor); });
     });
     var hid=A0.hide||[], every=pane.querySelectorAll('.settings-section');
-    for(var j=0;j<every.length;j++){ var on=hid.indexOf(key(every[j]))>=0; if(every[j].classList.contains('ls-sec-hidden')!==on)every[j].classList.toggle('ls-sec-hidden',on); }
+    // Credits can never be hidden (the licences require them to stay available), even if an older version saved it as hidden.
+    for(var j=0;j<every.length;j++){ var on=hid.indexOf(key(every[j]))>=0&&every[j].id!=='credits-section'; if(every[j].classList.contains('ls-sec-hidden')!==on)every[j].classList.toggle('ls-sec-hidden',on); }
     GROUPS.forEach(function(g){
       var has=!!cards[g[0]].querySelector('.settings-section, #ppv-smartset');
       wraps[g[0]].hidden=!has;
