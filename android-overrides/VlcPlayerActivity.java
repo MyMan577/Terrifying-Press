@@ -321,6 +321,13 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
         return b.toString();
     }
 
+    /** A held video (see VlcSession.beginHold) starts once the renderer shows its first frame. */
+    private void watchFirstFrame() {
+        if (session == null || !session.holding || !useRenderer || picture == null) return;
+        final VlcSession s = session;
+        picture.onNextFrame(() -> { s.pictureReady(); return kotlin.Unit.INSTANCE; });
+    }
+
     private void switchToOwnView() {
         if (!useRenderer) return;
         session.detachViews();
@@ -337,6 +344,7 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
             int w = videoBox.getWidth() > 0 ? videoBox.getWidth() : getResources().getDisplayMetrics().widthPixels;
             int h = videoBox.getHeight() > 0 ? videoBox.getHeight() : getResources().getDisplayMetrics().heightPixels;
             session.attachSurface(inputSurface, subsView, w, h);
+            watchFirstFrame();
             if (picture != null) picture.setPlaying(session.isPlaying());
         } else if (videoLayout != null) {
             session.attachViews(videoLayout);
@@ -695,6 +703,7 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
             case VlcSession.CHANGED_BUFFER: refreshBuffering(); break;
             case VlcSession.CHANGED_SEEK: if (picture != null) picture.seeked(); break;
             case VlcSession.CHANGED_PLAYER: attachVideo(); break;      // a new player (new subtitle look): show it again
+            case VlcSession.CHANGED_HOLD: watchFirstFrame(); refreshTime(); break;
             case VlcSession.CHANGED_SLEEP:
                 refreshPills();
                 if (session.sleepFired) { Toast.makeText(this, "Sleep timer: stopped", Toast.LENGTH_SHORT).show(); setControls(true); }
@@ -737,7 +746,7 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
 
     private void refreshBuffering() {
         if (spinner == null || session == null) return;
-        boolean show = session.buffering < 100f && !session.over && !inPip;
+        boolean show = (session.buffering < 100f || session.holding) && !session.over && !inPip;
         spinner.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 

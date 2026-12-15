@@ -22,6 +22,8 @@ class VlcPicture(ctx: Context) {
     fun onSurface(cb: (Surface) -> Unit) { v.onInput = cb }
     /** Frames shown so far: 0 while playing means the picture is not getting through. */
     fun shown(): Long = v.framesShown
+    /** [cb] once, when the next frame is on screen. */
+    fun onNextFrame(cb: () -> Unit) = v.onNextFrame(cb)
     fun details(): String = "frames in ${v.framesIn}, shown ${v.framesShown}, " + v.details()
 
     /** Status of smoothing / enhancement (input fps, bypass, failure), as the app's menu shows it. */

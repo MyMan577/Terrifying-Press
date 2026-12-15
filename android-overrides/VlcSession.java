@@ -40,7 +40,9 @@ public final class VlcSession {
     public interface Listener { void changed(int what); }
     public static final int CHANGED_STATE = 1, CHANGED_TIME = 2, CHANGED_PICTURE = 3, CHANGED_OVER = 4, CHANGED_BUFFER = 5,
         /** A new MediaPlayer (the subtitle look changed): the screen attaches its views again. */
-        CHANGED_PLAYER = 6, CHANGED_SEEK = 7, CHANGED_SLEEP = 8;
+        CHANGED_PLAYER = 6, CHANGED_SEEK = 7, CHANGED_SLEEP = 8,
+        /** A video started and is held (silent, at its start) until its picture shows: the screen watches for it. */
+        CHANGED_HOLD = 9;
 
     /** Set by {@link VlcPlugin}; told once when a session ends, with where it stopped. */
     static volatile Closed onClosed;
@@ -157,6 +159,7 @@ public final class VlcSession {
     private void emit(int what) { for (Listener l : new ArrayList<>(listeners)) l.changed(what); }
 
     long time() {
+        if (holding) return holdAt;
         if (mp != null) { long t = mp.getTime(); if (t >= 0) lastTime = t; long l = mp.getLength(); if (l > 0) length = l; }
         return lastTime;
     }
@@ -213,6 +216,7 @@ public final class VlcSession {
         for (String f : extraSubs) mp.addSlave(IMedia.Slave.Type.Subtitle, Uri.fromFile(new File(f)), true);
         applyEq();
         ended = false;
+        beginHold(startMs);
         if (isLocalVideo() && !videoHidden && !mp.getVLCVout().areViewsAttached()) {
             // Nothing to draw the picture in yet (the player screen hands its surface over a moment later). Started
             // now, libVLC opens the video with no window and the picture stays black, so wait for attachSurface /
@@ -235,6 +239,49 @@ public final class VlcSession {
     int layoutW, layoutH;
     boolean waitingForPicture() { return pendingPlay; }
 
+    // ---- holding a video until its picture shows ----
+    // libVLC starts the sound as soon as it can, and the first picture can take a moment longer (the decoder warming
+    // up, the surface arriving). So a video plays silently, shown as paused at its start with the spinner, until its
+    // first frame is on screen; then it goes back to the start and plays with sound, picture and sound together.
+
+    /** True while a video waits for its first picture. */
+    boolean holding;
+    private long holdAt;
+    /** The picture goes to the app's renderer (it reports the first frame) rather than VLC's own view. */
+    private boolean surfaceAttached;
+
+    private void beginHold(long startMs) {
+        main.removeCallbacks(holdTimeout);
+        main.removeCallbacks(unmute);
+        if (!isLocalVideo() || videoHidden) { holding = false; return; }
+        holding = true;
+        holdAt = Math.max(0, startMs);
+        try { mp.setVolume(0); } catch (Throwable ignored) {}
+        main.postDelayed(holdTimeout, 6000);     // no picture at all: play on, with sound (the screen falls back)
+        emit(CHANGED_HOLD);
+        emit(CHANGED_BUFFER);
+    }
+
+    /** The first frame is on screen. */
+    void pictureReady() { if (holding) endHold(true); }
+
+    private void endHold(boolean backToStart) {
+        holding = false;
+        main.removeCallbacks(holdTimeout);
+        if (mp != null && backToStart) {
+            long t = mp.getTime();
+            if (t - holdAt > 100) { mp.setTime(holdAt, false); lastTime = holdAt; emit(CHANGED_SEEK); }
+        }
+        main.postDelayed(unmute, backToStart ? 120 : 0);    // after the jump back, so none of the skipped sound leaks out
+        emit(CHANGED_BUFFER);
+        emit(CHANGED_TIME);
+    }
+    private final Runnable holdTimeout = () -> { if (holding) endHold(false); };
+    private final Runnable unmute = () -> {
+        // the sleep timer's fade sets the volume itself
+        if (mp != null && !over && volumeBeforeFade < 0) try { mp.setVolume(100); } catch (Throwable ignored) {}
+    };
+
     /** Started before the picture had a surface: plays once one is attached (see startMedia). */
     private boolean pendingPlay;
     private final Runnable playPending = () -> {
@@ -248,6 +295,7 @@ public final class VlcSession {
 
     void attachViews(VLCVideoLayout layout) {
         if (mp == null || castTo != null || !isVideo) return;
+        surfaceAttached = false;
         if (!mp.getVLCVout().areViewsAttached()) mp.attachViews(layout, null, true, false);
         playIfPending();
     }
@@ -276,6 +324,7 @@ public final class VlcSession {
      */
     void attachSurface(android.view.Surface video, android.view.SurfaceView subs, int w, int h) {
         if (mp == null || castTo != null || !isVideo || video == null) return;
+        surfaceAttached = true;
         IVLCVout vo = mp.getVLCVout();
         if (vo.areViewsAttached()) vo.detachViews();
         vo.setVideoSurface(video, null);
@@ -299,6 +348,7 @@ public final class VlcSession {
     /** [fast]: jump to the nearest key frame (instant, for the seek bar) instead of decoding up to the exact time. */
     void seekTo(long ms, boolean fast) {
         if (mp == null) return;
+        if (holding) endHold(false);
         long t = Math.max(0, ms);
         if (length > 0) t = Math.min(t, length - 500);
         mp.setTime(t, fast);
@@ -328,6 +378,8 @@ public final class VlcSession {
             }
             case MediaPlayer.Event.Vout:
                 voutCount = ev.getVoutCount();
+                // VLC's own view: its output opens with the first picture. The app's renderer says so itself.
+                if (voutCount > 0 && !surfaceAttached) pictureReady();
                 if (ev.getVoutCount() > 0) {
                     videoTrack = mp.getCurrentVideoTrack();
                     if (videoTrack != null && videoTrack.projection != IMedia.VideoTrack.Projection.Rectangular) spherical = true;
@@ -371,6 +423,9 @@ public final class VlcSession {
         main.removeCallbacks(sleepTick);
         main.removeCallbacks(playPending);
         pendingPlay = false;
+        main.removeCallbacks(holdTimeout);
+        main.removeCallbacks(unmute);
+        holding = false;
         reportState(uri, Math.max(0, pos), length, finished, error, stateJson());
         emit(CHANGED_OVER);
     }
