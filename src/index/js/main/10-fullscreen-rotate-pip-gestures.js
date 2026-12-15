@@ -142,7 +142,7 @@
         refreshEqSlidersUI();
         updateEqPresetHighlight();
         if (names[idx] !== 'flat' && !eqEnabled) setEqEnabled(true); else applyEqAll();
-        saveSettings();
+        commitEqState();   // to this song's own EQ when it has one, else to all songs (saveSettings alone kept neither)
       } },
     frameBack:     { label: 'Step back one frame', run: () => stepFrame(-1) },
     frameFwd:      { label: 'Step forward one frame', run: () => stepFrame(1) },

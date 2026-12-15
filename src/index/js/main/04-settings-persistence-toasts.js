@@ -40,6 +40,9 @@
       rememberPlaybackPosition,
       playbackPositionSaveIntervalMs
     };
+    // While a song shows its own settings ("Override for this song", "Remember for this song"), the saved "all songs" values are
+    // the ones parked aside, not the song's: each override layer puts its parked values back here (14, 29).
+    (window.__ppSettingsPatch || []).forEach(f => { try { f(settings); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } });
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch(e){ /* storage full or unavailable */ }
   }
   function loadSettings(){
