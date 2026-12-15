@@ -41,6 +41,18 @@ demucs() {  # demucs <short name> <url> <size> <output file>
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
   pieces "$n" "$4" @/crosstransformer/
 }
+drumsep() {  # drumsep <short name> <url> <size> <output file>: DrumSep v2 (HDemucs, inputs mix and mag); its LSTMs stay on the CPU
+  if later; then pieces "$1" "$4" x; return; fi
+  local n=$1; fetch "$n.onnx" "$2" "$3"
+  $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
+  $P -c "import sys,onnx,onnxsim; m,ok=onnxsim.simplify(onnx.load(sys.argv[1])); assert ok; onnx.save(m,sys.argv[2])" "$n.basic.onnx" "$n.s.onnx"   # folds the shape plumbing (NonZero) away
+  $P "$here/einsum_fix.py" "$n.s.onnx" "$n.a.onnx"
+  $P "$here/opset20.py" "$n.a.onnx" "$n.b.onnx"
+  $P "$here/gelu_fuse.py" "$n.b.onnx" "$n.c.onnx"
+  $P "$here/opset20.py" "$n.c.onnx" "$n.npu.onnx"
+  $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
+  pieces "$n" "$4" 2
+}
 # STAGE (npu-models-parallel.yml): prep = export and cut only; piece (with PIECE=k) = convert and compile piece k into a context of
 # its own; pack = put the pieces' contexts into the output file. Unset = everything here, all pieces in one context.
 later() { [ "${STAGE:-}" = piece ] || [ "${STAGE:-}" = pack ]; }
@@ -119,6 +131,7 @@ case "${1:-all}" in
   # the half-precision-weight copies, which get these (built from the full-precision files, as demucs4s gets htdemucs's)
   dft_vocals|dft_drums|dft_bass|dft_other)
                st=${1#dft_}; demucs "ft$st" https://huggingface.co/StemSplitio/htdemucs-ft-onnx/resolve/8616370ed541bc183dbe15fb0d54d5f49918f47e/htdemucs_ft_$st.onnx 316446953 htdemucs_ft_$st.v75.qnn.onnx ;;
+  drumsep)     drumsep dsp https://huggingface.co/Acapellas/drumsep-v2-onnx/resolve/6ea700a7b5318266443ba9a1a23fdb3958a62599/drumsep_v2_w10_f16w.onnx 168050967 drumsep_v2.v75.qnn.onnx ;;
   all)         for m in scnet scnet_l demucs4 demucs6 rofo6; do "$0" "$m"; done ;;
   *)           echo "usage: $0 [scnet|scnet_l|demucs4|demucs6|all]"; exit 2 ;;
 esac
