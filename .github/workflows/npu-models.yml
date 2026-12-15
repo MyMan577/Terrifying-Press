@@ -11,7 +11,7 @@ on:
         default: '["scnet","scnet_l","demucs4","demucs6"]'
       release:
         description: 'Pre-release to publish to (must match the entries in Accel.PREBUILT)'
-        default: 'npu-prebuilt-2'
+        default: 'npu-prebuilt-3'
 
 permissions:
   contents: write

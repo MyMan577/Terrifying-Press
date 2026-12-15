@@ -268,10 +268,12 @@ final class Accel {
         // model file, its size in bytes, chip (Build.SOC_MODEL prefix), file on the release
         // npu-prebuilt-2: Demucs with the STFT and inverse STFT as 4-wide convolutions over 1024 channels (stft_fix.py);
         // in -1 they were 4096-wide one-channel convolutions and one 8-second piece took over 90 s on the NPU.
-        {"demucs4.onnx", "316446953", "SM8650", "npu-prebuilt-2/htdemucs.v75.qnn.onnx"},     // Snapdragon 8 Gen 3 (HTP v75)
-        {"demucs4s.onnx", "165612636", "SM8650", "npu-prebuilt-2/htdemucs.v75.qnn.onnx"},    // same network, half-precision weights: same graph
+        // npu-prebuilt-3: the input's spread no longer comes out as 0 on the NPU (N/(N-1) with N above the 16-bit float
+        // limit, fp16_fix.py); in -2 every stem was multiplied by 0 and came out silent.
+        {"demucs4.onnx", "316446953", "SM8650", "npu-prebuilt-3/htdemucs.v75.qnn.onnx"},     // Snapdragon 8 Gen 3 (HTP v75)
+        {"demucs4s.onnx", "165612636", "SM8650", "npu-prebuilt-3/htdemucs.v75.qnn.onnx"},    // same network, half-precision weights: same graph
         {"scnet_l.onnx", "45082486", "SM8650", "npu-prebuilt-1/scnet-large.v75.qnn.onnx"},
-        {"demucs6.onnx", "258159781", "SM8650", "npu-prebuilt-2/htdemucs_6s.v75.qnn.onnx"},
+        {"demucs6.onnx", "258159781", "SM8650", "npu-prebuilt-3/htdemucs_6s.v75.qnn.onnx"},
         {"scnet.onnx", "12900277", "SM8650", "npu-prebuilt-1/scnet.v75.qnn.onnx"},
     };
     private static String soc() {
@@ -583,6 +585,24 @@ final class Accel {
         return s;
     }
 
+    /** True when the input has sound but the first output is all (near) zero: a broken NPU graph, not a quiet song.
+     *  The split is then stopped (owner's choice: no CPU run for this case). */
+    private static boolean silentFromSound(FloatBuffer in, OrtSession.Result r) {
+        try {
+            float inPeak = 0f;
+            int p = in.position(), n = in.limit();
+            for (int i = 0; i < n; i++) inPeak = Math.max(inPeak, Math.abs(in.get(i)));
+            in.position(p);
+            if (inPeak < 1e-3f) return false;                    // a silent piece: silence out is right
+            Object o = r.get(0);
+            if (!(o instanceof OnnxTensor)) return false;
+            FloatBuffer fb = ((OnnxTensor) o).getFloatBuffer();
+            int q = fb.position(), m = fb.remaining();
+            for (int i = 0; i < m; i++) if (Math.abs(fb.get(q + i)) > 1e-6f) return false;
+            return true;
+        } catch (Throwable t) { return false; }
+    }
+
     /** True when the first output has no NaN/Inf (NNAPI fp16 can overflow). Anything unreadable counts as fine. */
     private static boolean allFinite(OrtSession.Result r) {
         try {
@@ -676,6 +696,10 @@ final class Accel {
                 return once(env, x, in, dims);
             }
             if (r0 != null) {
+                if (silentFromSound(in, r0)) {           // broken NPU output: stop the split, no CPU run, nothing saved
+                    try { r0.close(); } catch (Exception ignored) { }
+                    throw new Exception("the NPU returned silence for a piece that has sound, so the split was stopped (nothing was saved)");
+                }
                 if (allFinite(r0)) {
                     if (x.guard != null && prefs != null) {
                         if (x.guardVal == null) prefs.edit().remove(x.guard).apply(); else remember(x.guard, x.guardVal);
