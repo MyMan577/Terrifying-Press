@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cover: the cover of what is playing, with its title and play / pause. See NowPlayingWidget.kt. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="90dp"
+    android:minResizeHeight="90dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/pp_widget_cover"
+    android:previewLayout="@layout/pp_widget_cover"
+    android:description="@string/widget_cover_desc"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen" />

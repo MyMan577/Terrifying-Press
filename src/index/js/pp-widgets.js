@@ -136,6 +136,7 @@
     var a = ACTIONS[name]; if (!a || !a.run) return;
     try { a.run(o); } catch(e){ toast('That did not work: ' + e.message); }
   }
+  window.ppRunAction = runAction;   // the phone's home screen widgets and app shortcuts (28-clip-naming-native-engine-glue.js)
 
   // ---------- layout state ----------
   var L = load();

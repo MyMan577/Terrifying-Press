@@ -179,13 +179,35 @@
             </intent-filter>
         </receiver>
 
-        <!-- Home screen widget: what is playing, with previous / play-pause / next -->
-        <receiver android:name=".NowPlayingWidget" android:exported="true" android:label="@string/widget_name">
+        <!-- Home screen widgets (NowPlayingWidget.kt). Now Playing: what is playing, with previous / play-pause / next, laid out for its size -->
+        <receiver android:name=".NowPlayingWidget" android:exported="true" android:label="@string/widget_now_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/pp_widget_info" />
         </receiver>
+        <!-- Cover: the cover of what is playing, with play-pause -->
+        <receiver android:name=".CoverWidget" android:exported="true" android:label="@string/widget_cover_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/pp_widget_cover_info" />
+        </receiver>
+        <!-- Quick Actions: Shuffle, Resume, Random, Sleep 30, Library -->
+        <receiver android:name=".ActionsWidget" android:exported="true" android:label="@string/widget_actions_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/pp_widget_actions_info" />
+        </receiver>
+        <!-- Runs a widget button's action: see-through, closes at once, opens the app only when it has to -->
+        <activity
+            android:name=".WidgetActionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- The alarm screen (AlarmActivity.kt): opens by itself when an alarm goes off, over the lock screen, in a task of its own -->
         <activity

@@ -220,7 +220,8 @@ class PlaybackService : MediaLibraryService() {
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         player.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) saveResume() }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) saveResume(); NowPlayingWidget.refresh(this@PlaybackService) }
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) { NowPlayingWidget.refresh(this@PlaybackService) }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { saveResume() }
             // Keep the home screen widget in step with what is playing.
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { NowPlayingWidget.refresh(this@PlaybackService); syncFocus() }

@@ -557,6 +557,7 @@
       Lib.addListener('mediaChanged', function () { if (N.hooks.mediaChanged) N.hooks.mediaChanged(); });
       Lib.addListener('scanProgress', function (e) { if (N.hooks.scanProgress) N.hooks.scanProgress(e); });
       Lib.addListener('voiceSearch', function (e) { if (N.hooks.voiceSearch) N.hooks.voiceSearch(e.query || ''); });
+      Lib.addListener('appAction', function (e) { if (e && e.name && N.hooks.appAction) N.hooks.appAction(e.name); });
       Lib.addListener('openUris', function (e) { if (N.hooks.entries) N.hooks.entries(e.entries || [], 'open'); });
     }
     document.addEventListener('visibilitychange', function () { if (!document.hidden) N.resync(); syncViz(); syncFxTimer(); });
@@ -944,6 +945,7 @@
       var p = await Lib.getPendingOpen();
       if (p.entries && p.entries.length && N.hooks.entries) N.hooks.entries(p.entries, 'open');
       if (p.query != null && N.hooks.voiceSearch) N.hooks.voiceSearch(p.query);
+      if (p.action && N.hooks.appAction) N.hooks.appAction(p.action);
     } catch (e) {}
   };
 })();

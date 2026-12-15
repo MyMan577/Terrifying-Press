@@ -1,5 +1,6 @@
 package com.pressplay.media
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -8,13 +9,31 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.view.View
 import android.widget.RemoteViews
 import androidx.media3.common.util.UnstableApi
 
 /**
- * Home screen widget: what is playing, with previous / play-pause / next.
- * While the playback service is alive the buttons drive its player directly. When it is not (the app was closed),
- * every part of the widget opens the app instead, showing the last played title.
+ * The home screen widgets. All three are drawn here.
+ *
+ * - Now Playing ([NowPlayingWidget]): what is playing, with previous / play-pause / next and a progress line.
+ *   Its look follows its size: narrow (cover and play), wide (the classic row), large (adds the time and
+ *   10-second skips) or square (the cover filling it, as the Cover widget).
+ * - Cover ([CoverWidget]): the cover of what is playing, with its title and play-pause.
+ * - Quick Actions ([ActionsWidget]): Shuffle everything, Resume, Random, Sleep 30 and Library.
+ *
+ * While the playback service is alive, the player buttons drive its player directly. When it is not (the app
+ * was closed), play opens the app and resumes what was last played, and the rest opens the app.
  */
 @UnstableApi
 class NowPlayingWidget : AppWidgetProvider() {
@@ -22,84 +41,229 @@ class NowPlayingWidget : AppWidgetProvider() {
     companion object {
         private const val ACT = "com.pressplay.media.WIDGET_CMD"
         private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        private const val TICK_MS = 2000L
+        private val main = Handler(Looper.getMainLooper())
 
-        /** Main thread. Redraws every placed widget from the current player state. Cheap no-op when none is placed. */
+        // main thread only
+        private var appCtx: Context? = null
+        private var queued = false
+        private var lastSig: String? = null
+        private var lastPos = 0L
+        private var lastAt = 0L
+        /** Which layout each Now Playing widget was last drawn with, so the progress tick only touches those that have a progress line. */
+        private val drawnWith = HashMap<Int, String>()
+
+        // the cover of the current song, decoded once
+        private var artKey: String? = null
+        private var cover: Bitmap? = null   // square, for the Cover layout
+        private var thumb: Bitmap? = null   // small and rounded, for the rows
+
+        /** Any thread. Redraws every placed widget from the current player state, soon. Cheap no-op when none is placed. */
         fun refresh(ctx: Context) {
+            val app = ctx.applicationContext
+            main.post {
+                appCtx = app
+                if (queued) return@post
+                queued = true
+                main.postDelayed({ queued = false; draw(app, false) }, 120)
+            }
+        }
+
+        /** Main thread. [force]: draw even if nothing seems to have changed (a widget was just placed or resized). */
+        internal fun draw(ctx: Context, force: Boolean) {
             try {
-                val app = ctx.applicationContext
-                val mgr = AppWidgetManager.getInstance(app)
-                val ids = mgr.getAppWidgetIds(ComponentName(app, NowPlayingWidget::class.java))
-                if (ids.isEmpty()) return
-                mgr.updateAppWidget(ids, build(app))
+                appCtx = ctx
+                val mgr = AppWidgetManager.getInstance(ctx)
+                val np = mgr.getAppWidgetIds(ComponentName(ctx, NowPlayingWidget::class.java))
+                val cv = mgr.getAppWidgetIds(ComponentName(ctx, CoverWidget::class.java))
+                if (np.isEmpty() && cv.isEmpty()) { main.removeCallbacks(tick); return }
+                val s = snap(ctx)
+                val now = SystemClock.elapsedRealtime()
+                // Web videos report their position every second; only a real change (or a seek) needs a redraw.
+                val sig = listOf(s.live, s.title, s.artist, s.playing, artKey, s.dur, np.joinToString(), cv.joinToString()).joinToString("|")
+                val expected = lastPos + if (s.playing) now - lastAt else 0
+                if (!force && sig == lastSig && Math.abs(s.pos - expected) < 1500) return
+                lastSig = sig; lastPos = s.pos; lastAt = now
+                drawnWith.keys.retainAll(np.toSet())
+                for (id in np) {
+                    val layout = layoutFor(mgr, id)
+                    drawnWith[id] = layout
+                    mgr.updateAppWidget(id, build(ctx, layout, s))
+                }
+                if (cv.isNotEmpty()) mgr.updateAppWidget(cv, build(ctx, "pp_widget_cover", s))
+                main.removeCallbacks(tick)
+                if (s.playing && s.dur > 0 && drawnWith.values.any { it != "pp_widget_small" && it != "pp_widget_cover" }) main.postDelayed(tick, TICK_MS)
             } catch (_: Exception) {}
+        }
+
+        /** Moves the progress lines along while something plays, without sending the cover again. Slows right down while the screen is off. */
+        private val tick = object : Runnable {
+            override fun run() {
+                val ctx = appCtx ?: return
+                try {
+                    val p = PlaybackService.instance?.sessionPlayer() ?: return
+                    if (!p.isPlaying) return
+                    val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+                    if (!pm.isInteractive) { main.postDelayed(this, 10_000); return }
+                    val ids = drawnWith.filterValues { it != "pp_widget_small" && it != "pp_widget_cover" }.keys.toIntArray()
+                    if (ids.isEmpty()) return
+                    val d = p.duration
+                    if (d <= 0) return
+                    val v = RemoteViews(ctx.packageName, id(ctx, "pp_widget", "layout"))
+                    v.setProgressBar(id(ctx, "pp_w_prog", "id"), 1000, (1000 * p.currentPosition / d).toInt().coerceIn(0, 1000), false)
+                    AppWidgetManager.getInstance(ctx).partiallyUpdateAppWidget(ids, v)
+                    main.postDelayed(this, TICK_MS)
+                } catch (_: Exception) {}
+            }
         }
 
         private fun id(ctx: Context, name: String, type: String) = ctx.resources.getIdentifier(name, type, ctx.packageName)
 
-        private fun openApp(ctx: Context, req: Int): PendingIntent = PendingIntent.getActivity(
-            ctx, req, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), FLAGS
+        /** The layout that suits a Now Playing widget's size (in dp, as the home screen reports it in portrait). */
+        private fun layoutFor(mgr: AppWidgetManager, wid: Int): String {
+            val o = mgr.getAppWidgetOptions(wid)
+            val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).let { if (it <= 0) 250 else it }
+            val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).let { if (it <= 0) 60 else it }
+            return when {
+                w < 200 && h >= 140 -> "pp_widget_cover"
+                w < 200 -> "pp_widget_small"
+                h >= 160 -> "pp_widget_large"
+                else -> "pp_widget"
+            }
+        }
+
+        private class Snap(val live: Boolean, val title: String?, val artist: String?, val playing: Boolean, val pos: Long, val dur: Long)
+
+        private fun snap(ctx: Context): Snap {
+            val p = PlaybackService.instance?.sessionPlayer()
+            if (p != null && p.mediaItemCount > 0) {
+                val md = p.mediaMetadata
+                try {
+                    val data = md.artworkData
+                    val uri = md.artworkUri
+                    val key = when {
+                        data != null -> "d" + data.size + ":" + data.contentHashCode()
+                        uri != null && (uri.scheme == null || uri.scheme == "file") -> "u" + uri
+                        else -> null
+                    }
+                    if (key != artKey) {
+                        artKey = key
+                        val full = when {
+                            data != null -> decodeBytes(data)
+                            key != null -> decodeFile(uri?.path)
+                            else -> null
+                        }
+                        cover = full?.let { square(it, 480) }
+                        thumb = cover?.let { rounded(square(it, 160), 0.18f) }
+                    }
+                } catch (_: Throwable) { artKey = null; cover = null; thumb = null }
+                return Snap(true, md.title?.toString(), md.artist?.toString(), p.playWhenReady,
+                    p.currentPosition.coerceAtLeast(0), p.duration.let { if (it > 0) it else 0 })
+            }
+            artKey = null; cover = null; thumb = null
+            val prefs = ctx.getSharedPreferences("pp_resume", Context.MODE_PRIVATE)
+            return Snap(false, prefs.getString("title", null), prefs.getString("artist", null), false, 0, 0)
+        }
+
+        // ---------- covers: read only as many pixels as the widget needs ----------
+        private fun sampleFor(w: Int, h: Int, target: Int): Int { var s = 1; while (maxOf(w, h) / (s * 2) >= target) s *= 2; return s }
+
+        private fun decodeFile(path: String?): Bitmap? {
+            if (path == null) return null
+            val bo = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bo)
+            return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sampleFor(bo.outWidth, bo.outHeight, 480) })
+        }
+
+        private fun decodeBytes(data: ByteArray): Bitmap? {
+            val bo = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(data, 0, data.size, bo)
+            return BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = sampleFor(bo.outWidth, bo.outHeight, 480) })
+        }
+
+        /** The middle square of [b], at most [max] pixels a side. */
+        private fun square(b: Bitmap, max: Int): Bitmap {
+            val side = minOf(b.width, b.height)
+            val out = minOf(side, max).coerceAtLeast(1)
+            val crop = if (b.width == b.height) b else Bitmap.createBitmap(b, (b.width - side) / 2, (b.height - side) / 2, side, side)
+            return if (side == out) crop else Bitmap.createScaledBitmap(crop, out, out, true)
+        }
+
+        /** [b] with rounded corners ([r] is the radius as a share of its side). */
+        private fun rounded(b: Bitmap, r: Float): Bitmap {
+            val out = Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+            val rad = b.width * r
+            Canvas(out).drawRoundRect(RectF(0f, 0f, b.width.toFloat(), b.height.toFloat()), rad, rad, paint)
+            return out
+        }
+
+        private fun clock(ms: Long): String {
+            val s = ms / 1000
+            return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+        }
+
+        // ---------- what a tap does ----------
+        private fun openApp(ctx: Context): PendingIntent = PendingIntent.getActivity(
+            ctx, 10, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), FLAGS
         )
 
         private fun cmd(ctx: Context, name: String, req: Int): PendingIntent = PendingIntent.getBroadcast(
             ctx, req, Intent(ctx, NowPlayingWidget::class.java).setAction(ACT).putExtra("cmd", name), FLAGS
         )
 
-        /** Covers are saved at full size now: read only as many pixels as the widget needs. */
-        private fun decodeSmall(path: String?): Bitmap? {
-            if (path == null) return null
-            val bo = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(path, bo)
-            var s = 1; while (maxOf(bo.outWidth, bo.outHeight) / (s * 2) >= 256) s *= 2
-            return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = s })
-        }
+        private fun build(ctx: Context, layout: String, s: Snap): RemoteViews {
+            val v = RemoteViews(ctx.packageName, id(ctx, layout, "layout"))
+            val isCover = layout == "pp_widget_cover"
+            v.setTextViewText(id(ctx, "pp_w_title", "id"), s.title?.takeUnless { it.isBlank() } ?: "Press Play")
+            v.setTextViewText(id(ctx, "pp_w_artist", "id"), s.artist?.takeUnless { it.isBlank() } ?: if (s.live) "" else "Tap play to carry on")
 
-        private fun small(b: Bitmap?): Bitmap? {
-            if (b == null) return null
-            val max = maxOf(b.width, b.height)
-            if (max <= 256) return b
-            val k = 256f / max
-            return Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true)
-        }
-
-        private fun build(ctx: Context): RemoteViews {
-            val v = RemoteViews(ctx.packageName, id(ctx, "pp_widget", "layout"))
-            val p = PlaybackService.instance?.sessionPlayer()
-            val live = p != null && p.mediaItemCount > 0
-            var title: String? = null
-            var artist: String? = null
-            var art: Bitmap? = null
-            var playing = false
-            if (p != null && live) {
-                val md = p.mediaMetadata
-                title = md.title?.toString()
-                artist = md.artist?.toString()
-                playing = p.playWhenReady
-                try {
-                    val data = md.artworkData
-                    val uri = md.artworkUri
-                    art = if (data != null) small(BitmapFactory.decodeByteArray(data, 0, data.size))
-                    else if (uri != null && (uri.scheme == null || uri.scheme == "file")) small(decodeSmall(uri.path))
-                    else null
-                } catch (_: Throwable) { art = null }
-            } else {
-                val prefs = ctx.getSharedPreferences("pp_resume", Context.MODE_PRIVATE)
-                title = prefs.getString("title", null)
-                artist = prefs.getString("artist", null)
-            }
-            v.setTextViewText(id(ctx, "pp_w_title", "id"), if (title.isNullOrBlank()) "Press Play" else title)
-            v.setTextViewText(id(ctx, "pp_w_artist", "id"), if (artist.isNullOrBlank()) (if (live) "" else "Tap to open") else artist)
             val artId = id(ctx, "pp_w_art", "id")
-            if (art != null) v.setImageViewBitmap(artId, art) else v.setImageViewResource(artId, id(ctx, "pp_w_note", "drawable"))
-            v.setImageViewResource(id(ctx, "pp_w_play", "id"), id(ctx, if (playing) "pp_w_ic_pause" else "pp_w_ic_play", "drawable"))
-            v.setOnClickPendingIntent(id(ctx, "pp_w_root", "id"), openApp(ctx, 10))
-            v.setOnClickPendingIntent(id(ctx, "pp_w_prev", "id"), if (live) cmd(ctx, "prev", 11) else openApp(ctx, 10))
-            v.setOnClickPendingIntent(id(ctx, "pp_w_play", "id"), if (live) cmd(ctx, "toggle", 12) else openApp(ctx, 10))
-            v.setOnClickPendingIntent(id(ctx, "pp_w_next", "id"), if (live) cmd(ctx, "next", 13) else openApp(ctx, 10))
+            if (isCover) {
+                val c = cover
+                if (c != null) v.setImageViewBitmap(artId, c) else v.setImageViewResource(artId, 0)
+                v.setViewVisibility(id(ctx, "pp_w_note_big", "id"), if (c != null) View.GONE else View.VISIBLE)
+            } else {
+                val t = thumb
+                if (t != null) v.setImageViewBitmap(artId, t) else v.setImageViewResource(artId, id(ctx, "pp_w_note", "drawable"))
+            }
+            v.setImageViewResource(id(ctx, "pp_w_play", "id"), id(ctx, if (s.playing) "pp_w_ic_pause" else "pp_w_ic_play", "drawable"))
+
+            if (layout == "pp_widget" || layout == "pp_widget_large") {
+                val prog = id(ctx, "pp_w_prog", "id")
+                v.setProgressBar(prog, 1000, if (s.dur > 0) (1000 * s.pos / s.dur).toInt().coerceIn(0, 1000) else 0, false)
+                v.setViewVisibility(prog, if (s.live) View.VISIBLE else View.INVISIBLE)
+            }
+            if (layout == "pp_widget_large") {
+                val el = id(ctx, "pp_w_elapsed", "id")
+                val du = id(ctx, "pp_w_dur", "id")
+                v.setChronometer(el, SystemClock.elapsedRealtime() - s.pos, null, s.playing && s.live)
+                v.setTextViewText(du, if (s.dur > 0) clock(s.dur) else "")
+                v.setViewVisibility(el, if (s.live) View.VISIBLE else View.INVISIBLE)
+                v.setViewVisibility(du, if (s.live) View.VISIBLE else View.INVISIBLE)
+            }
+
+            val open = openApp(ctx)
+            v.setOnClickPendingIntent(id(ctx, "pp_w_root", "id"), open)
+            if (isCover) v.setOnClickPendingIntent(artId, open)
+            // Nothing loaded: play opens the app and carries on with what was last played.
+            v.setOnClickPendingIntent(id(ctx, "pp_w_play", "id"), if (s.live) cmd(ctx, "toggle", 12) else WidgetActionActivity.intent(ctx, "resume"))
+            val more = mapOf("pp_w_prev" to Pair("prev", 11), "pp_w_next" to Pair("next", 13), "pp_w_back" to Pair("back", 14), "pp_w_fwd" to Pair("fwd", 15))
+            if (layout == "pp_widget" || layout == "pp_widget_large") for ((view, c) in more) {
+                if ((view == "pp_w_back" || view == "pp_w_fwd") && layout != "pp_widget_large") continue
+                v.setOnClickPendingIntent(id(ctx, view, "id"), if (s.live) cmd(ctx, c.first, c.second) else open)
+            }
             return v
         }
+
+        internal fun drawAll(ctx: Context) = draw(ctx.applicationContext, true)
     }
 
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) { refresh(context) }
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) { drawAll(context) }
+
+    override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
+        drawAll(context)   // resized: maybe a different layout now
+    }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
@@ -113,8 +277,68 @@ class NowPlayingWidget : AppWidgetProvider() {
                 "toggle" -> if (p.playWhenReady) p.pause() else p.play()
                 "next" -> p.seekToNext()
                 "prev" -> p.seekToPrevious()
+                "back" -> p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0))
+                "fwd" -> { val d = p.duration; p.seekTo(if (d > 0) minOf(d - 500, p.currentPosition + 10_000).coerceAtLeast(0) else p.currentPosition + 10_000) }
             }
         } catch (_: Exception) {}
-        refresh(context)
+        drawAll(context)
+    }
+}
+
+/** The Cover widget. Drawn by [NowPlayingWidget], which also answers its play button. */
+@UnstableApi
+class CoverWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) { NowPlayingWidget.drawAll(context) }
+    override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) { NowPlayingWidget.drawAll(context) }
+}
+
+/** The Quick Actions widget: five buttons, each one of the app's actions (see [WidgetActionActivity]). It never changes. */
+@UnstableApi
+class ActionsWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        val ctx = context.applicationContext
+        fun id(name: String, type: String) = ctx.resources.getIdentifier(name, type, ctx.packageName)
+        val v = RemoteViews(ctx.packageName, id("pp_widget_actions", "layout"))
+        for (a in listOf("shuffle", "resume", "random", "sleep", "library"))
+            v.setOnClickPendingIntent(id("pp_wa_$a", "id"), WidgetActionActivity.intent(ctx, a))
+        try { appWidgetManager.updateAppWidget(appWidgetIds, v) } catch (_: Exception) {}
+    }
+}
+
+/**
+ * Runs one of the app's actions for a widget button.
+ * If the app is already running in the background with its page awake, a playback action runs there and nothing
+ * opens: this screen is see-through and closes at once. Otherwise the app opens and runs it (MainActivity.handleIntent).
+ */
+@UnstableApi
+class WidgetActionActivity : Activity() {
+    companion object {
+        const val ACTION = "com.pressplay.media.WIDGET_ACTION"
+        /** Widget button name -> the page's action name (pp-widgets.js ACTIONS). Anything else is ignored. */
+        val PAGE = mapOf("shuffle" to "shuffleall", "resume" to "resume", "random" to "random", "sleep" to "sleep30", "library" to "library")
+        /** These may run without bringing the app up. */
+        private val QUIET = setOf("shuffle", "resume", "random", "sleep")
+
+        fun intent(ctx: Context, act: String): PendingIntent = PendingIntent.getActivity(
+            ctx, 40 + PAGE.keys.indexOf(act),
+            Intent(ctx, WidgetActionActivity::class.java).setAction(ACTION).putExtra("act", act)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val act = intent?.getStringExtra("act") ?: ""
+        val page = PAGE[act]
+        if (page != null) {
+            val lib = LibraryPlugin.instance
+            val awake = lib != null && NativePlayerPlugin.instance != null && PlaybackService.instance?.onCommand != null && PageAwake.active()
+            if (act in QUIET && awake) lib!!.pushAction(page)
+            else startActivity(Intent(this, MainActivity::class.java).setAction(ACTION).putExtra("act", page)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+        finish()
+        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
 }

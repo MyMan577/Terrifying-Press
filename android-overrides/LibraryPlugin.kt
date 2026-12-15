@@ -51,6 +51,9 @@ class LibraryPlugin : Plugin() {
         @Volatile private var pendingQuery: String? = null
         fun queueOpen(uris: List<Uri>) { synchronized(pending) { pending.addAll(uris) } }
         fun queueSearch(q: String) { pendingQuery = q }
+        /** An action for the page to run (a home screen widget button or app shortcut), by its name in pp-widgets.js. */
+        @Volatile private var pendingAction: String? = null
+        fun queueAction(a: String) { pendingAction = a }
     }
 
     // Pools whose threads end by themselves when idle, so they never need shutting down: shutting them down in
@@ -494,8 +497,9 @@ class LibraryPlugin : Plugin() {
     fun getPendingOpen(call: PluginCall) {
         val list = synchronized(pending) { pending.toList().also { pending.clear() } }
         val q = pendingQuery; pendingQuery = null
+        val a = pendingAction; pendingAction = null
         pool.execute {
-            call.resolve(JSObject().put("entries", describeAll(list.map { persist(it) })).put("query", q))
+            call.resolve(JSObject().put("entries", describeAll(list.map { persist(it) })).put("query", q).put("action", a))
         }
     }
 
@@ -503,10 +507,14 @@ class LibraryPlugin : Plugin() {
     fun pushOpen() {
         val q = pendingQuery; pendingQuery = null
         if (q != null) notifyListeners("voiceSearch", JSObject().put("query", q))
+        pendingAction?.let { pendingAction = null; pushAction(it) }
         val list = synchronized(pending) { pending.toList().also { pending.clear() } }
         if (list.isEmpty()) return
         pool.execute { notifyListeners("openUris", JSObject().put("entries", describeAll(list.map { persist(it) }))) }
     }
+
+    /** Runs an action in the page now (a widget button pressed while the app is in the background). */
+    fun pushAction(a: String) { try { notifyListeners("appAction", JSObject().put("name", a)) } catch (_: Exception) {} }
 
     // ---------- file helpers ----------
     @PluginMethod

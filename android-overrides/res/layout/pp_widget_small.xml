@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Now Playing widget, narrow (2x1 and the like): cover and play / pause -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/pp_w_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/pp_w_bg"
+    android:clipToOutline="true"
+    android:gravity="center"
+    android:orientation="horizontal"
+    android:padding="8dp">
+
+    <ImageView
+        android:id="@+id/pp_w_art"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:src="@drawable/pp_w_note" />
+
+    <ImageView
+        android:id="@+id/pp_w_play"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_marginStart="10dp"
+        android:background="@drawable/pp_w_circle"
+        android:contentDescription="@string/widget_play"
+        android:padding="10dp"
+        android:src="@drawable/pp_w_ic_play"
+        android:tint="#FF101214" />
+</LinearLayout>

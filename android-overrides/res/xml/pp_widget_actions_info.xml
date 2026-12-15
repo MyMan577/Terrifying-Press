@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quick Actions: five buttons that start music without going through the app. See NowPlayingWidget.kt. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="40dp"
+    android:minResizeWidth="200dp"
+    android:minResizeHeight="40dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/pp_widget_actions"
+    android:previewLayout="@layout/pp_widget_actions"
+    android:description="@string/widget_actions_desc"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen" />
