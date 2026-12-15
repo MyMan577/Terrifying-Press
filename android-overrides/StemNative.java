@@ -745,6 +745,96 @@ final class StemNative {
         }
     }
 
+    // ---------- TIGER-DnR (cinematic audio: dialogue, sound effects, music) ----------
+    // Three ONNX graphs (tools/npu/tiger_export.py), one per stem, each the same small band-split network with its own weights.
+    // In mix [1, 534016]: a 12.06 s mono chunk (531968 samples) reflect-padded by 1024 at both ends; the graph does its own STFT.
+    // Out real and imag [1, 3, 1025, 1040]: STFTs of 3 sources (n_fft 2048, hop 512, periodic Hann, centred); each graph
+    // supplies one of them (src[g]). The film's channels are mixed to mono for the network; a stem is written to both channels.
+    static final int TG_S = 531968, TG_N = 2048, TG_H = 512, TG_F = 1025, TG_T = 1040, TG_PAD = 1024;
+
+    /** rows[o] >= 0: the stem of graph rows[o]; rows[o] < 0: the input (stereo) minus the stem of graph ~rows[o] (e.g. all but
+     *  the dialogue). ss[g] may be null for a graph no output uses. 2 s overlap between chunks, linear cross-fades. */
+    static void tiger(OrtEnvironment env, Accel.Sess[] ss, int[] src, SpleeterNative.Audio au, int[] rows, File[] files,
+                      SpleeterNative.Progress prog) throws Exception {
+        final int S = TG_S, n = TG_N, H = TG_H, F = TG_F, T = TG_T, overlap = 2 * 44100, stride = S - overlap, ng = ss.length;
+        final int len = au.len, no = files.length, nChunks = Math.max(1, (int) Math.ceil(Math.max(0, len - overlap) / (double) stride));
+        final Fft fft = new Fft(n);
+        final float[] win = new float[n];
+        for (int i = 0; i < n; i++) win[i] = (float) (0.5 - 0.5 * Math.cos(2 * Math.PI * i / n));   // torch.hann_window (periodic)
+        final float[] envl = new float[S];                                // istft(center=True): frame t starts at t * H - n / 2
+        for (int t = 0; t < T; t++) for (int i = 0; i < n; i++) { int j = t * H - n / 2 + i; if (j >= 0 && j < S) envl[j] += win[i] * win[i]; }
+        final boolean[] used = new boolean[ng];
+        for (int r : rows) used[r >= 0 ? r : ~r] = true;
+        final float[] x = new float[S], xp = new float[S + 2 * TG_PAD], re = new float[n], im = new float[n], ola = new float[S];
+        final float[][] acc = new float[ng][];
+        for (int g = 0; g < ng; g++) if (used[g]) acc[g] = new float[S];
+        final float[] weight = new float[S], w = new float[S];
+        final ByteBuffer bb = ByteBuffer.allocate(S * 4).order(ByteOrder.LITTLE_ENDIAN);
+        final OutputStream[] os = new OutputStream[no];
+        try {
+            for (int o = 0; o < no; o++) { os[o] = new BufferedOutputStream(new FileOutputStream(files[o]), 1 << 16); SpleeterNative.wavHeader(os[o], len); }
+            for (int ci = 0; ci < nChunks; ci++) {
+                final int start = ci * stride, end = Math.min(start + S, len), cl = end - start;
+                final boolean last = ci == nChunks - 1;
+                Arrays.fill(x, 0f);
+                for (int j = 0; j < cl; j++) x[j] = 0.5f * (au.ch[0][start + j] + au.ch[1][start + j]);
+                for (int i = 0; i < xp.length; i++) {
+                    int q = i - TG_PAD;
+                    if (q < 0) q = -q; else if (q >= S) q = 2 * (S - 1) - q;        // reflect padding, as the graph expects
+                    xp[i] = x[q];
+                }
+                for (int j = 0; j < cl; j++) {
+                    float gg = 1f;
+                    if (ci > 0 && j < overlap) gg = j / (float) (overlap - 1);
+                    if (end < len && j >= S - overlap) gg = Math.min(gg, (S - 1 - j) / (float) (overlap - 1));
+                    w[j] = gg; weight[j] += gg;
+                }
+                for (int g = 0; g < ng; g++) {
+                    if (!used[g]) continue;
+                    final OrtSession sess = ss[g].s;
+                    final String in0 = sess.getInputNames().iterator().next();
+                    try (OnnxTensor tx = OnnxTensor.createTensor(env, FloatBuffer.wrap(xp), new long[] {1, xp.length});
+                         OrtSession.Result res = sess.run(java.util.Collections.singletonMap(in0, tx))) {
+                        final FloatBuffer R = ((OnnxTensor) (res.get("real").isPresent() ? res.get("real").get() : res.get(0))).getFloatBuffer();
+                        final FloatBuffer I = ((OnnxTensor) (res.get("imag").isPresent() ? res.get("imag").get() : res.get(1))).getFloatBuffer();
+                        final int b0 = src[g] * F * T;
+                        Arrays.fill(ola, 0f);
+                        for (int t = 0; t < T; t++) {                          // inverse STFT (torch.istft, center=True)
+                            Arrays.fill(re, 0f); Arrays.fill(im, 0f);
+                            for (int f = 0; f < F; f++) { re[f] = R.get(b0 + f * T + t); im[f] = I.get(b0 + f * T + t); }
+                            im[0] = 0f; im[F - 1] = 0f;
+                            for (int f = 1; f < F - 1; f++) { re[n - f] = re[f]; im[n - f] = -im[f]; }
+                            fft.run(re, im, true);
+                            final int j0 = t * H - n / 2;
+                            for (int i = 0; i < n; i++) { int j = j0 + i; if (j >= 0 && j < S) ola[j] += re[i] / n * win[i]; }
+                        }
+                        final float[] a = acc[g];
+                        for (int j = 0; j < cl; j++) a[j] += (envl[j] > 1e-11f ? ola[j] / envl[j] : 0f) * w[j];
+                    }
+                }
+                final int nn = last ? cl : stride;
+                for (int o = 0; o < no; o++) {
+                    final int r = rows[o];
+                    final float[] a = acc[r >= 0 ? r : ~r];
+                    bb.clear();
+                    for (int j = 0; j < nn; j++) {
+                        final float v = a[j] / Math.max(weight[j], 1e-8f);
+                        if (r >= 0) { SpleeterNative.putSample(bb, v); SpleeterNative.putSample(bb, v); }
+                        else { SpleeterNative.putSample(bb, au.ch[0][start + j] - v); SpleeterNative.putSample(bb, au.ch[1][start + j] - v); }
+                    }
+                    os[o].write(bb.array(), 0, bb.position());
+                }
+                if (!last) {
+                    for (int g = 0; g < ng; g++) if (used[g]) { System.arraycopy(acc[g], stride, acc[g], 0, S - stride); Arrays.fill(acc[g], S - stride, S, 0f); }
+                    System.arraycopy(weight, stride, weight, 0, S - stride); Arrays.fill(weight, S - stride, S, 0f);
+                }
+                if (prog != null) prog.onProgress((ci + 1) / (double) nChunks);
+            }
+        } finally {
+            for (OutputStream o : os) if (o != null) { try { o.close(); } catch (Exception ignored) { } }
+        }
+    }
+
     // ---------- DrumSep (HDemucs fine-tune: a drum track into kick, snare, cymbals, toms) ----------
     // The ONNX file (10 s window) leaves Demucs' STFT outside: in mix [1, 2, 441000] and mag [1, 4, 2048, 431] (Demucs' _spec:
     // n_fft 4096, hop 1024, "normalized", the signal reflect-padded so frame t is centred on sample t * 1024 + 512, channels

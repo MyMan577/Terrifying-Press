@@ -103,7 +103,7 @@
     const accKey = 'ppvAccel2_' + id, remembered = ls0(accKey);
     // A model that already lost or gave NaN stays on CPU. Demucs and the multi-model sets keep their verdict on the Java side
     // (per model file), so the page's old 'cpu' note does not block them: Demucs now tries the Snapdragon NPU once.
-    const ownVerdict = /^demucs/.test(id) || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo';
+    const ownVerdict = /^demucs/.test(id) || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo' || m.kind === 'tiger';
     const useNn = !m.cpu && opts.nnapi !== false && (opts.retry || !cpuOnly.has(id)) && (ownVerdict || opts.retry || remembered !== 'cpu');   // retry: the page's own CPU marks are ignored too
     // tune (optional checkbox): race the NPU/NNAPI against the CPU once per model per phone (verdict remembered natively). Off: the NPU is
     // used straight away, and only a crash or NaN output moves that model to the CPU (also remembered).
@@ -125,6 +125,7 @@
       } else if (m.kind === 'demucs') out = await NP.separate(Object.assign({ kind: 'demucs', model: id, sources: m.sources }, base));
       else if (m.kind === 'scnet') out = await NP.separate(Object.assign({ kind: 'scnet', model: id }, base));
       else if (m.kind === 'rofo') out = await NP.separate(Object.assign({ kind: 'rofo', model: id }, m.hop ? { hop: m.hop, sources: m.sources, swap: !!m.swap } : {}, base));
+      else if (m.kind === 'tiger') out = await NP.separate(Object.assign({ kind: 'tiger', parts: m.parts.map(p => ({ model: p.key, src: p.src, stem: p.stem })) }, base));
       else if (m.kind === 'multi') out = await NP.separate(Object.assign({ kind: 'multi', passes: m.passes.map(p => p.kind === 'drumsep'
           ? { kind: 'drumsep', model: p.key, stems: p.stems }
           : p.kind === 'demucs'
@@ -187,7 +188,7 @@
     const W = hid ? wanted.concat('Vocals') : wanted;
     const mkEnc = n => n === 'Vocals' && hid ? { push() {}, finish() { return null; } } : makeEncoder(mkGate(n));
     if (m.kind === 'spleeter' && NATIVE && !pcm) return nativeSpleeter(opts.track, wanted, opts, status, onProgress);
-    if ((m.kind === 'sp4' || m.kind === 'mdx' || m.kind === 'demucs' || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo') && NATIVE && !pcm) return nativeStems(m, id, opts.track, wanted, opts, status, onProgress);
+    if ((m.kind === 'sp4' || m.kind === 'mdx' || m.kind === 'demucs' || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo' || m.kind === 'tiger') && NATIVE && !pcm) return nativeStems(m, id, opts.track, wanted, opts, status, onProgress);
     if (m.kind === 'spleeter') {
       status('Loading models…');
       const sess = { vocals: await makeSession('sp_vocals', false, opts.lv), accomp: await makeSession('sp_accomp', false, opts.lv) };
@@ -218,7 +219,7 @@
         return Object.fromEntries(outs.map((o, k) => [o.name, enc[k].finish()]).filter(q => q[1]));   // already {blob, ext}
       } finally { sess.forEach(x => x.release && x.release()); }
     }
-    if (m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo') throw new Error('This model set runs in the Android app only.');
+    if (m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo' || m.kind === 'tiger') throw new Error('This model set runs in the Android app only.');
     if (m.kind === 'mdx') {
       status('Loading model…');
       const sess = await makeSession(id, opts.gpu, opts.lv);
