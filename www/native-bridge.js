@@ -33,6 +33,7 @@
     N.mirror = N.decorateAnalyser = N.setVizTrim = N.queueNext = N.queueNav = N.nowPlaying = N.updateMeta = N.setFxProvider = N.companionFx = N.setVideoFilterCss = N.screenOn = N.scheduleRect = N.resync = N.enterPip = function () {};
     N.boot = function () { return Promise.resolve(); };
     N.pushCatalog = N.migrateAll = function () {};
+    N.widgetData = function () { return Promise.resolve({ want: false }); };
     N.snapshot = function () { return Promise.reject(new Error('not native')); };
     N.sameUri = function () { return false; };
     N.canNative = function () { return false; };
@@ -558,6 +559,7 @@
       Lib.addListener('scanProgress', function (e) { if (N.hooks.scanProgress) N.hooks.scanProgress(e); });
       Lib.addListener('voiceSearch', function (e) { if (N.hooks.voiceSearch) N.hooks.voiceSearch(e.query || ''); });
       Lib.addListener('appAction', function (e) { if (e && e.name && N.hooks.appAction) N.hooks.appAction(e.name); });
+      Lib.addListener('widgetWant', function () { if (N.hooks.widgetWant) N.hooks.widgetWant(); });
       Lib.addListener('openUris', function (e) { if (N.hooks.entries) N.hooks.entries(e.entries || [], 'open'); });
     }
     document.addEventListener('visibilitychange', function () { if (!document.hidden) N.resync(); syncViz(); syncFxTimer(); });
@@ -927,6 +929,11 @@
   };
 
   // ---------- library catalog for Android Auto / Assistant / car kits ----------
+  // What the phone's Up Next, Playlists, Sleep Timer and Streak widgets show (pp-widgets.js). Resolves {want}.
+  N.widgetData = function (json) {
+    if (!Lib || !Lib.setWidgetData) return Promise.resolve({ want: false });
+    return Lib.setWidgetData({ json: json });
+  };
   N.pushCatalog = function (items, playlists) { call(function () { return Player.setCatalog({ items: items, playlists: playlists }); }); };
   // Move every legacy IndexedDB track onto disk so the whole library is playable/browsable natively.
   N.migrateAll = async function (tracks) {

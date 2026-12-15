@@ -357,7 +357,7 @@ class MainActivity : BridgeActivity() {
         when (i.action) {
             "com.pressplay.media.RESUME" -> if (fresh) LibraryPlugin.queueAction("resume")
             "com.pressplay.media.LIBRARY" -> if (fresh) LibraryPlugin.queueAction("library")
-            WidgetActionActivity.ACTION -> i.getStringExtra("act")?.let { if (fresh && it in WidgetActionActivity.PAGE.values) LibraryPlugin.queueAction(it) }
+            WidgetActionActivity.ACTION -> i.getStringExtra("act")?.let { if (fresh && WidgetActionActivity.valid(it)) LibraryPlugin.queueAction(it) }
             "android.media.action.MEDIA_PLAY_FROM_SEARCH" -> LibraryPlugin.queueSearch(i.getStringExtra(android.app.SearchManager.QUERY) ?: "")
             // Streams and network shares are not files: the page adds them like "Open URL" (played by ExoPlayer,
             // or by the VLC engine for what ExoPlayer cannot take). Local files keep the library's import path.

@@ -200,6 +200,43 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/pp_widget_actions_info" />
         </receiver>
+        <!-- Up Next: the songs coming up (MoreWidgets.kt) -->
+        <receiver android:name=".UpNextWidget" android:exported="true" android:label="@string/widget_upnext_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/pp_widget_upnext_info" />
+        </receiver>
+        <!-- Playlists: tap one to shuffle it (MoreWidgets.kt) -->
+        <receiver android:name=".PlaylistsWidget" android:exported="true" android:label="@string/widget_playlists_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/pp_widget_playlists_info" />
+        </receiver>
+        <!-- Rediscover: a song from the library each day; the dice picks another (MoreWidgets.kt) -->
+        <receiver android:name=".RediscoverWidget" android:exported="true" android:label="@string/widget_rediscover_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/pp_widget_rediscover_info" />
+        </receiver>
+        <!-- Sleep Timer: the countdown, and 15 / 30 / 60 / Off (MoreWidgets.kt) -->
+        <receiver android:name=".SleepWidget" android:exported="true" android:label="@string/widget_sleep_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/pp_widget_sleep_info" />
+        </receiver>
+        <!-- Streak: days in a row listened, level, hours (MoreWidgets.kt) -->
+        <receiver android:name=".StreakWidget" android:exported="true" android:label="@string/widget_streak_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/pp_widget_streak_info" />
+        </receiver>
+        <!-- The rows of the Up Next and Playlists widgets -->
+        <service android:name=".WidgetListService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
         <!-- Runs a widget button's action: see-through, closes at once, opens the app only when it has to -->
         <activity
             android:name=".WidgetActionActivity"

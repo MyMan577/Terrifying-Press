@@ -516,6 +516,16 @@ class LibraryPlugin : Plugin() {
     /** Runs an action in the page now (a widget button pressed while the app is in the background). */
     fun pushAction(a: String) { try { notifyListeners("appAction", JSObject().put("name", a)) } catch (_: Exception) {} }
 
+    /** The page's queue, playlists, sleep timer and streak, for the home screen widgets (MoreWidgets.kt). Resolves {want}. */
+    @PluginMethod
+    fun setWidgetData(call: PluginCall) {
+        val json = call.getString("json") ?: return call.reject("json required")
+        call.resolve(JSObject().put("want", MoreWidgets.setData(context, json)))
+    }
+
+    /** A widget that shows that data was just placed: the page sends it now. */
+    fun wantWidgetData() { try { notifyListeners("widgetWant", JSObject()) } catch (_: Exception) {} }
+
     // ---------- file helpers ----------
     @PluginMethod
     fun readText(call: PluginCall) {

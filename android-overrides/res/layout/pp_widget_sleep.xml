@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sleep Timer widget: how long until the music stops, and buttons to set it -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/pp_w_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/pp_w_bg"
+    android:clipToOutline="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="12dp"
+    android:paddingEnd="10dp">
+
+    <ImageView
+        android:id="@+id/pp_ws_moon"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:contentDescription="@null"
+        android:src="@drawable/pp_w_ic_sleep"
+        android:tint="#FF6EE7D0" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:text="@string/widget_sleep_name"
+            android:textColor="#99FFFFFF"
+            android:textSize="11sp" />
+
+        <Chronometer
+            android:id="@+id/pp_ws_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#FFFFFFFF"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/pp_ws_state"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/ws_off_state"
+            android:textColor="#FFFFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/pp_ws_15"
+        android:layout_width="wrap_content"
+        android:layout_height="34dp"
+        android:layout_marginStart="5dp"
+        android:background="@drawable/pp_w_pill"
+        android:contentDescription="@string/ws_15_desc"
+        android:gravity="center"
+        android:minWidth="40dp"
+        android:paddingStart="9dp"
+        android:paddingEnd="9dp"
+        android:text="@string/ws_15"
+        android:textColor="#FFFFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/pp_ws_30"
+        android:layout_width="wrap_content"
+        android:layout_height="34dp"
+        android:layout_marginStart="5dp"
+        android:background="@drawable/pp_w_pill"
+        android:contentDescription="@string/ws_30_desc"
+        android:gravity="center"
+        android:minWidth="40dp"
+        android:paddingStart="9dp"
+        android:paddingEnd="9dp"
+        android:text="@string/ws_30"
+        android:textColor="#FFFFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/pp_ws_60"
+        android:layout_width="wrap_content"
+        android:layout_height="34dp"
+        android:layout_marginStart="5dp"
+        android:background="@drawable/pp_w_pill"
+        android:contentDescription="@string/ws_60_desc"
+        android:gravity="center"
+        android:minWidth="40dp"
+        android:paddingStart="9dp"
+        android:paddingEnd="9dp"
+        android:text="@string/ws_60"
+        android:textColor="#FFFFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/pp_ws_off"
+        android:layout_width="wrap_content"
+        android:layout_height="34dp"
+        android:layout_marginStart="5dp"
+        android:background="@drawable/pp_w_pill"
+        android:contentDescription="@string/ws_off_desc"
+        android:gravity="center"
+        android:minWidth="40dp"
+        android:paddingStart="9dp"
+        android:paddingEnd="9dp"
+        android:text="@string/ws_off"
+        android:textColor="#FFFFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+</LinearLayout>
