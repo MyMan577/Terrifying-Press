@@ -26,6 +26,7 @@ compile() {  # compile <context name> <graph> ... : all graphs in one HTP v75 co
 convert() { $CONV -i "$1.onnx" -o "$1.dlc" --float_bitwidth 16 --preserve_io_datatype > "$1.conv.log" 2>&1 || { tail -20 "$1.conv.log"; exit 1; }; }
 
 demucs() {  # demucs <short name> <url> <size> <output file>
+  if later; then pieces "$1" "$4" x; return; fi
   local n=$1; fetch "$n.onnx" "$2" "$3"
   $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
   $P "$here/fix6d.py" "$n.basic.onnx" "$n.a.onnx"
@@ -40,14 +41,28 @@ demucs() {  # demucs <short name> <url> <size> <output file>
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
   pieces "$n" "$4" @/crosstransformer/
 }
+# STAGE (npu-models-parallel.yml): prep = export and cut only; piece (with PIECE=k) = convert and compile piece k into a context of
+# its own; pack = put the pieces' contexts into the output file. Unset = everything here, all pieces in one context.
+later() { [ "${STAGE:-}" = piece ] || [ "${STAGE:-}" = pack ]; }
 pieces() {  # pieces <short name> <output file> <N>: cut, convert and compile into one context, pack
   local n=$1 runs=() k f
-  $P "$here/split_runs.py" "$n.npu.onnx" "$n" "$3"
-  for f in $(ls "${n}"_r[0-9]*.onnx | sort -V); do k=${f%.onnx}; convert "$k"; runs+=("$k"); done
+  later || $P "$here/split_runs.py" "$n.npu.onnx" "$n" "$3"
+  case "${STAGE:-}" in
+    prep) return 0 ;;
+    piece) k=${n}_r$PIECE; [ -f "$k.onnx" ] || { echo "$n has no piece $PIECE"; return 0; }; convert "$k"; compile "$k.v75" "$k"; return 0 ;;
+  esac
+  for f in $(ls "${n}"_r[0-9]*.onnx | sort -V); do runs+=("${f%.onnx}"); done
+  if [ "${STAGE:-}" = pack ]; then
+    local ctx=""; for k in "${runs[@]}"; do ctx="$ctx$k.v75.bin,"; done
+    $P "$here/assemble.py" "${n}_renamed.onnx" "$D/$2" "${ctx%,}" $(for k in "${runs[@]}"; do printf '%s.onnx ' "$k"; done)
+    return 0
+  fi
+  for k in "${runs[@]}"; do convert "$k"; done
   compile "$n.v75" "${runs[@]}"
   $P "$here/assemble.py" "${n}_renamed.onnx" "$D/$2" "$n.v75.bin" $(for k in "${runs[@]}"; do printf '%s.onnx ' "$k"; done)
 }
 scnet() {  # scnet <short name> <url> <size> <output file>
+  if later; then pieces "$1" "$4" x; return; fi
   local n=$1; fetch "$n.onnx" "$2" "$3"
   $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
   $P "$here/unbatch.py" "$n.basic.onnx" "$n.npu.onnx"
@@ -55,6 +70,7 @@ scnet() {  # scnet <short name> <url> <size> <output file>
   pieces "$n" "$4" 1
 }
 rofo() {  # rofo <short name> <weights url> <size> <output file> <app model file>: BS-RoFormer SW, written for the NPU by rofo_export.py
+  if later; then pieces "$1" "$4" x; return; fi
   local n=$1; fetch "$n.safetensors" "$2" "$3"
   $P "$here/rofo_export.py" "$n.safetensors" 512 "$n.onnx" "$D/$5"
   $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"

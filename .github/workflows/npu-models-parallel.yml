@@ -1,0 +1,160 @@
+# The same NPU models as npu-models.yml, built faster: every piece of a model is compiled on its own runner at the same time
+# (tools/npu/build.sh STAGE=prep / piece / pack), each into a QNN context of its own, then packed into one ONNX file
+# (assemble.py, one EPContext main context per piece, which ONNX Runtime 1.22 loads one by one). Publishes like npu-models.yml.
+name: NPU models (parallel)
+
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: 'Models to build (JSON list): scnet, scnet_l, demucs4, demucs6, rofo6'
+        default: '["rofo6"]'
+      release:
+        description: 'Pre-release to publish to (must match the entries in Accel.PREBUILT)'
+        default: 'npu-prebuilt-6'
+
+permissions:
+  contents: write
+
+env:
+  QAIRT_VERSION: 2.33.0.250327   # must match the QNN runtime ONNX Runtime 1.22 pulls in (com.qualcomm.qti:qnn-runtime 2.33.0)
+  RELEASE_TAG: ${{ inputs.release }}
+
+jobs:
+  prep:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.models) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Tools
+        run: |
+          pip install -q numpy==1.26.4 onnx==1.16.1 onnxruntime==1.22.0 protobuf==3.20.3 pyyaml packaging
+          if [ "${{ matrix.model }}" = rofo6 ]; then pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu && pip install -q safetensors==0.4.5; fi
+      - name: Export and cut ${{ matrix.model }}
+        run: QNN_SDK_ROOT=/nonexistent STAGE=prep PYTHON=python WORK=$PWD/npu-work DIST=$PWD/dist tools/npu/build.sh ${{ matrix.model }}
+      - name: Sort the pieces for upload
+        run: |
+          mkdir -p up/base; mv npu-work/*_renamed.onnx up/base/; if ls dist/*.onnx >/dev/null 2>&1; then mv dist/*.onnx up/base/; fi
+          for f in npu-work/*_r[0-9]*.onnx; do k=$(echo "$f" | sed 's/.*_r\([0-9]*\)\.onnx/\1/'); mkdir -p up/r$k; mv "$f" up/r$k/; done
+          ls -R up
+      - uses: actions/upload-artifact@v4
+        with: { name: 'prep-${{ matrix.model }}-base', path: up/base, retention-days: 2 }
+      - { uses: actions/upload-artifact@v4, if: "hashFiles('up/r0/*') != ''", with: { name: 'prep-${{ matrix.model }}-r0', path: up/r0, retention-days: 2 } }
+      - { uses: actions/upload-artifact@v4, if: "hashFiles('up/r1/*') != ''", with: { name: 'prep-${{ matrix.model }}-r1', path: up/r1, retention-days: 2 } }
+      - { uses: actions/upload-artifact@v4, if: "hashFiles('up/r2/*') != ''", with: { name: 'prep-${{ matrix.model }}-r2', path: up/r2, retention-days: 2 } }
+      - { uses: actions/upload-artifact@v4, if: "hashFiles('up/r3/*') != ''", with: { name: 'prep-${{ matrix.model }}-r3', path: up/r3, retention-days: 2 } }
+      - { uses: actions/upload-artifact@v4, if: "hashFiles('up/r4/*') != ''", with: { name: 'prep-${{ matrix.model }}-r4', path: up/r4, retention-days: 2 } }
+      - { uses: actions/upload-artifact@v4, if: "hashFiles('up/r5/*') != ''", with: { name: 'prep-${{ matrix.model }}-r5', path: up/r5, retention-days: 2 } }
+      - { uses: actions/upload-artifact@v4, if: "hashFiles('up/r6/*') != ''", with: { name: 'prep-${{ matrix.model }}-r6', path: up/r6, retention-days: 2 } }
+      - { uses: actions/upload-artifact@v4, if: "hashFiles('up/r7/*') != ''", with: { name: 'prep-${{ matrix.model }}-r7', path: up/r7, retention-days: 2 } }
+
+  piece:
+    needs: prep
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.models) }}
+        piece: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Piece ${{ matrix.piece }} of ${{ matrix.model }}
+        id: get
+        continue-on-error: true   # models with fewer pieces: nothing to do
+        uses: actions/download-artifact@v4
+        with: { name: 'prep-${{ matrix.model }}-r${{ matrix.piece }}', path: npu-work }
+      - uses: actions/setup-python@v5
+        if: steps.get.outcome == 'success'
+        with:
+          python-version: '3.10'
+      - name: Tools
+        if: steps.get.outcome == 'success'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q libc++1 libc++abi1
+          pip install -q numpy==1.26.4 onnx==1.16.1 onnxruntime==1.22.0 protobuf==3.20.3 pyyaml packaging pandas scipy tabulate mako \
+            typing-extensions absl-py attrs decorator invoke joblib jsonschema lxml psutil
+      - name: Qualcomm AI Runtime SDK
+        if: steps.get.outcome == 'success'
+        run: |
+          curl -fsSL --retry 4 -o qairt.zip "https://apigwx-aws.qualcomm.com/qsc/public/v1/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/${QAIRT_VERSION}/v${QAIRT_VERSION}.zip"
+          unzip -q qairt.zip "qairt/${QAIRT_VERSION}/bin/*" "qairt/${QAIRT_VERSION}/lib/x86_64-linux-clang/*" "qairt/${QAIRT_VERSION}/lib/python/*" "qairt/${QAIRT_VERSION}/share/*"
+          rm qairt.zip
+          R=$PWD/qairt/${QAIRT_VERSION}; C=$R/lib/python/qti/aisw
+          echo "QNN_SDK_ROOT=$R" >> $GITHUB_ENV
+          echo "PYTHONPATH=$R/lib/python:$C/converters/common/linux-x86_64:$C/converters/qnn_backend/linux-x86_64:$C/converters/backend/linux-x86_64:$C/dlc_utils/linux-x86_64" >> $GITHUB_ENV
+          echo "LD_LIBRARY_PATH=$R/lib/x86_64-linux-clang:${pythonLocation}/lib" >> $GITHUB_ENV
+      - name: Compile
+        if: steps.get.outcome == 'success'
+        run: STAGE=piece PIECE=${{ matrix.piece }} PYTHON=python WORK=$PWD/npu-work DIST=$PWD/dist tools/npu/build.sh ${{ matrix.model }}
+      - uses: actions/upload-artifact@v4
+        if: steps.get.outcome == 'success'
+        with: { name: 'ctx-${{ matrix.model }}-r${{ matrix.piece }}', path: 'npu-work/*.v75.bin', retention-days: 2 }
+
+  pack:
+    needs: piece
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.models) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'prep-${{ matrix.model }}-*', path: npu-work, merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'ctx-${{ matrix.model }}-*', path: npu-work, merge-multiple: true }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q libc++1 libc++abi1
+          pip install -q numpy==1.26.4 onnx==1.16.1 protobuf==3.20.3
+      - name: Qualcomm AI Runtime SDK (context reader)
+        run: |
+          curl -fsSL --retry 4 -o qairt.zip "https://apigwx-aws.qualcomm.com/qsc/public/v1/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/${QAIRT_VERSION}/v${QAIRT_VERSION}.zip"
+          unzip -q qairt.zip "qairt/${QAIRT_VERSION}/bin/*" "qairt/${QAIRT_VERSION}/lib/x86_64-linux-clang/*"
+          rm qairt.zip
+          R=$PWD/qairt/${QAIRT_VERSION}
+          echo "QNN_SDK_ROOT=$R" >> $GITHUB_ENV
+          echo "LD_LIBRARY_PATH=$R/lib/x86_64-linux-clang" >> $GITHUB_ENV
+      - name: Pack ${{ matrix.model }}
+        run: |
+          ls -la npu-work
+          mkdir -p dist; for f in npu-work/*.onnx; do case "$f" in *_renamed.onnx|*_r[0-9]*.onnx) ;; *) mv "$f" dist/ ;; esac; done
+          STAGE=pack PYTHON=python WORK=$PWD/npu-work DIST=$PWD/dist tools/npu/build.sh ${{ matrix.model }}
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with: { name: 'npu-${{ matrix.model }}', path: dist/*.onnx, retention-days: 3 }
+
+  publish:
+    needs: pack
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: 'npu-*'
+          path: dist
+          merge-multiple: true
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          if gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/*.onnx --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$RELEASE_TAG" dist/*.onnx -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "NPU models (Snapdragon 8 Gen 3)" \
+              --notes "Ready-made Snapdragon NPU (HTP v75) versions of the app's stem models, compiled piece by piece with Qualcomm QAIRT ${QAIRT_VERSION}. The app downloads these itself; this is not an app update."
+          fi
