@@ -55,24 +55,24 @@
     // BS-RoFormer SW (jarredou, CC BY-NC-SA 4.0): 6 stems, rewritten for the Snapdragon NPU (tools/npu/rofo_export.py); the file is built
     // and published with the NPU version (npu-prebuilt-5). STFT, masks and iSTFT run in Java (StemNative.rofo).
     rofo6:     { label: '6 stems, cleanest · BS-RoFormer SW (~360 MB + 640 MB NPU version, app only)', kind: 'rofo', nativeOnly: true, file: 'https://github.com/MyMan577/Terrifying-Press/releases/download/npu-prebuilt-5/bsrofo_sw.onnx', sources: ['bass', 'drums', 'other', 'vocals', 'guitar', 'piano'] },
-    // 1-stem RoFormers on the CPU (no NPU version): exported by tools/npu/rofo_export.py, published by .github/workflows/rofo-models.yml.
+    // 1-stem RoFormers: Snapdragon 8 Gen 3 NPU via ready-made files (npu-prebuilt-6), else CPU. Exported by tools/npu/rofo_export.py, published by .github/workflows/rofo-models.yml.
     // StemNative.rofo with hop (Mel-Band: 441) and Instrumental = the song minus the model's stem (swap: the stem is the Instrumental).
-    rofo_kim:  { label: 'Cleanest vocals · Mel-Band RoFormer Kim (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 441, sources: ['vocals'], file: RF + 'melrofo_vocals_kim.onnx' },
-    rofo_kara: { label: 'Karaoke · BS-RoFormer, lead vocal only (~116 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 512, sources: ['vocals'], file: RF + 'bsrofo_karaoke.onnx' },
+    rofo_kim:  { label: 'Cleanest vocals · Mel-Band RoFormer Kim (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['vocals'], file: RF + 'melrofo_vocals_kim.onnx' },
+    rofo_kara: { label: 'Karaoke · BS-RoFormer, lead vocal only (~116 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 512, sources: ['vocals'], file: RF + 'bsrofo_karaoke.onnx' },
     // dereverb: the model gives the voice without reverb; with swap that is the Instrumental and the reverb is Vocals (as Reverb HQ)
-    rofo_derev:{ label: 'Remove reverb · Mel-Band RoFormer dereverb (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_dereverb.onnx' },
+    rofo_derev:{ label: 'Remove reverb · Mel-Band RoFormer dereverb (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_dereverb.onnx' },
     // MDX23C InstVoc HQ (UVR, TFC-TDF-Net v3): rewritten as spectrogram in, Vocals spectrogram out (tools/npu/mdx23c_export.py), so it runs
-    // on the MDX-Net path (8192-point FFT, 4096 bins, 256 frames). On the CPU: about as clean as Kim's RoFormer and nearly 3x faster.
-    mdx23c:    { label: 'Clean vocals · MDX23C InstVoc HQ (~225 MB, app only)', kind: 'mdx', nativeOnly: true, cpu: true, sources: [], file: RF + 'mdx23c_instvoc_hq.onnx', nfft: 8192, dimF: 4096, dimT: 256, comp: 1.0 },
+    // on the MDX-Net path (8192-point FFT, 4096 bins, 256 frames); NPU file in npu-prebuilt-6. On the CPU: about as clean as Kim's RoFormer and nearly 3x faster.
+    mdx23c:    { label: 'Clean vocals · MDX23C InstVoc HQ (~225 MB, app only)', kind: 'mdx', nativeOnly: true, sources: [], file: RF + 'mdx23c_instvoc_hq.onnx', nfft: 8192, dimF: 4096, dimT: 256, comp: 1.0 },
     // ViperX 1297: the BS-RoFormer that started the RoFormer line in UVR (vocals SDR 12.97 against Kim's 11.4 on its test set).
-    rofo_viperx:{ label: 'Vocals · BS-RoFormer ViperX 1297 (~350 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 441, sources: ['vocals'], file: RF + 'bsrofo_vocals_viperx.onnx' },
+    rofo_viperx:{ label: 'Vocals · BS-RoFormer ViperX 1297 (~350 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['vocals'], file: RF + 'bsrofo_vocals_viperx.onnx' },
     // denoise (aufr33): the model gives the sound without noise; with swap that is the Instrumental and the noise is Vocals (as Reverb HQ)
-    rofo_denoise:{ label: 'Remove noise · Mel-Band RoFormer denoise (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_denoise.onnx' },
+    rofo_denoise:{ label: 'Remove noise · Mel-Band RoFormer denoise (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_denoise.onnx' },
     // crowd (aufr33, viperx): the model gives the crowd, so Vocals = the crowd and Instrumental = the recording without it (as Crowd HQ 1)
-    rofo_crowd:{ label: 'Remove crowd noise · Mel-Band RoFormer crowd (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 441, sources: ['vocals'], file: RF + 'melrofo_crowd.onnx' },
+    rofo_crowd:{ label: 'Remove crowd noise · Mel-Band RoFormer crowd (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['vocals'], file: RF + 'melrofo_crowd.onnx' },
     // Male/female (Sucial, CC BY-NC-SA 4.0): splits a vocal (best a Vocals stem) into the male and the female voices. stems replaces
     // the usual Vocals/Instrumental pair: Java finds each stem by its lower-case name in sources.
-    rofo_mf:   { label: 'Male / female voices · BS-RoFormer (~270 MB, slow, app only)', kind: 'rofo', nativeOnly: true, cpu: true, hop: 441, sources: ['male', 'female'], stems: ['Male', 'Female'], file: RF + 'bsrofo_male_female.onnx' },
+    rofo_mf:   { label: 'Male / female voices · BS-RoFormer (~270 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['male', 'female'], stems: ['Male', 'Female'], file: RF + 'bsrofo_male_female.onnx' },
     // TIGER-DnR (Xu, Li, Chen, Hu; weights Apache-2.0): film and video sound into dialogue, sound effects and music. Three small
     // graphs, one per stem (LiteRT files by litert-community, converted by tools/npu/tiger_export.py), run on the CPU in Java
     // (StemNative.tiger) on the mono mix. Background = the film minus the dialogue. Only the graphs a picked stem needs run.
@@ -92,9 +92,8 @@
     scnet_l:   { label: '4 stems · SCNet Large (~45 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet-large/resolve/95f22d9e68f6cab78aef358f1a0de248d4edf805/scnet-large.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
     // ---- Multi-stem sets (Android app): several models run one after another, each gives its own stems. ----
     // kuielab: the MDX-Net models that won the 2021 Music Demixing Challenge (one small model per stem; A has longer chunks).
-    // Demucs FT: four runs of the full network (CPU: no ready-made NPU version, and the phone's own NPU compile does not finish for
-    // Demucs). Instrumental = the song minus the FT vocals.
-    dft4:      { label: 'Best 4 stems, slow · Demucs FT (~660 MB, app only)', kind: 'multi', nativeOnly: true, cpu: true, sources: ['drums', 'bass', 'other', 'vocals'],
+    // Demucs FT: four runs of the full network (NPU: ready-made files in npu-prebuilt-6 for Snapdragon 8 Gen 3). Instrumental = the song minus the FT vocals.
+    dft4:      { label: 'Best 4 stems, slow · Demucs FT (~660 MB, app only)', kind: 'multi', nativeOnly: true, sources: ['drums', 'bass', 'other', 'vocals'],
                  passes: [FT('vocals'), FT('drums'), FT('bass'), FT('other')] },
     // Drum kit: Demucs (the small file, so it shares its download and NPU version with demucs4s) splits the song, then DrumSep v2
     // (inagoy's HDemucs drum model fine-tuned by Gridshift, 10 s re-export by Acapellas; MIT) splits its drums. DrumSep runs on the CPU.
