@@ -106,6 +106,93 @@
     return out;
   }
 
+  // Everything the VLC player needs to act like the app's own player: the theme, the EQ, video filters, smoothing and
+  // enhancement, the A-B loop, bookmarks, sleep timer, subtitle look, gestures and speed. What was changed there comes
+  // back with "closed" (vlcTakeState). Each piece is optional: a failure leaves that feature at VLC's default.
+  function vlcContext(t){
+    const c = { theme: vlcTheme() }, off = (t && t.cueStart) || 0;
+    const tryIt = f => { try { f(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+    const label = (sel, fb) => { const b = document.querySelector(sel); return (b && b.textContent.trim()) || fb; };
+    tryIt(() => {
+      c.eq = { on: !!eqEnabled, gains: eqGains.slice(), freqs: EQ_BANDS.map(b => b.freq),
+        presets: Object.keys(EQ_PRESETS).map(k => ({ id: k, label: label('[data-eq-preset="' + k + '"]', k), gains: EQ_PRESETS[k].slice() })) };
+    });
+    tryIt(() => {
+      if (!(window.PPNative && PPNative._buildOps)) return;
+      const cur = activeFilter, ids = [];
+      document.querySelectorAll('#filter-dropdown [data-filter]').forEach(b => { if (ids.indexOf(b.dataset.filter) < 0) ids.push(b.dataset.filter); });
+      if (!ids.length) Object.keys(VIDEO_FILTERS).forEach(k => ids.push(k));
+      const opsFor = id => { activeFilter = id; const css = buildVideoFilterString(); return css && css !== 'none' ? [].concat.apply([], PPNative._buildOps(css, 1)) : []; };
+      try {
+        c.filter = { current: cur, presets: ids.map(id => ({ id, label: id === 'none' ? 'Normal' : label('#filter-dropdown [data-filter="' + id + '"]', id), ops: opsFor(id) })) };
+      } finally { activeFilter = cur; buildVideoFilterString(); }
+    });
+    tryIt(() => { c.memc = nativeMemcConfig(); });
+    tryIt(() => {
+      const ab = getSavedABLoop(t.dbId);
+      if (ab && ab.a != null && ab.b != null) c.ab = { a: Math.round((ab.a + off) * 1000), b: Math.round((ab.b + off) * 1000) };
+    });
+    tryIt(() => { c.marks = (ppJson(PP_BM_KEY)[t.dbId] || []).map(m => ({ t: Math.round((m.t + off) * 1000), label: m.label })); });
+    tryIt(() => {
+      if (sleepTimer.mode === 'duration') c.sleep = { mode: 'duration', ms: Math.max(0, sleepTimer.endAt - Date.now()), fade: sleepFade || 0 };
+      else if (sleepTimer.mode === 'track' || (sleepTimer.mode === 'tracks' && sleepTimer.left <= 1)) c.sleep = { mode: 'track', fade: sleepFade || 0 };
+      else c.sleep = { mode: 'off', fade: sleepFade || 0 };
+    });
+    tryIt(() => { c.sub = { size: subtitleSize, color: subtitleColor, font: subtitleFont, style: Object.assign({}, subtitleStyle) }; });
+    tryIt(() => { c.gestures = { on: !!gesturesEnabled, map: Object.assign({}, gestureMap) }; });
+    tryIt(() => { c.speed = playbackSpeed; });
+    return c;
+  }
+
+  // Takes back what was changed in the VLC player. Returns true when it already moved on (next / previous).
+  function vlcTakeState(t, st){
+    if (!st || !t) return false;
+    const off = t.cueStart || 0, here = tracks[currentIndex] === t;
+    const tryIt = f => { try { f(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+    if (st.eq) tryIt(() => {
+      const g = st.eq.preset && EQ_PRESETS[st.eq.preset] ? EQ_PRESETS[st.eq.preset].slice() : null;
+      if (g) eqGains = g;
+      if (g || !!st.eq.on !== !!eqEnabled){
+        refreshEqSlidersUI(); updateEqPresetHighlight(); setEqEnabled(!!st.eq.on); commitEqState();
+      }
+    });
+    if (st.filter != null && st.filter !== activeFilter) tryIt(() => {
+      activeFilter = st.filter;
+      filterDropdown.querySelectorAll('[data-filter]').forEach(b => b.classList.toggle('active', b.dataset.filter === activeFilter));
+      filterBtn.classList.toggle('toggled', activeFilter !== 'none');
+      applyVideoFilter(); saveSettings();
+    });
+    if (st.ab !== undefined) tryIt(() => {
+      const ab = st.ab && st.ab.b > st.ab.a ? { a: Math.max(0, st.ab.a / 1000 - off), b: st.ab.b / 1000 - off } : null;
+      saveABLoop(t.dbId, ab);
+      if (here){ abLoop = ab || { a: null, b: null }; setABLabel(); updateABMarkers(); }
+    });
+    if (Array.isArray(st.marks)) tryIt(() => {
+      const o = ppJson(PP_BM_KEY), list = st.marks.map(m => ({ t: Math.max(0, Math.round((m.t / 1000 - off) * 10) / 10), label: String(m.label || '').slice(0, 60) }));
+      if (list.length) o[t.dbId] = list; else delete o[t.dbId];
+      ppSave(PP_BM_KEY, o);
+    });
+    if (st.sub) tryIt(() => {
+      if (st.sub.size) subtitleSize = st.sub.size;
+      if (st.sub.color) subtitleColor = st.sub.color;
+      if (st.sub.font) subtitleFont = st.sub.font;
+      if (st.sub.style) Object.assign(subtitleStyle, st.sub.style);
+      applySubtitleStyle(); saveSettings();
+    });
+    if (typeof st.speed === 'number' && st.speed > 0 && Math.abs(st.speed - playbackSpeed) > 0.001) tryIt(() => setSpeedTo(st.speed));
+    if (st.sleep) tryIt(() => {
+      if (st.sleep.fired) clearSleepTimer();
+      else if (st.sleep.mode === 'duration' && st.sleep.ms > 0) startSleep('duration', Date.now() + st.sleep.ms);
+      else if (st.sleep.mode === 'track') { if (sleepTimer.mode !== 'track') startSleep('track'); }
+      else if (st.sleep.mode === 'off' && sleepTimer.mode !== 'off') clearSleepTimer();
+    });
+    if (here && (st.cmd === 'next' || st.cmd === 'prev')){
+      loadTrack(st.cmd === 'next' ? nextTrackIndex() : prevTrackIndex(), true);
+      return true;
+    }
+    return false;
+  }
+
   function ppVlcOpen(t, why){
     if (!PPVlc || vlcOpening) return Promise.resolve(false);
     vlcOpening = true;
@@ -121,7 +208,7 @@
         isPlaying = false; updatePlayIcon();
         vlcTrack = t;
         if (why) ppToast(why);
-        return PPVlc.open(Object.assign({ uri, title: t.title || '', kind: t.kind === 'video' ? 'video' : 'audio' }, vlcSpan(t, start), { theme: vlcTheme() })).then(() => true);
+        return PPVlc.open(Object.assign({ uri, title: t.title || '', kind: t.kind === 'video' ? 'video' : 'audio' }, vlcSpan(t, start), vlcContext(t))).then(() => true);
       });
     }).catch(e => { ppToast("Couldn't open the VLC engine: " + ((e && e.message) || e)); return false; })
       .finally(() => { vlcOpening = false; });
@@ -345,6 +432,13 @@
       if (!t) return;
       if (e && e.error) t._vlcFailed = true;
       const pos = ((e && e.posMs) || 0) / 1000 - (t.cueStart || 0);
+      let st = e && e.state;
+      if (typeof st === 'string') { try { st = JSON.parse(st); } catch(x){ st = null; } }
+      if (vlcTakeState(t, st)) return;                       // went on to the next / previous track
+      if (st && st.sleep && st.sleep.fired){                 // the sleep timer stopped it: stay stopped
+        if (rememberPlaybackPosition && pos > 3) savePlaybackPosition(t.dbId, pos);
+        return;
+      }
       if (e && e.ended){
         if (rememberPlaybackPosition) savePlaybackPosition(t.dbId, null);
         if (tracks[currentIndex] === t){
@@ -607,7 +701,7 @@
       try { m.pause(); } catch(e){}
       isPlaying = false; updatePlayIcon();
       vlcTrack = t;
-      await PPVlc.cast(Object.assign({ uri, device: dev.name, title: t.title || '', kind: t.kind === 'video' ? 'video' : 'audio' }, vlcSpan(t, start), { theme: vlcTheme() }));
+      await PPVlc.cast(Object.assign({ uri, device: dev.name, title: t.title || '', kind: t.kind === 'video' ? 'video' : 'audio' }, vlcSpan(t, start), vlcContext(t)));
       ppToast('Casting to ' + dev.label + '. Close the cast screen to stop.');
     } catch(e){
       ppToast("Couldn't cast: " + ((e && e.message) || e));

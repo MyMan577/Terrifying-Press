@@ -159,7 +159,7 @@ jobs:
           # Capacitor's default MainActivity.java.
           rm -f "$PKG_DIR/MainActivity.java"
           cp android-overrides/*.kt "$PKG_DIR"/
-          test "$(ls "$PKG_DIR"/*.kt | wc -l)" -eq 13 || { echo "::error::Expected 13 Kotlin files"; ls "$PKG_DIR"; exit 1; }
+          test "$(ls "$PKG_DIR"/*.kt | wc -l)" -eq 14 || { echo "::error::Expected 14 Kotlin files"; ls "$PKG_DIR"; exit 1; }
 
           # Resources: shortcuts, Android Auto descriptor, strings
           mkdir -p $APPSRC/res/xml $APPSRC/res/values
