@@ -280,6 +280,36 @@
   try { Object.assign(abOpts, JSON.parse(localStorage.getItem(AB_OPTS_KEY) || '{}')); } catch(e){}
   const AB_FIELDS = [['ab-count', 'count', 1, 999], ['ab-gap', 'gap', 0, 60], ['ab-pre', 'pre', 0, 30], ['ab-ramp', 'ramp', 10, 100]];
   const abRun = { key: '', done: 0, finished: false, waiting: false, rampBase: null };
+  // In the Android app the native player makes the jump from B back to A itself (PPNative.setAB): while the app is
+  // hidden Android holds this page's scripts, so a loop run from here just played on past B in the background.
+  // The page still keeps the count, the speed ramp and the labels, from the player's "ab" reports.
+  var abNativeSig = '', abNative = false;
+  function abNativeState(){
+    const P = window.PPNative;
+    const act = !!(P && typeof P.setAB === 'function' && P.active && P.active());
+    const on = currentIndex !== -1 && abLoop.a != null && abLoop.b != null;
+    const o = on ? { aMs: Math.round(abLoop.a * 1000), bMs: Math.round(abLoop.b * 1000), preMs: Math.round((abOpts.pre || 0) * 1000),
+      gapMs: Math.round((abOpts.gap || 0) * 1000), count: abOpts.count | 0, done: abRun.done, finished: abRun.finished } : null;
+    return { act, o, sig: act ? currentIndex + '|' + JSON.stringify(o) : '' };
+  }
+  function abSyncNative(){                 // true: the native player runs the loop
+    const st = abNativeState();
+    if (st.sig === abNativeSig) return abNative;
+    abNativeSig = st.sig;
+    abNative = st.act && !!window.PPNative.setAB(st.o);
+    return abNative;
+  }
+  if (window.PPNative && PPNative.hooks) PPNative.hooks.ab = (e) => {
+    if (abLoop.a == null || abLoop.b == null) return;
+    if (abRun.finished && !e.finished){ abResetRun(); abRampSpeed(); }       // sought back before A: looping again
+    else {
+      abRun.done = e.done | 0; abRun.finished = !!e.finished;
+      if (abRun.finished){ if (abRun.rampBase != null){ playbackSpeed = abRun.rampBase; abRun.rampBase = null; applySpeed(); } }
+      else abRampSpeed();
+    }
+    abNativeSig = abNativeState().sig;     // the player already has these numbers: don't send them back
+    setABLabel();
+  };
   function abFmt(t){ if (t == null) return '-'; const m = Math.floor(t / 60), x = t - m * 60; return m + ':' + (x < 10 ? '0' : '') + x.toFixed(1); }
   function abResetRun(){
     if (abRun.rampBase != null){ playbackSpeed = abRun.rampBase; applySpeed(); }
@@ -300,6 +330,7 @@
     abLoopLabel.textContent = both && abOpts.count ? 'A-B ' + Math.min(abRun.done + 1, abOpts.count) + '/' + abOpts.count : 'A-B';
     abLoopBtn.classList.toggle('toggled', abLoop.a != null);
     paintABPanel();
+    try { abSyncNative(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
   }
   function paintABPanel(){
     if (!abDropdown) return;
@@ -374,6 +405,7 @@
     if (abLoop.a == null || abLoop.b == null || abRun.waiting) return;
     const key = currentIndex + '|' + abLoop.a + '|' + abLoop.b;
     if (key !== abRun.key){ abRun.key = key; abResetRun(); abRampSpeed(); setABLabel(); }
+    if (abSyncNative()) return;            // the native player makes the jump (and any pause between repeats)
     const t = m.currentTime;
     if (abRun.finished){ if (t < abLoop.a - 0.5){ abResetRun(); abRampSpeed(); setABLabel(); } return; }   // sought back: loop again
     if (t < abLoop.b - 0.015) return;

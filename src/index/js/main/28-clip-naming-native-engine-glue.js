@@ -688,6 +688,7 @@
     PPNative.hooks.tick = () => {
       const sig = [currentIndex, shuffleOn, repeatMode, sleepTimer && sleepTimer.mode, tracks.length, queueVer].join('|');
       if (sig !== ppNextSig){ ppNextSig = sig; syncAudioLoop(); ppQueueNext(); ppQueueNav(); }
+      abSyncNative();   // a new song, its own A-B loop (or none) goes to the player; also runs while the app is hidden
       ppCatalogCheck();
     };
     PPNative.setFxProvider(() => ({
