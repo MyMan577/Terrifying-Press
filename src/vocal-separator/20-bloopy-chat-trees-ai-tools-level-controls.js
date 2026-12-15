@@ -773,15 +773,21 @@
           if (!want.includes('Vocals')) delete res.Vocals;
         }
         const files = []; let vidFail = 0;
-        for (const n of want) {                                          // encode one at a time, free each stem after
-          status('Encoding ' + n + '…'); await tick();
-          let e = res[n].blob ? res[n] : encode(res[n]); delete res[n];
-          if (e.ext === 'wav') {                                          // the Android engines' WAV: about 7x smaller as MP3
-            try { const mp = await wavToMp3(e.blob, f => status('Encoding ' + n + '… ' + Math.round(f * 100) + '%')); if (mp) e = { blob: mp, ext: 'mp3' }; }
-            catch (err) { console.warn('WAV to MP3 failed, keeping the WAV:', err); }
-          }
+        // The Android engines' WAV is about 7x smaller as MP3. All stems start encoding at once, in background threads.
+        const encd = {}, frac = {}; let lastPct = -1, muxing = false;
+        const encStatus = () => { const k = Object.keys(frac); if (!k.length || muxing) return; const p = Math.round(k.reduce((a, q) => a + frac[q], 0) / k.length * 100); if (p !== lastPct) { lastPct = p; status('Encoding ' + (k.length > 1 ? k.length + ' stems' : k[0]) + '… ' + p + '%'); } };
+        status('Encoding…'); await tick();
+        for (const n of want) {
+          const e = res[n].blob ? res[n] : encode(res[n]); delete res[n];
+          if (e.ext !== 'wav') { encd[n] = Promise.resolve(e); continue; }
+          frac[n] = 0;
+          encd[n] = wavToMp3(e.blob, f => { frac[n] = f; encStatus(); }).then(mp => mp ? { blob: mp, ext: 'mp3' } : e, err => { console.warn('WAV to MP3 failed, keeping the WAV:', err); return e; });
+        }
+        for (const n of want) {
+          const e = await encd[n]; delete encd[n];
           let blob = e.blob, ext = e.ext;
           if (vid.checked && (t.kind === 'video' || t.convertedFromVideo)) {   // a song turned into audio with To MP3 still holds its video
+            muxing = true;
             try { blob = await muxVideo(t.url, e.blob, f => status('Adding video to ' + n + '… ' + Math.round(f * 100) + '%')); ext = blob.type.includes('mp4') ? 'mp4' : 'webm'; }
             catch (err) { console.error(err); vidFail++; blob = e.blob; ext = e.ext; }
           }

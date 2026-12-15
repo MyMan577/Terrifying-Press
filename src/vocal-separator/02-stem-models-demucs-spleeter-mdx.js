@@ -168,10 +168,11 @@
   }
   function encode(ch) { const e = makeEncoder(); e.push(ch[0], ch[1]); return e.finish(); }
   // The Android engines hand back 16-bit WAV (about 10 MB a minute). This turns it into a 192 kbps MP3 like the in-page
-  // engines make (about 1.4 MB a minute), in slices so the page stays responsive. null: not a 16-bit PCM WAV, or no encoder.
-  async function wavToMp3(blob, onFrac) {
-    if (!window.lamejs || !blob) return null;
-    const buf = await blob.arrayBuffer(), dv = new DataView(buf), len = buf.byteLength;
+  // engines make (about 1.4 MB a minute). null: not a 16-bit PCM WAV, or no encoder.
+  // The encoder is pure JS and slow, so it runs in background threads (several stems at once) and the page stays smooth.
+  // wavMp3Core is also the worker's code (sent as text), so it must use nothing from this file.
+  async function wavMp3Core(buf, onFrac, yieldFn) {
+    const dv = new DataView(buf), len = buf.byteLength;
     const str = o => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
     if (len < 44 || str(0) !== 'RIFF' || str(8) !== 'WAVE') return null;
     let p = 12, fmt = null, data = null;
@@ -184,7 +185,7 @@
     if (!fmt || !data || fmt.tag !== 1 || fmt.bits !== 16 || fmt.ch < 1 || fmt.ch > 2) return null;
     const ch = fmt.ch, frames = Math.floor(data.len / (2 * ch));
     const pcm = data.off % 2 ? new Int16Array(buf.slice(data.off, data.off + frames * ch * 2)) : new Int16Array(buf, data.off, frames * ch);
-    const enc = new lamejs.Mp3Encoder(ch, fmt.sr, 192), out = [], B = 1152 * 64;
+    const enc = new lamejs.Mp3Encoder(ch, fmt.sr, 192), out = [], B = yieldFn ? 1152 * 16 : 1152 * 64;
     const L = new Int16Array(B), R = ch === 2 ? new Int16Array(B) : null;
     for (let i = 0, k = 0; i < frames; i += B, k++) {
       const n = Math.min(B, frames - i);
@@ -192,11 +193,60 @@
       else L.set(pcm.subarray(i, i + n));
       const b = enc.encodeBuffer(L.subarray(0, n), R ? R.subarray(0, n) : undefined);
       if (b.length) out.push(new Uint8Array(b));
-      if (k % 4 === 3) { onFrac && onFrac(i / frames); await tick(); }
+      if (k % 4 === 3 && onFrac) onFrac(i / frames);
+      if (yieldFn) await yieldFn();
     }
     const f = enc.flush(); if (f.length) out.push(new Uint8Array(f));
-    onFrac && onFrac(1);
+    if (onFrac) onFrac(1);
     return new Blob(out, { type: 'audio/mpeg' });
+  }
+  // Worker pool: up to 3 threads (fewer on small phones), kept while busy and closed a little after the last job.
+  let mp3Pool = null;
+  function mp3Workers() {
+    if (mp3Pool !== null) return mp3Pool;
+    mp3Pool = false;
+    try {
+      if (typeof Worker === 'undefined') return false;
+      const lame = new URL('./lame.min.js', document.baseURI).href;
+      const src = 'importScripts(' + JSON.stringify(lame) + ');const core=' + wavMp3Core.toString() + ';\n' +
+        'onmessage=async e=>{const d=e.data;try{const b=await core(await d.blob.arrayBuffer(),f=>postMessage({id:d.id,f:f}));postMessage({id:d.id,b:b,done:1})}catch(x){postMessage({id:d.id,err:String(x&&x.message||x),done:1})}};';
+      mp3Pool = { url: URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), idle: [], busy: 0, wait: [], n: 0, timer: 0,
+        max: Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2)) };
+    } catch (e) { console.warn('MP3 worker unavailable', e); mp3Pool = false; }
+    return mp3Pool;
+  }
+  function wavToMp3Worker(blob, onFrac) {
+    const P = mp3Workers(); if (!P) return Promise.reject(new Error('no MP3 worker'));
+    return new Promise((resolve, reject) => {
+      const start = () => {
+        clearTimeout(P.timer);
+        let w; try { w = P.idle.pop() || new Worker(P.url); } catch (e) { mp3Pool = false; next(); reject(e); return; }
+        const id = ++P.n; P.busy++;
+        const end = ok => {
+          w.onmessage = w.onerror = null; P.busy--;
+          if (ok) P.idle.push(w); else { w.terminate(); mp3Pool = false; }    // a broken worker: the rest use the main thread
+          next();
+        };
+        w.onmessage = e => {
+          const d = e.data; if (!d || d.id !== id) return;
+          if (!d.done) { if (onFrac) onFrac(d.f); return; }
+          end(true); if (d.err) reject(new Error(d.err)); else resolve(d.b || null);
+        };
+        w.onerror = e => { if (e && e.preventDefault) e.preventDefault(); end(false); reject(new Error((e && e.message) || 'MP3 worker failed')); };
+        w.postMessage({ id, blob });
+      };
+      const next = () => {
+        const nx = P.wait.shift(); if (nx) { nx(); return; }
+        if (!P.busy) P.timer = setTimeout(() => { if (!P.busy) { P.idle.forEach(x => x.terminate()); P.idle = []; } }, 20000);
+      };
+      if (P.busy < P.max) start(); else P.wait.push(start);
+    });
+  }
+  async function wavToMp3(blob, onFrac) {
+    if (!window.lamejs || !blob) return null;
+    try { return await wavToMp3Worker(blob, onFrac); }
+    catch (e) { console.warn('MP3 worker failed, encoding on the page', e); }
+    return wavMp3Core(await blob.arrayBuffer(), onFrac, tick);
   }
   function addSplit(files, info) {        // split tracks: kept out of "All tracks", grouped under "Split tracks"
     const A = window.__ppApi;
