@@ -342,6 +342,17 @@ final class StemNative {
     /** fast = 12.5% overlap instead of 25%: about 15% less model time; the seams are still cross-faded. */
     static void demucs(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int[][] rows, File[] files,
                        SpleeterNative.Progress prog, boolean fast) throws Exception {
+        demucs(env, ss, au, rows, files, null, prog, fast);
+    }
+
+    /** A row entry: source index r adds that source, ~r (negative) subtracts it, MIX adds the input itself
+     *  (Instrumental from a vocal-only model such as Demucs FT's = {MIX, ~vocals}). */
+    static final int MIX = Integer.MIN_VALUE;
+
+    /** mem (optional): mem[o] = [2][au.len] also gets output o at full precision (unclipped), for a later pass.
+     *  files[o] may be null when the output is only wanted in memory. */
+    static void demucs(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int[][] rows, File[] files, float[][][] mem,
+                       SpleeterNative.Progress prog, boolean fast) throws Exception {
         final int SEGN = DEMUCS_SEG, overlap = fast ? SEGN >> 3 : SEGN >> 2, stride = SEGN - overlap;
         final int len = au.len, no = files.length, nChunks = Math.max(1, (int) Math.ceil(len / (double) stride));
         final float[][] pcm = au.ch;
@@ -353,6 +364,7 @@ final class StemNative {
         final OutputStream[] os = new OutputStream[no];
         try {
             for (int o = 0; o < no; o++) {
+                if (files[o] == null) continue;
                 os[o] = new BufferedOutputStream(new FileOutputStream(files[o]), 1 << 16);
                 SpleeterNative.wavHeader(os[o], len);
             }
@@ -375,20 +387,23 @@ final class StemNative {
                     for (int o = 0; o < no; o++) for (int c = 0; c < 2; c++) {
                         final float[] a = acc[o][c];
                         for (int r : rows[o]) {
-                            final int base = (r * 2 + c) * SEGN;
-                            for (int j = 0; j < cl; j++) a[j] += y.get(base + j) * w[j];
+                            if (r == MIX) { for (int j = 0; j < cl; j++) a[j] += x[c * SEGN + j] * w[j]; continue; }
+                            final float sg = r < 0 ? -1f : 1f;
+                            final int base = ((r < 0 ? ~r : r) * 2 + c) * SEGN;
+                            for (int j = 0; j < cl; j++) a[j] += sg * y.get(base + j) * w[j];
                         }
                     }
                 }
                 final int n = last ? cl : stride;
                 for (int o = 0; o < no; o++) {
                     bb.clear();
+                    final float[][] m = mem == null ? null : mem[o];
                     for (int j = 0; j < n; j++) {
-                        float wt = Math.max(weight[j], 1e-8f);
-                        SpleeterNative.putSample(bb, acc[o][0][j] / wt);
-                        SpleeterNative.putSample(bb, acc[o][1][j] / wt);
+                        float wt = Math.max(weight[j], 1e-8f), l = acc[o][0][j] / wt, r = acc[o][1][j] / wt;
+                        if (os[o] != null) { SpleeterNative.putSample(bb, l); SpleeterNative.putSample(bb, r); }
+                        if (m != null) { m[0][start + j] = l; m[1][start + j] = r; }
                     }
-                    os[o].write(bb.array(), 0, bb.position());
+                    if (os[o] != null) os[o].write(bb.array(), 0, bb.position());
                     if (!last) for (int c = 0; c < 2; c++) {
                         System.arraycopy(acc[o][c], stride, acc[o][c], 0, SEGN - stride);
                         Arrays.fill(acc[o][c], SEGN - stride, SEGN, 0f);
@@ -714,6 +729,126 @@ final class StemNative {
             }
         } finally {
             if (pre != null) pre.shutdownNow();
+            pool.shutdownNow();
+            for (OutputStream o : os) if (o != null) { try { o.close(); } catch (Exception ignored) { } }
+        }
+    }
+
+    // ---------- DrumSep (HDemucs fine-tune: a drum track into kick, snare, cymbals, toms) ----------
+    // The ONNX file (10 s window) leaves Demucs' STFT outside: in mix [1, 2, 441000] and mag [1, 4, 2048, 431] (Demucs' _spec:
+    // n_fft 4096, hop 1024, "normalized", the signal reflect-padded so frame t is centred on sample t * 1024 + 512, channels
+    // L re, L im, R re, R im, no Nyquist bin); out freq_out [1, 4, 4, 2048, 431] (the same layout per stem) and time_out
+    // [1, 4, 2, 441000]. Each stem = inverse STFT of its freq_out (Demucs' _ispec) + its time_out.
+    static final int DS_W = 441000, DS_N = 4096, DS_H = 1024, DS_F = 2048, DS_T = 431;
+
+    /** rows[o] = stems (0 kick, 1 snare, 2 cymbals, 3 toms) summed into output o. 25% overlap with linear cross-fades, as Demucs. */
+    static void drumsep(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int[][] rows, File[] files,
+                        SpleeterNative.Progress prog) throws Exception {
+        final int W = DS_W, n = DS_N, H = DS_H, F = DS_F, T = DS_T, overlap = W >> 2, stride = W - overlap, pad = H / 2 * 3;
+        final int len = au.len, no = files.length, nChunks = Math.max(1, (int) Math.ceil(Math.max(0, len - overlap) / (double) stride));
+        final float sc = (float) (1.0 / Math.sqrt(n));                 // torch.stft(normalized=True) and its inverse
+        final Fft fft = new Fft(n);
+        final float[] win = new float[n];
+        for (int i = 0; i < n; i++) win[i] = (float) (0.5 - 0.5 * Math.cos(2 * Math.PI * i / n));   // torch.hann_window (periodic)
+        // iSTFT window-square sum at output sample j: _ispec adds two empty frames at each end, so frames t' = 0..T+3 sit at
+        // t' * H - 2 * H - pad (in output samples) and all of them count
+        final float[] envl = new float[W];
+        for (int t = 0; t < T + 4; t++) for (int i = 0; i < n; i++) { int j = (t - 2) * H - pad + i; if (j >= 0 && j < W) envl[j] += win[i] * win[i]; }
+        final int WK = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(WK);
+        final float[][] wre = new float[WK][n], wim = new float[WK][n], wola = new float[WK][W];
+        final float[] x = new float[2 * W], mag = new float[4 * F * T];
+        final float[][][] stem = new float[4][2][];                        // the chunk's stems, only those some output uses
+        final boolean[] used = new boolean[4];
+        for (int[] r : rows) for (int k : r) used[k] = true;
+        for (int k = 0; k < 4; k++) if (used[k]) stem[k] = new float[][] {new float[W], new float[W]};
+        final float[][][] acc = new float[no][2][W];
+        final float[] weight = new float[W], w = new float[W];
+        final ByteBuffer bb = ByteBuffer.allocate(W * 4).order(ByteOrder.LITTLE_ENDIAN);   // the last piece writes up to a whole window
+        final OutputStream[] os = new OutputStream[no];
+        final OrtSession sess = ss.s;
+        final String inMix = sess.getInputNames().contains("mix") ? "mix" : sess.getInputNames().iterator().next();
+        String im0 = null; for (String nm : sess.getInputNames()) if (!nm.equals(inMix)) im0 = nm;
+        final String inMag = im0;
+        try {
+            for (int o = 0; o < no; o++) { os[o] = new BufferedOutputStream(new FileOutputStream(files[o]), 1 << 16); SpleeterNative.wavHeader(os[o], len); }
+            for (int ci = 0; ci < nChunks; ci++) {
+                final int start = ci * stride, end = Math.min(start + W, len), cl = end - start;
+                final boolean last = ci == nChunks - 1;
+                Arrays.fill(x, 0f);
+                System.arraycopy(au.ch[0], start, x, 0, cl);
+                System.arraycopy(au.ch[1], start, x, W, cl);
+                par(pool, 2, (c, wk) -> {                                // STFT, one channel per worker
+                    final float[] re = wre[wk], im = wim[wk];
+                    for (int t = 0; t < T; t++) {
+                        final int q0 = t * H - pad;
+                        for (int i = 0; i < n; i++) {
+                            int q = q0 + i;
+                            if (q < 0) q = -q; else if (q >= W) q = 2 * (W - 1) - q;   // pad1d(mode='reflect')
+                            re[i] = x[c * W + q] * win[i]; im[i] = 0f;
+                        }
+                        fft.run(re, im, false);
+                        final int br = (c * 2) * F * T + t, bi = (c * 2 + 1) * F * T + t;
+                        for (int f = 0; f < F; f++) { mag[br + f * T] = re[f] * sc; mag[bi + f * T] = im[f] * sc; }
+                    }
+                });
+                java.util.Map<String, OnnxTensor> in = new java.util.HashMap<>();
+                try (OnnxTensor tMix = OnnxTensor.createTensor(env, FloatBuffer.wrap(x), new long[] {1, 2, W});
+                     OnnxTensor tMag = OnnxTensor.createTensor(env, FloatBuffer.wrap(mag), new long[] {1, 4, F, T})) {
+                    in.put(inMix, tMix); in.put(inMag, tMag);
+                    try (OrtSession.Result res = sess.run(in)) {
+                        FloatBuffer fo = null, to = null;
+                        for (java.util.Map.Entry<String, ai.onnxruntime.OnnxValue> e : res) {
+                            FloatBuffer b = ((OnnxTensor) e.getValue()).getFloatBuffer();
+                            if (b.capacity() == 4 * 2 * W) to = b; else fo = b;
+                        }
+                        final FloatBuffer FO = fo, TO = to;
+                        par(pool, 8, (sc2, wk) -> {                       // inverse STFT + time branch, one stem channel per worker
+                            final int k = sc2 >> 1, c = sc2 & 1;
+                            if (!used[k]) return;
+                            final float[] re = wre[wk], im = wim[wk], ola = wola[wk];
+                            Arrays.fill(ola, 0f);
+                            final int br = ((k * 4) + c * 2) * F * T, bi = br + F * T;
+                            for (int t = 0; t < T; t++) {
+                                Arrays.fill(re, 0f); Arrays.fill(im, 0f);
+                                for (int f = 0; f < F; f++) { re[f] = FO.get(br + f * T + t); im[f] = FO.get(bi + f * T + t); }
+                                for (int f = 1; f < F; f++) { re[n - f] = re[f]; im[n - f] = -im[f]; }   // bin F (Nyquist) stays 0
+                                im[0] = 0f;
+                                fft.run(re, im, true);
+                                final int j0 = t * H - pad;
+                                for (int i = 0; i < n; i++) { int j = j0 + i; if (j >= 0 && j < W) ola[j] += re[i] / n / sc * win[i]; }
+                            }
+                            final float[] out = stem[k][c];
+                            final int tb = (k * 2 + c) * W;
+                            for (int j = 0; j < W; j++) out[j] = (envl[j] > 1e-11f ? ola[j] / envl[j] : 0f) + TO.get(tb + j);
+                        });
+                    }
+                }
+                for (int j = 0; j < cl; j++) {
+                    float g = 1f;
+                    if (ci > 0 && j < overlap) g = j / (float) (overlap - 1);
+                    if (end < len && j >= W - overlap) g = Math.min(g, (W - 1 - j) / (float) (overlap - 1));
+                    w[j] = g; weight[j] += g;
+                }
+                for (int o = 0; o < no; o++) for (int c = 0; c < 2; c++) {
+                    final float[] a = acc[o][c];
+                    for (int k : rows[o]) { final float[] sgl = stem[k][c]; for (int j = 0; j < cl; j++) a[j] += sgl[j] * w[j]; }
+                }
+                final int nn = last ? cl : stride;
+                for (int o = 0; o < no; o++) {
+                    bb.clear();
+                    for (int j = 0; j < nn; j++) {
+                        float wt = Math.max(weight[j], 1e-8f);
+                        SpleeterNative.putSample(bb, acc[o][0][j] / wt);
+                        SpleeterNative.putSample(bb, acc[o][1][j] / wt);
+                    }
+                    os[o].write(bb.array(), 0, bb.position());
+                    if (!last) for (int c = 0; c < 2; c++) { System.arraycopy(acc[o][c], stride, acc[o][c], 0, W - stride); Arrays.fill(acc[o][c], W - stride, W, 0f); }
+                }
+                if (!last) { System.arraycopy(weight, stride, weight, 0, W - stride); Arrays.fill(weight, W - stride, W, 0f); }
+                if (prog != null) prog.onProgress((ci + 1) / (double) nChunks);
+            }
+        } finally {
             pool.shutdownNow();
             for (OutputStream o : os) if (o != null) { try { o.close(); } catch (Exception ignored) { } }
         }
