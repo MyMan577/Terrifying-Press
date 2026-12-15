@@ -104,7 +104,7 @@
     // A model that already lost or gave NaN stays on CPU. Demucs and the multi-model sets keep their verdict on the Java side
     // (per model file), so the page's old 'cpu' note does not block them: Demucs now tries the Snapdragon NPU once.
     const ownVerdict = /^demucs/.test(id) || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo';
-    const useNn = opts.nnapi !== false && (opts.retry || !cpuOnly.has(id)) && (ownVerdict || opts.retry || remembered !== 'cpu');   // retry: the page's own CPU marks are ignored too
+    const useNn = !m.cpu && opts.nnapi !== false && (opts.retry || !cpuOnly.has(id)) && (ownVerdict || opts.retry || remembered !== 'cpu');   // retry: the page's own CPU marks are ignored too
     // tune (optional checkbox): race the NPU/NNAPI against the CPU once per model per phone (verdict remembered natively). Off: the NPU is
     // used straight away, and only a crash or NaN output moves that model to the CPU (also remembered).
     // fast: no optimization level picked, so run flat out (spinning pool, big-model memory arena, less Demucs overlap, rest only at critical heat).
@@ -125,11 +125,14 @@
       } else if (m.kind === 'demucs') out = await NP.separate(Object.assign({ kind: 'demucs', model: id, sources: m.sources }, base));
       else if (m.kind === 'scnet') out = await NP.separate(Object.assign({ kind: 'scnet', model: id }, base));
       else if (m.kind === 'rofo') out = await NP.separate(Object.assign({ kind: 'rofo', model: id }, base));
-      else if (m.kind === 'multi') out = await NP.separate(Object.assign({ kind: 'multi', passes: m.passes.map(p => p.kind === 'demucs'
+      else if (m.kind === 'multi') out = await NP.separate(Object.assign({ kind: 'multi', passes: m.passes.map(p => p.kind === 'drumsep'
+          ? { kind: 'drumsep', model: p.key, stems: p.stems }
+          : p.kind === 'demucs'
           ? { kind: 'demucs', model: p.key, sources: p.sources, stems: p.stems }
           : { kind: 'mdx', model: p.key, stem: p.stem, nfft: p.nfft, dimF: p.dimF, dimT: p.dimT || 256, comp: p.comp }) }, base));
       else out = await NP.separate(Object.assign({ kind: 'mdx', model: id, nfft: m.nfft, dimF: m.dimF, dimT: m.dimT || 256, comp: m.comp, swap: !!m.swap }, base));
     } finally { h.remove(); clearInterval(ltick); }
+    if (m.cpu) out.npuNote = '';                                       // runs on the CPU by design: nothing to warn about
     window.__ppLastSep = ' (' + Math.round(out.seconds) + ' s on ' + out.accel + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
     if (out.npuNote && window.ppToast) window.ppToast('Ran on the CPU, not the NPU: ' + out.npuNote);   // an issue worth knowing about
     try { localStorage.setItem(accKey, /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }

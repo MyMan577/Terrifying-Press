@@ -201,6 +201,21 @@ AI on your phone: the models
     Why: The same Best 4-stem model with half the download.
     https://huggingface.co/adowu/htdemucs-onnx
 
+* Demucs FT (htdemucs_ft: four fine-tuned Demucs models, one per stem)
+    By: Meta (Demucs, MIT); ONNX export by StemSplitio
+    Why: The slow, best-quality Demucs 4-stem set.
+    Licence: MIT
+    https://huggingface.co/StemSplitio/htdemucs-ft-onnx
+
+* DrumSep v2 (splits drums into kick, snare, cymbals and toms)
+    By: inagoy (drumsep, a Hybrid Demucs fine-tune); v2 fine-tune by Gridshift Studio; 10-second fp16 re-export by Acapellas;
+        Hybrid Demucs by Meta (Alexandre Defossez)
+    Why: The Drum kit set: drum parts for drummers and remixes.
+    Licence: MIT. The training audio's rights are not documented by the authors.
+    https://github.com/inagoy/drumsep
+    https://huggingface.co/gridshiftstudio/drumsep-onnx
+    https://huggingface.co/Acapellas/drumsep-v2-onnx
+
 * SCNet (SCNet and SCNet-large stem models)
     By: Weinan Tong et al. (starrytong/SCNet, ICASSP 2024); checkpoints as released by Roman Solovyev (ZFTurbo, Music-Source-Separation-Training); ONNX int8 export by audiojs
     Why: Fast, good 4-stem split (vocals, drums, bass, other), run on the phone's NPU when that is quicker.

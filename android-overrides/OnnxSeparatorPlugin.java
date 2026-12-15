@@ -570,7 +570,9 @@ public class OnnxSeparatorPlugin extends Plugin {
      * kind "demucs": model, sources (model order). kind "sp4": prefix ("sp4_" or "sp4f_"), stems = wanted names. kind "mdx": model, nfft, dimF, dimT, comp, swap.
      * kind "scnet": model (SCNet spectrogram graph; stems from drums, bass, other, vocals).
      * kind "rofo": model (BS-RoFormer SW mask graph; stems from bass, drums, other, vocals, guitar, piano).
-     * kind "multi": passes = [{kind:"mdx", model, nfft, dimF, dimT, comp, stem} | {kind:"demucs", model, sources, stems:[names it supplies]}].
+     * kind "multi": passes = [{kind:"mdx", model, nfft, dimF, dimT, comp, stem} | {kind:"demucs", model, sources, stems:[names it supplies]}
+     * | {kind:"drumsep", model, stems:[Kick, Snare, Cymbals, Toms]}]. A Demucs pass's "Instrumental" is its input minus its vocals.
+     * A DrumSep pass splits the Drums of the Demucs pass before it (kept in memory, also when Drums itself is not wanted).
      * Each pass is one model run (one model in memory at a time) and writes only the wanted stems it supplies. The mdx pass whose
      * stem is "Vocals" also writes Instrumental (mix minus its vocals).
      */
@@ -746,17 +748,27 @@ public class OnnxSeparatorPlugin extends Plugin {
                 } else if ("multi".equals(kind)) {
                     if (passesJ == null) throw new IOException("passes are required");
                     List<JSONObject> todo = new ArrayList<>();      // only the passes that supply a wanted stem
-                    boolean demucsNeeded = false;
+                    boolean demucsNeeded = false, drumsNeeded = false;   // drumsNeeded: a DrumSep pass needs the Drums of a Demucs pass
+                    for (int i = 0; i < passesJ.length(); i++) {
+                        JSONObject p = passesJ.getJSONObject(i);
+                        if (!"drumsep".equals(p.optString("kind"))) continue;
+                        JSONArray st = p.getJSONArray("stems");
+                        for (int k = 0; k < st.length(); k++) if (outs.containsKey(st.getString(k))) drumsNeeded = true;
+                    }
                     for (int i = 0; i < passesJ.length(); i++) {
                         JSONObject p = passesJ.getJSONObject(i);
                         if (!"demucs".equals(p.optString("kind"))) continue;
                         JSONArray st = p.getJSONArray("stems");
-                        for (int k = 0; k < st.length(); k++) if (outs.containsKey(st.getString(k))) demucsNeeded = true;
+                        for (int k = 0; k < st.length(); k++) if (outs.containsKey(st.getString(k)) || (drumsNeeded && "Drums".equals(st.getString(k)))) demucsNeeded = true;
                     }
                     for (int i = 0; i < passesJ.length(); i++) {
                         JSONObject p = passesJ.getJSONObject(i);
                         boolean need = false;
-                        if ("demucs".equals(p.optString("kind"))) { JSONArray st = p.getJSONArray("stems"); for (int k = 0; k < st.length(); k++) if (outs.containsKey(st.getString(k))) need = true; }
+                        if ("demucs".equals(p.optString("kind")) || "drumsep".equals(p.optString("kind"))) {
+                            boolean dsp = "drumsep".equals(p.optString("kind"));
+                            JSONArray st = p.getJSONArray("stems");
+                            for (int k = 0; k < st.length(); k++) if (outs.containsKey(st.getString(k)) || (!dsp && drumsNeeded && "Drums".equals(st.getString(k)))) need = true;
+                        }
                         else {
                             String st = p.getString("stem");
                             // a vocal pass before Demucs always runs: Demucs then gets the song without those vocals (less singing leaks into piano, guitar, other)
@@ -765,6 +777,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                         if (need) todo.add(p);
                     }
                     SpleeterNative.Audio demucsIn = au;                // what Demucs separates: the song, or the song minus the vocal pass's vocals
+                    SpleeterNative.Audio drumsIn = null;               // the Drums a Demucs pass kept in memory for DrumSep
                     List<String> used = new ArrayList<>();
                     for (int pi = 0; pi < todo.size(); pi++) {
                         final JSONObject p = todo.get(pi);
@@ -773,21 +786,45 @@ public class OnnxSeparatorPlugin extends Plugin {
                         String pm = p.getString("model");
                         File mf = modelFile(pm);
                         if (!mf.exists()) throw new IOException("Model not downloaded: " + pm);
-                        boolean dm = "demucs".equals(p.optString("kind"));
-                        if (dm) demucsNote(pm, mf, nnapi); else npuNote(pm, mf, nnapi);
+                        boolean dm = "demucs".equals(p.optString("kind")), dsp = "drumsep".equals(p.optString("kind"));
+                        if (dsp && drumsIn == null) throw new IOException("DrumSep needs a Demucs pass before it");
+                        if (dm) demucsNote(pm, mf, nnapi); else if (!dsp) npuNote(pm, mf, nnapi);
                         Accel.Sess s;
-                        try { s = dm ? Accel.openDemucs(env(), pm, mf, nnapi, StemNative.DEMUCS_SEG, tune) : Accel.open(env(), pm, mf, nnapi, new long[] {1, 4, p.getInt("dimF"), p.optInt("dimT", 256)}, tune); }
+                        // DrumSep: CPU (two inputs, 10 s window; no NPU version)
+                        try { s = dsp ? Accel.open(env(), pm, mf, false, null) : dm ? Accel.openDemucs(env(), pm, mf, nnapi, StemNative.DEMUCS_SEG, tune) : Accel.open(env(), pm, mf, nnapi, new long[] {1, 4, p.getInt("dimF"), p.optInt("dimT", 256)}, tune); }
                         catch (Throwable e) { throw new IOException("Could not load model " + pm + ": " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
                         try {
-                            if (dm) {
-                                JSONArray sj = p.getJSONArray("sources"), st = p.getJSONArray("stems");
-                                List<String> srcs = new ArrayList<>(), mine = new ArrayList<>();
-                                for (int k = 0; k < sj.length(); k++) srcs.add(sj.getString(k));
+                            if (dsp) {
+                                List<String> srcs = java.util.Arrays.asList("kick", "snare", "cymbals", "toms"), mine = new ArrayList<>();
+                                JSONArray st = p.getJSONArray("stems");
                                 for (int k = 0; k < st.length(); k++) if (outs.containsKey(st.getString(k))) mine.add(st.getString(k));
                                 int[][] rows = new int[mine.size()][];
                                 File[] files = new File[mine.size()];
-                                for (int k = 0; k < rows.length; k++) { rows[k] = new int[] {srcs.indexOf(mine.get(k).toLowerCase())}; files[k] = outs.get(mine.get(k)); }
-                                StemNative.demucs(env(), s, demucsIn, rows, files, pp, fast || less);
+                                for (int k = 0; k < rows.length; k++) {
+                                    rows[k] = new int[] {srcs.indexOf(mine.get(k).toLowerCase())};
+                                    if (rows[k][0] < 0) throw new IOException("DrumSep has no stem " + mine.get(k));
+                                    files[k] = outs.get(mine.get(k));
+                                }
+                                StemNative.drumsep(env(), s, drumsIn, rows, files, pp);
+                                drumsIn = null;
+                            } else if (dm) {
+                                JSONArray sj = p.getJSONArray("sources"), st = p.getJSONArray("stems");
+                                List<String> srcs = new ArrayList<>(), mine = new ArrayList<>();
+                                for (int k = 0; k < sj.length(); k++) srcs.add(sj.getString(k));
+                                for (int k = 0; k < st.length(); k++) if (outs.containsKey(st.getString(k)) || (drumsNeeded && "Drums".equals(st.getString(k)))) mine.add(st.getString(k));
+                                int[][] rows = new int[mine.size()][];
+                                File[] files = new File[mine.size()];
+                                float[][][] mem = new float[mine.size()][][];
+                                for (int k = 0; k < rows.length; k++) {
+                                    String nm = mine.get(k);
+                                    // Instrumental from this pass = the input minus its vocals (Demucs FT: only the vocal model's vocals are good)
+                                    rows[k] = "Instrumental".equals(nm) ? new int[] {StemNative.MIX, ~srcs.indexOf("vocals")} : new int[] {srcs.indexOf(nm.toLowerCase())};
+                                    if ("Instrumental".equals(nm) ? !srcs.contains("vocals") : rows[k][0] < 0) throw new IOException("Demucs has no stem " + nm);
+                                    files[k] = outs.get(nm);                 // null: only kept in memory (Drums for DrumSep)
+                                    if (drumsNeeded && "Drums".equals(nm)) mem[k] = new float[2][demucsIn.len];
+                                }
+                                StemNative.demucs(env(), s, demucsIn, rows, files, mem, pp, fast || less);
+                                for (int k = 0; k < rows.length; k++) if (mem[k] != null) { drumsIn = new SpleeterNative.Audio(); drumsIn.ch = mem[k]; drumsIn.len = demucsIn.len; }
                             } else {
                                 String st = p.getString("stem");
                                 boolean feed = "Vocals".equals(st) && demucsNeeded && demucsIn == au;
