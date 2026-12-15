@@ -38,6 +38,7 @@
     N.canNative = function () { return false; };
     N.expectAdvance = function () {};
     N.crossfade = function () { return Promise.resolve(false); };
+    N.setAB = function () { return false; };
     N.cancelCrossfade = function () {};
     N.sleep = function () { return false; };
     N.jobs = { run: function (title, fn) { return fn(function () {}); } };
@@ -213,6 +214,18 @@
     if (cur && cur.active) { cur.advancedUri = uri; cur.adopting = true; }
   };
   N.active = function () { return !!(cur && cur.active); };
+  // A-B loop: the native player makes the jump back to A itself (it keeps running while Android holds this page).
+  // o: { aMs, bMs, preMs, gapMs, count, done, finished }, or null for no loop. False: not playing natively, the page loops.
+  N.setAB = function (o) {
+    var S = cur;
+    if (!S || !S.active || !Player.setAB) return false;
+    var id = S.loadId;
+    (S.loading || Promise.resolve()).then(function () {
+      if (cur !== S || !S.active || id !== S.loadId || !S.uri) return;
+      return Player.setAB(o ? Object.assign({ on: true, uri: S.uri }, o) : { on: false });
+    }).catch(function () {});
+    return true;
+  };
   N.videoActive = function () { return !!(cur && cur.active && cur.kind === 'video'); };
   /** The native video's frame rate (0 if unknown), for exact frame stepping. */
   N.videoFps = function () { return N.videoActive() && cur.fps > 0 ? cur.fps : 0; };
@@ -516,6 +529,10 @@
     Player.addListener('external', function () {
       if (!N.hooks.syncTo) return;
       Player.getState().then(function (s) { if (s && !s.alarm && s.uri) N.hooks.syncTo(s.uri); }).catch(function () {});
+    });
+    Player.addListener('ab', function (e) {
+      var S = cur; if (!S || !S.active || !S.uri || !sameUri(e.uri, S.uri)) return;
+      if (N.hooks.ab) N.hooks.ab(e);
     });
     Player.addListener('diag', function (d) { if (N.hooks.toast) N.hooks.toast(d.msg, 'error'); });
     Player.addListener('notice', function (d) { if (N.hooks.toast) N.hooks.toast(d.msg); });
