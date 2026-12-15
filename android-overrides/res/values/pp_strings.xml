@@ -5,8 +5,25 @@
     <string name="sc_library">Library</string>
     <string name="sc_library_long">Open library</string>
     <string name="widget_name">Press Play</string>
-    <string name="widget_desc">What is playing, with previous, play and next.</string>
+    <string name="widget_desc">What is playing, with previous, play and next. Make it bigger for the time and skip buttons, or square for the cover.</string>
+    <string name="widget_now_name">Now Playing</string>
+    <string name="widget_cover_name">Cover</string>
+    <string name="widget_cover_desc">The cover of what is playing, with play and pause.</string>
+    <string name="widget_actions_name">Quick Actions</string>
+    <string name="widget_actions_desc">Shuffle everything, resume, a random song, a 30 minute sleep timer and the library, one tap each.</string>
     <string name="widget_prev">Previous</string>
     <string name="widget_play">Play or pause</string>
     <string name="widget_next">Next</string>
+    <string name="widget_back">Back 10 seconds</string>
+    <string name="widget_fwd">Ahead 10 seconds</string>
+    <string name="wa_shuffle">Shuffle everything</string>
+    <string name="wa_shuffle_short">Shuffle</string>
+    <string name="wa_resume">Resume what I last played</string>
+    <string name="wa_resume_short">Resume</string>
+    <string name="wa_random">Play a random song</string>
+    <string name="wa_random_short">Random</string>
+    <string name="wa_sleep">Sleep timer, 30 minutes</string>
+    <string name="wa_sleep_short">Sleep 30</string>
+    <string name="wa_library">Open the library</string>
+    <string name="wa_library_short">Library</string>
 </resources>

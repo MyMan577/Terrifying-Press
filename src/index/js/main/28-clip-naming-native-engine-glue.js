@@ -670,6 +670,16 @@
       });
       if (best >= 0) loadTrack(best, true); else showToast('Nothing matching "' + q + '"');
     };
+    // A home screen widget button or app shortcut (Shuffle, Resume, Random, Sleep 30, Library): run that action.
+    // Right after a cold start the layout code may not be ready yet, so wait for it a little.
+    PPNative.hooks.appAction = (name) => {
+      let n = 0;
+      const go = () => {
+        if (window.ppRunAction && window.__ppHomeKit && window.__ppApi) window.ppRunAction(name);
+        else if (n++ < 40) setTimeout(go, 250);
+      };
+      go();
+    };
     // Mirror the library to Android (Auto, Assistant, Bluetooth car kits browse it without the UI)
     let ppCatSig = '', ppCatTimer = 0;
     const ppPushCatalog = () => PPNative.pushCatalog(

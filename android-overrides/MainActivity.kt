@@ -352,7 +352,12 @@ class MainActivity : BridgeActivity() {
     private fun handleIntent(i: Intent?) {
         i ?: return
         val uris = mutableListOf<Uri>()
+        // Widget buttons and app shortcuts: an action for the page to run (pp-widgets.js). Not again when reopened from Recents.
+        val fresh = (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
         when (i.action) {
+            "com.pressplay.media.RESUME" -> if (fresh) LibraryPlugin.queueAction("resume")
+            "com.pressplay.media.LIBRARY" -> if (fresh) LibraryPlugin.queueAction("library")
+            WidgetActionActivity.ACTION -> i.getStringExtra("act")?.let { if (fresh && it in WidgetActionActivity.PAGE.values) LibraryPlugin.queueAction(it) }
             "android.media.action.MEDIA_PLAY_FROM_SEARCH" -> LibraryPlugin.queueSearch(i.getStringExtra(android.app.SearchManager.QUERY) ?: "")
             // Streams and network shares are not files: the page adds them like "Open URL" (played by ExoPlayer,
             // or by the VLC engine for what ExoPlayer cannot take). Local files keep the library's import path.
@@ -437,6 +442,9 @@ object PageAwake {
 
     /** Main thread. A new window (or null when it goes): the current reasons are applied to it at once. */
     fun attach(f: ((Boolean) -> Unit)?) { apply = f; f?.invoke(reasons.isEmpty()) }
+
+    /** Main thread. Whether the page is being kept running in the background now. */
+    fun active() = reasons.isNotEmpty()
 
     /** Any thread. */
     @JvmStatic fun set(why: String, on: Boolean) {

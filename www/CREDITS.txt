@@ -75,7 +75,7 @@ Playing music and video
 
 * Material Design icons
     By: Google
-    Why: The buttons of the VLC player (play, skip, audio track, subtitles, picture size, brightness, volume and others).
+    Why: The buttons of the VLC player (play, skip, audio track, subtitles, picture size, brightness, volume and others) and of the home screen widgets (shuffle, resume, random, sleep, library).
     Licence: Apache 2.0
     https://fonts.google.com/icons
 
