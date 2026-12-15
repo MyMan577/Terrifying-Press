@@ -869,10 +869,10 @@ public class OnnxSeparatorPlugin extends Plugin {
                         if (!mf.exists()) throw new IOException("Model not downloaded: " + pm);
                         boolean dm = "demucs".equals(p.optString("kind")), dsp = "drumsep".equals(p.optString("kind"));
                         if (dsp && drumsIn == null) throw new IOException("DrumSep needs a Demucs pass before it");
-                        if (dm) demucsNote(pm, mf, nnapi); else if (!dsp) npuNote(pm, mf, nnapi);
+                        if (dm) demucsNote(pm, mf, nnapi); else if (!dsp) npuNote(pm, mf, nnapi); else if (Accel.hasPrebuilt(mf)) npuNote(pm, mf, nnapi);
                         Accel.Sess s;
-                        // DrumSep: CPU (two inputs, 10 s window; no NPU version)
-                        try { s = dsp ? Accel.open(env(), pm, mf, false, null) : dm ? Accel.openDemucs(env(), pm, mf, nnapi, StemNative.DEMUCS_SEG, tune) : Accel.open(env(), pm, mf, nnapi, new long[] {1, 4, p.getInt("dimF"), p.optInt("dimT", 256)}, tune); }
+                        // DrumSep: the NPU only with its ready-made graph (Snapdragon 8 Gen 3); no compile on the phone (LSTMs, two inputs)
+                        try { s = dsp ? Accel.open(env(), pm, mf, nnapi && Accel.hasPrebuilt(mf), null) : dm ? Accel.openDemucs(env(), pm, mf, nnapi, StemNative.DEMUCS_SEG, tune) : Accel.open(env(), pm, mf, nnapi, new long[] {1, 4, p.getInt("dimF"), p.optInt("dimT", 256)}, tune); }
                         catch (Throwable e) { throw new IOException("Could not load model " + pm + ": " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
                         try {
                             if (dsp) {
