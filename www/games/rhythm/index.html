@@ -700,9 +700,11 @@ function target(L, ln, c, pressed, hit){
 // A note: the same bar, solid and glossy, with a soft glow of light around it.
 function slab(L, ln, z, c){
   var p = proj(L, z, ln + 0.5), hh = laneW(L) * BAR_H, h = hh * p.s;
-  cx.globalCompositeOperation = 'lighter';
-  bar(L, ln - 0.04, ln + 1.04, z, hh * 2); cx.fillStyle = hexA(c, 0.14); cx.fill();
-  cx.globalCompositeOperation = 'source-over';
+  // a short trail of light off the back of the note, inside its lane
+  var yt = p.y - h, zt = zAtY(L, yt), ze = zAtY(L, yt - h * 5), tr = cx.createLinearGradient(0, yt, 0, yt - h * 5);
+  tr.addColorStop(0, hexA(c, 0.4)); tr.addColorStop(1, hexA(c, 0));
+  quad(L, ln, ln + 1, zt, ze); cx.fillStyle = tr;
+  cx.globalCompositeOperation = 'lighter'; cx.fill(); cx.globalCompositeOperation = 'source-over';
   bar(L, ln, ln + 1, z, hh);
   var g = cx.createLinearGradient(0, p.y - h, 0, p.y + h);
   g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, c); g.addColorStop(1, shade(c, 0.6)); cx.fillStyle = g; cx.fill();
