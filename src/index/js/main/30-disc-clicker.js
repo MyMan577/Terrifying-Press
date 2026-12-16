@@ -15,6 +15,8 @@
   }
   audioEl.addEventListener('timeupdate', ppTick);
   videoEl.addEventListener('timeupdate', ppTick);
+  // where the playing song is, in seconds (games that follow its beat read it; -1 when unknown)
+  window.__ppSongPos = () => { try { const m = media(); return m && isFinite(m.currentTime) ? m.currentTime : -1; } catch(e){ return -1; } };
   window.__ppLyrics = {
     has: (dbId) => !!ppJson(PP_LRC_KEY)[dbId],
     now: () => ppLrcNow,
