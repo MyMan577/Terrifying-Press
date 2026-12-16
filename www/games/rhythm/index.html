@@ -25,6 +25,7 @@
   .tags{ display:flex; gap:5px; margin-top:4px; }
   .tag{ font-size:11px; font-weight:700; padding:2px 7px; border-radius:20px; background:#2a2650; color:#cfc8ff; }
   .tag.d{ background:rgba(255,138,61,.18); color:#ffb37a; } .tag.v{ background:rgba(255,79,216,.16); color:#ff9be9; }
+  .tag.i{ background:rgba(255,177,61,.15); color:#ffc97a; }
   .tag.p{ background:rgba(61,214,255,.15); color:#8fe6ff; } .tag.b{ background:rgba(120,255,140,.13); color:#9dffad; }
   .empty{ color:var(--dim); text-align:center; padding:40px 20px; line-height:1.5; }
   .back{ align-self:flex-start; border:0; background:none; color:var(--dim); padding:4px 0; font-size:14px; cursor:pointer; }
@@ -105,7 +106,12 @@
     <button data-v="vocals">Vocals<small>follow the singer</small></button>
     <button data-v="piano">Piano<small>keys, low to high</small></button>
     <button data-v="bass">Bass<small>the bass line</small></button>
+    <button data-v="inst">Instrumental<small>the music, no singing</small></button>
+    <button data-v="mix">Mix<small>play several parts</small></button>
   </div>
+  <div id="mixBox" style="display:none"><div class="lbl">Parts in the mix</div><div class="seg" id="segMix">
+    <button data-v="drums">Drums</button><button data-v="vocals">Vocals</button><button data-v="piano">Piano</button><button data-v="bass">Bass</button>
+  </div></div>
   <div class="lbl">Difficulty</div>
   <div class="seg" id="segDiff"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="hard">Hard</button></div>
   <div class="lbl">Notes <span class="lv" id="densV"></span></div>
@@ -216,15 +222,17 @@ function plan(song, part){
   for (var i = sp.length - 1; i >= 0; i--) {
     var s = sp[i]; if (!s[part]) continue;
     var back = [];
-    if (part === 'vocals' && s.inst) back = [s.inst];
+    if (part === 'inst') back = s.vocals ? [s.vocals] : (s.under && s.under.vocals ? [s.under.vocals] : []);
+    else if (part === 'vocals' && s.inst) back = [s.inst];
     else ['vocals', 'drums', 'bass', 'other', 'guitar', 'piano'].forEach(function(r){ if (r !== part && s[r]) back.push(s[r]); });
     if (!back.length && part === 'drums') continue;
-    if (s.under && s.under.vocals) back.push(s.under.vocals);   // split from the Instrumental: the song's vocals play under it too
+    if (part !== 'inst' && s.under && s.under.vocals) back.push(s.under.vocals);   // split from the Instrumental: the song's vocals play under it too
     return { part: s[part], back: back, drums: s.drums || null };
   }
   return null;
 }
-var PARTS = ['drums', 'vocals', 'piano', 'bass'], PART_NAME = { drums:'Drums', vocals:'Vocals', piano:'Piano', bass:'Bass' }, PART_TAG = { drums:'d', vocals:'v', piano:'p', bass:'b' };
+var PARTS = ['drums', 'vocals', 'piano', 'bass', 'inst'], PART_NAME = { drums:'Drums', vocals:'Vocals', piano:'Piano', bass:'Bass', inst:'Instrumental', mix:'Mix' }, PART_TAG = { drums:'d', vocals:'v', piano:'p', bass:'b', inst:'i' };
+var MIXABLE = ['drums', 'vocals', 'piano', 'bass'];   // the Instrumental holds all of these, so it is not mixed with them
 function songList(){
   if (!API) return [];
   var all = API.tracks(), list = [];
@@ -272,7 +280,17 @@ function segInit(id, key){
     S[key] = b.dataset.v; lsSet('ppJamSet', S); segPaint(); showBest();
   });
 }
+function mixParts(){ return (S.mixParts || []).filter(function(r){ return cur.has && cur.has[r]; }); }
+$('segMix').addEventListener('click', function(e){
+  var b = e.target.closest('button'); if (!b || b.disabled) return;
+  var m = (S.mixParts || []).slice(), i = m.indexOf(b.dataset.v); if (i >= 0) m.splice(i, 1); else m.push(b.dataset.v);
+  S.mixParts = m; lsSet('ppJamSet', S); segPaint(); showBest();
+});
 function segPaint(){
+  var mp = S.part === 'mix' ? mixParts() : [];
+  $('mixBox').style.display = S.part === 'mix' ? '' : 'none';
+  $('segMix').querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', mp.indexOf(b.dataset.v) >= 0); b.disabled = !(cur.has && cur.has[b.dataset.v]); });
+  $('goBtn').disabled = S.part === 'mix' && mp.length < 2; $('goBtn').style.opacity = $('goBtn').disabled ? 0.4 : '';
   $('holds').disabled = S.part === 'drums'; $('holds').parentNode.style.opacity = S.part === 'drums' ? 0.35 : '';   // drums have no holds
   [['segPart','part'],['segDiff','diff']].forEach(function(p){
     $(p[0]).querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', b.dataset.v === S[p[1]]); });
@@ -285,7 +303,7 @@ $('dens').addEventListener('input', function(){ S.dens = +this.value; lsSet('ppJ
 $('holds').addEventListener('input', function(){ S.holds = +this.value; lsSet('ppJamSet', S); rangePaint(); });
 $('spd').addEventListener('input', function(){ S.spd = +this.value; lsSet('ppJamSet', S); rangePaint(); });
 $('off').addEventListener('input', function(){ S.off = +this.value; lsSet('ppJamSet', S); rangePaint(); });
-function bestKey(){ return String(cur.song.dbId) + '|' + S.part + '|' + S.diff; }
+function bestKey(){ return String(cur.song.dbId) + '|' + (S.part === 'mix' ? 'mix:' + mixParts().slice().sort().join('+') : S.part) + '|' + S.diff; }
 function showBest(){
   if (!cur.song) return;
   var b = lsJ('ppJamBest', {})[bestKey()];
@@ -296,7 +314,10 @@ function openSetup(t){
   artHTML($('sArt'), t); $('sT').textContent = t.title || 'Untitled'; $('sA').textContent = t.artist && t.artist !== '-' ? t.artist : '';
   var has = {};
   PARTS.forEach(function(r){ has[r] = !!plan(t, r); $('segPart').querySelector('[data-v=' + r + ']').disabled = !has[r]; });
-  if (!has[S.part]) S.part = PARTS.filter(function(r){ return has[r]; })[0] || 'drums';
+  cur.has = has;
+  var canMix = MIXABLE.filter(function(r){ return has[r]; }).length >= 2; $('segPart').querySelector('[data-v=mix]').disabled = !canMix;
+  if (S.part === 'mix' ? !canMix : !has[S.part]) S.part = PARTS.filter(function(r){ return has[r]; })[0] || 'drums';
+  if (canMix && mixParts().length < 2) S.mixParts = MIXABLE.filter(function(r){ return has[r]; });
   segPaint(); rangePaint(); showBest(); show('setup');
 }
 $('setBack').addEventListener('click', function(){ show('songs'); });
@@ -317,7 +338,7 @@ async function analysis(song, part, pl, status){
   // A music video is not read whole (it can be hundreds of MB): its stems are audio, so drums and the beat come from the Drums stem.
   var mix = song.kind === 'video' ? null : song.url, beatSrc = mix || (pl.drums && pl.drums.url) || pl.part.url;
   if (part === 'drums') { var d = await AI.drums(mix || pl.part.url, status); r.hits = d.hits; r.dur = d.dur; }
-  else if (part === 'piano' || part === 'bass') { var q = await AI.notes(pl.part.url, part, status); r.notes = q.notes; r.dur = q.dur; }
+  else if (part === 'piano' || part === 'bass' || part === 'inst') { var q = await AI.notes(pl.part.url, part === 'bass' ? 'bass' : 'piano', status); r.notes = q.notes; r.dur = q.dur; }
   else { var v = await AI.vocals(pl.part.url, status); r.f0 = v.f0; r.e = v.e; r.nov = v.nov; r.hop = v.hop; r.dur = v.dur; }
   try { var b = await AI.beats(beatSrc, status); r.beats = b.beats; r.downs = b.downs; }
   catch(e){ r.beats = []; r.downs = []; console.warn('beats', e); }     // the beat lines are a nicety: play without them
@@ -512,6 +533,7 @@ function vocalChart(an, diff, words){ var raw = vocalNotes(an.f0, an.hop, an.e, 
 // piano and bass: attacks found in the stem; holds only for notes that ring a long time (piano's are often wrong)
 var INST_RULE = {
   piano: { easy:{ min:0, gap:0.4, hold:1.2 }, medium:{ min:0, gap:0.2, hold:1.0 }, hard:{ min:0, gap:0.12, hold:0.9 } },
+  inst:  { easy:{ min:0, gap:0.4, hold:1.2 }, medium:{ min:0, gap:0.2, hold:1.0 }, hard:{ min:0, gap:0.12, hold:0.9 } },
   bass:  { easy:{ min:0, gap:0.4, hold:0.9 }, medium:{ min:0, gap:0.2, hold:0.7 }, hard:{ min:0, gap:0.12, hold:0.6 } }
 };
 function instChart(an, part, diff){ return pitchChart(an.notes || [], tune(INST_RULE[part][diff])); }
@@ -547,7 +569,7 @@ var ctx = null;
 function getCtx(){ if (!ctx) { var AC = window.AudioContext || window.webkitAudioContext; ctx = new AC({ latencyHint:'interactive' }); } return ctx; }
 async function decode(url){ var b = await (await fetch(url)).arrayBuffer(); return await getCtx().decodeAudioData(b); }
 async function loadAudio(pl, status){
-  status('Loading your ' + S.part + '…');
+  status('Loading your ' + (PART_NAME[S.part] || S.part).toLowerCase() + '…');
   var part = await decode(pl.part.url), back = null;
   for (var i = 0; i < pl.back.length; i++) {
     status('Loading the rest of the band (' + (i + 1) + ' of ' + pl.back.length + ')…');
@@ -566,10 +588,13 @@ async function loadAudio(pl, status){
 var G = null;            // the running game
 var WIN = { perfect:0.05, great:0.095, ok:0.14 }, PTS = { perfect:100, great:70, ok:40 };
 var LEAD = 2.4;          // seconds of notes falling before the music starts
-var LANE_COL = { drums:['#ff8a3d','#ff3d6e','#ffd23d','#3db6ff'], vocals:['#ff4fd8','#b26bff','#5c7cff','#22d3ee'], piano:['#3d7bff','#3dd6ff','#a0f0ff','#9d7bff'], bass:['#1fbf5b','#5cff8a','#c6ff4f','#ffe24f'] };
+var LANE_COL = { drums:['#ff8a3d','#ff3d6e','#ffd23d','#3db6ff'], vocals:['#ff4fd8','#b26bff','#5c7cff','#22d3ee'], piano:['#3d7bff','#3dd6ff','#a0f0ff','#9d7bff'], bass:['#1fbf5b','#5cff8a','#c6ff4f','#ffe24f'], inst:['#ffb13d','#ff6f3d','#ffe07a','#ff3d9a'], mix:['#ff4fd8','#8b5cff','#3dd6ff','#5cff8a'] };
+var MIX_COL = { drums:'#ff8a3d', vocals:'#ff4fd8', piano:'#3dd6ff', bass:'#5cff8a' };   // in a mix each part's notes keep one colour
 
 async function start(){
-  var song = cur.song, part = S.part, pl = plan(song, part);
+  var song = cur.song, part = S.part;
+  if (part === 'mix') return startMix();
+  var pl = plan(song, part);
   if (!pl) return;
   show('load'); $('loadErr').style.display = 'none'; $('loadBack').style.display = 'none'; $('spin').style.display = '';
   $('loadT').textContent = 'Getting ' + (song.title || 'the song') + ' ready';
@@ -589,10 +614,59 @@ async function start(){
     $('loadErr').textContent = (e && e.message) || String(e); $('loadErr').style.display = 'block'; $('loadBack').style.display = '';
   }
 }
+// Mix: several parts at once. Each part's chart is made as on its own, then they are laid together: a lane takes one
+// note at a time, and notes closer than a short gap give way to the part picked first. A miss mutes only its part.
+function chartFor(part, an, song){ return part === 'drums' ? drumChart(an, S.diff) : part === 'vocals' ? vocalChart(an, S.diff, songWords(song)) : instChart(an, part, S.diff); }
+function mixNotes(lists){
+  var all = []; lists.forEach(function(l, pi){ l.forEach(function(n){ n.pi = pi; all.push(n); }); });
+  all.sort(function(a, b){ return a.t - b.t || a.pi - b.pi; });
+  var kept = [], laneFree = [-9, -9, -9, -9], GAP = 0.09 * TUNE[(S.dens || 3) - 1];
+  all.forEach(function(n){
+    if (n.t < laneFree[n.lane]) return;
+    var near = kept.filter(function(k){ return n.t - k.t < GAP; });
+    if (near.some(function(k){ return n.t - k.t > 0.025; }) || near.length >= 2) return;   // only chords of two
+    kept.push(n); laneFree[n.lane] = (n.end || n.t) + 0.12;
+  });
+  return kept;
+}
+async function startMix(){
+  var song = cur.song, parts = mixParts(); if (parts.length < 2) return;
+  show('load'); $('loadErr').style.display = 'none'; $('loadBack').style.display = 'none'; $('spin').style.display = '';
+  $('loadT').textContent = 'Getting ' + (song.title || 'the song') + ' ready';
+  var status = function(m){ $('loadMsg').textContent = m; };
+  try {
+    try { if (API.pause) API.pause(); } catch(e){}
+    getCtx(); try { await ctx.resume(); } catch(e){}
+    var pls = parts.map(function(r){ return plan(song, r); }), lists = [], dur = 0;
+    for (var i = 0; i < parts.length; i++) {
+      var an = await analysis(song, parts[i], pls[i], status); dur = Math.max(dur, an.dur || 0);
+      var l = chartFor(parts[i], an, song); l.forEach(function(n){ n.c = MIX_COL[parts[i]]; }); lists.push(l);
+    }
+    var notes = mixNotes(lists), key = parts.join('+');
+    if (notes.length < 8) throw new Error('I could not hear enough notes in these parts.');
+    var aud = (G && G.song === song && G.partName === 'mix' && G.mixKey === key && G.aud) ? G.aud : await loadMix(pls, parts, status);
+    status('Ready');
+    begin(song, 'mix', { dur: dur }, notes, aud, key);
+  } catch(e){
+    console.error(e);
+    $('spin').style.display = 'none';
+    $('loadErr').textContent = (e && e.message) || String(e); $('loadErr').style.display = 'block'; $('loadBack').style.display = '';
+  }
+}
+async function loadMix(pls, parts, status){
+  var own = {}, backs = [], seen = {};
+  pls.forEach(function(pl){ own[pl.part.dbId] = 1; });
+  pls.forEach(function(pl){ pl.back.forEach(function(b){ if (own[b.dbId] || seen[b.dbId] || role(b) === 'inst') return; seen[b.dbId] = 1; backs.push(b); }); });
+  var bufs = [];
+  for (var i = 0; i < pls.length; i++) { status('Loading your ' + PART_NAME[parts[i]].toLowerCase() + '…'); bufs.push(await decode(pls[i].part.url)); }
+  var rest = backs.length ? await loadAudio({ part: backs[0], back: backs.slice(1) }, status) : null, back = null;
+  if (rest) { back = rest.part; if (rest.back) for (var c = 0; c < back.numberOfChannels; c++) { var d = back.getChannelData(c), s2 = rest.back.getChannelData(Math.min(c, rest.back.numberOfChannels - 1)); for (var k = 0; k < Math.min(d.length, s2.length); k++) d[k] += s2[k]; } }
+  return { part: bufs[0], parts: bufs, back: back };
+}
 $('loadBack').addEventListener('click', function(){ show('setup'); });
 $('goBtn').addEventListener('click', start);
 
-function begin(song, part, an, notes, aud){
+function begin(song, part, an, notes, aud, mixKey){
   stopAudio();
   notes.forEach(function(n){ n.done = false; n.res = null; n.held = false; n.holdOk = false; n.dropped = false; n.hitAt = 0; });
   G = { song: song, partName: part, an: an, notes: notes, aud: aud, diff: S.diff, basic: !S.plain,   // basic here is the bright neon look, now the default; Basic mode in Settings is the older one
@@ -600,10 +674,11 @@ function begin(song, part, an, notes, aud){
         lookahead: 1.9 / (S.spd / 10), off: S.off / 1000, dur: an.dur || (aud.part.duration),
         score: 0, combo: 0, maxCombo: 0, cnt: { perfect:0, great:0, ok:0, miss:0 }, judged: 0, accSum: 0,
         next: 0, lanesDown: [0,0,0,0], flash: [0,0,0,0], pops: [], sparks: [], text: null, running: false, paused: false, ended: false,
-        partOn: 1 };
+        partOn: [], mixKey: mixKey || null };
   loadArt(song);
   var c = getCtx();
-  G.gPart = c.createGain(); G.gBack = c.createGain(); G.gPart.connect(c.destination); G.gBack.connect(c.destination);
+  G.gParts = (aud.parts || [aud.part]).map(function(){ var g = c.createGain(); g.connect(c.destination); return g; }); G.gPart = G.gParts[0];
+  G.gBack = c.createGain(); G.gBack.connect(c.destination);
   show('play'); resize();
   startAudio(0);
   $('pauseOv').classList.remove('on');
@@ -612,7 +687,7 @@ function begin(song, part, an, notes, aud){
 function startAudio(from){
   var c = getCtx(), when = c.currentTime + (from <= 0 ? LEAD : 0.05);
   G.srcs = [];
-  [[G.aud.part, G.gPart], [G.aud.back, G.gBack]].forEach(function(p){
+  (G.aud.parts || [G.aud.part]).map(function(b, i){ return [b, G.gParts[i]]; }).concat([[G.aud.back, G.gBack]]).forEach(function(p){
     if (!p[0]) return;
     var s = c.createBufferSource(); s.buffer = p[0]; s.connect(p[1]); s.start(when, Math.max(0, from)); G.srcs.push(s);
   });
@@ -628,10 +703,10 @@ function songTime(perfMs){
   else t = c.currentTime - lat() + (now - performance.now()) / 1000;
   return t - G.t0 + G.off;
 }
-function partVolume(on){
-  if (!G || G.partOn === on) return;
-  G.partOn = on;
-  var c = getCtx(), g = G.gPart.gain; g.cancelScheduledValues(c.currentTime); g.setTargetAtTime(on ? 1 : 0, c.currentTime, on ? 0.012 : 0.02);
+function partVolume(on, pi){
+  pi = pi || 0; if (!G || !G.gParts[pi] || G.partOn[pi] === on) return;
+  G.partOn[pi] = on;
+  var c = getCtx(), g = G.gParts[pi].gain; g.cancelScheduledValues(c.currentTime); g.setTargetAtTime(on ? 1 : 0, c.currentTime, on ? 0.012 : 0.02);
 }
 
 // judging
@@ -643,13 +718,13 @@ function judge(n, dt){
   G.text = { s: r === 'perfect' ? 'PERFECT' : r === 'great' ? 'GREAT' : (dt < 0 ? 'EARLY' : 'LATE'), c: r === 'perfect' ? '#fff' : r === 'great' ? '#7cf3ff' : '#ffd166', at: performance.now() };
   G.flash[n.lane] = performance.now(); G.pops.push({ lane: n.lane, at: performance.now(), r: r });
   sparks(n.lane, r === 'perfect' ? 14 : 8);
-  partVolume(1);
+  partVolume(1, n.pi);
   if (n.end) n.held = true;
 }
 function miss(n){
   n.done = true; n.res = 'miss'; G.cnt.miss++; G.judged++; G.combo = 0;
   G.text = { s: 'MISS', c: '#ff5c7a', at: performance.now() };
-  partVolume(0);
+  partVolume(0, n.pi);
 }
 function holdDone(n){ n.holdOk = true; G.score += Math.round(60 * (n.end - n.t)) * mult(); }
 function mult(){ return Math.min(4, 1 + Math.floor(G.combo / 10)); }
@@ -828,11 +903,11 @@ function draw(t){
       if (ze <= zb) { if (n.done) continue; } else {
       quad(L, n.lane, n.lane + 1, zb, ze);
       var q0 = proj(L, zb, 0), qe = proj(L, ze, 0), tg = cx.createLinearGradient(0, q0.y, 0, qe.y);
-      tg.addColorStop(0, grey ? 'rgba(120,120,140,0.4)' : hexA(col[n.lane], n.held ? 0.95 : 0.7)); tg.addColorStop(1, grey ? 'rgba(120,120,140,0.1)' : hexA(col[n.lane], 0.25));
+      tg.addColorStop(0, grey ? 'rgba(120,120,140,0.4)' : hexA(n.c || col[n.lane], n.held ? 0.95 : 0.7)); tg.addColorStop(1, grey ? 'rgba(120,120,140,0.1)' : hexA(n.c || col[n.lane], 0.25));
       cx.fillStyle = tg; cx.fill(); }
     }
     if (n.done) continue;
-    cx.globalAlpha = fade(zh); slab(L, n.lane, zh, col[n.lane], !!n.end); cx.globalAlpha = 1;
+    cx.globalAlpha = fade(zh); slab(L, n.lane, zh, n.c || col[n.lane], !!n.end); cx.globalAlpha = 1;
   }
   // hit bursts: a glow that grows out of the target; Perfect adds a white flash
   G.pops = G.pops.filter(function(p){
@@ -913,7 +988,7 @@ function pause(){ if (!G || !G.running || G.ended || G.paused) return; G.paused 
 function resume(){ if (!G || !G.paused) return; $('pauseOv').classList.remove('on'); getCtx().resume().then(function(){ G.paused = false; }); }
 $('pauseBtn').addEventListener('click', pause);
 $('resBtn').addEventListener('click', resume);
-$('rstBtn').addEventListener('click', function(){ if (!G) return; getCtx().resume(); G.running = false; stopAudio(); begin(G.song, G.partName, G.an, G.notes, G.aud); });
+$('rstBtn').addEventListener('click', function(){ if (!G) return; getCtx().resume(); G.running = false; stopAudio(); begin(G.song, G.partName, G.an, G.notes, G.aud, G.mixKey); });
 $('quitBtn').addEventListener('click', function(){ quit(); show('setup'); });
 document.addEventListener('visibilitychange', function(){ if (document.hidden) pause(); });
 function quit(){ if (!G) return; G.running = false; stopAudio(); try { getCtx().resume(); } catch(e){} $('pauseOv').classList.remove('on'); }
@@ -921,7 +996,7 @@ function grade(acc, miss){ return miss === 0 && acc >= 97 ? 'S+' : acc >= 95 ? '
 function finish(){
   G.ended = true; G.running = false; stopAudio();
   var tot = G.notes.length, hit = G.cnt.perfect + G.cnt.great + G.cnt.ok, acc = tot ? Math.round(100 * G.accSum / tot) : 0, gr = grade(acc, G.cnt.miss), fc = G.cnt.miss === 0;
-  $('rSong').textContent = (G.song.title || '') + ' · ' + (PART_NAME[G.partName] || '') + ' · ' + G.diff;
+  $('rSong').textContent = (G.song.title || '') + ' · ' + (G.mixKey ? G.mixKey.split('+').map(function(r){ return PART_NAME[r]; }).join(' + ') : (PART_NAME[G.partName] || '')) + ' · ' + G.diff;
   $('rGrade').textContent = gr; $('rFc').textContent = fc ? 'FULL COMBO' : '';
   $('rScore').textContent = G.score.toLocaleString(); $('rAcc').textContent = acc + '%'; $('rCombo').textContent = G.maxCombo;
   $('rHits').textContent = hit + ' / ' + tot; $('rPer').textContent = G.cnt.perfect; $('rMiss').textContent = G.cnt.miss;
@@ -930,7 +1005,7 @@ function finish(){
   try { if (window.PPHub) { PPHub.event('clear'); if (fc) PPHub.event('fullcombo'); PPHub.best('score', G.score); } } catch(e){}
   show('res');
 }
-$('againBtn').addEventListener('click', function(){ if (!G) return; begin(G.song, G.partName, G.an, G.notes, G.aud); });
+$('againBtn').addEventListener('click', function(){ if (!G) return; begin(G.song, G.partName, G.an, G.notes, G.aud, G.mixKey); });
 $('toSongs').addEventListener('click', function(){ G = null; renderList(); show('songs'); });
 
 renderList();
