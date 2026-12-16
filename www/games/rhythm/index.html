@@ -555,17 +555,27 @@ function instChart(an, part, diff){ return pitchChart(an.notes || [], tune((INST
 // one piece of the kit: every hit, lanes by its tone, no holds
 var KIT_RULE = { easy:{ min:0, gap:0.4, hold:99 }, medium:{ min:0, gap:0.2, hold:99 }, hard:{ min:0, gap:0.12, hold:99 } };
 // lanes follow the part: low notes left, high notes right, scaled to this song's range
+// The nearest lane to ln that no hold is using at time t (dir: which way to look first when two are as near).
+function freeLane(busy, ln, t, dir){
+  for (var d = 0; d < 4; d++) for (var k = 0; k < 2; k++) { var c = ln + (k ? -dir : dir) * d; if (c >= 0 && c < 4 && !(busy[c] > t - 0.05)) return c; }
+  return ln;
+}
 function pitchChart(all, R){
   var raw = all.filter(function(x){ return x.end - x.t >= R.min; });
   if (!raw.length) return [];
   var ps = raw.map(function(x){ return x.p; }).sort(function(a, b){ return a - b; });
   var lo = ps[Math.floor(ps.length * 0.08)], hi = ps[Math.floor(ps.length * 0.92)];
   if (hi - lo < 4) { var mid = (hi + lo) / 2; lo = mid - 2; hi = mid + 2; }
-  var notes = [], last = -9, lastLane = -1, lastP = 0;
+  // A hold keeps its lane busy until it ends: notes may still come, in the other lanes. At most two holds at once
+  // (two thumbs), and a tap during two holds ends the one that lets go first a little early.
+  var notes = [], last = -9, lastLane = -1, lastP = 0, busy = [-9, -9, -9, -9], held = [null, null, null, null], OVER = Math.max(0.25, R.gap * 1.5);
   raw.forEach(function(x){
     var pv = notes[notes.length - 1];
-    // a hold that runs into the next note ends a little before it, instead of that note being dropped
-    if (pv && pv.end && x.t - pv.t >= R.gap && x.t < pv.end + R.gap * 0.5) { pv.end = x.t - Math.max(0.12, R.gap * 0.6); if (pv.end - pv.t < R.hold * 0.7) pv.end = 0; last = pv.t; }
+    // a hold that runs on just past the next note's start (the singer moving on) ends a little before it
+    if (pv && pv.end && x.t - pv.t >= R.gap && x.t < pv.end + R.gap * 0.5 && x.t > pv.end - OVER) {
+      pv.end = x.t - Math.max(0.12, R.gap * 0.6); if (pv.end - pv.t < R.hold * 0.7) pv.end = 0;
+      busy[pv.lane] = pv.end || -9; last = pv.t;
+    }
     if (x.t - last < R.gap) {
       // too close to the last note: if that was a short lead-in (a slide up to the note) and this is a long note, keep the long one
       if (pv && !pv.end && pv.len <= 0.2 && x.end - x.t >= R.hold) { pv.t = x.t; pv.end = x.end; pv.len = x.end - x.t; last = Math.max(x.t, x.end - 0.05); lastP = x.p; }
@@ -574,9 +584,16 @@ function pitchChart(all, R){
     var ln = Math.max(0, Math.min(3, Math.round((x.p - lo) / (hi - lo) * 3)));
     // keep the direction: a step up never lands left of the last note, a step down never right
     if (lastLane >= 0) { if (x.p > lastP + 0.5 && ln < lastLane) ln = lastLane; if (x.p < lastP - 0.5 && ln > lastLane) ln = lastLane; if (Math.abs(x.p - lastP) >= 0.5 && ln === lastLane) ln = Math.max(0, Math.min(3, ln + (x.p > lastP ? 1 : -1))); }
-    var hold = x.end - x.t >= R.hold ? x.end : 0;
+    var on = [0, 1, 2, 3].filter(function(k){ return busy[k] > x.t - 0.05; });
+    if (on.length >= 2) {                               // both thumbs hold: the one that lets go first ends a little early
+      var sd = busy[on[0]] <= busy[on[1]] ? on[0] : on[1], h = held[sd];
+      h.end = x.t - Math.max(0.12, R.gap * 0.6); if (h.end - h.t < R.hold * 0.7) h.end = 0;
+      busy[sd] = h.end || -9;
+    }
+    ln = freeLane(busy, ln, x.t, x.p >= lastP ? 1 : -1);    var hold = x.end - x.t >= R.hold ? x.end : 0;
     notes.push({ t: x.t, lane: ln, end: hold, len: x.end - x.t });
-    last = hold ? Math.max(x.t, hold - 0.05) : x.t; lastLane = ln; lastP = x.p;
+    if (hold) { busy[ln] = hold; held[ln] = notes[notes.length - 1]; }
+    last = x.t; lastLane = ln; lastP = x.p;
   });
   return notes;
 }
@@ -637,12 +654,15 @@ function chartFor(part, an, song){ return part === 'drums' ? drumChart(an, S.dif
 function mixNotes(lists){
   var all = []; lists.forEach(function(l, pi){ l.forEach(function(n){ n.pi = pi; all.push(n); }); });
   all.sort(function(a, b){ return a.t - b.t || a.pi - b.pi; });
-  var kept = [], laneFree = [-9, -9, -9, -9], GAP = 0.09 * TUNE[(S.dens || 3) - 1];
+  var kept = [], laneFree = [-9, -9, -9, -9], busy = [-9, -9, -9, -9], GAP = 0.09 * TUNE[(S.dens || 3) - 1];
   all.forEach(function(n){
+    var on = busy.filter(function(b){ return b > n.t - 0.05; }).length;
+    if (on >= 2) return;                                 // two holds: both thumbs are busy
+    n.lane = freeLane(busy, n.lane, n.t, 1);             // a hold keeps its lane
     if (n.t < laneFree[n.lane]) return;
     var near = kept.filter(function(k){ return n.t - k.t < GAP; });
     if (near.some(function(k){ return n.t - k.t > 0.025; }) || near.length >= 2) return;   // only chords of two
-    kept.push(n); laneFree[n.lane] = (n.end || n.t) + 0.12;
+    kept.push(n); laneFree[n.lane] = (n.end || n.t) + 0.12; if (n.end) busy[n.lane] = n.end;
   });
   return kept;
 }
@@ -686,7 +706,7 @@ $('goBtn').addEventListener('click', start);
 
 function begin(song, part, an, notes, aud, mixKey){
   stopAudio();
-  notes.forEach(function(n){ n.done = false; n.res = null; n.held = false; n.holdOk = false; n.dropped = false; n.hitAt = 0; });
+  notes.forEach(function(n){ n.done = false; n.res = null; n.held = false; n.holdOk = false; n.dropped = false; n.hitAt = 0; n.tick = 0; n.hp = 0; });
   G = { song: song, partName: part, an: an, notes: notes, aud: aud, diff: S.diff, basic: !S.plain,   // basic here is the bright neon look, now the default; Basic mode in Settings is the older one
      
         lookahead: 1.9 / (S.spd / 10), off: S.off / 1000, dur: an.dur || (aud.part.duration),
@@ -737,14 +757,24 @@ function judge(n, dt){
   G.flash[n.lane] = performance.now(); G.pops.push({ lane: n.lane, at: performance.now(), r: r });
   sparks(n.lane, r === 'perfect' ? 14 : 8);
   partVolume(1, n.pi);
-  if (n.end) n.held = true;
+  if (n.end) { n.held = true; n.tick = n.t; }
 }
 function miss(n){
   n.done = true; n.res = 'miss'; G.cnt.miss++; G.judged++; G.combo = 0;
   G.text = { s: 'MISS', c: '#ff5c7a', at: performance.now() };
   partVolume(0, n.pi);
 }
-function holdDone(n){ n.holdOk = true; G.score += Math.round(60 * (n.end - n.t)) * mult(); }
+// Holds: points flow in while the note is held. Letting go early only stops them (the streak stays); letting go at
+// the end is judged like a hit and adds to the streak.
+var HOLD_PTS = 60;                                      // a second of holding, before the multiplier
+function holdTick(n, t){ var a = Math.min(t, n.end), d = a - (n.tick || n.t); if (d > 0) { n.hp = (n.hp || 0) + d * HOLD_PTS * mult(); n.tick = a; var w = Math.floor(n.hp); G.score += w; n.hp -= w; } }
+function holdDone(n, t){
+  holdTick(n, t); n.held = false; n.holdOk = true;
+  var a = Math.abs(t - n.end), r = a <= WIN.perfect ? 'perfect' : a <= WIN.great ? 'great' : 'ok';
+  G.combo++; if (G.combo > G.maxCombo) G.maxCombo = G.combo; G.score += PTS[r] * mult(); G.rel = (G.rel || 0) + 1;
+  G.text = { s: r === 'perfect' ? 'PERFECT RELEASE' : r === 'great' ? 'GREAT RELEASE' : 'RELEASE', c: r === 'perfect' ? '#fff' : r === 'great' ? '#7cf3ff' : '#ffd166', at: performance.now() };
+  G.flash[n.lane] = performance.now(); sparks(n.lane, r === 'perfect' ? 12 : 6);
+}
 function mult(){ return Math.min(4, 1 + Math.floor(G.combo / 10)); }
 function press(lane, perfMs){
   if (!G || !G.running || G.paused || lane < 0 || lane > 3) return;
@@ -765,8 +795,8 @@ function release(lane){
   G.notes.forEach(function(n){
     if (!n.held || n.lane !== lane) return;
     n.held = false;
-    if (t >= n.end - 0.15) holdDone(n);
-    else { n.dropped = true; G.combo = 0; partVolume(0); G.text = { s: 'LET GO', c: '#ffd166', at: performance.now() }; }
+    if (t >= n.end - WIN.ok) holdDone(n, t);
+    else { holdTick(n, t); n.dropped = true; }           // let go early: the points stop, the streak stays
   });
 }
 
@@ -815,7 +845,7 @@ function frame(){
   for (var i = G.next; i < G.notes.length; i++) {
     var n = G.notes[i]; if (n.t > t) break;
     if (!n.done && t - n.t > WIN.ok) miss(n);
-    if (n.held && t >= n.end) { n.held = false; holdDone(n); }
+    if (n.held) { if (t >= n.end + WIN.ok) holdDone(n, t); else holdTick(n, t); }   // held on past the end: a late release
   }
   draw(t);
   hud(t);
