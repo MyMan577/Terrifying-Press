@@ -2,6 +2,11 @@
 <html lang="en">
 <head>
 
+<script id="pp-installed">
+/* When this phone first ran this version of the app: a time on a new install, '0' when the app was already in use
+   (it had saved data). The tutorial only offers itself to new installs. Runs first, before anything saves. */
+try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstalledAt', localStorage.length ? '0' : String(Date.now())); } catch (e) {}
+</script>
 <script id="pp-errlog">
 @@include index/js/pp-errlog.js@@
 </script>

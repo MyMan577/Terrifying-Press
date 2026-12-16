@@ -301,7 +301,7 @@
     setEqEnabled(globalEqEnabled);
     refreshEqOverrideUI();
 
-    if (typeof s.masterBoost === 'number' && s.masterBoost >= 1 && s.masterBoost <= 6){
+    if (typeof s.masterBoost === 'number' && s.masterBoost >= 1 && s.masterBoost <= 10){
       masterBoost = s.masterBoost;
     }
     applyMasterBoostAll();

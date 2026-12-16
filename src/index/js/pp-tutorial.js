@@ -4,7 +4,7 @@
 // top when the spot is low on the screen). A step can wait for the user to do the thing; "Do it" makes small Bloopy do it.
 // Chapters practise on Bloopy's demo songs (made here, kept in memory only: main part 29c), and chapters that change
 // settings put them back at the end (a snapshot of localStorage, restored with a reload that comes back to the end card).
-// Progress is kept in localStorage 'ppTutV1'. Offered once on a fresh install; always in Settings > Tutorial.
+// Progress is kept in localStorage 'ppTutV1'. Offered once on a new install only (ppInstalledAt); always in Settings > Tutorial.
 (function(){
   'use strict';
   var KEY = 'ppTutV1', RESUME = 'ppTutResume', LIB_KEY = 'playerPlaylistMeta';
@@ -552,8 +552,11 @@
       var res = null; try { res = sessionStorage.getItem(RESUME); sessionStorage.removeItem(RESUME); } catch(e){}
       if (res){ if (res.indexOf('menu:') === 0) return; var ch = CH.find(function(c){ return c.id === res; }); if (ch){ build(); endCard(ch); } return; }
       if (S.seen) return;
+      // Only a new install gets the tour by itself. People who already used the app know their way around
+      // (they still find it in Settings > Tutorial).
+      var inst = 0; try { inst = +localStorage.getItem('ppInstalledAt') || 0; } catch(e){}
       var meta = null; try { meta = JSON.parse(localStorage.getItem(LIB_KEY) || 'null'); } catch(e){}
-      var fresh = !(meta && meta.length) && api().tracks().length === 0;
+      var fresh = inst > 0 && !(meta && meta.length) && api().tracks().length === 0;
       S.seen = Date.now(); save();
       if (fresh && CH.length) start(CH[0].id, { first: true });
     }, 700);
