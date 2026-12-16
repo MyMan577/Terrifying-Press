@@ -1,0 +1,720 @@
+<!DOCTYPE html><html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Stem Jam</title>
+<script src="../pp-hub.js"></script>
+<style>
+  :root{ --bg:#0b0a14; --panel:#16142a; --line:#2a2747; --text:#f3f1ff; --dim:#a29fc4; --acc:#8b5cff; --acc2:#22d3ee; }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; height:100%; background:var(--bg); color:var(--text); font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow:hidden; user-select:none; -webkit-user-select:none; }
+  button{ font:inherit; color:inherit; }
+  .scr{ position:absolute; inset:0; display:none; flex-direction:column; }
+  .scr.on{ display:flex; }
+  .pad{ padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px)); }
+  h1{ margin:4px 0 2px; font-size:30px; font-weight:900; letter-spacing:-.5px; background:linear-gradient(90deg,#ff4fd8,#8b5cff 45%,#22d3ee); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .sub{ color:var(--dim); font-size:13px; margin-bottom:12px; }
+  .search{ width:100%; padding:11px 14px; border-radius:12px; border:1px solid var(--line); background:var(--panel); color:var(--text); font-size:15px; outline:none; }
+  .list{ flex:1; overflow-y:auto; margin-top:10px; -webkit-overflow-scrolling:touch; }
+  .song{ display:flex; align-items:center; gap:12px; width:100%; padding:9px; margin-bottom:8px; border:0; border-radius:14px; background:var(--panel); text-align:left; cursor:pointer; }
+  .song:active{ transform:scale(.985); }
+  .art{ width:52px; height:52px; border-radius:10px; flex:none; background:#2b2750 center/cover no-repeat; display:flex; align-items:center; justify-content:center; font-size:22px; }
+  .meta{ flex:1; min-width:0; }
+  .t{ font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .a{ color:var(--dim); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tags{ display:flex; gap:5px; margin-top:4px; }
+  .tag{ font-size:11px; font-weight:700; padding:2px 7px; border-radius:20px; background:#2a2650; color:#cfc8ff; }
+  .tag.d{ background:rgba(255,138,61,.18); color:#ffb37a; } .tag.v{ background:rgba(255,79,216,.16); color:#ff9be9; }
+  .empty{ color:var(--dim); text-align:center; padding:40px 20px; line-height:1.5; }
+  .back{ align-self:flex-start; border:0; background:none; color:var(--dim); padding:4px 0; font-size:14px; cursor:pointer; }
+  .head{ display:flex; gap:14px; align-items:center; margin:8px 0 18px; }
+  .head .art{ width:76px; height:76px; border-radius:14px; }
+  .head .t{ font-size:19px; white-space:normal; }
+  .lbl{ font-size:12px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:var(--dim); margin:14px 0 7px; }
+  .seg{ display:flex; gap:8px; }
+  .seg button{ flex:1; padding:12px 6px; border-radius:12px; border:1.5px solid var(--line); background:var(--panel); font-weight:700; cursor:pointer; }
+  .seg button.on{ border-color:var(--acc); background:rgba(139,92,255,.18); }
+  .seg button:disabled{ opacity:.35; }
+  .seg small{ display:block; font-weight:500; color:var(--dim); font-size:11px; margin-top:2px; }
+  .row{ display:flex; align-items:center; gap:10px; }
+  .row input[type=range]{ flex:1; accent-color:var(--acc); }
+  .row .v{ width:64px; text-align:right; color:var(--dim); font-size:13px; }
+  .hint{ color:var(--dim); font-size:12px; margin-top:4px; }
+  .best{ margin-top:16px; padding:12px; border-radius:12px; background:var(--panel); color:var(--dim); font-size:13px; }
+  .go{ margin-top:auto; padding:16px; border:0; border-radius:16px; font-size:18px; font-weight:900; letter-spacing:.5px; color:#fff; background:linear-gradient(90deg,#ff4fd8,#8b5cff); box-shadow:0 8px 30px rgba(139,92,255,.35); cursor:pointer; }
+  .go:active{ transform:scale(.98); }
+  .ghost{ margin-top:10px; padding:13px; border-radius:14px; border:1.5px solid var(--line); background:none; font-weight:700; cursor:pointer; }
+  #load{ align-items:center; justify-content:center; text-align:center; gap:14px; }
+  .spin{ width:46px; height:46px; border-radius:50%; border:4px solid var(--line); border-top-color:var(--acc); animation:sp 0.9s linear infinite; }
+  @keyframes sp{ to{ transform:rotate(360deg); } }
+  #loadMsg{ color:var(--dim); max-width:300px; }
+  #loadErr{ color:#ff8a9b; max-width:320px; display:none; }
+  #play{ background:#000; }
+  #cv{ position:absolute; inset:0; width:100%; height:100%; touch-action:none; }
+  .hud{ position:absolute; left:0; right:0; top:0; display:flex; justify-content:space-between; align-items:flex-start; padding:10px 14px; pointer-events:none; text-shadow:0 2px 8px rgba(0,0,0,.6); }
+  .hud .sc{ font-size:24px; font-weight:900; font-variant-numeric:tabular-nums; }
+  .hud .ac{ font-size:12px; color:var(--dim); font-weight:700; }
+  .hud .pb{ pointer-events:auto; width:40px; height:40px; border-radius:12px; border:0; background:rgba(255,255,255,.1); font-size:16px; cursor:pointer; }
+  .light .hud{ color:#111; text-shadow:none; } .light .hud .pb{ background:rgba(0,0,0,.08); }
+  .prog{ position:absolute; left:0; right:0; top:0; height:3px; background:rgba(255,255,255,.08); pointer-events:none; }
+  .prog i{ display:block; height:100%; width:0; background:linear-gradient(90deg,#ff4fd8,#22d3ee); }
+  .overlay{ position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:rgba(8,6,20,.82); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); padding:24px; }
+  .overlay.on{ display:flex; }
+  .overlay button{ width:min(280px,80vw); }
+  .count{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:96px; font-weight:900; pointer-events:none; color:#fff; text-shadow:0 0 30px rgba(139,92,255,.9); }
+  .light .count{ color:#111; text-shadow:none; }
+  #res .grade{ font-size:120px; font-weight:900; line-height:1; text-align:center; margin:16px 0 0; background:linear-gradient(180deg,#fff,#b89cff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  #res .fc{ text-align:center; font-weight:900; color:#22d3ee; letter-spacing:2px; min-height:20px; }
+  .stats{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:18px 0; }
+  .stat{ background:var(--panel); border-radius:12px; padding:10px 12px; }
+  .stat b{ display:block; font-size:20px; font-variant-numeric:tabular-nums; }
+  .stat span{ color:var(--dim); font-size:12px; }
+  .nb{ text-align:center; color:#ffd166; font-weight:800; min-height:20px; }
+</style>
+</head>
+<body>
+
+<!-- song list -->
+<section class="scr pad on" id="songs">
+  <h1>Stem Jam</h1>
+  <div class="sub">Play along with one part of your song. Miss a note and that part drops out.</div>
+  <input class="search" id="q" type="search" placeholder="Search split songs" autocomplete="off">
+  <div class="list" id="list"></div>
+</section>
+
+<!-- set-up for one song -->
+<section class="scr pad" id="setup">
+  <button class="back" id="setBack">‹ Songs</button>
+  <div class="head"><div class="art" id="sArt"></div><div class="meta"><div class="t" id="sT"></div><div class="a" id="sA"></div></div></div>
+  <div class="lbl">Part</div>
+  <div class="seg" id="segPart">
+    <button data-v="drums">🥁 Drums<small>kick · snare · hats · toms</small></button>
+    <button data-v="vocals">🎤 Vocals<small>follow the singer</small></button>
+  </div>
+  <div class="lbl">Difficulty</div>
+  <div class="seg" id="segDiff"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="hard">Hard</button></div>
+  <div class="lbl">Look</div>
+  <div class="seg" id="segLook"><button data-v="highway">Highway<small>notes fly at you</small></button><button data-v="tiles">Tiles<small>tap the black tiles</small></button></div>
+  <div class="lbl">Note speed</div>
+  <div class="row"><input type="range" id="spd" min="6" max="20" step="1"><span class="v" id="spdV"></span></div>
+  <div class="lbl">Timing</div>
+  <div class="row"><input type="range" id="off" min="-200" max="200" step="5"><span class="v" id="offV"></span></div>
+  <div class="hint">If hits feel late (you tap on the beat but get "Late"), move this left. Bluetooth headphones usually need it far left.</div>
+  <div class="best" id="best"></div>
+  <button class="go" id="goBtn">PLAY</button>
+</section>
+
+<!-- AI listening -->
+<section class="scr pad" id="load">
+  <div class="spin" id="spin"></div>
+  <div style="font-weight:800;font-size:18px" id="loadT">Getting the song ready</div>
+  <div id="loadMsg"></div>
+  <div id="loadErr"></div>
+  <button class="ghost" id="loadBack" style="display:none;width:200px">Back</button>
+</section>
+
+<!-- playing -->
+<section class="scr" id="play">
+  <canvas id="cv"></canvas>
+  <div class="prog"><i id="progI"></i></div>
+  <div class="hud">
+    <div><div class="sc" id="hScore">0</div><div class="ac" id="hAcc">100%</div></div>
+    <button class="pb" id="pauseBtn" aria-label="Pause">❚❚</button>
+  </div>
+  <div class="count" id="count"></div>
+  <div class="overlay" id="pauseOv">
+    <div style="font-size:26px;font-weight:900;margin-bottom:10px">Paused</div>
+    <button class="go" id="resBtn" style="margin-top:0">Resume</button>
+    <button class="ghost" id="rstBtn">Restart</button>
+    <button class="ghost" id="quitBtn">Quit</button>
+  </div>
+</section>
+
+<!-- results -->
+<section class="scr pad" id="res">
+  <div class="sub" id="rSong" style="text-align:center;margin:6px 0 0"></div>
+  <div class="grade" id="rGrade">A</div>
+  <div class="fc" id="rFc"></div>
+  <div class="nb" id="rNew"></div>
+  <div class="stats">
+    <div class="stat"><b id="rScore">0</b><span>Score</span></div>
+    <div class="stat"><b id="rAcc">0%</b><span>Accuracy</span></div>
+    <div class="stat"><b id="rCombo">0</b><span>Best combo</span></div>
+    <div class="stat"><b id="rHits">0 / 0</b><span>Notes hit</span></div>
+    <div class="stat"><b id="rPer">0</b><span>Perfect</span></div>
+    <div class="stat"><b id="rMiss">0</b><span>Missed</span></div>
+  </div>
+  <button class="go" id="againBtn">PLAY AGAIN</button>
+  <button class="ghost" id="toSongs">Songs</button>
+</section>
+
+<script>
+(function(){
+'use strict';
+var $ = function(id){ return document.getElementById(id); };
+function host(){ try { return window.parent && window.parent !== window ? window.parent : null; } catch(e){ return null; } }
+var P = host(), API = P && P.__ppApi, AI = P && P.__ppRhythmAI;
+var LS = (function(){ try { return window.localStorage; } catch(e){ return { getItem:function(){ return null; }, setItem:function(){} }; } })();
+function lsJ(k, d){ try { var v = JSON.parse(LS.getItem(k) || 'null'); return v == null ? d : v; } catch(e){ return d; } }
+function lsSet(k, v){ try { LS.setItem(k, JSON.stringify(v)); } catch(e){} }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
+function show(id){ document.querySelectorAll('.scr').forEach(function(s){ s.classList.toggle('on', s.id === id); }); }
+
+// ---------------- songs and their stems ----------------
+// A split song's stems are library tracks named "<song> (Vocals)", "(Drums)" ... with stemOf = the song's id.
+// One split adds its stems one after another, so a run of different parts in library order is one split.
+function role(t){
+  var m = /\(\s*([^()]+?)\s*\)\s*$/.exec(t.title || ''), n = (m ? m[1] : '').toLowerCase();
+  if (/^vocals?$/.test(n)) return 'vocals';
+  if (/^(drums|bass|other|guitar|piano)$/.test(n)) return n;
+  if (/^(instrumental|accompaniment|music)$/.test(n)) return 'inst';
+  return null;
+}
+function splitsOf(song, all){
+  var id = String(song.dbId), out = [], cur = null;
+  all.forEach(function(x){
+    if (!x || !x.stem || x === song || x.kind === 'video' || !x.url) return;
+    if (!(x.stemOf != null ? String(x.stemOf) === id : (x.stemSrc && x.stemSrc === song.title))) return;
+    var r = role(x); if (!r) return;
+    if (!cur || cur[r]) { cur = {}; out.push(cur); }
+    cur[r] = x;
+  });
+  return out;
+}
+// The stems to use for one part: the part itself, and what plays under it (Instrumental if the split has one, else
+// every other part added together). The newest split that has the part wins.
+function plan(song, part){
+  var all = API.tracks(), sp = splitsOf(song, all);
+  for (var i = sp.length - 1; i >= 0; i--) {
+    var s = sp[i]; if (!s[part]) continue;
+    var back = [];
+    if (part === 'vocals' && s.inst) back = [s.inst];
+    else ['vocals', 'drums', 'bass', 'other', 'guitar', 'piano'].forEach(function(r){ if (r !== part && s[r]) back.push(s[r]); });
+    if (!back.length && part === 'drums') continue;
+    return { part: s[part], back: back };
+  }
+  return null;
+}
+function songList(){
+  if (!API) return [];
+  var all = API.tracks(), list = [];
+  all.forEach(function(t){
+    if (!t || t.stem || t.kind === 'video') return;
+    var sp = splitsOf(t, all), has = {};
+    sp.forEach(function(s){ if (s.drums) has.drums = 1; if (s.vocals) has.vocals = 1; });
+    if (has.drums || has.vocals) list.push({ t: t, has: has });
+  });
+  return list;
+}
+function artOf(t){ try { return P && P.__ppThumbSrc ? P.__ppThumbSrc(t) : t.artUrl; } catch(e){ return t.artUrl || null; } }
+function artHTML(el, t){ var u = artOf(t); el.style.backgroundImage = u ? 'url("' + String(u).replace(/"/g, '%22') + '")' : ''; el.textContent = u ? '' : '♪'; }
+
+function renderList(){
+  var box = $('list'), q = $('q').value.trim().toLowerCase();
+  if (!API || !AI) {
+    box.innerHTML = '<div class="empty">Stem Jam runs inside Press Play.<br>Open it from Games in the app.</div>'; return;
+  }
+  var L = songList().filter(function(x){ return !q || ((x.t.title || '') + ' ' + (x.t.artist || '')).toLowerCase().indexOf(q) >= 0; });
+  if (!L.length) {
+    box.innerHTML = '<div class="empty">' + (q ? 'No split song matches.' : 'No split songs yet.<br><br>Split a song into stems first (Bloopy’s stems menu, or the stem splitter). Pick a model that gives <b>Drums</b> or <b>Vocals</b>, then come back here.') + '</div>';
+    return;
+  }
+  box.innerHTML = '';
+  L.forEach(function(x){
+    var b = document.createElement('button'); b.className = 'song';
+    b.innerHTML = '<div class="art"></div><div class="meta"><div class="t">' + esc(x.t.title || 'Untitled') + '</div><div class="a">' + esc(x.t.artist && x.t.artist !== '-' ? x.t.artist : '') + '</div><div class="tags">' +
+      (x.has.drums ? '<span class="tag d">Drums</span>' : '') + (x.has.vocals ? '<span class="tag v">Vocals</span>' : '') + '</div></div>';
+    artHTML(b.querySelector('.art'), x.t);
+    b.addEventListener('click', function(){ openSetup(x.t); });
+    box.appendChild(b);
+  });
+}
+$('q').addEventListener('input', renderList);
+
+// ---------------- set-up ----------------
+var S = lsJ('ppJamSet', { part:'drums', diff:'medium', look:'highway', spd:11, off:0 });
+var cur = { song:null };
+function segInit(id, key){
+  var seg = $(id);
+  seg.addEventListener('click', function(e){
+    var b = e.target.closest('button'); if (!b || b.disabled) return;
+    S[key] = b.dataset.v; lsSet('ppJamSet', S); segPaint(); showBest();
+  });
+}
+function segPaint(){
+  [['segPart','part'],['segDiff','diff'],['segLook','look']].forEach(function(p){
+    $(p[0]).querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', b.dataset.v === S[p[1]]); });
+  });
+}
+segInit('segPart', 'part'); segInit('segDiff', 'diff'); segInit('segLook', 'look');
+function rangePaint(){ $('spd').value = S.spd; $('spdV').textContent = (S.spd / 10).toFixed(1) + '×'; $('off').value = S.off; $('offV').textContent = (S.off > 0 ? '+' : '') + S.off + ' ms'; }
+$('spd').addEventListener('input', function(){ S.spd = +this.value; lsSet('ppJamSet', S); rangePaint(); });
+$('off').addEventListener('input', function(){ S.off = +this.value; lsSet('ppJamSet', S); rangePaint(); });
+function bestKey(){ return String(cur.song.dbId) + '|' + S.part + '|' + S.diff; }
+function showBest(){
+  if (!cur.song) return;
+  var b = lsJ('ppJamBest', {})[bestKey()];
+  $('best').innerHTML = b ? 'Best on ' + S.diff + ': <b style="color:#fff">' + b.score.toLocaleString() + '</b> · ' + b.grade + ' · ' + b.acc + '%' + (b.fc ? ' · full combo' : '') : 'No score on ' + S.diff + ' yet.';
+}
+function openSetup(t){
+  cur.song = t;
+  artHTML($('sArt'), t); $('sT').textContent = t.title || 'Untitled'; $('sA').textContent = t.artist && t.artist !== '-' ? t.artist : '';
+  var hasD = !!plan(t, 'drums'), hasV = !!plan(t, 'vocals');
+  $('segPart').querySelector('[data-v=drums]').disabled = !hasD;
+  $('segPart').querySelector('[data-v=vocals]').disabled = !hasV;
+  if (S.part === 'drums' && !hasD) S.part = 'vocals';
+  if (S.part === 'vocals' && !hasV) S.part = 'drums';
+  segPaint(); rangePaint(); showBest(); show('setup');
+}
+$('setBack').addEventListener('click', function(){ show('songs'); });
+
+// ---------------- analysis (AI, in the app) and its cache ----------------
+var dbP = null;
+function db(){
+  if (!dbP) dbP = new Promise(function(res, rej){ var r = indexedDB.open('ppStemJam', 1); r.onupgradeneeded = function(){ r.result.createObjectStore('charts'); }; r.onsuccess = function(){ res(r.result); }; r.onerror = function(){ rej(r.error); }; });
+  return dbP;
+}
+function cacheGet(k){ return db().then(function(d){ return new Promise(function(res){ var q = d.transaction('charts').objectStore('charts').get(k); q.onsuccess = function(){ res(q.result || null); }; q.onerror = function(){ res(null); }; }); }).catch(function(){ return null; }); }
+function cachePut(k, v){ return db().then(function(d){ d.transaction('charts', 'readwrite').objectStore('charts').put(v, k); }).catch(function(){}); }
+var CV = 1;   // bump to make every song be heard again
+async function analysis(song, part, pl, status){
+  var key = [CV, part, song.dbId, pl.part.dbId].join('|'), hit = await cacheGet(key);
+  if (hit) return hit;
+  var r = { part: part };
+  if (part === 'drums') { var d = await AI.drums(song.url || pl.part.url, status); r.hits = d.hits; r.dur = d.dur; }
+  else { var v = await AI.vocals(pl.part.url, status); r.f0 = v.f0; r.hop = v.hop; r.dur = v.dur; }
+  try { var b = await AI.beats(song.url || pl.part.url, status); r.beats = b.beats; r.downs = b.downs; }
+  catch(e){ r.beats = []; r.downs = []; console.warn('beats', e); }     // the beat lines are a nicety: play without them
+  cachePut(key, r);
+  return r;
+}
+
+// ---------------- charts: the notes to play ----------------
+// note: { t, lane, end (hold end or 0), done, res }
+var DRUM_LANE = [0, 1, 3, 2, 3];      // kick, snare, toms -> right, hi-hat, cymbals -> right
+var DRUM_RULE = {
+  easy:   { keep:[1,1,0,0,1], lane:0.32, any:0.22, chord:1, grid:true },
+  medium: { keep:[1,1,1,1,1], lane:0.16, any:0.08, chord:2, hat:0.2 },
+  hard:   { keep:[1,1,1,1,1], lane:0.085, any:0, chord:2 }
+};
+function nearGrid(t, beats){
+  if (!beats || beats.length < 4) return true;
+  var lo = 0, hi = beats.length - 1;
+  while (hi - lo > 1) { var m = (lo + hi) >> 1; if (beats[m] <= t) lo = m; else hi = m; }
+  var a = beats[lo], b = beats[hi], half = (a + b) / 2;
+  return Math.min(Math.abs(t - a), Math.abs(t - b), Math.abs(t - half)) < 0.06;
+}
+function drumChart(an, diff){
+  var R = DRUM_RULE[diff], PRI = [0, 1, 4, 2, 3], notes = [], lastLane = [-9, -9, -9, -9], lastAny = -9;
+  var hits = an.hits.filter(function(h){ return R.keep[h.k] && (!R.grid || nearGrid(h.t, an.beats)); });
+  // hits within 30 ms are played together: keep the most important ones
+  for (var i = 0; i < hits.length;) {
+    var j = i, grp = []; while (j < hits.length && hits[j].t - hits[i].t < 0.03) grp.push(hits[j++]);
+    grp.sort(function(a, b){ return PRI.indexOf(a.k) - PRI.indexOf(b.k); });
+    var t = grp[0].t, used = {}, took = 0;
+    if (t - lastAny >= R.any) {
+      grp.forEach(function(h){
+        var ln = DRUM_LANE[h.k]; if (used[ln] || took >= R.chord) return;
+        if (t - lastLane[ln] < (h.k === 3 && R.hat ? Math.max(R.hat, R.lane) : R.lane)) return;
+        used[ln] = 1; took++; lastLane[ln] = t; notes.push({ t: t, lane: ln, end: 0 });
+      });
+      if (took) lastAny = t;
+    }
+    i = j;
+  }
+  return notes;
+}
+var VOC_RULE = { easy:{ min:0.2, gap:0.4, hold:0.6 }, medium:{ min:0.11, gap:0.22, hold:0.45 }, hard:{ min:0.07, gap:0.11, hold:0.35 } };
+function vocalNotes(f0, hop){
+  // smooth out short dropouts, then cut a note where the pitch moves a semitone or the singing stops
+  var n = f0.length, midi = new Float32Array(n), i, gap = 0, last = 0;
+  for (i = 0; i < n; i++) {
+    if (f0[i] > 0) { if (gap > 0 && gap <= 4 && last > 0) for (var g = i - gap; g < i; g++) midi[g] = last; last = 69 + 12 * Math.log2(f0[i] / 440); midi[i] = last; gap = 0; }
+    else { midi[i] = 0; gap++; }
+  }
+  var sm = new Float32Array(n);
+  for (i = 0; i < n; i++) { if (!midi[i]) continue; var w = []; for (var k = Math.max(0, i - 2); k <= Math.min(n - 1, i + 2); k++) if (midi[k]) w.push(midi[k]); w.sort(); sm[i] = w[w.length >> 1]; }
+  var out = [], s = -1, acc = [];
+  function close(e){ if (s >= 0 && (e - s) * hop >= 0.07) { acc.sort(function(a, b){ return a - b; }); out.push({ t: s * hop, end: e * hop, p: acc[acc.length >> 1] }); } s = -1; acc = []; }
+  for (i = 0; i < n; i++) {
+    var v = sm[i];
+    if (!v) { close(i); continue; }
+    if (s < 0) { s = i; acc = [v]; continue; }
+    var ref = acc.slice(-5).sort(function(a, b){ return a - b; })[Math.min(2, acc.slice(-5).length >> 1)];
+    if (Math.abs(v - ref) >= 0.75 && i + 2 < n && sm[i + 2] && Math.abs(sm[i + 2] - ref) >= 0.75) { close(i); s = i; acc = [v]; }
+    else acc.push(v);
+  }
+  close(n);
+  return out;
+}
+function vocalChart(an, diff){
+  var R = VOC_RULE[diff], raw = vocalNotes(an.f0, an.hop).filter(function(x){ return x.end - x.t >= R.min; });
+  if (!raw.length) return [];
+  // lanes follow the singer: low notes left, high notes right, scaled to this song's range
+  var ps = raw.map(function(x){ return x.p; }).sort(function(a, b){ return a - b; });
+  var lo = ps[Math.floor(ps.length * 0.08)], hi = ps[Math.floor(ps.length * 0.92)];
+  if (hi - lo < 4) { var mid = (hi + lo) / 2; lo = mid - 2; hi = mid + 2; }
+  var notes = [], last = -9, lastLane = -1, lastP = 0;
+  raw.forEach(function(x){
+    if (x.t - last < R.gap) return;
+    var ln = Math.max(0, Math.min(3, Math.round((x.p - lo) / (hi - lo) * 3)));
+    // keep the direction: a step up never lands left of the last note, a step down never right
+    if (lastLane >= 0) { if (x.p > lastP + 0.5 && ln < lastLane) ln = lastLane; if (x.p < lastP - 0.5 && ln > lastLane) ln = lastLane; if (Math.abs(x.p - lastP) >= 0.5 && ln === lastLane) ln = Math.max(0, Math.min(3, ln + (x.p > lastP ? 1 : -1))); }
+    var hold = x.end - x.t >= R.hold ? x.end : 0;
+    notes.push({ t: x.t, lane: ln, end: hold });
+    last = hold ? Math.max(x.t, hold - 0.05) : x.t; lastLane = ln; lastP = x.p;
+  });
+  return notes;
+}
+
+// ---------------- audio ----------------
+var ctx = null;
+function getCtx(){ if (!ctx) { var AC = window.AudioContext || window.webkitAudioContext; ctx = new AC({ latencyHint:'interactive' }); } return ctx; }
+async function decode(url){ var b = await (await fetch(url)).arrayBuffer(); return await getCtx().decodeAudioData(b); }
+async function loadAudio(pl, status){
+  status('Loading your ' + S.part + '…');
+  var part = await decode(pl.part.url), back = null;
+  for (var i = 0; i < pl.back.length; i++) {
+    status('Loading the rest of the band (' + (i + 1) + ' of ' + pl.back.length + ')…');
+    var b = await decode(pl.back[i].url);
+    if (!back) { back = b; continue; }
+    for (var c = 0; c < back.numberOfChannels; c++) {             // add the parts together, in place
+      var dst = back.getChannelData(c), src = b.getChannelData(Math.min(c, b.numberOfChannels - 1)), n = Math.min(dst.length, src.length);
+      for (var k = 0; k < n; k++) dst[k] += src[k];
+    }
+    b = null;
+  }
+  return { part: part, back: back };
+}
+
+// ---------------- the game ----------------
+var G = null;            // the running game
+var WIN = { perfect:0.05, great:0.095, ok:0.14 }, PTS = { perfect:100, great:70, ok:40 };
+var LEAD = 2.4;          // seconds of notes falling before the music starts
+var LANE_COL = { drums:['#ff8a3d','#ff3d6e','#ffd23d','#3db6ff'], vocals:['#ff4fd8','#b26bff','#5c7cff','#22d3ee'] };
+
+async function start(){
+  var song = cur.song, part = S.part, pl = plan(song, part);
+  if (!pl) return;
+  show('load'); $('loadErr').style.display = 'none'; $('loadBack').style.display = 'none'; $('spin').style.display = '';
+  $('loadT').textContent = 'Getting ' + (song.title || 'the song') + ' ready';
+  var status = function(m){ $('loadMsg').textContent = m; };
+  try {
+    try { if (API.pause) API.pause(); } catch(e){}
+    getCtx(); try { await ctx.resume(); } catch(e){}
+    var an = await analysis(song, part, pl, status);
+    var notes = part === 'drums' ? drumChart(an, S.diff) : vocalChart(an, S.diff);
+    if (notes.length < 8) throw new Error(part === 'drums' ? 'I could not hear enough drum hits in this song.' : 'I could not hear enough singing in the Vocals stem.');
+    var aud = (G && G.song === song && G.partName === part && G.aud) ? G.aud : await loadAudio(pl, status);
+    status('Ready');
+    begin(song, part, an, notes, aud);
+  } catch(e){
+    console.error(e);
+    $('spin').style.display = 'none';
+    $('loadErr').textContent = (e && e.message) || String(e); $('loadErr').style.display = 'block'; $('loadBack').style.display = '';
+  }
+}
+$('loadBack').addEventListener('click', function(){ show('setup'); });
+$('goBtn').addEventListener('click', start);
+
+function begin(song, part, an, notes, aud){
+  stopAudio();
+  notes.forEach(function(n){ n.done = false; n.res = null; n.held = false; n.holdOk = false; n.dropped = false; n.hitAt = 0; });
+  G = { song: song, partName: part, an: an, notes: notes, aud: aud, look: S.look, diff: S.diff,
+        lookahead: 1.9 / (S.spd / 10), off: S.off / 1000, dur: an.dur || (aud.part.duration),
+        score: 0, combo: 0, maxCombo: 0, cnt: { perfect:0, great:0, ok:0, miss:0 }, judged: 0, accSum: 0,
+        next: 0, lanesDown: [0,0,0,0], flash: [0,0,0,0], pops: [], sparks: [], text: null, running: false, paused: false, ended: false,
+        partOn: 1 };
+  var c = getCtx();
+  G.gPart = c.createGain(); G.gBack = c.createGain(); G.gPart.connect(c.destination); G.gBack.connect(c.destination);
+  document.getElementById('play').classList.toggle('light', S.look === 'tiles');
+  show('play'); resize();
+  startAudio(0);
+  $('pauseOv').classList.remove('on');
+  G.running = true; requestAnimationFrame(frame);
+}
+function startAudio(from){
+  var c = getCtx(), when = c.currentTime + (from <= 0 ? LEAD : 0.05);
+  G.srcs = [];
+  [[G.aud.part, G.gPart], [G.aud.back, G.gBack]].forEach(function(p){
+    if (!p[0]) return;
+    var s = c.createBufferSource(); s.buffer = p[0]; s.connect(p[1]); s.start(when, Math.max(0, from)); G.srcs.push(s);
+  });
+  G.t0 = when - Math.max(0, from);                     // song time 0 on the audio clock
+}
+function stopAudio(){ if (G && G.srcs) G.srcs.forEach(function(s){ try { s.stop(); } catch(e){} try { s.disconnect(); } catch(e){} }); if (G) G.srcs = []; }
+// Song time now, as heard: the audio clock smoothed with the page clock, less the output delay, plus the player's offset.
+function lat(){ var c = getCtx(); return (c.outputLatency || 0) + (c.baseLatency || 0); }
+function songTime(perfMs){
+  var c = getCtx(), now = perfMs == null ? performance.now() : perfMs, t = null;
+  var o = c.getOutputTimestamp ? c.getOutputTimestamp() : null;
+  if (o && o.performanceTime > 0 && o.contextTime > 0) t = o.contextTime + (now - o.performanceTime) / 1000;   // what the speaker plays now
+  else t = c.currentTime - lat() + (now - performance.now()) / 1000;
+  return t - G.t0 + G.off;
+}
+function partVolume(on){
+  if (!G || G.partOn === on) return;
+  G.partOn = on;
+  var c = getCtx(), g = G.gPart.gain; g.cancelScheduledValues(c.currentTime); g.setTargetAtTime(on ? 1 : 0, c.currentTime, on ? 0.012 : 0.02);
+}
+
+// judging
+function judge(n, dt){
+  var a = Math.abs(dt), r = a <= WIN.perfect ? 'perfect' : a <= WIN.great ? 'great' : 'ok';
+  n.done = true; n.res = r; G.cnt[r]++; G.judged++; G.accSum += r === 'perfect' ? 1 : r === 'great' ? 0.75 : 0.45;
+  G.combo++; if (G.combo > G.maxCombo) G.maxCombo = G.combo;
+  G.score += PTS[r] * mult();
+  G.text = { s: r === 'perfect' ? 'PERFECT' : r === 'great' ? 'GREAT' : (dt < 0 ? 'EARLY' : 'LATE'), c: r === 'perfect' ? '#fff' : r === 'great' ? '#7cf3ff' : '#ffd166', at: performance.now() };
+  G.flash[n.lane] = performance.now(); G.pops.push({ lane: n.lane, at: performance.now(), r: r });
+  sparks(n.lane, r === 'perfect' ? 14 : 8);
+  partVolume(1);
+  if (n.end) n.held = true;
+}
+function miss(n){
+  n.done = true; n.res = 'miss'; G.cnt.miss++; G.judged++; G.combo = 0;
+  G.text = { s: 'MISS', c: '#ff5c7a', at: performance.now() };
+  partVolume(0);
+}
+function holdDone(n){ n.holdOk = true; G.score += Math.round(60 * (n.end - n.t)) * mult(); }
+function mult(){ return Math.min(4, 1 + Math.floor(G.combo / 10)); }
+function press(lane, perfMs){
+  if (!G || !G.running || G.paused || lane < 0 || lane > 3) return;
+  G.lanesDown[lane]++;
+  var t = songTime(perfMs), best = null, bd = 9;
+  for (var i = G.next; i < G.notes.length; i++) {
+    var n = G.notes[i]; if (n.t - t > WIN.ok) break;
+    if (n.done || n.lane !== lane) continue;
+    var d = t - n.t; if (Math.abs(d) <= WIN.ok && Math.abs(d) < bd) { best = n; bd = Math.abs(d); }
+  }
+  if (best) judge(best, t - best.t); else G.flash[lane] = performance.now() - 60;
+}
+function release(lane){
+  if (!G || lane < 0 || lane > 3) return;
+  G.lanesDown[lane] = Math.max(0, G.lanesDown[lane] - 1);
+  if (G.lanesDown[lane]) return;
+  var t = songTime();
+  G.notes.forEach(function(n){
+    if (!n.held || n.lane !== lane) return;
+    n.held = false;
+    if (t >= n.end - 0.15) holdDone(n);
+    else { n.dropped = true; G.combo = 0; partVolume(0); G.text = { s: 'LET GO', c: '#ffd166', at: performance.now() }; }
+  });
+}
+
+// input: touch the lane (anywhere in its column), or D F J K on a keyboard
+var cv = $('cv'), cx = cv.getContext('2d'), W = 0, H = 0, DPR = 1, ptrLane = {};
+function laneAt(x){ if (!G) return -1; var L = geom(); var w = L.botW / 4, i = Math.floor((x - (W / 2 - L.botW / 2)) / w); return i < 0 ? 0 : i > 3 ? 3 : i; }
+cv.addEventListener('pointerdown', function(e){ e.preventDefault(); var ln = laneAt(e.clientX); ptrLane[e.pointerId] = ln; press(ln, e.timeStamp); try { cv.setPointerCapture(e.pointerId); } catch(_){} });
+function up(e){ if (ptrLane[e.pointerId] == null) return; var ln = ptrLane[e.pointerId]; delete ptrLane[e.pointerId]; release(ln); }
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+var KEYS = { d:0, f:1, j:2, k:3, ArrowLeft:0, ArrowDown:1, ArrowUp:2, ArrowRight:3 }, keyDown = {};
+document.addEventListener('keydown', function(e){ var ln = KEYS[e.key]; if (ln == null || keyDown[e.key]) return; keyDown[e.key] = 1; press(ln, e.timeStamp); });
+document.addEventListener('keyup', function(e){ var ln = KEYS[e.key]; if (ln == null) return; keyDown[e.key] = 0; release(ln); });
+
+// ---------------- drawing ----------------
+function resize(){
+  DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+addEventListener('resize', function(){ if (G) resize(); });
+// The highway: lanes on a floor that runs into the distance. z = 0 at the strike line, 1 at the far end.
+var PERS = 2.6;
+function geom(){
+  if (G && G.look === 'tiles') return { tiles: true, botW: W, hitY: H * 0.82 };
+  var botW = Math.min(W * 0.98, H * 0.62), hitY = H * 0.84, farY = H * 0.12;
+  return { botW: botW, hitY: hitY, farY: farY };
+}
+function proj(L, z, x){                         // x in lanes, 0..4 across
+  var s = 1 / (1 + PERS * z), y = L.farY + (L.hitY - L.farY) * ((s - 1 / (1 + PERS)) / (1 - 1 / (1 + PERS)));
+  var w = L.botW * s; return { x: W / 2 - w / 2 + w * x / 4, y: y, s: s, w: w };
+}
+function sparks(lane, k){
+  var L = geom(), p;
+  if (L.tiles) p = { x: (lane + 0.5) * W / 4, y: L.hitY }; else p = proj(L, 0, lane + 0.5);
+  for (var i = 0; i < k; i++) { var a = -Math.PI * Math.random(), v = 2 + Math.random() * 5; G.sparks.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, life: 1, c: LANE_COL[G.partName][lane] }); }
+}
+function frame(){
+  if (!G || !G.running) return;
+  requestAnimationFrame(frame);
+  if (G.paused) return;
+  var t = songTime();
+  // notes that slipped past
+  while (G.next < G.notes.length && G.notes[G.next].done && !G.notes[G.next].held) G.next++;
+  for (var i = G.next; i < G.notes.length; i++) {
+    var n = G.notes[i]; if (n.t > t) break;
+    if (!n.done && t - n.t > WIN.ok) miss(n);
+    if (n.held && t >= n.end) { n.held = false; holdDone(n); }
+  }
+  draw(t);
+  hud(t);
+  if (t > G.dur + 0.6 && !G.ended) finish();
+}
+var lastHud = '';
+function hud(t){
+  var acc = G.judged ? Math.round(100 * G.accSum / G.judged) : 100, s = G.score + '|' + acc;
+  if (s !== lastHud) { lastHud = s; $('hScore').textContent = G.score.toLocaleString(); $('hAcc').textContent = acc + '%  ·  ×' + mult(); }
+  $('progI').style.width = Math.max(0, Math.min(100, 100 * t / G.dur)) + '%';
+  var cd = $('count');
+  if (t < 0) { var k = Math.ceil(-t); cd.textContent = k <= 3 ? k : ''; } else if (cd.textContent) cd.textContent = '';
+}
+function draw(t){
+  var L = geom();
+  if (L.tiles) return drawTiles(t, L);
+  var now = performance.now(), col = LANE_COL[G.partName];
+  cx.clearRect(0, 0, W, H);
+  // background: dark gradient with a soft glow at the far end
+  var bg = cx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#120a2a'); bg.addColorStop(0.6, '#07060f'); bg.addColorStop(1, '#000'); cx.fillStyle = bg; cx.fillRect(0, 0, W, H);
+  var pulse = G.combo >= 30 ? 0.35 : G.combo >= 10 ? 0.22 : 0.12;
+  var glow = cx.createRadialGradient(W / 2, L.farY, 0, W / 2, L.farY, W * 0.7); glow.addColorStop(0, 'rgba(139,92,255,' + pulse + ')'); glow.addColorStop(1, 'rgba(139,92,255,0)'); cx.fillStyle = glow; cx.fillRect(0, 0, W, H);
+  // the floor runs on into the dark: it fades out well before its far end, so the highway has no edge
+  var a = proj(L, FAR, 0), b = proj(L, FAR, 4), c = proj(L, -0.06, 4), d = proj(L, -0.06, 0);
+  cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.lineTo(c.x, c.y); cx.lineTo(d.x, d.y); cx.closePath();
+  var fl = cx.createLinearGradient(0, a.y, 0, d.y); fl.addColorStop(0, 'rgba(30,22,64,0)'); fl.addColorStop(0.35, 'rgba(30,22,64,0.25)'); fl.addColorStop(1, 'rgba(30,22,64,0.95)'); cx.fillStyle = fl; cx.fill();
+  // lanes: pressed lanes light up
+  for (var ln = 0; ln < 4; ln++) {
+    var on = G.lanesDown[ln] > 0, fa = Math.max(0, 1 - (now - G.flash[ln]) / 180);
+    if (on || fa > 0) {
+      var p1 = proj(L, FAR, ln), p2 = proj(L, FAR, ln + 1), p3 = proj(L, 0, ln + 1), p4 = proj(L, 0, ln);
+      cx.beginPath(); cx.moveTo(p1.x, p1.y); cx.lineTo(p2.x, p2.y); cx.lineTo(p3.x, p3.y); cx.lineTo(p4.x, p4.y); cx.closePath();
+      var lg = cx.createLinearGradient(0, p1.y, 0, p4.y); lg.addColorStop(0, 'rgba(0,0,0,0)'); lg.addColorStop(1, hexA(col[ln], on ? 0.35 : 0.25 * fa)); cx.fillStyle = lg; cx.fill();
+    }
+  }
+  cx.lineWidth = 1;
+  for (ln = 0; ln <= 4; ln++) {
+    var u = proj(L, FAR, ln), v = proj(L, 0, ln), al = ln === 0 || ln === 4 ? 0.6 : 0.18, lgr = cx.createLinearGradient(0, u.y, 0, v.y);
+    lgr.addColorStop(0, 'rgba(160,140,255,0)'); lgr.addColorStop(0.4, 'rgba(160,140,255,' + al * 0.4 + ')'); lgr.addColorStop(1, 'rgba(160,140,255,' + al + ')');
+    cx.strokeStyle = lgr; cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(v.x, v.y); cx.stroke();
+  }
+  // beat lines scroll with the music (thicker on the first beat of a bar)
+  var bl = G.an.beats || [], dn = G.an.downs || [], di = 0;
+  for (var bi = 0; bi < bl.length; bi++) {
+    var bt = bl[bi], z = (bt - t) / G.lookahead; if (z < 0) continue; if (z > 1) break;
+    while (di < dn.length && dn[di] < bt - 0.03) di++;
+    var down = di < dn.length && Math.abs(dn[di] - bt) < 0.03, l0 = proj(L, z, 0), l1 = proj(L, z, 4);
+    var fz = fade(z); cx.strokeStyle = down ? 'rgba(200,180,255,' + (0.45 * l0.s * fz) + ')' : 'rgba(200,180,255,' + (0.16 * l0.s * fz) + ')'; cx.lineWidth = down ? 2 : 1;
+    cx.beginPath(); cx.moveTo(l0.x, l0.y); cx.lineTo(l1.x, l1.y); cx.stroke();
+  }
+  // strike line and lane targets
+  var s0 = proj(L, 0, 0), s4 = proj(L, 0, 4);
+  cx.strokeStyle = 'rgba(255,255,255,0.75)'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(s0.x, s0.y); cx.lineTo(s4.x, s4.y); cx.stroke();
+  for (ln = 0; ln < 4; ln++) target(L, ln, col[ln], G.lanesDown[ln] > 0, Math.max(0, 1 - (now - G.flash[ln]) / 220));
+  // notes, far ones first
+  var vis = [];
+  for (var i = G.next; i < G.notes.length; i++) { var n = G.notes[i]; if ((n.t - t) / G.lookahead > 1.02) break; vis.push(n); }
+  for (i = vis.length - 1; i >= 0; i--) {
+    n = vis[i];
+    var zh = Math.max(0, (n.t - t) / G.lookahead);
+    if (n.end && !n.holdOk) {                                           // hold trail: lit while held, grey once dropped
+      var ze = Math.min(1, (n.end - t) / G.lookahead); if (ze <= 0) continue;
+      var zs = n.held ? 0 : zh, q1 = proj(L, zs, n.lane + 0.38), q2 = proj(L, zs, n.lane + 0.62), q3 = proj(L, ze, n.lane + 0.62), q4 = proj(L, ze, n.lane + 0.38);
+      cx.beginPath(); cx.moveTo(q1.x, q1.y); cx.lineTo(q2.x, q2.y); cx.lineTo(q3.x, q3.y); cx.lineTo(q4.x, q4.y); cx.closePath();
+      cx.fillStyle = n.res === 'miss' || n.dropped ? 'rgba(120,120,140,0.35)' : hexA(col[n.lane], n.held ? 0.85 : 0.5); cx.fill();
+    }
+    if (n.done) continue;
+    cx.globalAlpha = fade(zh); slab(L, n.lane, zh, col[n.lane]); cx.globalAlpha = 1;
+  }
+  // hit pops and sparks
+  G.pops = G.pops.filter(function(p){ var k = (now - p.at) / 260; if (k >= 1) return false; var g = 0.08 + 0.25 * k; quad(L, p.lane + 0.06 - g * 0.3, p.lane + 0.94 + g * 0.3, -0.03 - g * 0.12, 0.03 + g * 0.12); cx.lineWidth = 4 * (1 - k); cx.strokeStyle = p.r === 'perfect' ? 'rgba(255,255,255,' + (1 - k) + ')' : hexA(col[p.lane], 1 - k); cx.stroke(); return true; });
+  drawSparks();
+  drawText(L.hitY - (L.hitY - L.farY) * 0.42, '#fff');
+}
+// Notes come out of the dark: they fade in over the far part of the highway.
+var FAR = 3;
+function fade(z){ return Math.max(0, Math.min(1, (1.02 - z) / 0.35)); }
+// A four-sided patch of the floor: lanes x0..x1 across, z0..z1 along.
+function quad(L, x0, x1, z0, z1){
+  var a = proj(L, z1, x0), b = proj(L, z1, x1), c = proj(L, z0, x1), d = proj(L, z0, x0);
+  cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.lineTo(c.x, c.y); cx.lineTo(d.x, d.y); cx.closePath();
+}
+var SLAB = 0.016;          // half the length of a note (and a target) along the highway
+// A lane target: a coloured rectangle on the strike line, lit while pressed or just hit.
+function target(L, ln, c, pressed, hit){
+  var k = Math.max(pressed ? 1 : 0, hit);
+  quad(L, ln + 0.06, ln + 0.94, -SLAB, SLAB); cx.fillStyle = hexA(c, 0.28 + 0.62 * k); cx.fill();
+  cx.lineWidth = 2.5; cx.strokeStyle = k ? '#fff' : c; cx.stroke();
+}
+// A note: a solid coloured rectangle in its lane, with a light edge on its far side.
+function slab(L, ln, z, c){
+  quad(L, ln + 0.08, ln + 0.92, z - SLAB, z + SLAB); cx.fillStyle = c; cx.fill();
+  cx.lineWidth = 1.5; cx.strokeStyle = 'rgba(255,255,255,0.8)'; cx.stroke();
+  quad(L, ln + 0.12, ln + 0.88, z + SLAB * 0.2, z + SLAB * 0.75); cx.fillStyle = 'rgba(255,255,255,0.35)'; cx.fill();
+}
+function roundRect(x, y, w, h, r){ cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
+function hexA(hex, a){ var n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'; }
+function drawSparks(){
+  G.sparks = G.sparks.filter(function(s){ s.x += s.vx; s.y += s.vy; s.vy += 0.25; s.life -= 0.035; if (s.life <= 0) return false;
+    cx.fillStyle = hexA(s.c, s.life); cx.fillRect(s.x - 2, s.y - 2, 4, 4); return true; });
+}
+function drawText(y, base){
+  var now = performance.now();
+  if (G.text) { var k = (now - G.text.at) / 450; if (k < 1) { cx.globalAlpha = 1 - k * k; cx.fillStyle = G.text.c; cx.font = '900 ' + Math.round(26 + 6 * (1 - k)) + 'px system-ui'; cx.textAlign = 'center'; cx.fillText(G.text.s, W / 2, y); cx.globalAlpha = 1; } }
+  if (G.combo >= 5) { cx.fillStyle = base; cx.globalAlpha = 0.85; cx.font = '900 34px system-ui'; cx.textAlign = 'center'; cx.fillText(G.combo, W / 2, y + 40); cx.font = '700 11px system-ui'; cx.fillText('COMBO', W / 2, y + 56); cx.globalAlpha = 1; }
+}
+// Tiles: four columns, black tiles slide down; tap a tile as its bottom edge reaches the line.
+function drawTiles(t, L){
+  var now = performance.now(), cw = W / 4, col = LANE_COL[G.partName], speed = (L.hitY) / G.lookahead, th = Math.max(70, H * 0.13);
+  cx.fillStyle = '#f6f5fb'; cx.fillRect(0, 0, W, H);
+  for (var ln = 0; ln < 4; ln++) {
+    var fa = Math.max(0, 1 - (now - G.flash[ln]) / 200);
+    if (G.lanesDown[ln] || fa) { cx.fillStyle = hexA(col[ln], G.lanesDown[ln] ? 0.16 : 0.12 * fa); cx.fillRect(ln * cw, 0, cw, H); }
+  }
+  cx.strokeStyle = 'rgba(0,0,0,0.08)'; cx.lineWidth = 1;
+  for (ln = 1; ln < 4; ln++) { cx.beginPath(); cx.moveTo(ln * cw, 0); cx.lineTo(ln * cw, H); cx.stroke(); }
+  var dn = G.an.downs || [];
+  for (var i = 0; i < dn.length; i++) { var y = L.hitY - (dn[i] - t) * speed; if (y < -10) break; if (y > H) continue; cx.fillStyle = 'rgba(0,0,0,0.06)'; cx.fillRect(0, y, W, 2); }
+  for (i = G.next; i < G.notes.length; i++) {
+    var n = G.notes[i]; if (n.t - t > G.lookahead * 1.1) break;
+    var yb = L.hitY - (n.t - t) * speed, len = n.end ? Math.max(th, (n.end - n.t) * speed) : th;
+    if (n.held) { yb = L.hitY; len = Math.max(0, (n.end - t) * speed); }
+    var x = n.lane * cw;
+    if (n.done && !n.held) {
+      if (n.res === 'miss') { cx.fillStyle = 'rgba(255,70,100,0.55)'; roundRectF(x + 3, yb - len, cw - 6, len, 8); }
+      else if (!n.end || n.holdOk) { var k = Math.min(1, (now - (n.hitAt || (n.hitAt = now))) / 250); cx.fillStyle = 'rgba(0,0,0,' + (0.18 * (1 - k)) + ')'; roundRectF(x + 3, yb - len, cw - 6, len, 8); }
+      else { cx.fillStyle = 'rgba(0,0,0,0.12)'; roundRectF(x + 3, yb - len, cw - 6, len, 8); }
+      continue;
+    }
+    cx.fillStyle = n.held ? col[n.lane] : '#15131f'; roundRectF(x + 3, yb - len, cw - 6, len, 8);
+    if (n.end && !n.held) { cx.fillStyle = hexA(col[n.lane], 0.9); roundRectF(x + cw * 0.3, yb - 12, cw * 0.4, 6, 3); }
+  }
+  // the line
+  cx.fillStyle = 'rgba(0,0,0,0.12)'; cx.fillRect(0, L.hitY, W, H - L.hitY);
+  cx.fillStyle = '#8b5cff'; cx.fillRect(0, L.hitY - 2, W, 4);
+  G.pops = G.pops.filter(function(p){ var k = (now - p.at) / 260; if (k >= 1) return false; cx.fillStyle = hexA(col[p.lane], 0.5 * (1 - k)); cx.fillRect(p.lane * cw, L.hitY - 8 - 30 * k, cw, 16); return true; });
+  drawSparks();
+  drawText(H * 0.35, '#15131f');
+}
+function roundRectF(x, y, w, h, r){ r = Math.min(r, h / 2, w / 2); roundRect(x, y, w, h, r); cx.fill(); }
+
+// ---------------- pause, end ----------------
+function pause(){ if (!G || !G.running || G.ended || G.paused) return; G.paused = true; getCtx().suspend(); $('pauseOv').classList.add('on'); }
+function resume(){ if (!G || !G.paused) return; $('pauseOv').classList.remove('on'); getCtx().resume().then(function(){ G.paused = false; }); }
+$('pauseBtn').addEventListener('click', pause);
+$('resBtn').addEventListener('click', resume);
+$('rstBtn').addEventListener('click', function(){ if (!G) return; getCtx().resume(); G.running = false; stopAudio(); begin(G.song, G.partName, G.an, G.notes, G.aud); });
+$('quitBtn').addEventListener('click', function(){ quit(); show('setup'); });
+document.addEventListener('visibilitychange', function(){ if (document.hidden) pause(); });
+function quit(){ if (!G) return; G.running = false; stopAudio(); try { getCtx().resume(); } catch(e){} $('pauseOv').classList.remove('on'); }
+function grade(acc, miss){ return miss === 0 && acc >= 97 ? 'S+' : acc >= 95 ? 'S' : acc >= 90 ? 'A' : acc >= 80 ? 'B' : acc >= 70 ? 'C' : 'D'; }
+function finish(){
+  G.ended = true; G.running = false; stopAudio();
+  var tot = G.notes.length, hit = G.cnt.perfect + G.cnt.great + G.cnt.ok, acc = tot ? Math.round(100 * G.accSum / tot) : 0, gr = grade(acc, G.cnt.miss), fc = G.cnt.miss === 0;
+  $('rSong').textContent = (G.song.title || '') + ' · ' + (G.partName === 'drums' ? 'Drums' : 'Vocals') + ' · ' + G.diff;
+  $('rGrade').textContent = gr; $('rFc').textContent = fc ? 'FULL COMBO' : '';
+  $('rScore').textContent = G.score.toLocaleString(); $('rAcc').textContent = acc + '%'; $('rCombo').textContent = G.maxCombo;
+  $('rHits').textContent = hit + ' / ' + tot; $('rPer').textContent = G.cnt.perfect; $('rMiss').textContent = G.cnt.miss;
+  var all = lsJ('ppJamBest', {}), k = bestKey(), old = all[k];
+  if (!old || G.score > old.score) { all[k] = { score: G.score, acc: acc, grade: gr, fc: fc }; lsSet('ppJamBest', all); $('rNew').textContent = old ? 'NEW BEST!' : ''; } else $('rNew').textContent = '';
+  try { if (window.PPHub) { PPHub.event('clear'); if (fc) PPHub.event('fullcombo'); PPHub.best('score', G.score); } } catch(e){}
+  show('res');
+}
+$('againBtn').addEventListener('click', function(){ if (!G) return; begin(G.song, G.partName, G.an, G.notes, G.aud); });
+$('toSongs').addEventListener('click', function(){ G = null; renderList(); show('songs'); });
+
+renderList();
+// The library can change while the game is open (a split finishing): refresh the list when it comes back into view
+document.addEventListener('visibilitychange', function(){ if (!document.hidden && $('songs').classList.contains('on')) renderList(); });
+window.__jam = { get G(){ return G; }, plan: plan, drumChart: drumChart, vocalChart: vocalChart, press: press, release: release, songList: songList, openSetup: openSetup };
+})();
+</script>
+</body>
+</html>

@@ -253,6 +253,9 @@
     tg_mn10: HFM + 'minhducjp/webdonhac-models/resolve/main/mn10_as.onnx',
     // Beat This! small (CPJKU, MIT), converted to ONNX for a fixed 30 s window: beats, downbeats, tempo, metre (11 MB)
     tg_beat: 'https://raw.githubusercontent.com/MyMan577/Terrifying-Press/main/models/beat_this_small.onnx',
+    // Stem Jam: ADTOF drum transcription (CC BY-NC-SA 4.0, 2 MB) and SwiftF0 pitch (MIT, 135 KB; one input and one output for the app's engine)
+    tg_adtof: 'https://raw.githubusercontent.com/MyMan577/Terrifying-Press/main/models/adtof_drums.onnx',
+    tg_swift: 'https://raw.githubusercontent.com/MyMan577/Terrifying-Press/main/models/swiftf0.onnx',
     tg_hgenre: 'genre_discogs400-discogs-effnet-1.onnx',                // looked up in your HF_BASE repo first; Essentia is the fallback (TAG_FALLBACK)
     // Public fallback for the Styles section: MTG/Essentia's unmodified Discogs-EffNet ONNX (also outputs the 400 Discogs style activations).
     tg_effstyle: HFM + 'Heyian/discogs-effnet-onnx/resolve/main/discogs-effnet-bsdynamic-1.onnx'

@@ -1094,6 +1094,76 @@
     window.__ppDownloads = { render, scan };
   })();
 
+  // ---------- Stem Jam (Games): the notes to play, heard by AI ----------
+  // ADTOF (2 MB) hears every drum hit in the whole song (it did better there than on the Drums stem), SwiftF0 (135 KB)
+  // follows the singer's pitch in the Vocals stem, Beat This! gives the beat lines. Each model reads the song in 30 s
+  // pieces with a little audio either side, so memory stays flat and the phone's engine gets modest tensors.
+  // The game (www/games/rhythm) turns these into notes; this part only listens.
+  const rgRun = async (key, x, sr, hop, ch, side, status, label) => {
+    await ensureTagFile(key, status, false);
+    if (!NATIVE) await loadOrt();
+    const s = await makeSession(key, false, null), W = 30 * sr, L = Math.round(side * sr);
+    const nOut = Math.ceil(x.length / hop), out = new Float32Array(nOut * ch);
+    try {
+      for (let s0 = 0; s0 < x.length; s0 += W) {
+        status(label + ' ' + Math.round(100 * s0 / x.length) + '%');
+        const a0 = Math.max(0, s0 - L), seg = x.slice(a0, Math.min(x.length, s0 + W + L));
+        const feed = { [s.inputNames[0]]: window.ort ? new ort.Tensor('float32', seg, [1, seg.length]) : { data: seg, dims: [1, seg.length] } };
+        const o = await s.run(feed), r = o[Object.keys(o)[0]], d = r.data;
+        const skip = Math.round((s0 - a0) / hop), f0 = s0 / hop, n = Math.min(W / hop, nOut - f0, d.length / ch - skip);
+        for (let i = 0; i < n * ch; i++) out[f0 * ch + i] = d[skip * ch + i];
+        await tick();
+      }
+    } finally { s.release && s.release(); }
+    return out;
+  };
+  window.__ppRhythmAI = {
+    // drum hits: [{ t: seconds, k: 0 kick, 1 snare, 2 toms, 3 hi-hat, 4 cymbals }]
+    drums: async (url, status) => {
+      status = status || (() => {});
+      status('Reading the song…'); let x = await decodeMono(url, 44100);
+      const dur = x.length / 44100, a = await rgRun('tg_adtof', x, 44100, 441, 5, 3, status, 'Hearing the drums'); x = null;
+      const T = a.length / 5, TH = [0.22, 0.24, 0.32, 0.22, 0.30], hits = [];
+      // madmom's note peak picking, as the ADTOF authors use it: above the class threshold, above the mean of the last 0.1 s,
+      // the highest within 20 ms before and 10 ms after; hits of one class closer than 20 ms are one hit
+      for (let k = 0; k < 5; k++) {
+        const v = i => a[i * 5 + k]; let last = -1;
+        for (let i = 0; i < T; i++) {
+          const y = v(i); if (y < TH[k]) continue;
+          let m = 0, c = 0; for (let j = Math.max(0, i - 10); j <= Math.min(T - 1, i + 1); j++) { m += v(j); c++; }
+          if (y < m / c) continue;
+          let top = true; for (let j = Math.max(0, i - 2); j <= Math.min(T - 1, i + 1); j++) if (v(j) > y) { top = false; break; }
+          if (!top || (last >= 0 && i - last <= 2)) continue;
+          hits.push({ t: i / 100, k, v: y }); last = i;
+        }
+      }
+      return { hits: hits.sort((p, q) => p.t - q.t), dur };
+    },
+    // the singer's pitch: one frame every 16 ms, f0 in Hz (0 = not singing)
+    vocals: async (url, status) => {
+      status = status || (() => {});
+      status('Reading the vocals…'); let x = await decodeMono(url, 16000);
+      const dur = x.length / 16000, pc = await rgRun('tg_swift', x, 16000, 256, 2, 0.5, status, 'Following the singer');
+      const n = Math.floor(x.length / 256), f0 = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        let pk = 0; for (let j = i * 256, e = j + 256; j < e; j++) { const q = Math.abs(x[j]); if (q > pk) pk = q; }
+        f0[i] = pc[i * 2 + 1] >= 0.5 && pk >= 1e-3 ? pc[i * 2] : 0;        // SwiftF0's own rule: digital silence is never voiced
+      }
+      x = null;
+      return { f0, hop: 0.016, dur };
+    },
+    // beats and downbeats in seconds
+    beats: async (url, status) => {
+      status = status || (() => {});
+      await ensureTagFile('tg_beat', status, false);
+      await loadOrt();                                                  // beatsOf builds ort.Tensors, in the app too
+      status('Finding the beat…');
+      let x = await decodeMono(url, 22050); const mel = beatMel(x); x = null;
+      const s = await makeSession('tg_beat', false, null);
+      try { return await beatsOf(s, mel, 0); } finally { s.release && s.release(); }
+    }
+  };
+
   window.PPVocals = { muxVideo, wavToMp3, subtitleSpans, makeMask, alignLines, separate, separateDemucs, fft, _N: N, tagTrack, transcribe, similarTo, loadTags, vibes };
   const boot = () => { try { ui(); } catch (e) { console.error(e); } };
   if (typeof document !== 'undefined' && document.body) boot();
