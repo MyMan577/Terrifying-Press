@@ -201,6 +201,10 @@ function plan(song, part){
     if (part === 'vocals' && s.inst) back = [s.inst];
     else ['vocals', 'drums', 'bass', 'other', 'guitar', 'piano'].forEach(function(r){ if (r !== part && s[r]) back.push(s[r]); });
     if (!back.length && part === 'drums') continue;
+    if (song.stem && role(song) === 'inst') {          // split from an Instrumental: the song's vocals play under it too
+      var up = all.filter(function(x){ return x && String(x.dbId) === String(song.stemOf); })[0], us = up ? splitsOf(up, all) : [];
+      for (var k = us.length - 1; k >= 0; k--) if (us[k].inst === song && us[k].vocals) { back.push(us[k].vocals); break; }
+    }
     return { part: s[part], back: back, drums: s.drums || null };
   }
   return null;
@@ -210,7 +214,7 @@ function songList(){
   if (!API) return [];
   var all = API.tracks(), list = [];
   all.forEach(function(t){
-    if (!t || t.stem) return;
+    if (!t) return;                                    // a stem counts too when it was split again (piano from the Instrumental)
     var sp = splitsOf(t, all), has = {};
     sp.forEach(function(s){ PARTS.forEach(function(r){ if (s[r]) has[r] = 1; }); });
     if (PARTS.some(function(r){ return has[r]; })) list.push({ t: t, has: has });
