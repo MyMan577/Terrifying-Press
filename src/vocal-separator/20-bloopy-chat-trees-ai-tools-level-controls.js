@@ -1149,8 +1149,44 @@
         let pk = 0; for (let j = i * 256, e = j + 256; j < e; j++) { const q = Math.abs(x[j]); if (q > pk) pk = q; }
         f0[i] = pc[i * 2 + 1] >= 0.5 && pk >= 1e-3 ? pc[i * 2] : 0;        // SwiftF0's own rule: digital silence is never voiced
       }
+      // Where syllables start, for the same frames: words sung on one pitch, or run together, show no pitch change.
+      // e: loudness of the voice band (150 Hz - 5 kHz) in dB, which dips between syllables.
+      // nov: how much the sound's colour (24 mel bands, loudness removed) differs between the 80 ms before and after,
+      // which jumps when the vowel changes.
+      status('Finding the syllables…');
+      const M = 1024, F = makeFFT(M), re = new Float64Array(M), im = new Float64Array(M), hw = new Float64Array(M);
+      for (let j = 0; j < M; j++) hw[j] = 0.5 - 0.5 * Math.cos(2 * Math.PI * j / M);
+      const NB = 24, mel = f => 2595 * Math.log10(1 + f / 700), imel = m => 700 * (Math.pow(10, m / 2595) - 1), edge = [];
+      for (let b = 0; b < NB + 2; b++) edge.push(Math.floor((M + 1) * imel(mel(150) + (mel(5000) - mel(150)) * b / (NB + 1)) / 16000));
+      const e = new Float32Array(n), L = new Float32Array(n * NB), band = new Float64Array(NB);
+      for (let i = 0; i < n; i++) {
+        const s0 = i * 256 - M / 2;
+        for (let j = 0; j < M; j++) { const k = s0 + j; re[j] = k >= 0 && k < x.length ? x[k] * hw[j] : 0; im[j] = 0; }
+        F(re, im);
+        let pw = 0; band.fill(0);
+        for (let k = 10; k < 320; k++) pw += re[k] * re[k] + im[k] * im[k];
+        for (let b = 0; b < NB; b++) {
+          const a = edge[b], c = edge[b + 1], d = edge[b + 2];
+          for (let k = a; k < c; k++) band[b] += (re[k] * re[k] + im[k] * im[k]) * (k - a) / Math.max(1, c - a);
+          for (let k = c; k < d; k++) band[b] += (re[k] * re[k] + im[k] * im[k]) * (d - k) / Math.max(1, d - c);
+        }
+        e[i] = 10 * Math.log10(pw + 1e-10);
+        let mu = 0; for (let b = 0; b < NB; b++) { band[b] = Math.log(band[b] + 1e-8); mu += band[b]; }
+        mu /= NB; for (let b = 0; b < NB; b++) L[i * NB + b] = band[b] - mu;
+        if ((i & 2047) === 2047) await tick();
+      }
+      const nov = new Float32Array(n), W = 5;
+      for (let i = W; i < n - W; i++) {
+        let s = 0;
+        for (let b = 0; b < NB; b++) {
+          let p = 0, q = 0;
+          for (let j = 1; j <= W; j++) { p += L[(i - j) * NB + b]; q += L[(i + j - 1) * NB + b]; }
+          const dd = (p - q) / W; s += dd * dd;
+        }
+        nov[i] = Math.sqrt(s / NB);
+      }
       x = null;
-      return { f0, hop: 0.016, dur };
+      return { f0, e, nov, hop: 0.016, dur };
     },
     // beats and downbeats in seconds
     beats: async (url, status) => {
