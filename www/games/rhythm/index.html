@@ -641,13 +641,15 @@ function draw(t){
     if (n.end && !n.holdOk) {                                           // hold trail: lit while held, grey once dropped
       var ze = Math.min(1, (n.end - t) / G.lookahead); if (ze <= 0) continue;
       var zs = n.held ? 0 : zh, grey = n.res === 'miss' || n.dropped;
-      quad(L, n.lane + 0.36, n.lane + 0.64, zs, ze);
-      var q0 = proj(L, zs, 0), qe = proj(L, ze, 0), tg = cx.createLinearGradient(0, q0.y, 0, qe.y);
+      var hp = proj(L, zs, n.lane), zb = zAtY(L, hp.y - laneW(L) * BAR_H * hp.s);     // from the back edge of the note (or target)
+      if (ze <= zb) { if (n.done) continue; } else {
+      quad(L, n.lane, n.lane + 1, zb, ze);
+      var q0 = proj(L, zb, 0), qe = proj(L, ze, 0), tg = cx.createLinearGradient(0, q0.y, 0, qe.y);
       tg.addColorStop(0, grey ? 'rgba(120,120,140,0.4)' : hexA(col[n.lane], n.held ? 0.95 : 0.7)); tg.addColorStop(1, grey ? 'rgba(120,120,140,0.1)' : hexA(col[n.lane], 0.25));
-      cx.fillStyle = tg; cx.fill();
+      cx.fillStyle = tg; cx.fill(); }
     }
     if (n.done) continue;
-    cx.globalAlpha = fade(zh); slab(L, n.lane, zh, col[n.lane]); cx.globalAlpha = 1;
+    cx.globalAlpha = fade(zh); slab(L, n.lane, zh, col[n.lane], !!n.end); cx.globalAlpha = 1;
   }
   // hit bursts: a glow that grows out of the target; Perfect adds a white flash
   G.pops = G.pops.filter(function(p){
@@ -698,13 +700,12 @@ function target(L, ln, c, pressed, hit){
   cx.lineWidth = 2; cx.strokeStyle = k > 0.5 ? '#fff' : c; cx.stroke();
 }
 // A note: the same bar, solid and glossy, with a soft glow of light around it.
-function slab(L, ln, z, c){
+function slab(L, ln, z, c, hold){
   var p = proj(L, z, ln + 0.5), hh = laneW(L) * BAR_H, h = hh * p.s;
   // a short trail of light off the back of the note, inside its lane
   var yt = p.y - h, zt = zAtY(L, yt), ze = zAtY(L, yt - h * 5), tr = cx.createLinearGradient(0, yt, 0, yt - h * 5);
   tr.addColorStop(0, hexA(c, 0.4)); tr.addColorStop(1, hexA(c, 0));
-  quad(L, ln, ln + 1, zt, ze); cx.fillStyle = tr;
-  cx.globalCompositeOperation = 'lighter'; cx.fill(); cx.globalCompositeOperation = 'source-over';
+  if (!hold) { quad(L, ln, ln + 1, zt, ze); cx.fillStyle = tr; cx.globalCompositeOperation = 'lighter'; cx.fill(); cx.globalCompositeOperation = 'source-over'; }   // a hold has its own line there
   bar(L, ln, ln + 1, z, hh);
   var g = cx.createLinearGradient(0, p.y - h, 0, p.y + h);
   g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, c); g.addColorStop(1, shade(c, 0.6)); cx.fillStyle = g; cx.fill();
