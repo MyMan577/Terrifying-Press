@@ -485,7 +485,7 @@ function vocalNotes(f0, hop, e, nov){
       var sub = [a0];
       if (faint && a1 - a0 >= LONG) for (a = a0 + MINP; a < a1 - MINP; a++) if (faint[s + a] && a - sub[sub.length - 1] >= MINP) sub.push(a);   // a long note: look closer
       sub.push(a1);
-      for (a = 0; a + 1 < sub.length; a++) out.push({ t: (s + sub[a]) * hop, end: (s + sub[a + 1]) * hop, p: medianOf(sm.subarray(sub[a], sub[a + 1])) });
+      for (a = 0; a + 1 < sub.length; a++) out.push({ t: (s + sub[a]) * hop, end: (s + sub[a + 1]) * hop, p: medianOf(sm.subarray(sub[a], sub[a + 1])), leg: c > 0 && a === 0 });   // leg: the voice slid here from the last piece
     }
   }
   return out;
@@ -500,11 +500,12 @@ function wordNotes(raw, W, f0, hop){
   var r = raw.slice().sort(function(a, b){ return a.t - b.t; }), wi = 0;
   for (i = 0; i < W.length; i++) {
     var s = W[i].s, e = Math.max(W[i].e, s + 0.08), nx = i + 1 < W.length ? W[i + 1].s : 1e9, lim = Math.min(nx, e + 0.25);
-    var ins = r.filter(function(x){ return x.t >= s - 0.12 && x.t < Math.min(nx, e) - 0.05; }).map(function(x){ return { t: x.t, end: Math.min(x.end, nx), p: x.p }; });
+    var ins = r.filter(function(x){ return x.t >= s - 0.12 && x.t < Math.min(nx, e) - 0.05; }).map(function(x){ return { t: x.t, end: Math.min(x.end, nx), p: x.p, leg: x.leg }; });
     if (!ins.length || ins[0].t - s > 0.12) {          // the word's start has no note yet
       var se = sungEnd(Math.round(s / hop), Math.round(lim / hop)), stop = ins.length ? ins[0].t : se, p = midi(Math.round(s / hop), Math.round(Math.max(stop, s + 0.1) / hop));
       if (!isNaN(p) && se > s) ins.unshift({ t: s, end: Math.max(s + 0.08, Math.min(stop, se)), p: p });
     } else ins[0].t = Math.min(ins[0].t, s);
+    ins[0].leg = false;                                 // a new word is a new note, not a slide
     if (!ins.length) continue;
     var syl = sylCount(W[i].text || '');
     while (ins.length > syl) {                          // more pieces than syllables: join the closest pitches, if close
@@ -555,9 +556,29 @@ function instChart(an, part, diff){ return pitchChart(an.notes || [], tune((INST
 // one piece of the kit: every hit, lanes by its tone, no holds
 var KIT_RULE = { easy:{ min:0, gap:0.4, hold:99 }, medium:{ min:0, gap:0.2, hold:99 }, hard:{ min:0, gap:0.12, hold:99 } };
 // lanes follow the part: low notes left, high notes right, scaled to this song's range
+// Slides: a hold whose lane moves, path = [{ t, lane }]. It glides into each new lane over SLIDE_T before that time.
+var SLIDE_T = 0.16, SLIDE_MAX = 99;   // the largest pitch step a slide follows (no limit: each lane change is played like a note)
+function slideX(n, t){                                   // the hold's lane at time t, fractional while it glides
+  if (!n.path) return n.lane;
+  var x = n.path[0].lane;
+  for (var i = 1; i < n.path.length; i++) {
+    var q = n.path[i], a = (t - (q.t - SLIDE_T)) / SLIDE_T; if (a <= 0) break;
+    x = a >= 1 ? q.lane : x + (q.lane - x) * a * a * (3 - 2 * a);
+  }
+  return x;
+}
+// Is lane c used by one of the holds at time t? A slide holds every lane it glides across, from a little before
+// it starts to move until a little after it arrives.
+function taken(holds, c, t){
+  return holds.some(function(h){
+    if (!(h.end > t - 0.05 && h.t < t + 0.05)) return false;
+    var a = slideX(h, t - 0.2), b = slideX(h, t), d = slideX(h, t + 0.2 + SLIDE_T);
+    return c > Math.min(a, b, d) - 0.75 && c < Math.max(a, b, d) + 0.75;
+  });
+}
 // The nearest lane to ln that no hold is using at time t (dir: which way to look first when two are as near).
-function freeLane(busy, ln, t, dir){
-  for (var d = 0; d < 4; d++) for (var k = 0; k < 2; k++) { var c = ln + (k ? -dir : dir) * d; if (c >= 0 && c < 4 && !(busy[c] > t - 0.05)) return c; }
+function freeLane(holds, ln, t, dir){
+  for (var d = 0; d < 4; d++) for (var k = 0; k < 2; k++) { var c = ln + (k ? -dir : dir) * d; if (c >= 0 && c < 4 && !taken(holds, c, t)) return c; }
   return ln;
 }
 function pitchChart(all, R){
@@ -568,32 +589,50 @@ function pitchChart(all, R){
   if (hi - lo < 4) { var mid = (hi + lo) / 2; lo = mid - 2; hi = mid + 2; }
   // A hold keeps its lane busy until it ends: notes may still come, in the other lanes. At most two holds at once
   // (two thumbs), and a tap during two holds ends the one that lets go first a little early.
-  var notes = [], last = -9, lastLane = -1, lastP = 0, busy = [-9, -9, -9, -9], held = [null, null, null, null], OVER = Math.max(0.25, R.gap * 1.5);
-  raw.forEach(function(x){
+  var notes = [], last = -9, lastLane = -1, lastP = 0, holds = [], OVER = Math.max(0.25, R.gap * 1.5);
+  var laneOf = function(p, prevLane, prevP){
+    var l = Math.max(0, Math.min(3, Math.round((p - lo) / (hi - lo) * 3)));
+    // keep the direction: a step up never lands left of the last note, a step down never right
+    if (prevLane >= 0) { if (p > prevP + 0.5 && l < prevLane) l = prevLane; if (p < prevP - 0.5 && l > prevLane) l = prevLane; if (Math.abs(p - prevP) >= 0.5 && l === prevLane) l = Math.max(0, Math.min(3, l + (p > prevP ? 1 : -1))); }
+    return l;
+  };
+  raw.forEach(function(x, xi){
+    if (x.used) return;
     var pv = notes[notes.length - 1];
     // a hold that runs on just past the next note's start (the singer moving on) ends a little before it
     if (pv && pv.end && x.t - pv.t >= R.gap && x.t < pv.end + R.gap * 0.5 && x.t > pv.end - OVER) {
       pv.end = x.t - Math.max(0.12, R.gap * 0.6); if (pv.end - pv.t < R.hold * 0.7) pv.end = 0;
-      busy[pv.lane] = pv.end || -9; last = pv.t;
+      last = pv.t;
     }
     if (x.t - last < R.gap) {
       // too close to the last note: if that was a short lead-in (a slide up to the note) and this is a long note, keep the long one
       if (pv && !pv.end && pv.len <= 0.2 && x.end - x.t >= R.hold) { pv.t = x.t; pv.end = x.end; pv.len = x.end - x.t; last = Math.max(x.t, x.end - 0.05); lastP = x.p; }
       return;
     }
-    var ln = Math.max(0, Math.min(3, Math.round((x.p - lo) / (hi - lo) * 3)));
-    // keep the direction: a step up never lands left of the last note, a step down never right
-    if (lastLane >= 0) { if (x.p > lastP + 0.5 && ln < lastLane) ln = lastLane; if (x.p < lastP - 0.5 && ln > lastLane) ln = lastLane; if (Math.abs(x.p - lastP) >= 0.5 && ln === lastLane) ln = Math.max(0, Math.min(3, ln + (x.p > lastP ? 1 : -1))); }
-    var on = [0, 1, 2, 3].filter(function(k){ return busy[k] > x.t - 0.05; });
+    var ln = laneOf(x.p, lastLane, lastP);
+    var on = holds.filter(function(h){ return h.end > x.t - 0.05; });
     if (on.length >= 2) {                               // both thumbs hold: the one that lets go first ends a little early
-      var sd = busy[on[0]] <= busy[on[1]] ? on[0] : on[1], h = held[sd];
+      var h = on[0].end <= on[1].end ? on[0] : on[1];
       h.end = x.t - Math.max(0.12, R.gap * 0.6); if (h.end - h.t < R.hold * 0.7) h.end = 0;
-      busy[sd] = h.end || -9;
+      if (h.path) { h.path = h.path.filter(function(q){ return q.t < (h.end || h.t) - 0.05; }); if (h.path.length < 2) delete h.path; }
     }
-    ln = freeLane(busy, ln, x.t, x.p >= lastP ? 1 : -1);    var hold = x.end - x.t >= R.hold ? x.end : 0;
-    notes.push({ t: x.t, lane: ln, end: hold, len: x.end - x.t });
-    if (hold) { busy[ln] = hold; held[ln] = notes[notes.length - 1]; }
-    last = x.t; lastLane = ln; lastP = x.p;
+    ln = freeLane(holds, ln, x.t, x.p >= lastP ? 1 : -1);
+    // a sung line that slides from pitch to pitch without a new syllable: one hold that glides with it
+    var grp = [x], j, path = null;
+    for (j = xi + 1; j < raw.length && raw[j].leg && raw[j].t - grp[grp.length - 1].end < 0.05 && Math.abs(raw[j].p - grp[grp.length - 1].p) <= SLIDE_MAX; j++) grp.push(raw[j]);
+    if (grp.length > 1 && grp[grp.length - 1].end - x.t >= R.hold) {
+      path = [{ t: x.t, lane: ln }]; var pl = ln, pp = x.p;
+      for (j = 1; j < grp.length; j++) {
+        var l = laneOf(grp[j].p, pl, pp); if (l !== pl && grp[j].t - path[path.length - 1].t >= SLIDE_T + 0.05 && !taken(holds, l, grp[j].t)) { path.push({ t: grp[j].t, lane: l }); pl = l; }
+        pp = grp[j].p;
+      }
+      if (path.length < 2) path = null; else grp.forEach(function(g, k){ if (k) g.used = true; });
+    }
+    var end = path ? grp[grp.length - 1].end : x.end, hold = end - x.t >= R.hold ? end : 0;
+    var nn = { t: x.t, lane: ln, end: hold, len: end - x.t }; if (path) { nn.path = path; lastLane = path[path.length - 1].lane; lastP = grp[grp.length - 1].p; } else { lastLane = ln; lastP = x.p; }
+    notes.push(nn);
+    if (hold) holds.push(nn);
+    last = x.t;
   });
   return notes;
 }
@@ -654,15 +693,15 @@ function chartFor(part, an, song){ return part === 'drums' ? drumChart(an, S.dif
 function mixNotes(lists){
   var all = []; lists.forEach(function(l, pi){ l.forEach(function(n){ n.pi = pi; all.push(n); }); });
   all.sort(function(a, b){ return a.t - b.t || a.pi - b.pi; });
-  var kept = [], laneFree = [-9, -9, -9, -9], busy = [-9, -9, -9, -9], GAP = 0.09 * TUNE[(S.dens || 3) - 1];
+  var kept = [], laneFree = [-9, -9, -9, -9], holds = [], GAP = 0.09 * TUNE[(S.dens || 3) - 1];
   all.forEach(function(n){
-    var on = busy.filter(function(b){ return b > n.t - 0.05; }).length;
+    var on = holds.filter(function(h){ return h.end > n.t - 0.05; }).length;
     if (on >= 2) return;                                 // two holds: both thumbs are busy
-    n.lane = freeLane(busy, n.lane, n.t, 1);             // a hold keeps its lane
+    if (taken(holds, n.lane, n.t)) { if (n.path) return; n.lane = freeLane(holds, n.lane, n.t, 1); }   // a hold keeps its lane
     if (n.t < laneFree[n.lane]) return;
     var near = kept.filter(function(k){ return n.t - k.t < GAP; });
     if (near.some(function(k){ return n.t - k.t > 0.025; }) || near.length >= 2) return;   // only chords of two
-    kept.push(n); laneFree[n.lane] = (n.end || n.t) + 0.12; if (n.end) busy[n.lane] = n.end;
+    kept.push(n); laneFree[n.lane] = (n.end || n.t) + 0.12; if (n.end) holds.push(n);
   });
   return kept;
 }
@@ -706,7 +745,7 @@ $('goBtn').addEventListener('click', start);
 
 function begin(song, part, an, notes, aud, mixKey){
   stopAudio();
-  notes.forEach(function(n){ n.done = false; n.res = null; n.held = false; n.holdOk = false; n.dropped = false; n.hitAt = 0; n.tick = 0; n.hp = 0; });
+  notes.forEach(function(n){ n.done = false; n.res = null; n.held = false; n.holdOk = false; n.dropped = false; n.hitAt = 0; n.tick = 0; n.hp = 0; n.off = 0; });
   G = { song: song, partName: part, an: an, notes: notes, aud: aud, diff: S.diff, basic: !S.plain,   // basic here is the bright neon look, now the default; Basic mode in Settings is the older one
      
         lookahead: 1.9 / (S.spd / 10), off: S.off / 1000, dur: an.dur || (aud.part.duration),
@@ -793,7 +832,7 @@ function release(lane){
   if (G.lanesDown[lane]) return;
   var t = songTime();
   G.notes.forEach(function(n){
-    if (!n.held || n.lane !== lane) return;
+    if (!n.held || n.path || n.lane !== lane) return;     // slides are followed in frame()
     n.held = false;
     if (t >= n.end - WIN.ok) holdDone(n, t);
     else { holdTick(n, t); n.dropped = true; }           // let go early: the points stop, the streak stays
@@ -805,6 +844,12 @@ var cv = $('cv'), cx = cv.getContext('2d'), W = 0, H = 0, DPR = 1, ptrLane = {};
 function laneAt(x){ if (!G) return -1; var L = geom(); var w = L.botW / 4, i = Math.floor((x - (W / 2 - L.botW / 2)) / w); return i < 0 ? 0 : i > 3 ? 3 : i; }
 cv.addEventListener('pointerdown', function(e){ e.preventDefault(); var ln = laneAt(e.clientX); ptrLane[e.pointerId] = ln; press(ln, e.timeStamp); try { cv.setPointerCapture(e.pointerId); } catch(_){} });
 function up(e){ if (ptrLane[e.pointerId] == null) return; var ln = ptrLane[e.pointerId]; delete ptrLane[e.pointerId]; release(ln); }
+// a finger that moves to another lane takes the lane with it (to follow a slide), without tapping it
+cv.addEventListener('pointermove', function(e){
+  var o = ptrLane[e.pointerId]; if (o == null || !G) return;
+  var ln = laneAt(e.clientX); if (ln === o) return;
+  ptrLane[e.pointerId] = ln; G.lanesDown[ln]++; release(o);
+});
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 var KEYS = { d:0, f:1, j:2, k:3, ArrowLeft:0, ArrowDown:1, ArrowUp:2, ArrowRight:3 }, keyDown = {};
 document.addEventListener('keydown', function(e){ var ln = KEYS[e.key]; if (ln == null || keyDown[e.key]) return; keyDown[e.key] = 1; press(ln, e.timeStamp); });
@@ -845,6 +890,11 @@ function frame(){
   for (var i = G.next; i < G.notes.length; i++) {
     var n = G.notes[i]; if (n.t > t) break;
     if (!n.done && t - n.t > WIN.ok) miss(n);
+    if (n.held && n.path) {                              // a slide: a finger has to be on the lane it is in (or gliding to)
+      var sx = slideX(n, t), on = false;
+      for (var k = 0; k < 4; k++) if (G.lanesDown[k] && Math.abs(k - sx) < 1) on = true;
+      if (on) n.off = 0; else if (!n.off) n.off = t; else if (t - n.off > 0.18) { if (t >= n.end - WIN.ok) holdDone(n, t); else { holdTick(n, t); n.held = false; n.dropped = true; } continue; }
+    }
     if (n.held) { if (t >= n.end + WIN.ok) holdDone(n, t); else holdTick(n, t); }   // held on past the end: a late release
   }
   draw(t);
@@ -944,7 +994,29 @@ function draw(t){
   for (i = vis.length - 1; i >= 0; i--) {
     n = vis[i];
     var zh = Math.max(0, (n.t - t) / G.lookahead);
-    if (n.end && !n.holdOk) {                                           // hold trail: lit while held, grey once dropped
+    if (n.end && !n.holdOk && n.path) {                                // a slide: a ribbon that bends from lane to lane
+      var ze2 = Math.min(1, (n.end - t) / G.lookahead); if (ze2 <= 0) continue;
+      var t0 = n.held ? t : n.t, grey2 = n.res === 'miss' || n.dropped, cc = n.c || col[n.lane], STEPS = 40, lft = [], rgt = [];
+      var t1 = Math.min(n.end, t + G.lookahead * 1.02);
+      for (var q = 0; q <= STEPS; q++) {
+        var tq = t0 + (t1 - t0) * q / STEPS, xq = slideX(n, tq), zq = Math.max(0, (tq - t) / G.lookahead);
+        lft.push(proj(L, zq, xq + 0.04)); rgt.push(proj(L, zq, xq + 0.96));
+      }
+      cx.beginPath(); cx.moveTo(lft[0].x, lft[0].y);
+      for (q = 1; q < lft.length; q++) cx.lineTo(lft[q].x, lft[q].y);
+      for (q = rgt.length - 1; q >= 0; q--) cx.lineTo(rgt[q].x, rgt[q].y);
+      cx.closePath();
+      var rg2 = cx.createLinearGradient(0, lft[0].y, 0, lft[lft.length - 1].y);
+      rg2.addColorStop(0, grey2 ? 'rgba(120,120,140,0.4)' : hexA(cc, n.held ? 0.95 : 0.75)); rg2.addColorStop(1, grey2 ? 'rgba(120,120,140,0.1)' : hexA(cc, 0.25));
+      cx.fillStyle = rg2; cx.fill();
+      cx.strokeStyle = grey2 ? 'rgba(160,160,180,0.4)' : 'rgba(255,255,255,0.55)'; cx.lineWidth = 1.5;
+      cx.beginPath(); cx.moveTo(lft[0].x, lft[0].y); for (q = 1; q < lft.length; q++) cx.lineTo(lft[q].x, lft[q].y); cx.stroke();
+      cx.beginPath(); cx.moveTo(rgt[0].x, rgt[0].y); for (q = 1; q < rgt.length; q++) cx.lineTo(rgt[q].x, rgt[q].y); cx.stroke();
+      if (n.held) {                                                     // where the finger has to be now
+        var sx2 = slideX(n, t); cx.globalCompositeOperation = 'lighter';
+        bar(L, sx2, sx2 + 1, 0, laneW(L) * barH()); cx.fillStyle = hexA(cc, 0.55); cx.fill(); cx.globalCompositeOperation = 'source-over';
+      }
+    } else if (n.end && !n.holdOk) {                                    // hold trail: lit while held, grey once dropped
       var ze = Math.min(1, (n.end - t) / G.lookahead); if (ze <= 0) continue;
       var zs = n.held ? 0 : zh, grey = n.res === 'miss' || n.dropped;
       var hp = proj(L, zs, n.lane), zb = zAtY(L, hp.y - laneW(L) * barH() * hp.s);     // from the back edge of the note (or target)
