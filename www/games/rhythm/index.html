@@ -39,7 +39,7 @@
   .seg button.on{ border-color:var(--acc); background:rgba(139,92,255,.18); }
   .seg button:disabled{ opacity:.35; }
   #segPart, #segMix{ flex-wrap:wrap; } #segPart button, #segMix button{ flex:1 1 28%; padding:9px 4px; border-radius:20px; font-size:14px; }
-  #segPart button[data-v=inst]{ flex-basis:58%; }
+  #segPart button{ max-width:33%; } #segMix button{ max-width:33%; }
   .seg small{ display:block; font-weight:500; color:var(--dim); font-size:11px; margin-top:2px; }
   .row{ display:flex; align-items:center; gap:10px; }
   .row input[type=range]{ flex:1; accent-color:var(--acc); }
@@ -103,14 +103,8 @@
   <button class="back" id="setBack">‹ Songs</button>
   <div class="head"><div class="art" id="sArt"></div><div class="meta"><div class="t" id="sT"></div><div class="a" id="sA"></div></div></div>
   <div class="lbl">Part</div>
-  <div class="seg" id="segPart">
-    <button data-v="drums">Drums</button><button data-v="vocals">Vocals</button><button data-v="piano">Piano</button>
-    <button data-v="bass">Bass</button><button data-v="guitar">Guitar</button><button data-v="other">Other</button>
-    <button data-v="inst">Instrumental</button><button data-v="mix">Mix</button>
-  </div>
-  <div id="mixBox" style="display:none"><div class="lbl">Parts in the mix</div><div class="seg" id="segMix">
-    <button data-v="drums">Drums</button><button data-v="vocals">Vocals</button><button data-v="piano">Piano</button><button data-v="bass">Bass</button><button data-v="guitar">Guitar</button><button data-v="other">Other</button>
-  </div></div>
+  <div class="seg" id="segPart"></div>
+  <div id="mixBox" style="display:none"><div class="lbl">Parts in the mix</div><div class="seg" id="segMix"></div></div>
   <div class="lbl">Difficulty</div>
   <div class="seg" id="segDiff"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="hard">Hard</button></div>
   <div class="lbl">Notes <span class="lv" id="densV"></span></div>
@@ -192,15 +186,15 @@ function show(id){ document.querySelectorAll('.scr').forEach(function(s){ s.clas
 function role(t){
   var m = /\(\s*([^()]+?)\s*\)\s*$/.exec(t.title || ''), n = (m ? m[1] : '').toLowerCase();
   if (/^vocals?$/.test(n)) return 'vocals';
-  if (/^(drums|bass|other|guitar|piano)$/.test(n)) return n;
+  if (/^(drums|bass|other|guitar|piano|lead|backing|male|female|kick|snare|cymbals|toms)$/.test(n)) return n;
   if (/^(instrumental|accompaniment|music)$/.test(n)) return 'inst';
   return null;
 }
-// A split of the song's Instrumental stem (say piano from it) counts as one of the song's own splits, with the
-// song's vocals (from the split that made the Instrumental) kept as 'under'.
+// A split of one of the song's stems (piano from the Instrumental, kick from the Drums, lead from the Vocals) counts
+// as one of the song's own splits: 'under' is the split it came from, 'from' the stem that was split.
 function splitsOf(song, all){
   var out = directSplits(song, all);
-  out.slice().forEach(function(s){ if (s.inst) directSplits(s.inst, all).forEach(function(sub){ sub.under = s; out.push(sub); }); });
+  out.slice().forEach(function(s){ Object.keys(s).forEach(function(r){ directSplits(s[r], all).forEach(function(sub){ sub.under = s; sub.from = r; out.push(sub); }); }); });
   return out;
 }
 function directSplits(song, all){
@@ -221,17 +215,34 @@ function plan(song, part){
   for (var i = sp.length - 1; i >= 0; i--) {
     var s = sp[i]; if (!s[part]) continue;
     var back = [];
-    if (part === 'inst') back = s.vocals ? [s.vocals] : (s.under && s.under.vocals ? [s.under.vocals] : []);
+    if (part === 'inst') back = s.vocals ? [s.vocals] : [];
     else if (part === 'vocals' && s.inst) back = [s.inst];
-    else ['vocals', 'drums', 'bass', 'other', 'guitar', 'piano'].forEach(function(r){ if (r !== part && s[r]) back.push(s[r]); });
-    if (!back.length && part === 'drums') continue;
-    if (part !== 'inst' && s.under && s.under.vocals) back.push(s.under.vocals);   // split from the Instrumental: the song's vocals play under it too
-    return { part: s[part], back: back, drums: s.drums || null };
+    else ROLES.forEach(function(r){ if (r !== part && r !== 'inst' && s[r]) back.push(s[r]); });
+    if (!back.length && part === 'drums' && !s.under) continue;
+    var u = s.under;                                    // split from a stem: the rest of the song plays under it too
+    if (u) {
+      if (s.from === 'inst') { if (u.vocals) back.push(u.vocals); }
+      else if (s.from === 'vocals' && u.inst) back.push(u.inst);
+      else ROLES.forEach(function(r){ if (r !== s.from && r !== 'inst' && u[r]) back.push(u[r]); });
+    }
+    return { part: s[part], back: back, drums: s.drums || (u && u.drums) || null, from: u ? u[s.from] : null };
   }
   return null;
 }
-var PARTS = ['drums', 'vocals', 'piano', 'bass', 'guitar', 'other', 'inst'], PART_NAME = { drums:'Drums', vocals:'Vocals', piano:'Piano', bass:'Bass', guitar:'Guitar', other:'Other', inst:'Instrumental', mix:'Mix' }, PART_TAG = { drums:'d', vocals:'v', piano:'p', bass:'b', guitar:'g', other:'o', inst:'i' };
-var MIXABLE = ['drums', 'vocals', 'piano', 'bass', 'guitar', 'other'];   // the Instrumental holds all of these, so it is not mixed with them
+var PARTS = ['drums', 'vocals', 'piano', 'bass', 'guitar', 'other', 'inst', 'lead', 'backing', 'male', 'female', 'kick', 'snare', 'cymbals', 'toms'];
+var ROLES = PARTS, VOICE = { vocals:1, lead:1, backing:1, male:1, female:1 }, KIT = { kick:1, snare:1, cymbals:1, toms:1 };
+var PART_NAME = { drums:'Drums', vocals:'Vocals', piano:'Piano', bass:'Bass', guitar:'Guitar', other:'Other', inst:'Instrumental', lead:'Lead vocals', backing:'Backing vocals', male:'Male voice', female:'Female voice', kick:'Kick', snare:'Snare', cymbals:'Cymbals', toms:'Toms', mix:'Mix', all:'All' };
+var PART_TAG = { drums:'d', vocals:'v', piano:'p', bass:'b', guitar:'g', other:'o', inst:'i', lead:'v', backing:'v', male:'v', female:'v', kick:'d', snare:'d', cymbals:'d', toms:'d' };
+var MIXABLE = PARTS.filter(function(r){ return r !== 'inst'; });   // the Instrumental holds the others, so it is not mixed with them
+// All: every stem once, the finest split of each (kick, snare... rather than Drums when the drums were split).
+function allParts(has){
+  var a = MIXABLE.filter(function(r){ return has[r]; });
+  if (has.kick || has.snare || has.cymbals || has.toms) a = a.filter(function(r){ return r !== 'drums'; });
+  if (has.lead || has.backing) a = a.filter(function(r){ return r !== 'vocals' && r !== 'male' && r !== 'female'; });
+  else if (has.male || has.female) a = a.filter(function(r){ return r !== 'vocals'; });
+  if (a.length < 2 && has.vocals && has.inst) a = ['vocals', 'inst'];
+  return a;
+}
 function songList(){
   if (!API) return [];
   var all = API.tracks(), list = [];
@@ -279,18 +290,18 @@ function segInit(id, key){
     S[key] = b.dataset.v; lsSet('ppJamSet', S); segPaint(); showBest();
   });
 }
-function mixParts(){ return (S.mixParts || []).filter(function(r){ return cur.has && cur.has[r]; }); }
+function mixParts(){ if (S.part === 'all') return cur.has ? allParts(cur.has) : []; return (S.mixParts || []).filter(function(r){ return cur.has && cur.has[r]; }); }
 $('segMix').addEventListener('click', function(e){
   var b = e.target.closest('button'); if (!b || b.disabled) return;
   var m = (S.mixParts || []).slice(), i = m.indexOf(b.dataset.v); if (i >= 0) m.splice(i, 1); else m.push(b.dataset.v);
   S.mixParts = m; lsSet('ppJamSet', S); segPaint(); showBest();
 });
 function segPaint(){
-  var mp = S.part === 'mix' ? mixParts() : [];
+  var mp = S.part === 'mix' || S.part === 'all' ? mixParts() : [];
   $('mixBox').style.display = S.part === 'mix' ? '' : 'none';
   $('segMix').querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', mp.indexOf(b.dataset.v) >= 0); b.disabled = !(cur.has && cur.has[b.dataset.v]); });
-  $('goBtn').disabled = S.part === 'mix' && mp.length < 2; $('goBtn').style.opacity = $('goBtn').disabled ? 0.4 : '';
-  $('holds').disabled = S.part === 'drums'; $('holds').parentNode.style.opacity = S.part === 'drums' ? 0.35 : '';   // drums have no holds
+  $('goBtn').disabled = (S.part === 'mix' || S.part === 'all') && mp.length < 2; $('goBtn').style.opacity = $('goBtn').disabled ? 0.4 : '';
+  var noHold = S.part === 'drums' || KIT[S.part]; $('holds').disabled = noHold; $('holds').parentNode.style.opacity = noHold ? 0.35 : '';   // drums have no holds
   [['segPart','part'],['segDiff','diff']].forEach(function(p){
     $(p[0]).querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', b.dataset.v === S[p[1]]); });
   });
@@ -302,7 +313,7 @@ $('dens').addEventListener('input', function(){ S.dens = +this.value; lsSet('ppJ
 $('holds').addEventListener('input', function(){ S.holds = +this.value; lsSet('ppJamSet', S); rangePaint(); });
 $('spd').addEventListener('input', function(){ S.spd = +this.value; lsSet('ppJamSet', S); rangePaint(); });
 $('off').addEventListener('input', function(){ S.off = +this.value; lsSet('ppJamSet', S); rangePaint(); });
-function bestKey(){ return String(cur.song.dbId) + '|' + (S.part === 'mix' ? 'mix:' + mixParts().slice().sort().join('+') : S.part) + '|' + S.diff; }
+function bestKey(){ return String(cur.song.dbId) + '|' + (S.part === 'mix' || S.part === 'all' ? 'mix:' + mixParts().slice().sort().join('+') : S.part) + '|' + S.diff; }
 function showBest(){
   if (!cur.song) return;
   var b = lsJ('ppJamBest', {})[bestKey()];
@@ -312,11 +323,14 @@ function openSetup(t){
   cur.song = t;
   artHTML($('sArt'), t); $('sT').textContent = t.title || 'Untitled'; $('sA').textContent = t.artist && t.artist !== '-' ? t.artist : '';
   var has = {};
-  PARTS.forEach(function(r){ has[r] = !!plan(t, r); $('segPart').querySelector('[data-v=' + r + ']').disabled = !has[r]; });
+  PARTS.forEach(function(r){ has[r] = !!plan(t, r); });
+  var btn = function(r, name){ return '<button data-v="' + r + '">' + esc(name || PART_NAME[r]) + '</button>'; }, mixable = MIXABLE.filter(function(r){ return has[r]; });
+  var canMix = mixable.length >= 2 || allParts(has).length >= 2;      // only the parts this song has
+  $('segPart').innerHTML = PARTS.filter(function(r){ return has[r]; }).map(function(r){ return btn(r); }).join('') + (canMix ? btn('mix') + btn('all') : '');
+  $('segMix').innerHTML = mixable.map(function(r){ return btn(r); }).join('');
   cur.has = has;
-  var canMix = MIXABLE.filter(function(r){ return has[r]; }).length >= 2; $('segPart').querySelector('[data-v=mix]').disabled = !canMix;
-  if (S.part === 'mix' ? !canMix : !has[S.part]) S.part = PARTS.filter(function(r){ return has[r]; })[0] || 'drums';
-  if (canMix && mixParts().length < 2) S.mixParts = MIXABLE.filter(function(r){ return has[r]; });
+  if (S.part === 'mix' || S.part === 'all' ? !canMix : !has[S.part]) S.part = PARTS.filter(function(r){ return has[r]; })[0] || 'drums';
+  if (canMix && (S.mixParts || []).filter(function(r){ return has[r]; }).length < 2) S.mixParts = mixable.slice(0, 2);
   segPaint(); rangePaint(); showBest(); show('setup');
 }
 $('setBack').addEventListener('click', function(){ show('songs'); });
@@ -337,7 +351,7 @@ async function analysis(song, part, pl, status){
   // A music video is not read whole (it can be hundreds of MB): its stems are audio, so drums and the beat come from the Drums stem.
   var mix = song.kind === 'video' ? null : song.url, beatSrc = mix || (pl.drums && pl.drums.url) || pl.part.url;
   if (part === 'drums') { var d = await AI.drums(mix || pl.part.url, status); r.hits = d.hits; r.dur = d.dur; }
-  else if (part === 'piano' || part === 'bass' || part === 'guitar' || part === 'other' || part === 'inst') { var q = await AI.notes(pl.part.url, part === 'bass' ? 'bass' : 'piano', status); r.notes = q.notes; r.dur = q.dur; }
+  else if (!VOICE[part]) { var q = await AI.notes(pl.part.url, part === 'bass' ? 'bass' : 'piano', status); r.notes = q.notes; r.dur = q.dur; }
   else { var v = await AI.vocals(pl.part.url, status); r.f0 = v.f0; r.e = v.e; r.nov = v.nov; r.hop = v.hop; r.dur = v.dur; }
   try { var b = await AI.beats(beatSrc, status); r.beats = b.beats; r.downs = b.downs; }
   catch(e){ r.beats = []; r.downs = []; console.warn('beats', e); }     // the beat lines are a nicety: play without them
@@ -537,7 +551,9 @@ var INST_RULE = {
   inst:  { easy:{ min:0, gap:0.4, hold:1.2 }, medium:{ min:0, gap:0.2, hold:1.0 }, hard:{ min:0, gap:0.12, hold:0.9 } },
   bass:  { easy:{ min:0, gap:0.4, hold:0.9 }, medium:{ min:0, gap:0.2, hold:0.7 }, hard:{ min:0, gap:0.12, hold:0.6 } }
 };
-function instChart(an, part, diff){ return pitchChart(an.notes || [], tune(INST_RULE[part][diff])); }
+function instChart(an, part, diff){ return pitchChart(an.notes || [], tune((INST_RULE[part] || (KIT[part] ? KIT_RULE : INST_RULE.other))[diff])); }
+// one piece of the kit: every hit, lanes by its tone, no holds
+var KIT_RULE = { easy:{ min:0, gap:0.4, hold:99 }, medium:{ min:0, gap:0.2, hold:99 }, hard:{ min:0, gap:0.12, hold:99 } };
 // lanes follow the part: low notes left, high notes right, scaled to this song's range
 function pitchChart(all, R){
   var raw = all.filter(function(x){ return x.end - x.t >= R.min; });
@@ -589,12 +605,12 @@ async function loadAudio(pl, status){
 var G = null;            // the running game
 var WIN = { perfect:0.05, great:0.095, ok:0.14 }, PTS = { perfect:100, great:70, ok:40 };
 var LEAD = 2.4;          // seconds of notes falling before the music starts
-var LANE_COL = { drums:['#ff8a3d','#ff3d6e','#ffd23d','#3db6ff'], vocals:['#ff4fd8','#b26bff','#5c7cff','#22d3ee'], piano:['#3d7bff','#3dd6ff','#a0f0ff','#9d7bff'], bass:['#1fbf5b','#5cff8a','#c6ff4f','#ffe24f'], guitar:['#ff5c5c','#ff8a3d','#ffd23d','#ff3d9a'], other:['#b8b8d8','#8b9cff','#d8b8ff','#9fe8ff'], inst:['#ffb13d','#ff6f3d','#ffe07a','#ff3d9a'], mix:['#ff4fd8','#8b5cff','#3dd6ff','#5cff8a'] };
-var MIX_COL = { drums:'#ff8a3d', vocals:'#ff4fd8', piano:'#3dd6ff', bass:'#5cff8a', guitar:'#ff5c5c', other:'#d8d8ea' };   // in a mix each part's notes keep one colour
+var LANE_COL = { drums:['#ff8a3d','#ff3d6e','#ffd23d','#3db6ff'], vocals:['#ff4fd8','#b26bff','#5c7cff','#22d3ee'], piano:['#3d7bff','#3dd6ff','#a0f0ff','#9d7bff'], bass:['#1fbf5b','#5cff8a','#c6ff4f','#ffe24f'], guitar:['#ff5c5c','#ff8a3d','#ffd23d','#ff3d9a'], other:['#b8b8d8','#8b9cff','#d8b8ff','#9fe8ff'], lead:['#ff4fd8','#b26bff','#5c7cff','#22d3ee'], backing:['#ff8ad8','#c99bff','#8ca0ff','#7ae6f5'], male:['#5c7cff','#22d3ee','#b26bff','#ff4fd8'], female:['#ff4fd8','#ff8ad8','#b26bff','#22d3ee'], kick:['#ff8a3d','#ff3d6e','#ffd23d','#3db6ff'], snare:['#ff3d6e','#ff8a3d','#ffd23d','#3db6ff'], cymbals:['#ffd23d','#3db6ff','#ff8a3d','#ff3d6e'], toms:['#3db6ff','#ff8a3d','#ff3d6e','#ffd23d'], inst:['#ffb13d','#ff6f3d','#ffe07a','#ff3d9a'], mix:['#ff4fd8','#8b5cff','#3dd6ff','#5cff8a'] };
+var MIX_COL = { drums:'#ff8a3d', vocals:'#ff4fd8', piano:'#3dd6ff', bass:'#5cff8a', guitar:'#ff5c5c', other:'#d8d8ea', inst:'#ffb13d', lead:'#ff4fd8', backing:'#c99bff', male:'#5c7cff', female:'#ff8ad8', kick:'#ff8a3d', snare:'#ff3d6e', cymbals:'#ffd23d', toms:'#3db6ff' };   // in a mix each part's notes keep one colour
 
 async function start(){
   var song = cur.song, part = S.part;
-  if (part === 'mix') return startMix();
+  if (part === 'mix' || part === 'all') return startMix();
   var pl = plan(song, part);
   if (!pl) return;
   show('load'); $('loadErr').style.display = 'none'; $('loadBack').style.display = 'none'; $('spin').style.display = '';
@@ -604,8 +620,8 @@ async function start(){
     try { if (API.pause) API.pause(); } catch(e){}
     getCtx(); try { await ctx.resume(); } catch(e){}
     var an = await analysis(song, part, pl, status);
-    var notes = part === 'drums' ? drumChart(an, S.diff) : part === 'vocals' ? vocalChart(an, S.diff, songWords(song)) : instChart(an, part, S.diff);
-    if (notes.length < 8) throw new Error(part === 'drums' ? 'I could not hear enough drum hits in this song.' : part === 'vocals' ? 'I could not hear enough singing in the Vocals stem.' : 'I could not hear enough ' + part + ' in the ' + PART_NAME[part] + ' stem.');
+    var notes = chartFor(part, an, song);
+    if (notes.length < 8) throw new Error(part === 'drums' ? 'I could not hear enough drum hits in this song.' : VOICE[part] ? 'I could not hear enough singing in the ' + PART_NAME[part] + ' stem.' : 'I could not hear enough in the ' + PART_NAME[part] + ' stem.');
     var aud = (G && G.song === song && G.partName === part && G.aud) ? G.aud : await loadAudio(pl, status);
     status('Ready');
     begin(song, part, an, notes, aud);
@@ -617,7 +633,7 @@ async function start(){
 }
 // Mix: several parts at once. Each part's chart is made as on its own, then they are laid together: a lane takes one
 // note at a time, and notes closer than a short gap give way to the part picked first. A miss mutes only its part.
-function chartFor(part, an, song){ return part === 'drums' ? drumChart(an, S.diff) : part === 'vocals' ? vocalChart(an, S.diff, songWords(song)) : instChart(an, part, S.diff); }
+function chartFor(part, an, song){ return part === 'drums' ? drumChart(an, S.diff) : VOICE[part] ? vocalChart(an, S.diff, part === 'vocals' || part === 'lead' ? songWords(song) : null) : instChart(an, part, S.diff); }
 function mixNotes(lists){
   var all = []; lists.forEach(function(l, pi){ l.forEach(function(n){ n.pi = pi; all.push(n); }); });
   all.sort(function(a, b){ return a.t - b.t || a.pi - b.pi; });
@@ -640,7 +656,8 @@ async function startMix(){
     getCtx(); try { await ctx.resume(); } catch(e){}
     var pls = parts.map(function(r){ return plan(song, r); }), lists = [], dur = 0;
     for (var i = 0; i < parts.length; i++) {
-      var an = await analysis(song, parts[i], pls[i], status); dur = Math.max(dur, an.dur || 0);
+      var st = (function(k){ return function(m){ status(PART_NAME[parts[k]] + ' (' + (k + 1) + ' of ' + parts.length + '): ' + m); }; })(i);
+      var an = await analysis(song, parts[i], pls[i], st); dur = Math.max(dur, an.dur || 0);
       var l = chartFor(parts[i], an, song); l.forEach(function(n){ n.c = MIX_COL[parts[i]]; }); lists.push(l);
     }
     var notes = mixNotes(lists), key = parts.join('+');
@@ -656,8 +673,8 @@ async function startMix(){
 }
 async function loadMix(pls, parts, status){
   var own = {}, backs = [], seen = {};
-  pls.forEach(function(pl){ own[pl.part.dbId] = 1; });
-  pls.forEach(function(pl){ pl.back.forEach(function(b){ if (own[b.dbId] || seen[b.dbId] || role(b) === 'inst') return; seen[b.dbId] = 1; backs.push(b); }); });
+  pls.forEach(function(pl){ own[pl.part.dbId] = 1; if (pl.from) own[pl.from.dbId] = 1; });   // a stem that was split holds a part: leave it out
+  pls.forEach(function(pl){ pl.back.forEach(function(b){ if (own[b.dbId] || seen[b.dbId] || (role(b) === 'inst' && parts.indexOf('inst') < 0 && parts.some(function(r){ return !VOICE[r]; }))) return; seen[b.dbId] = 1; backs.push(b); }); });
   var bufs = [];
   for (var i = 0; i < pls.length; i++) { status('Loading your ' + PART_NAME[parts[i]].toLowerCase() + '…'); bufs.push(await decode(pls[i].part.url)); }
   var rest = backs.length ? await loadAudio({ part: backs[0], back: backs.slice(1) }, status) : null, back = null;
