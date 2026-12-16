@@ -512,8 +512,8 @@ function wordNotes(raw, W, f0, hop){
       var se = sungEnd(Math.round(s / hop), Math.round(lim / hop)), stop = ins.length ? ins[0].t : se, p = midi(Math.round(s / hop), Math.round(Math.max(stop, s + 0.1) / hop));
       if (!isNaN(p) && se > s) ins.unshift({ t: s, end: Math.max(s + 0.08, Math.min(stop, se)), p: p });
     } else ins[0].t = Math.min(ins[0].t, s);
+    if (!ins.length) continue;                          // no singing heard in this word
     ins[0].leg = false;                                 // a new word is a new note, not a slide
-    if (!ins.length) continue;
     var syl = sylCount(W[i].text || '');
     while (ins.length > syl) {                          // more pieces than syllables: join the closest pitches, if close
       var bk = -1, bd = 1;
