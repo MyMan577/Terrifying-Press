@@ -423,7 +423,59 @@ function vocalNotes(f0, hop, e, nov){
   }
   return out;
 }
-function vocalChart(an, diff){ return pitchChart(vocalNotes(an.f0, an.hop, an.e, an.nov), VOC_RULE[diff]); }
+// Word timings (from synced lyrics or Parakeet) anchor the vocal notes: every word gets a note at its start, a note
+// may not run across the start of the next word, and a one-syllable word sung on one pitch stays one note.
+function sylCount(w){ var g = String(w).toLowerCase().replace(/[^a-zÀ-ɏ]/g, '').replace(/e$/, '').match(/[aeiouyÀ-ɏ]+/g); return Math.max(1, g ? g.length : 1); }
+function wordNotes(raw, W, f0, hop){
+  var out = [], i, k, n = f0.length;
+  var midi = function(a, b){ var m = []; for (var c = Math.max(0, a); c < Math.min(n, b); c++) if (f0[c] > 0) m.push(69 + 12 * Math.log2(f0[c] / 440)); return m.length ? medianOf(m) : NaN; };
+  var sungEnd = function(a, b){ var c = Math.max(0, a), last = -1, gap = 0; for (; c < Math.min(n, b); c++) { if (f0[c] > 0) { last = c; gap = 0; } else if (last >= 0 && ++gap > 6) break; } return last < 0 ? -1 : (last + 1) * hop; };
+  var r = raw.slice().sort(function(a, b){ return a.t - b.t; }), wi = 0;
+  for (i = 0; i < W.length; i++) {
+    var s = W[i].s, e = Math.max(W[i].e, s + 0.08), nx = i + 1 < W.length ? W[i + 1].s : 1e9, lim = Math.min(nx, e + 0.25);
+    var ins = r.filter(function(x){ return x.t >= s - 0.12 && x.t < Math.min(nx, e) - 0.05; }).map(function(x){ return { t: x.t, end: Math.min(x.end, nx), p: x.p }; });
+    if (!ins.length || ins[0].t - s > 0.12) {          // the word's start has no note yet
+      var se = sungEnd(Math.round(s / hop), Math.round(lim / hop)), stop = ins.length ? ins[0].t : se, p = midi(Math.round(s / hop), Math.round(Math.max(stop, s + 0.1) / hop));
+      if (!isNaN(p) && se > s) ins.unshift({ t: s, end: Math.max(s + 0.08, Math.min(stop, se)), p: p });
+    } else ins[0].t = Math.min(ins[0].t, s);
+    if (!ins.length) continue;
+    var syl = sylCount(W[i].text || '');
+    while (ins.length > syl) {                          // more pieces than syllables: join the closest pitches, if close
+      var bk = -1, bd = 1;
+      for (k = 0; k + 1 < ins.length; k++) { var d = Math.abs(ins[k + 1].p - ins[k].p); if (d < bd && ins[k + 1].t - ins[k].end < 0.06) { bd = d; bk = k; } }
+      if (bk < 0) break;
+      ins[bk].end = ins[bk + 1].end; ins.splice(bk + 1, 1);
+    }
+    var L = ins[ins.length - 1], se2 = sungEnd(Math.round(L.end / hop) - 1, Math.round(lim / hop));   // the last piece lasts as long as the singing
+    if (se2 > L.end) L.end = Math.max(L.end, Math.min(se2, nx - 0.1));
+    ins.forEach(function(x){ out.push(x); });
+  }
+  W.length && r.forEach(function(x){                   // singing with no word heard (a missed word, an ad-lib) keeps its notes
+    var cov = out.some(function(y){ return Math.min(x.end, y.end) - Math.max(x.t, y.t) > 0.5 * (x.end - x.t) || Math.abs(x.t - y.t) < 0.12; }); if (!cov) out.push(x);
+  });
+  return out.sort(function(a, b){ return a.t - b.t; });
+}
+// Word times the app already has for this song: lyrics timed word by word ("Time the words"), as <m:ss.xx> tags.
+function songWords(song){
+  try {
+    var raw = P && P.__ppLyrics && P.__ppLyrics.get ? P.__ppLyrics.get(song.dbId) : ''; if (!raw || raw.indexOf('<') < 0) return null;
+    var sync = 0; try { sync = +JSON.parse(P.localStorage.getItem('ppvSongSync') || '{}')[song.dbId] || 0; } catch(e){}
+    var off = 0, W = [], TAG = /<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>/g;
+    String(raw).split(/\r?\n/).forEach(function(r){
+      var om = r.match(/^\s*\[offset:\s*([-+]?\d+)\s*\]/i); if (om) { off = parseInt(om[1], 10) / 1000; return; }
+      var m, marks = []; TAG.lastIndex = 0;
+      while ((m = TAG.exec(r))) marks.push({ t: +m[1] * 60 + +m[2] + (m[3] ? +m[3].padEnd(3, '0').slice(0, 3) / 1000 : 0) - off + sync, at: TAG.lastIndex });
+      marks.forEach(function(k, i){
+        var text = r.slice(k.at, i + 1 < marks.length ? r.indexOf('<', k.at) : r.length).trim();
+        if (text) W.push({ s: k.t, e: i + 1 < marks.length ? marks[i + 1].t : k.t + 0.6, text: text });
+      });
+    });
+    W.sort(function(a, b){ return a.s - b.s; });
+    for (var i = 0; i + 1 < W.length; i++) W[i].e = Math.max(W[i].s + 0.05, Math.min(W[i].e, W[i + 1].s));
+    return W.length >= 20 ? W : null;
+  } catch(e){ return null; }
+}
+function vocalChart(an, diff, words){ var raw = vocalNotes(an.f0, an.hop, an.e, an.nov); return pitchChart(words ? wordNotes(raw, words, an.f0, an.hop) : raw, VOC_RULE[diff]); }
 // piano and bass: attacks found in the stem; holds only for notes that ring a long time (piano's are often wrong)
 var INST_RULE = {
   piano: { easy:{ min:0, gap:0.4, hold:1.2 }, medium:{ min:0, gap:0.2, hold:1.0 }, hard:{ min:0, gap:0.12, hold:0.9 } },
@@ -493,7 +545,7 @@ async function start(){
     try { if (API.pause) API.pause(); } catch(e){}
     getCtx(); try { await ctx.resume(); } catch(e){}
     var an = await analysis(song, part, pl, status);
-    var notes = part === 'drums' ? drumChart(an, S.diff) : part === 'vocals' ? vocalChart(an, S.diff) : instChart(an, part, S.diff);
+    var notes = part === 'drums' ? drumChart(an, S.diff) : part === 'vocals' ? vocalChart(an, S.diff, songWords(song)) : instChart(an, part, S.diff);
     if (notes.length < 8) throw new Error(part === 'drums' ? 'I could not hear enough drum hits in this song.' : part === 'vocals' ? 'I could not hear enough singing in the Vocals stem.' : 'I could not hear enough ' + part + ' in the ' + PART_NAME[part] + ' stem.');
     var aud = (G && G.song === song && G.partName === part && G.aud) ? G.aud : await loadAudio(pl, status);
     status('Ready');
