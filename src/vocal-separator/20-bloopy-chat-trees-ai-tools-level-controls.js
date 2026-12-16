@@ -1117,6 +1117,86 @@
     } finally { s.release && s.release(); }
     return out;
   };
+  // Notes of a pitched stem (piano, bass), from plain signal maths: attacks (spectral flux), a pitch for each
+  // attack (bass: harmonic sum; piano: the strongest new partial), and how long it rings (loudness).
+  // x: mono Float32Array at 22050 Hz. Returns [{ t, end, p }] with p in MIDI numbers.
+  function fft2(N){                                                     // in-place radix-2 FFT, tables made once
+    const c = new Float64Array(N / 2), sn = new Float64Array(N / 2), rv = new Uint32Array(N), b = Math.log2(N);
+    for (let i = 0; i < N / 2; i++) { c[i] = Math.cos(2 * Math.PI * i / N); sn[i] = -Math.sin(2 * Math.PI * i / N); }
+    for (let i = 0; i < N; i++) { let r = 0; for (let j = 0; j < b; j++) r |= ((i >> j) & 1) << (b - 1 - j); rv[i] = r; }
+    return (re, im) => {
+      for (let i = 0; i < N; i++) { const j = rv[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+      for (let size = 2; size <= N; size <<= 1) {
+        const half = size >> 1, step = N / size;
+        for (let s = 0; s < N; s += size) for (let k = 0, w = 0; k < half; k++, w += step) {
+          const a = s + k, bb = a + half, wr = c[w], wi = sn[w], tr = re[bb] * wr - im[bb] * wi, ti = re[bb] * wi + im[bb] * wr;
+          re[bb] = re[a] - tr; im[bb] = im[a] - ti; re[a] += tr; im[a] += ti;
+        }
+      }
+    };
+  }
+  async function pitchedNotes(x, kind){
+    const SR = 22050, N = 2048, HOP = 220, n = Math.floor(x.length / HOP), K = N / 2 + 1;
+    const b0 = kind === 'bass' ? Math.floor(30 * N / SR) : 0, b1 = Math.floor(11000 * N / SR), B = b1 - b0;
+    const F = fft2(N), re = new Float64Array(N), im = new Float64Array(N), hw = new Float64Array(N);
+    for (let j = 0; j < N; j++) hw[j] = 0.5 - 0.5 * Math.cos(2 * Math.PI * j / (N - 1));
+    const frame = i => { const s0 = i * HOP - N / 2; for (let j = 0; j < N; j++) { const k = s0 + j; re[j] = k >= 0 && k < x.length ? x[k] * hw[j] : 0; im[j] = 0; } F(re, im); };
+    // 1. loudness scale: the 99.9th percentile of the band's magnitudes, from every 32nd frame
+    const smp = [];
+    for (let i = 0; i < n; i += 32) { frame(i); for (let k = b0; k < b1; k++) smp.push(Math.sqrt(re[k] * re[k] + im[k] * im[k])); if ((i & 1023) === 992) await tick(); }
+    smp.sort((a, b) => a - b); const ref = smp[Math.floor(smp.length * 0.999)] || 1e-9; smp.length = 0;
+    // 2. flux (rise in log magnitude over the neighbouring bins of the last frame) and loudness, per frame
+    const d = new Float32Array(n), e = new Float32Array(n); let prev = new Float32Array(B), cur = new Float32Array(B);
+    for (let i = 0; i < n; i++) {
+      frame(i); let pw = 0;
+      for (let k = 0; k < B; k++) { const r0 = re[b0 + k], i0 = im[b0 + k], m = Math.sqrt(r0 * r0 + i0 * i0); pw += m * m; cur[k] = Math.log1p(1000 * m / ref); }
+      e[i] = 10 * Math.log10(pw + 1e-12);
+      if (i > 0) { let s = 0; for (let k = 0; k < B; k++) { const pm = Math.max(prev[k], k > 0 ? prev[k - 1] : 0, k < B - 1 ? prev[k + 1] : 0), v = cur[k] - pm; if (v > 0) s += v; } d[i] = s; }
+      const t = prev; prev = cur; cur = t;
+      if ((i & 1023) === 1023) await tick();
+    }
+    const ds = Array.from(d).sort((a, b) => a - b), d99 = ds[Math.floor(ds.length * 0.99)] || 1; for (let i = 0; i < n; i++) d[i] /= d99;
+    // 3. peaks: the top of 7 frames and 0.1 above the 11-frame average, at least 50 ms apart
+    const on = [];
+    for (let i = 0; i < n; i++) {
+      let mx = 0, av = 0, c = 0;
+      for (let j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) if (d[j] > mx) mx = d[j];
+      for (let j = Math.max(0, i - 5); j <= Math.min(n - 1, i + 5); j++) { av += d[j]; c++; }
+      if (d[i] === mx && d[i] >= av / c + 0.1 && d[i] > 0 && (!on.length || i - on[on.length - 1] >= 5)) on.push(i);
+    }
+    // 4. pitch of each attack, from an 8192-point spectrum 40 ms after it
+    const NP = 8192, FP = fft2(NP), pr = new Float64Array(NP), pi = new Float64Array(NP), qr = new Float64Array(NP), qi = new Float64Array(NP), pw8 = new Float64Array(NP);
+    for (let j = 0; j < NP; j++) pw8[j] = 0.5 - 0.5 * Math.cos(2 * Math.PI * j / (NP - 1));
+    const spec = (c, R, I) => { const s0 = c - NP / 2; for (let j = 0; j < NP; j++) { const k = s0 + j; R[j] = k >= 0 && k < x.length ? x[k] * pw8[j] : 0; I[j] = 0; } FP(R, I); };
+    const S = new Float64Array(NP / 2 + 1), notes = [];
+    for (let q = 0; q < on.length; q++) {
+      const i = on[q], t = i * HOP / SR;
+      spec(Math.round((t + 0.04) * SR), pr, pi);
+      let p;
+      if (kind === 'bass') {
+        let mx = 0; for (let k = 0; k <= NP / 2; k++) { S[k] = Math.sqrt(pr[k] * pr[k] + pi[k] * pi[k]); if (S[k] > mx) mx = S[k]; }
+        for (let k = 0; k <= NP / 2; k++) S[k] = Math.log1p(S[k] / (mx + 1e-9) * 1000);
+        let best = -1;
+        for (let m = 28; m <= 67; m++) {
+          const f = 440 * Math.pow(2, (m - 69) / 12); let s = 0;
+          for (let h = 1, w = 1; h <= 5; h++, w *= 0.8) { const k = Math.round(f * h * NP / SR); if (k >= NP / 2 - 1) break; s += w * Math.max(S[k - 1], S[k], S[k + 1]); }
+          if (s > best) { best = s; p = m; }
+        }
+      } else {
+        spec(Math.round((t - 0.06) * SR), qr, qi);
+        const k0 = Math.ceil(80 * NP / SR), k1 = Math.floor(4000 * NP / SR); let best = -1, bk = k0;
+        for (let k = k0; k <= k1; k++) { const v = Math.sqrt(pr[k] * pr[k] + pi[k] * pi[k]) - Math.sqrt(qr[k] * qr[k] + qi[k] * qi[k]); if (v > best) { best = v; bk = k; } }
+        p = 69 + 12 * Math.log2(bk * SR / NP / 440);
+      }
+      // 5. how long it rings: until the loudness falls 12 dB under its peak, or the next attack
+      const nx = q + 1 < on.length ? on[q + 1] : n; let pk = -1e9;
+      for (let j = i; j < Math.min(nx, i + 6); j++) if (e[j] > pk) pk = e[j];
+      let j = i + 1; while (j < nx && e[j] > pk - 12) j++;
+      notes.push({ t, end: j * HOP / SR, p });
+      if ((q & 255) === 255) await tick();
+    }
+    return notes;
+  }
   window.__ppRhythmAI = {
     // drum hits: [{ t: seconds, k: 0 kick, 1 snare, 2 toms, 3 hi-hat, 4 cymbals }]
     drums: async (url, status) => {
@@ -1187,6 +1267,15 @@
       }
       x = null;
       return { f0, e, nov, hop: 0.016, dur };
+    },
+    // piano or bass notes [{ t, end, p (MIDI) }], from the stem's attacks: plain signal maths, a few seconds a song
+    notes: async (url, kind, status) => {
+      status = status || (() => {});
+      status('Reading the ' + kind + '…'); let x = await decodeMono(url, 22050);
+      const dur = x.length / 22050;
+      status('Finding the ' + kind + ' notes…'); const notes = await pitchedNotes(x, kind);
+      x = null;
+      return { notes, dur };
     },
     // beats and downbeats in seconds
     beats: async (url, status) => {
