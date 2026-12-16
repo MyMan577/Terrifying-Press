@@ -71,7 +71,7 @@
     if (o.tint === 'custom' && okCol(o.color)) return o.color;
     return 'hsl(' + hue(name.toLowerCase()) + ' 58% 54%)';   // each folder its own colour, the same every time
   }
-  function artHTML(o, arts, name, icon, n){
+  function folderArtHTML(o, arts, name, icon, n){
     var shape = SHAPES.some(function(x){ return x[0] === o.shape; }) ? o.shape : 'folder', pics = o.pics === false ? [] : arts;
     var count = o.count === false || n == null ? '' : '<span class="pwf-cnt">' + svg(icon === 'sparkle' ? 'sparkle' : 'music') + n + '</span>';
     if (shape === 'folder' || shape === 'open'){
@@ -89,11 +89,11 @@
     return '<div class="pwf-art pwf-mo pwf-mo-' + (!pics.length ? 0 : pics.length < 4 ? 1 : 4) + (shape === 'circle' ? ' pwf-round' : '') + '">' + inner + count + '</div>';
   }
   function tileHTML(o, wid, node, hidden){
-    return '<button type="button" class="pwf-tile' + (hidden ? ' pwf-hid' : '') + '" style="--pwf-c:' + esc(tint(o, node.name)) + '" data-pwf-open="' + esc(node.path) + '" data-pwf-w="' + esc(wid) + '">' + artHTML(o, node.arts, node.name, 'folder', node.n) +
+    return '<button type="button" class="pwf-tile' + (hidden ? ' pwf-hid' : '') + '" style="--pwf-c:' + esc(tint(o, node.name)) + '" data-pwf-open="' + esc(node.path) + '" data-pwf-w="' + esc(wid) + '">' + folderArtHTML(o, node.arts, node.name, 'folder', node.n) +
       '<span class="pwf-tn">' + esc(node.name) + '</span><span class="pwf-ts">' + node.n + (node.n === 1 ? ' file' : ' files') + (hidden ? ' · hidden' : '') + '</span></button>';
   }
   function newTileHTML(o, wid, n, w, arts){
-    return '<button type="button" class="pwf-tile pwf-new" style="--pwf-c:var(--accent)" data-pwf-open="' + NEW_KEY + '" data-pwf-w="' + esc(wid) + '">' + artHTML(o, arts, 'New', 'sparkle', n) +
+    return '<button type="button" class="pwf-tile pwf-new" style="--pwf-c:var(--accent)" data-pwf-open="' + NEW_KEY + '" data-pwf-w="' + esc(wid) + '">' + folderArtHTML(o, arts, 'New', 'sparkle', n) +
       '<span class="pwf-tn">New</span><span class="pwf-ts">' + (n ? n + ' added lately' : 'Nothing lately') + (w ? ' · ' + w + ' waiting' : '') + '</span></button>';
   }
   function waitingHTML(w){
