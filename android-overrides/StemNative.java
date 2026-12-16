@@ -239,6 +239,12 @@ final class StemNative {
     // rest (optional, [2][au.len]): also gets the mix minus the model's stem, in memory (the hybrids feed it to Demucs).
     static void mdx(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int NF, int DF, int DT, double comp,
                     File outV, File outI, float[][] rest, SpleeterNative.Progress prog) throws Exception {
+        mdx(env, ss, au, NF, DF, DT, comp, outV, outI, rest, prog, false);
+    }
+
+    /** pipe: the next chunk's spectrogram is made on another thread while the model runs this one (the NPU used to wait on it). */
+    static void mdx(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int NF, int DF, int DT, double comp,
+                    File outV, File outI, float[][] rest, SpleeterNative.Progress prog, boolean pipe) throws Exception {
         final int H = 1024, half = NF >> 1, chunk = H * (DT - 1), gen = chunk - NF;
         final int len = au.len, nChunks = Math.max(1, (int) Math.ceil(len / (double) gen));
         final float[][] pcm = au.ch;
@@ -251,9 +257,41 @@ final class StemNative {
             if (q >= 0 && q < chunk) env2[q] += w[i] * w[i];
         }
         final double[] re = new double[NF], im = new double[NF];
-        final float[] X = new float[4 * DF * DT];
+        final float[][] XX = {new float[4 * DF * DT], pipe ? new float[4 * DF * DT] : null};
+        // MixedFft keeps scratch buffers. With pipe, the spectrogram thread gets its own (both slots), apart from the inverse below.
+        final MixedFft[] ffts = {pipe ? new MixedFft(NF) : fft, pipe ? new MixedFft(NF) : null};
+        final double[][] pre = {pipe ? new double[NF] : re, pipe ? new double[NF] : null}, pim = {pipe ? new double[NF] : im, pipe ? new double[NF] : null};
+        final int fChunks = nChunks;
+        // Spectrogram of chunk j into XX[b] (reads the audio only, so it can run while the model works on the chunk before).
+        final Job stft = (j, b) -> {
+            final float[] X = XX[b];
+            final double[] r = pre[b], m = pim[b];
+            final MixedFft ff = ffts[b];
+            final int base = j * gen - half;
+            Arrays.fill(X, 0f);
+            for (int t = 0; t < DT; t++) {
+                int st = t * H - half;
+                for (int i = 0; i < NF; i++) {
+                    int q = st + i;
+                    if (q < 0) q = -q; else if (q >= chunk) q = 2 * (chunk - 1) - q;   // reflect padding
+                    int a = base + q;
+                    boolean ok = a >= 0 && a < len;
+                    r[i] = (ok ? pcm[0][a] : 0f) * w[i];
+                    m[i] = (ok ? pcm[1][a] : 0f) * w[i];
+                }
+                ff.run(r, m);
+                for (int k = 3; k < DF; k++) {   // split the two real signals back apart
+                    double a = r[k], b2 = m[k], c2 = r[NF - k], d = m[NF - k];
+                    X[(0 * DF + k) * DT + t] = (float) ((a + c2) / 2);
+                    X[(1 * DF + k) * DT + t] = (float) ((b2 - d) / 2);
+                    X[(2 * DF + k) * DT + t] = (float) ((b2 + d) / 2);
+                    X[(3 * DF + k) * DT + t] = (float) ((c2 - a) / 2);
+                }
+            }
+        };
+        final java.util.concurrent.ExecutorService pool = pipe ? java.util.concurrent.Executors.newSingleThreadExecutor() : null;
         final float[][] acc = new float[2][chunk];
-        final FloatBuffer inBuf = Accel.directFloats(X.length);
+        final FloatBuffer inBuf = Accel.directFloats(4 * DF * DT);
         final long[] dims = {1, 4, DF, DT};
         final ByteBuffer bv = ByteBuffer.allocate(gen * 4).order(ByteOrder.LITTLE_ENDIAN);
         final ByteBuffer bi2 = ByteBuffer.allocate(gen * 4).order(ByteOrder.LITTLE_ENDIAN);
@@ -262,28 +300,11 @@ final class StemNative {
             if (outV != null) { oV = new BufferedOutputStream(new FileOutputStream(outV), 1 << 16); SpleeterNative.wavHeader(oV, len); }
             if (outI != null) { oI = new BufferedOutputStream(new FileOutputStream(outI), 1 << 16); SpleeterNative.wavHeader(oI, len); }
             for (int j = 0; j < nChunks; j++) {
-                final int base = j * gen - half;
-                Arrays.fill(X, 0f);
-                for (int t = 0; t < DT; t++) {
-                    int st = t * H - half;
-                    for (int i = 0; i < NF; i++) {
-                        int q = st + i;
-                        if (q < 0) q = -q; else if (q >= chunk) q = 2 * (chunk - 1) - q;   // reflect padding
-                        int a = base + q;
-                        boolean ok = a >= 0 && a < len;
-                        re[i] = (ok ? pcm[0][a] : 0f) * w[i];
-                        im[i] = (ok ? pcm[1][a] : 0f) * w[i];
-                    }
-                    fft.run(re, im);
-                    for (int k = 3; k < DF; k++) {   // split the two real signals back apart
-                        double a = re[k], b = im[k], c2 = re[NF - k], d = im[NF - k];
-                        X[(0 * DF + k) * DT + t] = (float) ((a + c2) / 2);
-                        X[(1 * DF + k) * DT + t] = (float) ((b - d) / 2);
-                        X[(2 * DF + k) * DT + t] = (float) ((b + d) / 2);
-                        X[(3 * DF + k) * DT + t] = (float) ((c2 - a) / 2);
-                    }
-                }
-                Accel.fill(inBuf, X);
+                final int cur = pipe ? j & 1 : 0;
+                if (j == 0 || !pipe) stft.run(j, cur);
+                Accel.fill(inBuf, XX[cur]);
+                java.util.concurrent.Future<?> next = null;
+                if (pipe && j + 1 < fChunks) { final int jj = j + 1; next = pool.submit(() -> { stft.run(jj, jj & 1); return null; }); }
                 Arrays.fill(acc[0], 0f);
                 Arrays.fill(acc[1], 0f);
                 try (OrtSession.Result res = Accel.run(env, ss, inBuf, dims)) {
@@ -310,6 +331,7 @@ final class StemNative {
                         }
                     }
                 }
+                if (next != null) next.get();   // the next chunk's spectrogram (made while the model ran)
                 int start = j * gen, n = Math.min(gen, len - start);
                 bv.clear();
                 bi2.clear();
@@ -325,6 +347,7 @@ final class StemNative {
                 if (prog != null) prog.onProgress((j + 1) / (double) nChunks);
             }
         } finally {
+            if (pool != null) pool.shutdownNow();
             if (oV != null) { try { oV.close(); } catch (Exception ignored) { } }
             if (oI != null) { try { oI.close(); } catch (Exception ignored) { } }
         }

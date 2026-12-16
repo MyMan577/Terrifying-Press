@@ -59,14 +59,16 @@ final class Throttle {
         try {
             if (Build.VERSION.SDK_INT >= 30 && pm != null) {   // forecast 10 s ahead; 1.0 = severe throttling
                 float h = pm.getThermalHeadroom(10);
-                if (!Float.isNaN(h)) f = Math.max(f, h >= 1f ? 2.0 : ramp(h, 0.75, 1.0, 1.0));
+                if (!Float.isNaN(h)) f = Math.max(f, h >= 1f ? 2.0 : ramp(h, 0.9, 1.0, 1.0));   // only close to throttling (0.75 kept a warm phone resting most of the split)
             }
             if (Build.VERSION.SDK_INT >= 29 && pm != null) {
                 int s = pm.getCurrentThermalStatus();
                 f = Math.max(f, s <= 1 ? 0 : s == 2 ? 0.5 : s == 3 ? 1.5 : 4.0);
             }
-            Intent b = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-            if (b != null) {                                   // fallback for phones that report no thermal data
+            // Battery temperature only on phones with no thermal API (below Android 10). A battery at 39-45 C is normal during a long
+            // split (more so while charging), and Android already lowers the clocks itself, so it used to slow every warm split twice.
+            Intent b = Build.VERSION.SDK_INT >= 29 ? null : ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (b != null) {
                 double t = b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10.0;
                 if (t > 0) f = Math.max(f, ramp(t, 39, 45, 1.5));
             }
