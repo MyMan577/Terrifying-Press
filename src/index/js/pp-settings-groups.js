@@ -79,7 +79,7 @@
     if(pl&&cards[pl])return pl;
     var ft=((sec.querySelector('.settings-row-title')||{}).textContent||'').trim();
     var lab=((sec.querySelector('.settings-section-label')||{}).textContent||'').trim();
-    if(id==='credits-section'||id==='update-section'||id==='errlog-section')return 'about';
+    if(id==='tutorial-section'||id==='credits-section'||id==='update-section'||id==='errlog-section')return 'about';
     if(id==='privacy-section')return 'priv';
     if(id==='notify-section')return 'notif';
     if(id==='decoding-section'||sec.querySelector('#pp-ass-toggle'))return 'video';

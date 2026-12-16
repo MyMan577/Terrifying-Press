@@ -118,13 +118,11 @@
 #pp-tut .ptu-trophy{font-size:54px;line-height:1;margin-bottom:4px;animation:ptuPop .6s cubic-bezier(.3,1.6,.5,1) both}
 
 /* the entry in Settings */
-#pp-tut-entry{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 12px;padding:12px 14px;border:1.5px solid rgba(255,85,102,.45);border-radius:calc(18px*var(--ui-round,1));
-  background:linear-gradient(135deg,rgba(239,59,75,.18),rgba(239,59,75,.05));color:var(--text,#fff);font:inherit;text-align:left;cursor:pointer}
-#pp-tut-entry .ptu-bl{width:42px;height:42px;flex:0 0 42px}
+#pp-tut-entry{display:flex;align-items:center;gap:10px;width:100%;margin:4px 0 2px;padding:8px 12px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:calc(12px*var(--ui-round,1));background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}#pp-tut-entry[hidden]{display:none}
+#pp-tut-entry .ptu-bl{width:30px;height:30px;flex:0 0 30px}
 #pp-tut-entry span{flex:1;min-width:0}
-#pp-tut-entry b{display:block;font-size:16px}
-#pp-tut-entry small{display:block;font-size:12.5px;opacity:.7}
-#sidebar-pane-settings[data-sg-search] #pp-tut-entry{display:none}
+#pp-tut-entry b{display:block;font-size:14px;font-weight:600}
+#pp-tut-entry small{display:block;font-size:12px;opacity:.65}
 
 @media (prefers-reduced-motion:reduce){
   #pp-tut *,#pp-tut *::before,#pp-tut *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}

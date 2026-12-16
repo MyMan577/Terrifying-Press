@@ -360,7 +360,7 @@ window.__ppTutDefine(function(CH, T){
       { at: '[data-go="priv"]', say: 'Want to stay offline? **Privacy** has a switch for everything that goes online.' },
       { at: '#ppxp-quiz-open-row', face: 'excited', say: 'Think you know it all? Prove it! Pass the **Playmedia quiz** for a permanent XP boost!',
         pre: async function(){ click('[data-go="fun"]'); await T.sleep(350); T.scrollTo('#ppxp-quiz-open-row'); await T.sleep(250); } },
-      { at: '#pp-tut-entry', crown: true, face: 'proud', say: 'That\'s the end! Go **here** to find us again.',
-        pre: async function(){ var b = find('.pp-sg-on .pp-sg-back'); if (b) click(b); await T.sleep(300); window.scrollTo(0, 0); var e = find('#pp-tut-entry', true); if (e) e.scrollIntoView({ block: 'center' }); } }
+      { at: '#pp-tut-entry || #tutorial-section', crown: true, face: 'proud', say: 'That\'s the end! Go **here** to find us again.',
+        pre: async function(){ var b = find('.pp-sg-on .pp-sg-back'); if (b) click(b); await T.sleep(300); click('[data-go="about"]'); await T.sleep(350); var e = find('#pp-tut-entry', true) || find('#tutorial-section', true); if (e) e.scrollIntoView({ block: 'center' }); } }
     ] });
 });

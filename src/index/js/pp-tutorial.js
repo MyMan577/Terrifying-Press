@@ -4,7 +4,7 @@
 // top when the spot is low on the screen). A step can wait for the user to do the thing; "Do it" makes small Bloopy do it.
 // Chapters practise on Bloopy's demo songs (made here, kept in memory only: main part 29c), and chapters that change
 // settings put them back at the end (a snapshot of localStorage, restored with a reload that comes back to the end card).
-// Progress is kept in localStorage 'ppTutV1'. Offered once on a new install only (ppInstalledAt); always in Settings > Tutorial.
+// Progress is kept in localStorage 'ppTutV1'. Offered once on a new install only (ppInstalledAt); always in Settings > Updates & about.
 (function(){
   'use strict';
   var KEY = 'ppTutV1', RESUME = 'ppTutResume', LIB_KEY = 'playerPlaylistMeta';
@@ -533,17 +533,18 @@
   })();
   T.Demo = Demo;
 
-  // ---------- Settings > Tutorial, and the offer on a fresh install ----------
+  // ---------- Settings > Updates & about > Tutorial, and the offer on a fresh install ----------
+  // Settings > Updates & about > Tutorial (hide it with Layout studio > Settings > Sections).
   function entry(){
-    var home = document.getElementById('pp-sg-home');
-    if (!home || document.getElementById('pp-tut-entry')) return;
+    var slot = document.getElementById('tut-entry-slot');
+    if (!slot || slot.dataset.ready) return;
+    slot.dataset.ready = '1';
     var b = document.createElement('button'); b.type = 'button'; b.id = 'pp-tut-entry';
-    b.innerHTML = blSvg('happy') + '<span><b>Tutorial</b><small>Bloopy shows you around, one chapter at a time</small></span>';
+    b.innerHTML = blSvg('happy') + '<span><b>Open the tutorial</b><small>Bloopy shows you around, one chapter at a time</small></span>';
     b.addEventListener('click', function(){ menu(); });
-    var srch = home.querySelector('.pp-sg-search');
-    home.insertBefore(b, srch ? srch.nextSibling : home.firstChild);
+    slot.appendChild(b);
   }
-  setInterval(entry, 1500); setTimeout(entry, 300);
+  var entryT = setInterval(function(){ entry(); if (document.getElementById('pp-tut-entry')) clearInterval(entryT); }, 1000); setTimeout(entry, 300);
   window.PPTutorial = { start: start, menu: menu, step: function(){ return R ? { ch: R.ch.id, i: R.i, hist: R.hist.slice() } : null; }, chapters: function(){ return CH.map(function(c){ return { id: c.id, name: c.name, avail: !avail(c), done: !!S.done[c.id] }; }); }, _T: T, _CH: CH };
 
   function ready(){ return !window.__ppLoading && !document.getElementById('pp-loader') && !!api() && !!H(); }
@@ -553,7 +554,7 @@
       if (res){ if (res.indexOf('menu:') === 0) return; var ch = CH.find(function(c){ return c.id === res; }); if (ch){ build(); endCard(ch); } return; }
       if (S.seen) return;
       // Only a new install gets the tour by itself. People who already used the app know their way around
-      // (they still find it in Settings > Tutorial).
+      // (they still find it in Settings > Updates & about).
       var inst = 0; try { inst = +localStorage.getItem('ppInstalledAt') || 0; } catch(e){}
       var meta = null; try { meta = JSON.parse(localStorage.getItem(LIB_KEY) || 'null'); } catch(e){}
       var fresh = inst > 0 && !(meta && meta.length) && api().tracks().length === 0;
