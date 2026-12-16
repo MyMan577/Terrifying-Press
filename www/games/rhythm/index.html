@@ -425,6 +425,7 @@ function begin(song, part, an, notes, aud){
         score: 0, combo: 0, maxCombo: 0, cnt: { perfect:0, great:0, ok:0, miss:0 }, judged: 0, accSum: 0,
         next: 0, lanesDown: [0,0,0,0], flash: [0,0,0,0], pops: [], sparks: [], text: null, running: false, paused: false, ended: false,
         partOn: 1 };
+  loadArt(song);
   var c = getCtx();
   G.gPart = c.createGain(); G.gBack = c.createGain(); G.gPart.connect(c.destination); G.gBack.connect(c.destination);
   document.getElementById('play').classList.toggle('light', S.look === 'tiles');
@@ -521,7 +522,7 @@ addEventListener('resize', function(){ if (G) resize(); });
 var PERS = 2.6;
 function geom(){
   if (G && G.look === 'tiles') return { tiles: true, botW: W, hitY: H * 0.82 };
-  var botW = Math.min(W * 0.98, H * 0.62), hitY = H * 0.84, farY = H * 0.12;
+  var botW = Math.min(W - 56, H * 0.62), hitY = H * 0.84, farY = H * 0.12;
   return { botW: botW, hitY: hitY, farY: farY };
 }
 function proj(L, z, x){                         // x in lanes, 0..4 across
@@ -557,46 +558,73 @@ function hud(t){
   var cd = $('count');
   if (t < 0) { var k = Math.ceil(-t); cd.textContent = k <= 3 ? k : ''; } else if (cd.textContent) cd.textContent = '';
 }
+// multiplier colours: the rails and the combo meter change colour at ×2, ×3, ×4
+var TIER = ['#8b5cff', '#22d3ee', '#ffd23d', '#ff4fd8'];
+// 1 on a downbeat (the first beat of a bar), fading out over the next 0.4 s
+function beatPulse(t){
+  var d = G.an.downs && G.an.downs.length ? G.an.downs : (G.an.beats || []); if (!d.length) return 0;
+  var lo = 0, hi = d.length - 1; if (t < d[0]) return 0;
+  while (hi - lo > 1) { var m = (lo + hi) >> 1; if (d[m] <= t) lo = m; else hi = m; }
+  var last = d[hi] <= t ? d[hi] : d[lo];
+  return Math.max(0, 1 - (t - last) / 0.4);
+}
+// The song's cover, shrunk to a few pixels: drawn stretched over the screen it is a soft blur that costs nothing per frame.
+function loadArt(song){
+  G.art = null; var u = artOf(song); if (!u) return;
+  var g = G, im = new Image();
+  im.onload = function(){ var c = document.createElement('canvas'); c.width = c.height = 12; c.getContext('2d').drawImage(im, 0, 0, 12, 12); g.art = c; };
+  im.src = u;
+}
 function draw(t){
   var L = geom();
   if (L.tiles) return drawTiles(t, L);
-  var now = performance.now(), col = LANE_COL[G.partName];
-  cx.clearRect(0, 0, W, H);
-  // background: dark gradient with a soft glow at the far end
-  var bg = cx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#120a2a'); bg.addColorStop(0.6, '#07060f'); bg.addColorStop(1, '#000'); cx.fillStyle = bg; cx.fillRect(0, 0, W, H);
-  var pulse = G.combo >= 30 ? 0.35 : G.combo >= 10 ? 0.22 : 0.12;
-  var glow = cx.createRadialGradient(W / 2, L.farY, 0, W / 2, L.farY, W * 0.7); glow.addColorStop(0, 'rgba(139,92,255,' + pulse + ')'); glow.addColorStop(1, 'rgba(139,92,255,0)'); cx.fillStyle = glow; cx.fillRect(0, 0, W, H);
-  // the floor runs on into the dark: it fades out well before its far end, so the highway has no edge
-  var a = proj(L, FAR, 0), b = proj(L, FAR, 4), c = proj(L, -0.06, 4), d = proj(L, -0.06, 0);
-  cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.lineTo(c.x, c.y); cx.lineTo(d.x, d.y); cx.closePath();
-  var fl = cx.createLinearGradient(0, a.y, 0, d.y); fl.addColorStop(0, 'rgba(30,22,64,0)'); fl.addColorStop(0.35, 'rgba(30,22,64,0.25)'); fl.addColorStop(1, 'rgba(30,22,64,0.95)'); cx.fillStyle = fl; cx.fill();
-  // lanes: pressed lanes light up
-  for (var ln = 0; ln < 4; ln++) {
-    var on = G.lanesDown[ln] > 0, fa = Math.max(0, 1 - (now - G.flash[ln]) / 180);
-    if (on || fa > 0) {
-      var p1 = proj(L, FAR, ln), p2 = proj(L, FAR, ln + 1), p3 = proj(L, 0, ln + 1), p4 = proj(L, 0, ln);
-      cx.beginPath(); cx.moveTo(p1.x, p1.y); cx.lineTo(p2.x, p2.y); cx.lineTo(p3.x, p3.y); cx.lineTo(p4.x, p4.y); cx.closePath();
-      var lg = cx.createLinearGradient(0, p1.y, 0, p4.y); lg.addColorStop(0, 'rgba(0,0,0,0)'); lg.addColorStop(1, hexA(col[ln], on ? 0.35 : 0.25 * fa)); cx.fillStyle = lg; cx.fill();
-    }
+  var now = performance.now(), col = LANE_COL[G.partName], tier = TIER[mult() - 1], pulse = beatPulse(t);
+  // background: the blurred cover, dimmed, breathing with the downbeats
+  cx.fillStyle = '#05040b'; cx.fillRect(0, 0, W, H);
+  if (G.art) {
+    var side = Math.max(W, H) * 1.2; cx.imageSmoothingEnabled = true; cx.globalAlpha = 0.32 + 0.16 * pulse;
+    cx.drawImage(G.art, (W - side) / 2, (H - side) / 2, side, side); cx.globalAlpha = 1;
   }
-  cx.lineWidth = 1;
-  for (ln = 0; ln <= 4; ln++) {
-    var u = proj(L, FAR, ln), v = proj(L, 0, ln), al = ln === 0 || ln === 4 ? 0.6 : 0.18, lgr = cx.createLinearGradient(0, u.y, 0, v.y);
-    lgr.addColorStop(0, 'rgba(160,140,255,0)'); lgr.addColorStop(0.4, 'rgba(160,140,255,' + al * 0.4 + ')'); lgr.addColorStop(1, 'rgba(160,140,255,' + al + ')');
-    cx.strokeStyle = lgr; cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(v.x, v.y); cx.stroke();
-  }
-  // beat lines scroll with the music (thicker on the first beat of a bar)
+  var vg = cx.createLinearGradient(0, 0, 0, H); vg.addColorStop(0, 'rgba(5,4,11,0.55)'); vg.addColorStop(0.5, 'rgba(5,4,11,0.35)'); vg.addColorStop(1, 'rgba(5,4,11,0.92)'); cx.fillStyle = vg; cx.fillRect(0, 0, W, H);
+  var gr = W * (0.55 + 0.15 * pulse), glow = cx.createRadialGradient(W / 2, L.farY, 0, W / 2, L.farY, gr);
+  glow.addColorStop(0, hexA(tier, 0.18 + 0.22 * pulse)); glow.addColorStop(1, hexA(tier, 0)); cx.fillStyle = glow; cx.fillRect(0, 0, W, H);
+  // the glass floor, running on into the dark (no far edge)
+  quad(L, 0, 4, -0.06, FAR);
+  var a = proj(L, FAR, 0), d = proj(L, -0.06, 0), fl = cx.createLinearGradient(0, a.y, 0, d.y);
+  fl.addColorStop(0, 'rgba(14,10,34,0)'); fl.addColorStop(0.35, 'rgba(14,10,34,0.55)'); fl.addColorStop(1, 'rgba(14,10,34,0.96)'); cx.fillStyle = fl; cx.fill();
+  // stripes across the floor on every beat, scrolling with the music; brighter on the first beat of a bar
   var bl = G.an.beats || [], dn = G.an.downs || [], di = 0;
   for (var bi = 0; bi < bl.length; bi++) {
-    var bt = bl[bi], z = (bt - t) / G.lookahead; if (z < 0) continue; if (z > 1) break;
+    var bt = bl[bi], z = (bt - t) / G.lookahead; if (z < -0.02) continue; if (z > 1.05) break;
     while (di < dn.length && dn[di] < bt - 0.03) di++;
-    var down = di < dn.length && Math.abs(dn[di] - bt) < 0.03, l0 = proj(L, z, 0), l1 = proj(L, z, 4);
-    var fz = fade(z); cx.strokeStyle = down ? 'rgba(200,180,255,' + (0.45 * l0.s * fz) + ')' : 'rgba(200,180,255,' + (0.16 * l0.s * fz) + ')'; cx.lineWidth = down ? 2 : 1;
-    cx.beginPath(); cx.moveTo(l0.x, l0.y); cx.lineTo(l1.x, l1.y); cx.stroke();
+    var down = di < dn.length && Math.abs(dn[di] - bt) < 0.03;
+    quad(L, 0, 4, z - 0.004, z + 0.004); cx.fillStyle = hexA(down ? tier : '#c8b4ff', (down ? 0.32 : 0.1) * fade(z)); cx.fill();
   }
-  // strike line and lane targets
-  var s0 = proj(L, 0, 0), s4 = proj(L, 0, 4);
-  cx.strokeStyle = 'rgba(255,255,255,0.75)'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(s0.x, s0.y); cx.lineTo(s4.x, s4.y); cx.stroke();
+  // light beams up the lanes: while a lane is held, and a bright flash on a hit
+  for (var ln = 0; ln < 4; ln++) {
+    var held = G.lanesDown[ln] > 0, fl2 = Math.max(0, 1 - (now - G.flash[ln]) / 260), k = Math.max(held ? 0.45 : 0, fl2);
+    if (!k) continue;
+    quad(L, ln, ln + 1, 0, 0.9);
+    var p0 = proj(L, 0, ln), p9 = proj(L, 0.9, ln), bg = cx.createLinearGradient(0, p0.y, 0, p9.y);
+    bg.addColorStop(0, hexA(col[ln], 0.45 * k)); bg.addColorStop(1, hexA(col[ln], 0)); cx.fillStyle = bg;
+    cx.globalCompositeOperation = 'lighter'; cx.fill(); cx.globalCompositeOperation = 'source-over';
+  }
+  // lane dividers, faint
+  cx.lineWidth = 1;
+  for (ln = 1; ln < 4; ln++) {
+    var u = proj(L, FAR, ln), v = proj(L, -0.06, ln), lg = cx.createLinearGradient(0, u.y, 0, v.y);   // on past the targets, to the floor's near edge
+    lg.addColorStop(0, 'rgba(200,190,255,0)'); lg.addColorStop(1, 'rgba(200,190,255,0.16)'); cx.strokeStyle = lg;
+    cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(v.x, v.y); cx.stroke();
+  }
+  // glowing side rails in the multiplier's colour
+  [0, 4].forEach(function(x){
+    var u = proj(L, FAR, x), v = proj(L, -0.06, x);
+    [[9, 0.08], [4, 0.22], [1.6, 0.95]].forEach(function(w){
+      var rg = cx.createLinearGradient(0, u.y, 0, v.y); rg.addColorStop(0, hexA(tier, 0)); rg.addColorStop(0.45, hexA(tier, w[1] * 0.5)); rg.addColorStop(1, hexA(tier, w[1]));
+      cx.strokeStyle = rg; cx.lineWidth = w[0]; cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(v.x, v.y); cx.stroke();
+    });
+  });
+  // targets: thin frames that fill the lanes from border to border
   for (ln = 0; ln < 4; ln++) target(L, ln, col[ln], G.lanesDown[ln] > 0, Math.max(0, 1 - (now - G.flash[ln]) / 220));
   // notes, far ones first
   var vis = [];
@@ -606,17 +634,37 @@ function draw(t){
     var zh = Math.max(0, (n.t - t) / G.lookahead);
     if (n.end && !n.holdOk) {                                           // hold trail: lit while held, grey once dropped
       var ze = Math.min(1, (n.end - t) / G.lookahead); if (ze <= 0) continue;
-      var zs = n.held ? 0 : zh, q1 = proj(L, zs, n.lane + 0.38), q2 = proj(L, zs, n.lane + 0.62), q3 = proj(L, ze, n.lane + 0.62), q4 = proj(L, ze, n.lane + 0.38);
-      cx.beginPath(); cx.moveTo(q1.x, q1.y); cx.lineTo(q2.x, q2.y); cx.lineTo(q3.x, q3.y); cx.lineTo(q4.x, q4.y); cx.closePath();
-      cx.fillStyle = n.res === 'miss' || n.dropped ? 'rgba(120,120,140,0.35)' : hexA(col[n.lane], n.held ? 0.85 : 0.5); cx.fill();
+      var zs = n.held ? 0 : zh, grey = n.res === 'miss' || n.dropped;
+      quad(L, n.lane + 0.36, n.lane + 0.64, zs, ze);
+      var q0 = proj(L, zs, 0), qe = proj(L, ze, 0), tg = cx.createLinearGradient(0, q0.y, 0, qe.y);
+      tg.addColorStop(0, grey ? 'rgba(120,120,140,0.4)' : hexA(col[n.lane], n.held ? 0.95 : 0.7)); tg.addColorStop(1, grey ? 'rgba(120,120,140,0.1)' : hexA(col[n.lane], 0.25));
+      cx.fillStyle = tg; cx.fill();
     }
     if (n.done) continue;
     cx.globalAlpha = fade(zh); slab(L, n.lane, zh, col[n.lane]); cx.globalAlpha = 1;
   }
-  // hit pops and sparks
-  G.pops = G.pops.filter(function(p){ var k = (now - p.at) / 260; if (k >= 1) return false; var g = 0.08 + 0.25 * k; quad(L, p.lane + 0.06 - g * 0.3, p.lane + 0.94 + g * 0.3, -0.03 - g * 0.12, 0.03 + g * 0.12); cx.lineWidth = 4 * (1 - k); cx.strokeStyle = p.r === 'perfect' ? 'rgba(255,255,255,' + (1 - k) + ')' : hexA(col[p.lane], 1 - k); cx.stroke(); return true; });
+  // hit bursts: a glow that grows out of the target; Perfect adds a white flash
+  G.pops = G.pops.filter(function(p){
+    var k = (now - p.at) / 280; if (k >= 1) return false; var g = 0.04 + 0.16 * k;
+    cx.globalCompositeOperation = 'lighter';
+    bar(L, p.lane - g * 0.6, p.lane + 1 + g * 0.6, 0, laneW(L) * (0.1 + 0.5 * g)); cx.fillStyle = hexA(col[p.lane], 0.5 * (1 - k)); cx.fill();
+    cx.globalCompositeOperation = 'source-over';
+    if (p.r === 'perfect') { bar(L, p.lane, p.lane + 1, 0, laneW(L) * BAR_H); cx.fillStyle = 'rgba(255,255,255,' + (0.85 * (1 - k)) + ')'; cx.fill(); }
+    return true;
+  });
   drawSparks();
+  meter(L, tier);
   drawText(L.hitY - (L.hitY - L.farY) * 0.42, '#fff');
+}
+// The combo meter, at the right of the highway: fills over ten notes, then the multiplier goes up and it changes colour.
+function meter(L, tier){
+  var m = mult(), f = m >= 4 ? 1 : (G.combo % 10) / 10, h = Math.min(200, H * 0.26), w = 8, x = W - 14 - w / 2, y1 = L.hitY - 12, y0 = y1 - h;
+  cx.fillStyle = 'rgba(255,255,255,0.08)'; roundRect(x - w / 2, y0, w, h, w / 2); cx.fill();
+  if (f > 0) {
+    var mg = cx.createLinearGradient(0, y1, 0, y0); mg.addColorStop(0, hexA(tier, 0.6)); mg.addColorStop(1, tier);
+    cx.fillStyle = mg; roundRect(x - w / 2, y1 - h * f, w, h * f, w / 2); cx.fill();
+  }
+  cx.fillStyle = m > 1 ? tier : 'rgba(255,255,255,0.5)'; cx.font = '900 15px system-ui'; cx.textAlign = 'center'; cx.fillText('×' + m, x, y0 - 8);
 }
 // Notes come out of the dark: they fade in over the far part of the highway.
 var FAR = 3;
@@ -626,19 +674,34 @@ function quad(L, x0, x1, z0, z1){
   var a = proj(L, z1, x0), b = proj(L, z1, x1), c = proj(L, z0, x1), d = proj(L, z0, x0);
   cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.lineTo(c.x, c.y); cx.lineTo(d.x, d.y); cx.closePath();
 }
-var SLAB = 0.016;          // half the length of a note (and a target) along the highway
-// A lane target: a coloured rectangle on the strike line, lit while pressed or just hit.
+// A flat bar across lanes x0..x1 at depth z, hh pixels thick either side at the strike line (thinner further away).
+// Kept flat on screen (not stretched along the floor), so a note is the same shape near and far.
+function bar(L, x0, x1, z, hh){
+  var a = proj(L, z, x0), b = proj(L, z, x1), h = hh * a.s;
+  cx.beginPath(); cx.rect(a.x, a.y - h, b.x - a.x, 2 * h);
+  return h;
+}
+function laneW(L){ return L.botW / 4; }
+// Notes and targets are the same bar: border to border across the lane, BAR_H thick (as a share of the lane's width).
+var BAR_H = 0.08;
+// A lane target: a coloured frame, filled while pressed or just hit.
 function target(L, ln, c, pressed, hit){
-  var k = Math.max(pressed ? 1 : 0, hit);
-  quad(L, ln + 0.06, ln + 0.94, -SLAB, SLAB); cx.fillStyle = hexA(c, 0.28 + 0.62 * k); cx.fill();
-  cx.lineWidth = 2.5; cx.strokeStyle = k ? '#fff' : c; cx.stroke();
+  var k = Math.max(pressed ? 0.8 : 0, hit);
+  bar(L, ln, ln + 1, 0, laneW(L) * BAR_H); cx.fillStyle = hexA(c, 0.22 + 0.7 * k); cx.fill();
+  cx.lineWidth = 2; cx.strokeStyle = k > 0.5 ? '#fff' : c; cx.stroke();
 }
-// A note: a solid coloured rectangle in its lane, with a light edge on its far side.
+// A note: the same bar, solid and glossy, with a soft glow of light around it.
 function slab(L, ln, z, c){
-  quad(L, ln + 0.08, ln + 0.92, z - SLAB, z + SLAB); cx.fillStyle = c; cx.fill();
-  cx.lineWidth = 1.5; cx.strokeStyle = 'rgba(255,255,255,0.8)'; cx.stroke();
-  quad(L, ln + 0.12, ln + 0.88, z + SLAB * 0.2, z + SLAB * 0.75); cx.fillStyle = 'rgba(255,255,255,0.35)'; cx.fill();
+  var p = proj(L, z, ln + 0.5), hh = laneW(L) * BAR_H, h = hh * p.s;
+  cx.globalCompositeOperation = 'lighter';
+  bar(L, ln - 0.04, ln + 1.04, z, hh * 2); cx.fillStyle = hexA(c, 0.14); cx.fill();
+  cx.globalCompositeOperation = 'source-over';
+  bar(L, ln, ln + 1, z, hh);
+  var g = cx.createLinearGradient(0, p.y - h, 0, p.y + h);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, c); g.addColorStop(1, shade(c, 0.6)); cx.fillStyle = g; cx.fill();
+  cx.lineWidth = 1; cx.strokeStyle = 'rgba(255,255,255,0.6)'; cx.stroke();
 }
+function shade(hex, f){ var n = parseInt(hex.slice(1), 16); return 'rgb(' + Math.round((n >> 16) * f) + ',' + Math.round(((n >> 8) & 255) * f) + ',' + Math.round((n & 255) * f) + ')'; }
 function roundRect(x, y, w, h, r){ cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
 function hexA(hex, a){ var n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'; }
 function drawSparks(){
