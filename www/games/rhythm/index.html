@@ -41,6 +41,12 @@
   .row{ display:flex; align-items:center; gap:10px; }
   .row input[type=range]{ flex:1; accent-color:var(--acc); }
   .row .v{ width:64px; text-align:right; color:var(--dim); font-size:13px; }
+  .sets{ background:var(--panel); border:1.5px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .tog{ display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; }
+  .tog small{ display:block; color:var(--dim); font-size:12px; font-weight:500; margin-top:2px; }
+  .tog input{ display:none; } .tog i{ flex:none; width:46px; height:28px; border-radius:14px; background:#3a3560; position:relative; transition:background .2s; }
+  .tog i::after{ content:''; position:absolute; left:3px; top:3px; width:22px; height:22px; border-radius:50%; background:#fff; transition:transform .2s; }
+  .tog input:checked + i{ background:var(--acc); } .tog input:checked + i::after{ transform:translateX(18px); }
   .hint{ color:var(--dim); font-size:12px; margin-top:4px; }
   .best{ margin-top:16px; padding:12px; border-radius:12px; background:var(--panel); color:var(--dim); font-size:13px; }
   .go{ margin-top:auto; padding:16px; border:0; border-radius:16px; font-size:18px; font-weight:900; letter-spacing:.5px; color:#fff; background:linear-gradient(90deg,#ff4fd8,#8b5cff); box-shadow:0 8px 30px rgba(139,92,255,.35); cursor:pointer; }
@@ -57,14 +63,12 @@
   .hud .sc{ font-size:24px; font-weight:900; font-variant-numeric:tabular-nums; }
   .hud .ac{ font-size:12px; color:var(--dim); font-weight:700; }
   .hud .pb{ pointer-events:auto; width:40px; height:40px; border-radius:12px; border:0; background:rgba(255,255,255,.1); font-size:16px; cursor:pointer; }
-  .light .hud{ color:#111; text-shadow:none; } .light .hud .pb{ background:rgba(0,0,0,.08); }
   .prog{ position:absolute; left:0; right:0; top:0; height:3px; background:rgba(255,255,255,.08); pointer-events:none; }
   .prog i{ display:block; height:100%; width:0; background:linear-gradient(90deg,#ff4fd8,#22d3ee); }
   .overlay{ position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:rgba(8,6,20,.82); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); padding:24px; }
   .overlay.on{ display:flex; }
   .overlay button{ width:min(280px,80vw); }
   .count{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:96px; font-weight:900; pointer-events:none; color:#fff; text-shadow:0 0 30px rgba(139,92,255,.9); }
-  .light .count{ color:#111; text-shadow:none; }
   #res .grade{ font-size:120px; font-weight:900; line-height:1; text-align:center; margin:16px 0 0; background:linear-gradient(180deg,#fff,#b89cff); -webkit-background-clip:text; background-clip:text; color:transparent; }
   #res .fc{ text-align:center; font-weight:900; color:#22d3ee; letter-spacing:2px; min-height:20px; }
   .stats{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:18px 0; }
@@ -97,8 +101,10 @@
   </div>
   <div class="lbl">Difficulty</div>
   <div class="seg" id="segDiff"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="hard">Hard</button></div>
-  <div class="lbl">Look</div>
-  <div class="seg" id="segLook"><button data-v="highway">Highway<small>notes fly at you</small></button><button data-v="tiles">Tiles<small>tap the black tiles</small></button></div>
+  <div class="lbl">Settings</div>
+  <div class="sets">
+    <label class="tog"><span><b>Basic mode</b><small>A plain, bright highway with bigger notes</small></span><input type="checkbox" id="basic"><i></i></label>
+  </div>
   <div class="lbl">Note speed</div>
   <div class="row"><input type="range" id="spd" min="6" max="20" step="1"><span class="v" id="spdV"></span></div>
   <div class="lbl">Timing</div>
@@ -177,7 +183,7 @@ function role(t){
 function splitsOf(song, all){
   var id = String(song.dbId), out = [], cur = null;
   all.forEach(function(x){
-    if (!x || !x.stem || x === song || x.kind === 'video' || !x.url) return;
+    if (!x || !x.stem || x === song || !x.url) return;
     if (!(x.stemOf != null ? String(x.stemOf) === id : (x.stemSrc && x.stemSrc === song.title))) return;
     var r = role(x); if (!r) return;
     if (!cur || cur[r]) { cur = {}; out.push(cur); }
@@ -195,7 +201,7 @@ function plan(song, part){
     if (part === 'vocals' && s.inst) back = [s.inst];
     else ['vocals', 'drums', 'bass', 'other', 'guitar', 'piano'].forEach(function(r){ if (r !== part && s[r]) back.push(s[r]); });
     if (!back.length && part === 'drums') continue;
-    return { part: s[part], back: back };
+    return { part: s[part], back: back, drums: s.drums || null };
   }
   return null;
 }
@@ -204,7 +210,7 @@ function songList(){
   if (!API) return [];
   var all = API.tracks(), list = [];
   all.forEach(function(t){
-    if (!t || t.stem || t.kind === 'video') return;
+    if (!t || t.stem) return;
     var sp = splitsOf(t, all), has = {};
     sp.forEach(function(s){ PARTS.forEach(function(r){ if (s[r]) has[r] = 1; }); });
     if (PARTS.some(function(r){ return has[r]; })) list.push({ t: t, has: has });
@@ -237,7 +243,7 @@ function renderList(){
 $('q').addEventListener('input', renderList);
 
 // ---------------- set-up ----------------
-var S = lsJ('ppJamSet', { part:'drums', diff:'medium', look:'highway', spd:11, off:0 });
+var S = lsJ('ppJamSet', { part:'drums', diff:'medium', spd:11, off:0, basic:false });
 var cur = { song:null };
 function segInit(id, key){
   var seg = $(id);
@@ -247,12 +253,13 @@ function segInit(id, key){
   });
 }
 function segPaint(){
-  [['segPart','part'],['segDiff','diff'],['segLook','look']].forEach(function(p){
+  [['segPart','part'],['segDiff','diff']].forEach(function(p){
     $(p[0]).querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', b.dataset.v === S[p[1]]); });
   });
 }
-segInit('segPart', 'part'); segInit('segDiff', 'diff'); segInit('segLook', 'look');
-function rangePaint(){ $('spd').value = S.spd; $('spdV').textContent = (S.spd / 10).toFixed(1) + '×'; $('off').value = S.off; $('offV').textContent = (S.off > 0 ? '+' : '') + S.off + ' ms'; }
+segInit('segPart', 'part'); segInit('segDiff', 'diff');
+function rangePaint(){ $('basic').checked = !!S.basic; $('spd').value = S.spd; $('spdV').textContent = (S.spd / 10).toFixed(1) + '×'; $('off').value = S.off; $('offV').textContent = (S.off > 0 ? '+' : '') + S.off + ' ms'; }
+$('basic').addEventListener('change', function(){ S.basic = this.checked; lsSet('ppJamSet', S); });
 $('spd').addEventListener('input', function(){ S.spd = +this.value; lsSet('ppJamSet', S); rangePaint(); });
 $('off').addEventListener('input', function(){ S.off = +this.value; lsSet('ppJamSet', S); rangePaint(); });
 function bestKey(){ return String(cur.song.dbId) + '|' + S.part + '|' + S.diff; }
@@ -284,10 +291,12 @@ async function analysis(song, part, pl, status){
   var key = [CV, part, song.dbId, pl.part.dbId].join('|'), hit = await cacheGet(key);
   if (hit) return hit;
   var r = { part: part };
-  if (part === 'drums') { var d = await AI.drums(song.url || pl.part.url, status); r.hits = d.hits; r.dur = d.dur; }
+  // A music video is not read whole (it can be hundreds of MB): its stems are audio, so drums and the beat come from the Drums stem.
+  var mix = song.kind === 'video' ? null : song.url, beatSrc = mix || (pl.drums && pl.drums.url) || pl.part.url;
+  if (part === 'drums') { var d = await AI.drums(mix || pl.part.url, status); r.hits = d.hits; r.dur = d.dur; }
   else if (part === 'piano' || part === 'bass') { var q = await AI.notes(pl.part.url, part, status); r.notes = q.notes; r.dur = q.dur; }
   else { var v = await AI.vocals(pl.part.url, status); r.f0 = v.f0; r.e = v.e; r.nov = v.nov; r.hop = v.hop; r.dur = v.dur; }
-  try { var b = await AI.beats(song.url || pl.part.url, status); r.beats = b.beats; r.downs = b.downs; }
+  try { var b = await AI.beats(beatSrc, status); r.beats = b.beats; r.downs = b.downs; }
   catch(e){ r.beats = []; r.downs = []; console.warn('beats', e); }     // the beat lines are a nicety: play without them
   cachePut(key, r);
   return r;
@@ -476,7 +485,7 @@ $('goBtn').addEventListener('click', start);
 function begin(song, part, an, notes, aud){
   stopAudio();
   notes.forEach(function(n){ n.done = false; n.res = null; n.held = false; n.holdOk = false; n.dropped = false; n.hitAt = 0; });
-  G = { song: song, partName: part, an: an, notes: notes, aud: aud, look: S.look, diff: S.diff,
+  G = { song: song, partName: part, an: an, notes: notes, aud: aud, diff: S.diff, basic: !!S.basic,
         lookahead: 1.9 / (S.spd / 10), off: S.off / 1000, dur: an.dur || (aud.part.duration),
         score: 0, combo: 0, maxCombo: 0, cnt: { perfect:0, great:0, ok:0, miss:0 }, judged: 0, accSum: 0,
         next: 0, lanesDown: [0,0,0,0], flash: [0,0,0,0], pops: [], sparks: [], text: null, running: false, paused: false, ended: false,
@@ -484,7 +493,6 @@ function begin(song, part, an, notes, aud){
   loadArt(song);
   var c = getCtx();
   G.gPart = c.createGain(); G.gBack = c.createGain(); G.gPart.connect(c.destination); G.gBack.connect(c.destination);
-  document.getElementById('play').classList.toggle('light', S.look === 'tiles');
   show('play'); resize();
   startAudio(0);
   $('pauseOv').classList.remove('on');
@@ -577,7 +585,6 @@ addEventListener('resize', function(){ if (G) resize(); });
 // The highway: lanes on a floor that runs into the distance. z = 0 at the strike line, 1 at the far end.
 var PERS = 2.6;
 function geom(){
-  if (G && G.look === 'tiles') return { tiles: true, botW: W, hitY: H * 0.82 };
   var botW = Math.min(W - 56, H * 0.62), hitY = H * 0.84, farY = H * 0.12;
   return { botW: botW, hitY: hitY, farY: farY };
 }
@@ -591,8 +598,7 @@ function zAtY(L, y){
   return (1 / s - 1) / PERS;
 }
 function sparks(lane, k){
-  var L = geom(), p;
-  if (L.tiles) p = { x: (lane + 0.5) * W / 4, y: L.hitY }; else p = proj(L, 0, lane + 0.5);
+  var L = geom(), p = proj(L, 0, lane + 0.5);
   for (var i = 0; i < k; i++) { var a = -Math.PI * Math.random(), v = 2 + Math.random() * 5; G.sparks.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, life: 1, c: LANE_COL[G.partName][lane] }); }
 }
 function frame(){
@@ -638,8 +644,14 @@ function loadArt(song){
 }
 function draw(t){
   var L = geom();
-  if (L.tiles) return drawTiles(t, L);
   var now = performance.now(), col = LANE_COL[G.partName], tier = TIER[mult() - 1], pulse = beatPulse(t);
+  var B = G.basic, rail = B ? '#c77dff' : tier;
+  if (B) {
+    // Basic: a plain night-purple sky with a pink haze over the far end of the highway
+    var sk = cx.createLinearGradient(0, 0, 0, H); sk.addColorStop(0, '#1b0f3a'); sk.addColorStop(0.55, '#0b0a14'); sk.addColorStop(1, '#07060d'); cx.fillStyle = sk; cx.fillRect(0, 0, W, H);
+    var hz = cx.createRadialGradient(W / 2, L.farY + H * 0.12, 0, W / 2, L.farY + H * 0.12, W * 0.75);
+    hz.addColorStop(0, 'rgba(255,79,216,' + (0.3 + 0.08 * pulse) + ')'); hz.addColorStop(1, 'rgba(255,79,216,0)'); cx.fillStyle = hz; cx.fillRect(0, 0, W, H);
+  } else {
   // background: the blurred cover, dimmed, breathing with the downbeats
   cx.fillStyle = '#05040b'; cx.fillRect(0, 0, W, H);
   if (G.art) {
@@ -649,18 +661,22 @@ function draw(t){
   var vg = cx.createLinearGradient(0, 0, 0, H); vg.addColorStop(0, 'rgba(5,4,11,0.55)'); vg.addColorStop(0.5, 'rgba(5,4,11,0.35)'); vg.addColorStop(1, 'rgba(5,4,11,0.92)'); cx.fillStyle = vg; cx.fillRect(0, 0, W, H);
   var gr = W * (0.55 + 0.15 * pulse), glow = cx.createRadialGradient(W / 2, L.farY, 0, W / 2, L.farY, gr);
   glow.addColorStop(0, hexA(tier, 0.18 + 0.22 * pulse)); glow.addColorStop(1, hexA(tier, 0)); cx.fillStyle = glow; cx.fillRect(0, 0, W, H);
+  }
   // the glass floor, running on into the dark (no far edge)
   var NEAR = zAtY(L, H + 2);
   quad(L, 0, 4, NEAR, FAR);
   var a = proj(L, FAR, 0), d = proj(L, NEAR, 0), fl = cx.createLinearGradient(0, a.y, 0, d.y);
-  fl.addColorStop(0, 'rgba(14,10,34,0)'); fl.addColorStop(0.35, 'rgba(14,10,34,0.55)'); fl.addColorStop(1, 'rgba(14,10,34,0.96)'); cx.fillStyle = fl; cx.fill();
+  if (B) { fl.addColorStop(0, 'rgba(60,30,120,0)'); fl.addColorStop(0.4, 'rgba(60,30,120,0.3)'); fl.addColorStop(1, 'rgba(60,30,120,0.6)'); }
+  else { fl.addColorStop(0, 'rgba(14,10,34,0)'); fl.addColorStop(0.35, 'rgba(14,10,34,0.55)'); fl.addColorStop(1, 'rgba(14,10,34,0.96)'); }
+  cx.fillStyle = fl; cx.fill();
   // stripes across the floor on every beat, scrolling with the music; brighter on the first beat of a bar
   var bl = G.an.beats || [], dn = G.an.downs || [], di = 0;
   for (var bi = 0; bi < bl.length; bi++) {
     var bt = bl[bi], z = (bt - t) / G.lookahead; if (z < -0.02) continue; if (z > 1.05) break;
     while (di < dn.length && dn[di] < bt - 0.03) di++;
     var down = di < dn.length && Math.abs(dn[di] - bt) < 0.03;
-    quad(L, 0, 4, z - 0.004, z + 0.004); cx.fillStyle = hexA(down ? tier : '#c8b4ff', (down ? 0.32 : 0.1) * fade(z)); cx.fill();
+    quad(L, 0, 4, z - 0.004, z + 0.004);
+    cx.fillStyle = B ? hexA('#8b5cff', (down ? 0.45 : 0.25) * fade(z)) : hexA(down ? tier : '#c8b4ff', (down ? 0.32 : 0.1) * fade(z)); cx.fill();
   }
   // light beams up the lanes: while a lane is held, and a bright flash on a hit
   for (var ln = 0; ln < 4; ln++) {
@@ -672,18 +688,18 @@ function draw(t){
     cx.globalCompositeOperation = 'lighter'; cx.fill(); cx.globalCompositeOperation = 'source-over';
   }
   // lane dividers, faint
-  cx.lineWidth = 1;
+  cx.lineWidth = B ? 1.5 : 1;
   for (ln = 1; ln < 4; ln++) {
     var u = proj(L, FAR, ln), v = proj(L, NEAR, ln), lg = cx.createLinearGradient(0, u.y, 0, v.y);   // fanning on past the targets to the bottom of the screen
-    lg.addColorStop(0, 'rgba(200,190,255,0)'); lg.addColorStop(1, 'rgba(200,190,255,0.16)'); cx.strokeStyle = lg;
+    lg.addColorStop(0, 'rgba(200,190,255,0)'); lg.addColorStop(1, 'rgba(200,190,255,' + (B ? 0.4 : 0.16) + ')'); cx.strokeStyle = lg;
     cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(v.x, v.y); cx.stroke();
   }
   // glowing side rails in the multiplier's colour
   [0, 4].forEach(function(x){
     var u = proj(L, FAR, x), v = proj(L, NEAR, x);
-    [[9, 0.08], [4, 0.22], [1.6, 0.95]].forEach(function(w){
-      var rg = cx.createLinearGradient(0, u.y, 0, v.y); rg.addColorStop(0, hexA(tier, 0)); rg.addColorStop(0.45, hexA(tier, w[1] * 0.5)); rg.addColorStop(1, hexA(tier, w[1]));
-      cx.strokeStyle = rg; cx.lineWidth = w[0]; cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(v.x, v.y); cx.stroke();
+    (B ? [[16, 0.12], [7, 0.32], [2.5, 1]] : [[9, 0.08], [4, 0.22], [1.6, 0.95]]).forEach(function(w){
+      var rg = cx.createLinearGradient(0, u.y, 0, v.y); rg.addColorStop(0, hexA(rail, 0)); rg.addColorStop(0.45, hexA(rail, w[1] * (B ? 0.8 : 0.5))); rg.addColorStop(1, hexA(rail, w[1]));
+      cx.strokeStyle = rg; cx.lineWidth = w[0]; if (B) cx.globalCompositeOperation = 'lighter'; cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(v.x, v.y); cx.stroke(); cx.globalCompositeOperation = 'source-over';
     });
   });
   // targets: thin frames that fill the lanes from border to border
@@ -697,7 +713,7 @@ function draw(t){
     if (n.end && !n.holdOk) {                                           // hold trail: lit while held, grey once dropped
       var ze = Math.min(1, (n.end - t) / G.lookahead); if (ze <= 0) continue;
       var zs = n.held ? 0 : zh, grey = n.res === 'miss' || n.dropped;
-      var hp = proj(L, zs, n.lane), zb = zAtY(L, hp.y - laneW(L) * BAR_H * hp.s);     // from the back edge of the note (or target)
+      var hp = proj(L, zs, n.lane), zb = zAtY(L, hp.y - laneW(L) * barH() * hp.s);     // from the back edge of the note (or target)
       if (ze <= zb) { if (n.done) continue; } else {
       quad(L, n.lane, n.lane + 1, zb, ze);
       var q0 = proj(L, zb, 0), qe = proj(L, ze, 0), tg = cx.createLinearGradient(0, q0.y, 0, qe.y);
@@ -713,7 +729,7 @@ function draw(t){
     cx.globalCompositeOperation = 'lighter';
     bar(L, p.lane - g * 0.6, p.lane + 1 + g * 0.6, 0, laneW(L) * (0.1 + 0.5 * g)); cx.fillStyle = hexA(col[p.lane], 0.5 * (1 - k)); cx.fill();
     cx.globalCompositeOperation = 'source-over';
-    if (p.r === 'perfect') { bar(L, p.lane, p.lane + 1, 0, laneW(L) * BAR_H); cx.fillStyle = 'rgba(255,255,255,' + (0.85 * (1 - k)) + ')'; cx.fill(); }
+    if (p.r === 'perfect') { bar(L, p.lane, p.lane + 1, 0, laneW(L) * barH()); cx.fillStyle = 'rgba(255,255,255,' + (0.85 * (1 - k)) + ')'; cx.fill(); }
     return true;
   });
   drawSparks();
@@ -749,23 +765,24 @@ function bar(L, x0, x1, z, hh){
 function laneW(L){ return L.botW / 4; }
 // Notes and targets are the same bar: border to border across the lane, BAR_H thick (as a share of the lane's width).
 var BAR_H = 0.08;
+function barH(){ return G && G.basic ? 0.13 : BAR_H; }          // Basic mode: bigger notes (targets grow with them)
 // A lane target: a coloured frame, filled while pressed or just hit.
 function target(L, ln, c, pressed, hit){
   var k = Math.max(pressed ? 0.8 : 0, hit);
-  bar(L, ln, ln + 1, 0, laneW(L) * BAR_H); cx.fillStyle = hexA(c, 0.22 + 0.7 * k); cx.fill();
-  cx.lineWidth = 2; cx.strokeStyle = k > 0.5 ? '#fff' : c; cx.stroke();
+  bar(L, ln, ln + 1, 0, laneW(L) * barH()); cx.fillStyle = hexA(c, (G.basic ? 0.2 : 0.22) + 0.7 * k); cx.fill();
+  cx.lineWidth = G.basic ? 3 : 2; cx.strokeStyle = k > 0.5 ? '#fff' : c; cx.stroke();
 }
 // A note: the same bar, solid and glossy, with a soft glow of light around it.
 function slab(L, ln, z, c, hold){
-  var p = proj(L, z, ln + 0.5), hh = laneW(L) * BAR_H, h = hh * p.s;
+  var p = proj(L, z, ln + 0.5), hh = laneW(L) * barH(), h = hh * p.s;
   // a short trail of light off the back of the note, inside its lane
-  var yt = p.y - h, zt = zAtY(L, yt), ze = zAtY(L, yt - h * 5), tr = cx.createLinearGradient(0, yt, 0, yt - h * 5);
-  tr.addColorStop(0, hexA(c, 0.4)); tr.addColorStop(1, hexA(c, 0));
+  var TL = G.basic ? 6 : 5, yt = p.y - h, zt = zAtY(L, yt), ze = zAtY(L, yt - h * TL), tr = cx.createLinearGradient(0, yt, 0, yt - h * TL);
+  tr.addColorStop(0, hexA(c, G.basic ? 0.55 : 0.4)); tr.addColorStop(1, hexA(c, 0));
   if (!hold) { quad(L, ln, ln + 1, zt, ze); cx.fillStyle = tr; cx.globalCompositeOperation = 'lighter'; cx.fill(); cx.globalCompositeOperation = 'source-over'; }   // a hold has its own line there
   bar(L, ln, ln + 1, z, hh);
   var g = cx.createLinearGradient(0, p.y - h, 0, p.y + h);
-  g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, c); g.addColorStop(1, shade(c, 0.6)); cx.fillStyle = g; cx.fill();
-  cx.lineWidth = 1; cx.strokeStyle = 'rgba(255,255,255,0.6)'; cx.stroke();
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, c); g.addColorStop(1, G.basic ? c : shade(c, 0.6)); cx.fillStyle = g; cx.fill();
+  cx.lineWidth = G.basic ? 1.5 : 1; cx.strokeStyle = 'rgba(255,255,255,' + (G.basic ? 0.85 : 0.6) + ')'; cx.stroke();
 }
 function shade(hex, f){ var n = parseInt(hex.slice(1), 16); return 'rgb(' + Math.round((n >> 16) * f) + ',' + Math.round(((n >> 8) & 255) * f) + ',' + Math.round((n & 255) * f) + ')'; }
 function roundRect(x, y, w, h, r){ cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
@@ -779,40 +796,6 @@ function drawText(y, base){
   if (G.text) { var k = (now - G.text.at) / 450; if (k < 1) { cx.globalAlpha = 1 - k * k; cx.fillStyle = G.text.c; cx.font = '900 ' + Math.round(26 + 6 * (1 - k)) + 'px system-ui'; cx.textAlign = 'center'; cx.fillText(G.text.s, W / 2, y); cx.globalAlpha = 1; } }
   if (G.combo >= 5) { cx.fillStyle = base; cx.globalAlpha = 0.85; cx.font = '900 34px system-ui'; cx.textAlign = 'center'; cx.fillText(G.combo, W / 2, y + 40); cx.font = '700 11px system-ui'; cx.fillText('COMBO', W / 2, y + 56); cx.globalAlpha = 1; }
 }
-// Tiles: four columns, black tiles slide down; tap a tile as its bottom edge reaches the line.
-function drawTiles(t, L){
-  var now = performance.now(), cw = W / 4, col = LANE_COL[G.partName], speed = (L.hitY) / G.lookahead, th = Math.max(70, H * 0.13);
-  cx.fillStyle = '#f6f5fb'; cx.fillRect(0, 0, W, H);
-  for (var ln = 0; ln < 4; ln++) {
-    var fa = Math.max(0, 1 - (now - G.flash[ln]) / 200);
-    if (G.lanesDown[ln] || fa) { cx.fillStyle = hexA(col[ln], G.lanesDown[ln] ? 0.16 : 0.12 * fa); cx.fillRect(ln * cw, 0, cw, H); }
-  }
-  cx.strokeStyle = 'rgba(0,0,0,0.08)'; cx.lineWidth = 1;
-  for (ln = 1; ln < 4; ln++) { cx.beginPath(); cx.moveTo(ln * cw, 0); cx.lineTo(ln * cw, H); cx.stroke(); }
-  var dn = G.an.downs || [];
-  for (var i = 0; i < dn.length; i++) { var y = L.hitY - (dn[i] - t) * speed; if (y < -10) break; if (y > H) continue; cx.fillStyle = 'rgba(0,0,0,0.06)'; cx.fillRect(0, y, W, 2); }
-  for (i = G.next; i < G.notes.length; i++) {
-    var n = G.notes[i]; if (n.t - t > G.lookahead * 1.1) break;
-    var yb = L.hitY - (n.t - t) * speed, len = n.end ? Math.max(th, (n.end - n.t) * speed) : th;
-    if (n.held) { yb = L.hitY; len = Math.max(0, (n.end - t) * speed); }
-    var x = n.lane * cw;
-    if (n.done && !n.held) {
-      if (n.res === 'miss') { cx.fillStyle = 'rgba(255,70,100,0.55)'; roundRectF(x + 3, yb - len, cw - 6, len, 8); }
-      else if (!n.end || n.holdOk) { var k = Math.min(1, (now - (n.hitAt || (n.hitAt = now))) / 250); cx.fillStyle = 'rgba(0,0,0,' + (0.18 * (1 - k)) + ')'; roundRectF(x + 3, yb - len, cw - 6, len, 8); }
-      else { cx.fillStyle = 'rgba(0,0,0,0.12)'; roundRectF(x + 3, yb - len, cw - 6, len, 8); }
-      continue;
-    }
-    cx.fillStyle = n.held ? col[n.lane] : '#15131f'; roundRectF(x + 3, yb - len, cw - 6, len, 8);
-    if (n.end && !n.held) { cx.fillStyle = hexA(col[n.lane], 0.9); roundRectF(x + cw * 0.3, yb - 12, cw * 0.4, 6, 3); }
-  }
-  // the line
-  cx.fillStyle = 'rgba(0,0,0,0.12)'; cx.fillRect(0, L.hitY, W, H - L.hitY);
-  cx.fillStyle = '#8b5cff'; cx.fillRect(0, L.hitY - 2, W, 4);
-  G.pops = G.pops.filter(function(p){ var k = (now - p.at) / 260; if (k >= 1) return false; cx.fillStyle = hexA(col[p.lane], 0.5 * (1 - k)); cx.fillRect(p.lane * cw, L.hitY - 8 - 30 * k, cw, 16); return true; });
-  drawSparks();
-  drawText(H * 0.35, '#15131f');
-}
-function roundRectF(x, y, w, h, r){ r = Math.min(r, h / 2, w / 2); roundRect(x, y, w, h, r); cx.fill(); }
 
 // ---------------- pause, end ----------------
 function pause(){ if (!G || !G.running || G.ended || G.paused) return; G.paused = true; getCtx().suspend(); $('pauseOv').classList.add('on'); }
