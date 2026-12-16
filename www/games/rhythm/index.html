@@ -114,6 +114,7 @@
   <div class="seg" id="segDiff"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="hard">Hard</button></div>
   <div class="row rr"><span class="rl">Notes</span><input type="range" id="dens" min="1" max="5" step="1"><span class="v" id="densV"></span></div>
   <div class="row rr"><span class="rl">Long holds</span><input type="range" id="holds" min="1" max="5" step="1"><span class="v" id="holdV"></span></div>
+  <div class="row rr"><span class="rl">Side by side</span><input type="range" id="chords" min="1" max="5" step="1"><span class="v" id="chordV"></span></div>
   <details class="sets" id="setsBox">
     <summary><b>Settings</b><span id="setsSum"></span></summary>
     <div class="lbl" style="margin-top:0">Special notes</div>
@@ -285,7 +286,7 @@ $('q').addEventListener('input', renderList);
 
 // ---------------- set-up ----------------
 var S = lsJ('ppJamSet', { part:'drums', diff:'medium', spd:11, off:0, plain:false, dens:3, holds:3 });
-if (!S.dens) S.dens = 3; if (!S.holds) S.holds = 3;
+if (!S.dens) S.dens = 3; if (!S.holds) S.holds = 3; if (!S.chords) S.chords = 2;
 var cur = { song:null };
 function segInit(id, key){
   var seg = $(id);
@@ -311,7 +312,7 @@ function segPaint(){
   });
 }
 segInit('segPart', 'part'); segInit('segDiff', 'diff');
-function rangePaint(){ var NM = ['Fewest', 'Fewer', 'Normal', 'More', 'Most']; $('dens').value = S.dens; $('densV').textContent = NM[S.dens - 1]; $('holds').value = S.holds; $('holdV').textContent = NM[S.holds - 1]; $('basic').checked = !!S.plain; $('segSpec').querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', specOn(b.dataset.v)); }); $('spd').value = S.spd; $('spdV').textContent = (S.spd / 10).toFixed(1) + '×'; $('off').value = S.off; $('offV').textContent = (S.off > 0 ? '+' : '') + S.off + ' ms'; $('setsSum').textContent = (S.plain ? 'Basic · ' : '') + (['dbl', 'boost', 'ghost', 'switch', 'kill'].filter(specOn).length + ' specials · ') + (S.spd / 10).toFixed(1) + '× · ' + (S.off > 0 ? '+' : '') + S.off + ' ms'; }
+function rangePaint(){ var NM = ['Fewest', 'Fewer', 'Normal', 'More', 'Most']; $('dens').value = S.dens; $('densV').textContent = NM[S.dens - 1]; $('holds').value = S.holds; $('holdV').textContent = NM[S.holds - 1]; $('chords').value = S.chords; $('chordV').textContent = ['None', 'Few', 'Some', 'Many', 'All'][S.chords - 1]; $('basic').checked = !!S.plain; $('segSpec').querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', specOn(b.dataset.v)); }); $('spd').value = S.spd; $('spdV').textContent = (S.spd / 10).toFixed(1) + '×'; $('off').value = S.off; $('offV').textContent = (S.off > 0 ? '+' : '') + S.off + ' ms'; $('setsSum').textContent = (S.plain ? 'Basic · ' : '') + (['dbl', 'boost', 'ghost', 'switch', 'kill'].filter(specOn).length + ' specials · ') + (S.spd / 10).toFixed(1) + '× · ' + (S.off > 0 ? '+' : '') + S.off + ' ms'; }
 function specOn(k){ return !(S.spOff || {})[k]; }
 $('segSpec').addEventListener('click', function(e){
   var b = e.target.closest('button'); if (!b) return;
@@ -320,6 +321,7 @@ $('segSpec').addEventListener('click', function(e){
 $('basic').addEventListener('change', function(){ S.plain = this.checked; lsSet('ppJamSet', S); rangePaint(); });
 $('dens').addEventListener('input', function(){ S.dens = +this.value; lsSet('ppJamSet', S); rangePaint(); });
 $('holds').addEventListener('input', function(){ S.holds = +this.value; lsSet('ppJamSet', S); rangePaint(); });
+$('chords').addEventListener('input', function(){ S.chords = +this.value; lsSet('ppJamSet', S); rangePaint(); });
 $('spd').addEventListener('input', function(){ S.spd = +this.value; lsSet('ppJamSet', S); rangePaint(); });
 $('off').addEventListener('input', function(){ S.off = +this.value; lsSet('ppJamSet', S); rangePaint(); });
 function bestKey(){ return String(cur.song.dbId) + '|' + (S.part === 'mix' || S.part === 'all' ? 'mix:' + mixParts().slice().sort().join('+') : S.part) + '|' + S.diff; }
@@ -814,6 +816,60 @@ function addSpecials(notes, seedText){
   notes.sort(function(a, b){ return a.t - b.t; });
   notes.spDone = specKey();
 }
+// One thumb per side: the left thumb plays the two left lanes, the right thumb the two right lanes. A side takes one
+// thing at a time: while a hold is on it, or a note is being tapped on it, nothing else comes on that side. A note
+// that would need a busy thumb moves to the other side if that thumb is free; else a hold that is nearly over ends a
+// little early to free its thumb; only if neither works does the note give way. Notes side by side (at the same
+// moment, one per side) stay only as often as the Side by side slider says. Run last, on every chart and mix.
+function chash(t){ var x = Math.sin(Math.round(t * 1000) * 12.9898) * 43758.5453; return x - Math.floor(x); }
+function sideOf(l){ return l < 2 ? 0 : 1; }
+function holdSides(h, t){                               // the sides a hold's thumb is on around time t (a slide can cross)
+  var a = slideX(h, t - 0.2), b = slideX(h, Math.min(t + 0.4, h.end)), lo = Math.min(a, b), hi = Math.max(a, b), out = [];
+  if (lo < 1.75) out.push(0); if (hi > 1.25) out.push(1); return out;
+}
+function endHold(h, t){
+  h.end = t - 0.12; if (h.end - h.t < 0.3) { h.end = 0; delete h.path; }
+  else if (h.path) { h.path = h.path.filter(function(q){ return q.t < h.end - 0.05; }); if (h.path.length < 2) delete h.path; }
+  if (h.len) h.len = (h.end || h.t) - h.t;
+}
+function thumbs(notes){
+  var keep = [0, 0.2, 0.45, 0.75, 1][(S.chords || 2) - 1];
+  notes.sort(function(a, b){ return a.t - b.t || (a.pi || 0) - (b.pi || 0); });
+  var out = [], holds = [], laneT = [-9, -9, -9, -9], st = { in: notes.length, moved: 0, cut: 0, gone: 0, chord: 0 };
+  for (var i = 0; i < notes.length;) {
+    var t = notes[i].t, grp = [];
+    while (i < notes.length && notes[i].t - t < 0.03) grp.push(notes[i++]);
+    holds = holds.filter(function(h){ return h.end && h.end > t - 0.03; });
+    grp.sort(function(a, b){ return (b.end ? 1 : 0) - (a.end ? 1 : 0) || (a.pi || 0) - (b.pi || 0); });   // holds first
+    if (grp.length > 1 && chash(t) >= keep) { st.chord += grp.length - 1; grp = [grp[0]]; }
+    var busy = [null, null];                             // what has each thumb at this moment: a hold, or a note here
+    holds.forEach(function(h){ holdSides(h, t).forEach(function(sd){ busy[sd] = busy[sd] || h; }); });
+    grp.forEach(function(n){
+      var sd = sideOf(n.lane), o = 1 - sd;
+      if (busy[sd] && !n.path && !busy[o]) {             // the other thumb is free: play it there
+        var ln = sd ? 1 : 2; if (laneT[ln] > t - 0.1) ln = sd ? 0 : 3;
+        if (laneT[ln] <= t - 0.1) { n.lane = ln; sd = o; st.moved++; }
+      }
+      var b = busy[sd];
+      if (b && b !== true && b.end - t <= 0.6 && t - b.t >= 0.42) { endHold(b, t); holds.splice(holds.indexOf(b), 1); b = busy[sd] = null; st.cut++; }
+      if (b) { st.gone++; return; }                      // no free thumb: this note gives way
+      if (n.end) holdSides(n, n.t).forEach(function(x){ busy[x] = busy[x] || true; }); else busy[sd] = true;
+      out.push(n); laneT[n.lane] = n.end || n.t; if (n.end) holds.push(n);
+    });
+  }
+  notes.length = 0; out.forEach(function(n){ notes.push(n); }); notes.thumbStats = st;
+  return notes;
+}
+// For testing: moments where one side asks for two things at once.
+function thumbsNeeded(notes){
+  var bad = 0, ns = notes.filter(function(n){ return n.sp !== 'kill'; });
+  ns.forEach(function(n){
+    var sd = sideOf(n.lane);
+    if (ns.some(function(m){ return m !== n && ((Math.abs(m.t - n.t) < 0.03 && sideOf(m.lane) === sd && m.t <= n.t) || (m.end && m.t < n.t - 0.03 && m.end > n.t - 0.03 && holdSides(m, n.t).indexOf(sd) >= 0)); })) bad++;
+  });
+  return bad;
+}
+window.__jamTest = { G: function(){ return G; }, thumbsNeeded: function(n){ return thumbsNeeded(n); } };
 function specKey(){ return ['dbl', 'boost', 'ghost', 'switch', 'kill'].filter(specOn).join(',') || 'none'; }
 function laneNow(n, z){                                  // where a switch note is drawn at depth z: it glides in from z 0.75 to 0.35
   if (n.sp !== 'switch') return n.lane;
@@ -824,6 +880,7 @@ function debuffOn(){ return G.debuffUntil && performance.now() < G.debuffUntil; 
 function bonus(n){ return (n && n.sp === 'dbl' ? 2 : 1) * (boostOn() ? 2 : 1) * (debuffOn() ? 0.5 : 1); }
 function begin(song, part, an, notes, aud, mixKey){
   if (notes.spDone && notes.spDone !== specKey()) { for (var i = notes.length - 1; i >= 0; i--) { if (notes[i].sp === 'kill') notes.splice(i, 1); else { delete notes[i].sp; delete notes[i].from; } } notes.spDone = false; }   // the choice changed
+  if (notes.thumbs !== S.chords) { thumbs(notes); notes.thumbs = S.chords; }
   if (!notes.spDone) addSpecials(notes, String(song.dbId) + '|' + part + '|' + (mixKey || '') + '|' + S.diff);
   stopAudio();
   notes.forEach(function(n){ n.done = false; n.res = null; n.held = false; n.holdOk = false; n.dropped = false; n.hitAt = 0; n.tick = 0; n.hp = 0; n.off = 0; });
