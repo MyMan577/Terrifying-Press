@@ -680,11 +680,12 @@ function quad(L, x0, x1, z0, z1){
   var a = proj(L, z1, x0), b = proj(L, z1, x1), c = proj(L, z0, x1), d = proj(L, z0, x0);
   cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.lineTo(c.x, c.y); cx.lineTo(d.x, d.y); cx.closePath();
 }
-// A flat bar across lanes x0..x1 at depth z, hh pixels thick either side at the strike line (thinner further away).
-// Kept flat on screen (not stretched along the floor), so a note is the same shape near and far.
+// A bar across lanes x0..x1 at depth z, hh pixels thick either side at the strike line (thinner further away).
+// Its sides follow the lane lines as they fan out; its thickness stays the same on screen, so it never stretches.
 function bar(L, x0, x1, z, hh){
-  var a = proj(L, z, x0), b = proj(L, z, x1), h = hh * a.s;
-  cx.beginPath(); cx.rect(a.x, a.y - h, b.x - a.x, 2 * h);
+  var m = proj(L, z, x0), h = hh * m.s, zt = zAtY(L, m.y - h), zb = zAtY(L, m.y + h);
+  var a = proj(L, zt, x0), b = proj(L, zt, x1), c = proj(L, zb, x1), d = proj(L, zb, x0);
+  cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.lineTo(c.x, c.y); cx.lineTo(d.x, d.y); cx.closePath();
   return h;
 }
 function laneW(L){ return L.botW / 4; }
