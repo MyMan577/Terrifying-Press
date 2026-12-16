@@ -132,9 +132,19 @@ final class Accel {
         void names() throws Exception { inName = s.getInputNames().iterator().next(); outName = s.getOutputNames().iterator().next(); }
         String guard, guardVal;   // openDemucs crash guard: pref key to settle after the first good accelerated run
         boolean ranOnce;          // the first NPU run is timed and has a limit (a stuck NPU run would otherwise hang the split)
+        boolean told, failTold;   // the page was told where the first piece ran / that a run failed
+        String why;               // why this model opened on the CPU when the NPU was wanted (null: no NPU failure while opening it)
     }
 
-    private static Sess reg(Sess x) { REG.put(x.s, x); return x; }
+    private static volatile String seenNote = null;
+    /** Registers a session. A CPU one keeps the NPU note made while it was opened (not an older model's), for the page's toast. */
+    private static Sess reg(Sess x) {
+        String n = lastNpuNote;
+        if (!x.nn && n != null && n != seenNote) x.why = n;
+        seenNote = n;
+        REG.put(x.s, x);
+        return x;
+    }
 
     /** Look up the Sess for a session opened through open(); unknown sessions are wrapped as CPU. */
     static Sess wrap(OrtSession s) {
@@ -503,8 +513,11 @@ final class Accel {
         String tk = tuneKey(key, f);
         String v = verdict(tk);
         if ("CPU".equals(v)) {
-            if (lastNpuNote == null) lastNpuNote = "an earlier NPU attempt failed or lost the speed test, so the CPU is remembered for this model (switch on \u201cRetry the NPU every time\u201d to try again)";
-            return reg(new Sess(build(env, f, false), f, key, false));
+            final String rem = "an earlier NPU attempt failed or lost the speed test, so the CPU is remembered for this model (switch on \u201cRetry the NPU every time\u201d to try again)";
+            if (lastNpuNote == null) lastNpuNote = rem;
+            Sess cs = reg(new Sess(build(env, f, false), f, key, false));
+            if (cs.why == null) cs.why = rem;
+            return cs;
         }
         if ("NNAPI".equals(v)) {
             try { return reg(new Sess(build(env, f, true), f, key, true)); }
@@ -705,7 +718,34 @@ final class Accel {
         return got[0];
     }
 
+    /** Where a model really ran, told to the page as soon as its first piece is done (and again the moment it falls back or fails). */
+    interface RunListener { void ran(String model, String accel, double firstSec, String why, boolean failed); }
+    static volatile RunListener runListener = null;
+    private static void told(Sess x, String accel, double sec, String why, boolean failed) {
+        RunListener l = runListener;
+        if (l == null) return;
+        String m = x.key != null ? x.key : x.f != null ? x.f.getName() : "model";
+        try { l.ran(m, accel, sec, why, failed); } catch (Throwable ignored) { }
+    }
+
     static OrtSession.Result run(OrtEnvironment env, Sess x, FloatBuffer in, long[] dims) throws Exception {
+        final boolean wasNn = x.nn, first = !x.told;
+        final long t0 = System.currentTimeMillis();
+        final OrtSession.Result r;
+        try { r = run0(env, x, in, dims); }
+        catch (Exception e) {
+            if (!x.failTold) { x.failTold = true; x.told = true; told(x, x.accel(), -1, e.getMessage() != null ? e.getMessage() : e.toString(), true); }
+            throw e;
+        }
+        if (first || wasNn != x.nn) {
+            x.told = true;
+            // on the CPU: say why it is not on the NPU (a failed load, a remembered verdict, or the fallback that just happened)
+            told(x, x.accel(), (System.currentTimeMillis() - t0) / 1000.0, x.nn ? null : wasNn ? lastNpuNote : x.why, false);
+        }
+        return r;
+    }
+
+    private static OrtSession.Result run0(OrtEnvironment env, Sess x, FloatBuffer in, long[] dims) throws Exception {
         if (x.nn && x.f != null && !x.ranOnce) synchronized (x) { if (!x.ranOnce) {   // other threads wait for the first run's verdict
             x.ranOnce = true;
             OrtSession.Result r0 = null; boolean failed = false;
@@ -735,6 +775,7 @@ final class Accel {
                     return r0;
                 }
                 try { r0.close(); } catch (Exception ignored) { }
+                lastNpuNote = "the NPU gave invalid numbers (NaN) on the first piece";
             }
             OrtSession old = x.s;                     // failed or NaN: CPU from here, as below
             x.s = build(env, x.f, false);
@@ -756,8 +797,10 @@ final class Accel {
                 return r;
             }
             try { r.close(); } catch (Exception ignored) { }
+            lastNpuNote = "the NPU gave invalid numbers (NaN) partway through";
         } catch (Exception e) {
             if (!x.nn || x.f == null) throw e;
+            npuFailed(e);
         }
         OrtSession old = x.s;
         x.s = build(env, x.f, false);
