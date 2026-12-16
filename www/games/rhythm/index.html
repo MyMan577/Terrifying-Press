@@ -114,7 +114,7 @@
   <div class="row"><small class="ends">Fewer</small><input type="range" id="holds" min="1" max="5" step="1"><small class="ends">More</small></div>
   <details class="sets" id="setsBox">
     <summary><b>Settings</b><span id="setsSum"></span></summary>
-    <label class="tog"><span><b>Basic mode</b><small>A plain, bright highway with bigger notes</small></span><input type="checkbox" id="basic"><i></i></label>
+    <label class="tog"><span><b>Basic mode</b><small>The older, darker highway with smaller notes</small></span><input type="checkbox" id="basic"><i></i></label>
     <div class="lbl">Note speed</div>
     <div class="row"><input type="range" id="spd" min="6" max="20" step="1"><span class="v" id="spdV"></span></div>
     <div class="lbl">Timing</div>
@@ -262,7 +262,7 @@ function renderList(){
 $('q').addEventListener('input', renderList);
 
 // ---------------- set-up ----------------
-var S = lsJ('ppJamSet', { part:'drums', diff:'medium', spd:11, off:0, basic:false, dens:3, holds:3 });
+var S = lsJ('ppJamSet', { part:'drums', diff:'medium', spd:11, off:0, plain:false, dens:3, holds:3 });
 if (!S.dens) S.dens = 3; if (!S.holds) S.holds = 3;
 var cur = { song:null };
 function segInit(id, key){
@@ -279,8 +279,8 @@ function segPaint(){
   });
 }
 segInit('segPart', 'part'); segInit('segDiff', 'diff');
-function rangePaint(){ var NM = ['Fewest', 'Fewer', 'Normal', 'More', 'Most']; $('dens').value = S.dens; $('densV').textContent = NM[S.dens - 1]; $('holds').value = S.holds; $('holdV').textContent = NM[S.holds - 1]; $('basic').checked = !!S.basic; $('spd').value = S.spd; $('spdV').textContent = (S.spd / 10).toFixed(1) + '×'; $('off').value = S.off; $('offV').textContent = (S.off > 0 ? '+' : '') + S.off + ' ms'; $('setsSum').textContent = (S.basic ? 'Basic · ' : '') + (S.spd / 10).toFixed(1) + '× · ' + (S.off > 0 ? '+' : '') + S.off + ' ms'; }
-$('basic').addEventListener('change', function(){ S.basic = this.checked; lsSet('ppJamSet', S); rangePaint(); });
+function rangePaint(){ var NM = ['Fewest', 'Fewer', 'Normal', 'More', 'Most']; $('dens').value = S.dens; $('densV').textContent = NM[S.dens - 1]; $('holds').value = S.holds; $('holdV').textContent = NM[S.holds - 1]; $('basic').checked = !!S.plain; $('spd').value = S.spd; $('spdV').textContent = (S.spd / 10).toFixed(1) + '×'; $('off').value = S.off; $('offV').textContent = (S.off > 0 ? '+' : '') + S.off + ' ms'; $('setsSum').textContent = (S.plain ? 'Basic · ' : '') + (S.spd / 10).toFixed(1) + '× · ' + (S.off > 0 ? '+' : '') + S.off + ' ms'; }
+$('basic').addEventListener('change', function(){ S.plain = this.checked; lsSet('ppJamSet', S); rangePaint(); });
 $('dens').addEventListener('input', function(){ S.dens = +this.value; lsSet('ppJamSet', S); rangePaint(); });
 $('holds').addEventListener('input', function(){ S.holds = +this.value; lsSet('ppJamSet', S); rangePaint(); });
 $('spd').addEventListener('input', function(){ S.spd = +this.value; lsSet('ppJamSet', S); rangePaint(); });
@@ -595,7 +595,8 @@ $('goBtn').addEventListener('click', start);
 function begin(song, part, an, notes, aud){
   stopAudio();
   notes.forEach(function(n){ n.done = false; n.res = null; n.held = false; n.holdOk = false; n.dropped = false; n.hitAt = 0; });
-  G = { song: song, partName: part, an: an, notes: notes, aud: aud, diff: S.diff, basic: !!S.basic,
+  G = { song: song, partName: part, an: an, notes: notes, aud: aud, diff: S.diff, basic: !S.plain,   // basic here is the bright neon look, now the default; Basic mode in Settings is the older one
+     
         lookahead: 1.9 / (S.spd / 10), off: S.off / 1000, dur: an.dur || (aud.part.duration),
         score: 0, combo: 0, maxCombo: 0, cnt: { perfect:0, great:0, ok:0, miss:0 }, judged: 0, accSum: 0,
         next: 0, lanesDown: [0,0,0,0], flash: [0,0,0,0], pops: [], sparks: [], text: null, running: false, paused: false, ended: false,
@@ -875,7 +876,7 @@ function bar(L, x0, x1, z, hh){
 function laneW(L){ return L.botW / 4; }
 // Notes and targets are the same bar: border to border across the lane, BAR_H thick (as a share of the lane's width).
 var BAR_H = 0.08;
-function barH(){ return G && G.basic ? 0.13 : BAR_H; }          // Basic mode: bigger notes (targets grow with them)
+function barH(){ return G && G.basic ? 0.13 : BAR_H; }          // the neon look: bigger notes (targets grow with them)
 // A lane target: a coloured frame, filled while pressed or just hit.
 function target(L, ln, c, pressed, hit){
   var k = Math.max(pressed ? 0.8 : 0, hit);
