@@ -309,6 +309,21 @@ AI on your phone: the models
     Licence: MIT
     https://github.com/CPJKU/beat_this
 
+* ADTOF Frame_RNN (drum transcription)
+    By: Mickaël Zehren, Marco Alunno and Paolo Bientinesi. ONNX conversion by the Silly MIDI Tools project (thebluescreen).
+    Why: Stem Jam's drum game: finds every kick, snare, hi-hat, tom and cymbal hit in a song, to make the notes you play.
+    "High-Quality and Reproducible Automatic Drum Transcription from Crowdsourced Data", Signals 2023.
+    Licence: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
+    https://github.com/MZehren/ADTOF
+    https://huggingface.co/thebluescreen/adtof-drums-onnx
+
+* SwiftF0 (pitch detection)
+    By: Lars Nieradzik
+    Why: Stem Jam's vocal game: follows the singer's pitch in the Vocals stem, to place the notes you play.
+    Changed for the app: its pitch range is fixed to the model's full range, and its two outputs are joined into one.
+    Licence: MIT
+    https://github.com/lars76/swift-f0
+
 * all-MiniLM-L6-v2
     By: The sentence-transformers project (Nils Reimers and others), on MiniLM by Microsoft
     Why: Understands song descriptions and requests: similar songs, smart playlists, the assistant.
