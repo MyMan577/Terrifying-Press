@@ -26,6 +26,7 @@
   .tag{ font-size:11px; font-weight:700; padding:2px 7px; border-radius:20px; background:#2a2650; color:#cfc8ff; }
   .tag.d{ background:rgba(255,138,61,.18); color:#ffb37a; } .tag.v{ background:rgba(255,79,216,.16); color:#ff9be9; }
   .tag.i{ background:rgba(255,177,61,.15); color:#ffc97a; }
+  .tag.g{ background:rgba(255,92,92,.15); color:#ff9a9a; } .tag.o{ background:rgba(200,200,220,.13); color:#d8d8ea; }
   .tag.p{ background:rgba(61,214,255,.15); color:#8fe6ff; } .tag.b{ background:rgba(120,255,140,.13); color:#9dffad; }
   .empty{ color:var(--dim); text-align:center; padding:40px 20px; line-height:1.5; }
   .back{ align-self:flex-start; border:0; background:none; color:var(--dim); padding:4px 0; font-size:14px; cursor:pointer; }
@@ -37,7 +38,8 @@
   .seg button{ flex:1; padding:10px 6px; border-radius:12px; border:1.5px solid var(--line); background:var(--panel); font-weight:700; cursor:pointer; }
   .seg button.on{ border-color:var(--acc); background:rgba(139,92,255,.18); }
   .seg button:disabled{ opacity:.35; }
-  #segPart{ flex-wrap:wrap; } #segPart button{ flex:1 1 40%; }
+  #segPart, #segMix{ flex-wrap:wrap; } #segPart button, #segMix button{ flex:1 1 28%; padding:9px 4px; border-radius:20px; font-size:14px; }
+  #segPart button[data-v=inst]{ flex-basis:58%; }
   .seg small{ display:block; font-weight:500; color:var(--dim); font-size:11px; margin-top:2px; }
   .row{ display:flex; align-items:center; gap:10px; }
   .row input[type=range]{ flex:1; accent-color:var(--acc); }
@@ -102,15 +104,12 @@
   <div class="head"><div class="art" id="sArt"></div><div class="meta"><div class="t" id="sT"></div><div class="a" id="sA"></div></div></div>
   <div class="lbl">Part</div>
   <div class="seg" id="segPart">
-    <button data-v="drums">Drums<small>kick · snare · hats · toms</small></button>
-    <button data-v="vocals">Vocals<small>follow the singer</small></button>
-    <button data-v="piano">Piano<small>keys, low to high</small></button>
-    <button data-v="bass">Bass<small>the bass line</small></button>
-    <button data-v="inst">Instrumental<small>the music, no singing</small></button>
-    <button data-v="mix">Mix<small>play several parts</small></button>
+    <button data-v="drums">Drums</button><button data-v="vocals">Vocals</button><button data-v="piano">Piano</button>
+    <button data-v="bass">Bass</button><button data-v="guitar">Guitar</button><button data-v="other">Other</button>
+    <button data-v="inst">Instrumental</button><button data-v="mix">Mix</button>
   </div>
   <div id="mixBox" style="display:none"><div class="lbl">Parts in the mix</div><div class="seg" id="segMix">
-    <button data-v="drums">Drums</button><button data-v="vocals">Vocals</button><button data-v="piano">Piano</button><button data-v="bass">Bass</button>
+    <button data-v="drums">Drums</button><button data-v="vocals">Vocals</button><button data-v="piano">Piano</button><button data-v="bass">Bass</button><button data-v="guitar">Guitar</button><button data-v="other">Other</button>
   </div></div>
   <div class="lbl">Difficulty</div>
   <div class="seg" id="segDiff"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="hard">Hard</button></div>
@@ -231,8 +230,8 @@ function plan(song, part){
   }
   return null;
 }
-var PARTS = ['drums', 'vocals', 'piano', 'bass', 'inst'], PART_NAME = { drums:'Drums', vocals:'Vocals', piano:'Piano', bass:'Bass', inst:'Instrumental', mix:'Mix' }, PART_TAG = { drums:'d', vocals:'v', piano:'p', bass:'b', inst:'i' };
-var MIXABLE = ['drums', 'vocals', 'piano', 'bass'];   // the Instrumental holds all of these, so it is not mixed with them
+var PARTS = ['drums', 'vocals', 'piano', 'bass', 'guitar', 'other', 'inst'], PART_NAME = { drums:'Drums', vocals:'Vocals', piano:'Piano', bass:'Bass', guitar:'Guitar', other:'Other', inst:'Instrumental', mix:'Mix' }, PART_TAG = { drums:'d', vocals:'v', piano:'p', bass:'b', guitar:'g', other:'o', inst:'i' };
+var MIXABLE = ['drums', 'vocals', 'piano', 'bass', 'guitar', 'other'];   // the Instrumental holds all of these, so it is not mixed with them
 function songList(){
   if (!API) return [];
   var all = API.tracks(), list = [];
@@ -338,7 +337,7 @@ async function analysis(song, part, pl, status){
   // A music video is not read whole (it can be hundreds of MB): its stems are audio, so drums and the beat come from the Drums stem.
   var mix = song.kind === 'video' ? null : song.url, beatSrc = mix || (pl.drums && pl.drums.url) || pl.part.url;
   if (part === 'drums') { var d = await AI.drums(mix || pl.part.url, status); r.hits = d.hits; r.dur = d.dur; }
-  else if (part === 'piano' || part === 'bass' || part === 'inst') { var q = await AI.notes(pl.part.url, part === 'bass' ? 'bass' : 'piano', status); r.notes = q.notes; r.dur = q.dur; }
+  else if (part === 'piano' || part === 'bass' || part === 'guitar' || part === 'other' || part === 'inst') { var q = await AI.notes(pl.part.url, part === 'bass' ? 'bass' : 'piano', status); r.notes = q.notes; r.dur = q.dur; }
   else { var v = await AI.vocals(pl.part.url, status); r.f0 = v.f0; r.e = v.e; r.nov = v.nov; r.hop = v.hop; r.dur = v.dur; }
   try { var b = await AI.beats(beatSrc, status); r.beats = b.beats; r.downs = b.downs; }
   catch(e){ r.beats = []; r.downs = []; console.warn('beats', e); }     // the beat lines are a nicety: play without them
@@ -533,6 +532,8 @@ function vocalChart(an, diff, words){ var raw = vocalNotes(an.f0, an.hop, an.e, 
 // piano and bass: attacks found in the stem; holds only for notes that ring a long time (piano's are often wrong)
 var INST_RULE = {
   piano: { easy:{ min:0, gap:0.4, hold:1.2 }, medium:{ min:0, gap:0.2, hold:1.0 }, hard:{ min:0, gap:0.12, hold:0.9 } },
+  guitar:{ easy:{ min:0, gap:0.4, hold:1.1 }, medium:{ min:0, gap:0.2, hold:0.9 }, hard:{ min:0, gap:0.12, hold:0.8 } },
+  other: { easy:{ min:0, gap:0.4, hold:1.2 }, medium:{ min:0, gap:0.2, hold:1.0 }, hard:{ min:0, gap:0.12, hold:0.9 } },
   inst:  { easy:{ min:0, gap:0.4, hold:1.2 }, medium:{ min:0, gap:0.2, hold:1.0 }, hard:{ min:0, gap:0.12, hold:0.9 } },
   bass:  { easy:{ min:0, gap:0.4, hold:0.9 }, medium:{ min:0, gap:0.2, hold:0.7 }, hard:{ min:0, gap:0.12, hold:0.6 } }
 };
@@ -588,8 +589,8 @@ async function loadAudio(pl, status){
 var G = null;            // the running game
 var WIN = { perfect:0.05, great:0.095, ok:0.14 }, PTS = { perfect:100, great:70, ok:40 };
 var LEAD = 2.4;          // seconds of notes falling before the music starts
-var LANE_COL = { drums:['#ff8a3d','#ff3d6e','#ffd23d','#3db6ff'], vocals:['#ff4fd8','#b26bff','#5c7cff','#22d3ee'], piano:['#3d7bff','#3dd6ff','#a0f0ff','#9d7bff'], bass:['#1fbf5b','#5cff8a','#c6ff4f','#ffe24f'], inst:['#ffb13d','#ff6f3d','#ffe07a','#ff3d9a'], mix:['#ff4fd8','#8b5cff','#3dd6ff','#5cff8a'] };
-var MIX_COL = { drums:'#ff8a3d', vocals:'#ff4fd8', piano:'#3dd6ff', bass:'#5cff8a' };   // in a mix each part's notes keep one colour
+var LANE_COL = { drums:['#ff8a3d','#ff3d6e','#ffd23d','#3db6ff'], vocals:['#ff4fd8','#b26bff','#5c7cff','#22d3ee'], piano:['#3d7bff','#3dd6ff','#a0f0ff','#9d7bff'], bass:['#1fbf5b','#5cff8a','#c6ff4f','#ffe24f'], guitar:['#ff5c5c','#ff8a3d','#ffd23d','#ff3d9a'], other:['#b8b8d8','#8b9cff','#d8b8ff','#9fe8ff'], inst:['#ffb13d','#ff6f3d','#ffe07a','#ff3d9a'], mix:['#ff4fd8','#8b5cff','#3dd6ff','#5cff8a'] };
+var MIX_COL = { drums:'#ff8a3d', vocals:'#ff4fd8', piano:'#3dd6ff', bass:'#5cff8a', guitar:'#ff5c5c', other:'#d8d8ea' };   // in a mix each part's notes keep one colour
 
 async function start(){
   var song = cur.song, part = S.part;
