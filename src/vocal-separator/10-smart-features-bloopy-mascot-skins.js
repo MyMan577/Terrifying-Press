@@ -80,7 +80,7 @@
       .ppv-ball .eyes{transform-box:fill-box;transform-origin:center}
       .ppv-ball .spark{transform-box:fill-box;transform-origin:center}
       .ppv-ball .sh{fill:#000;opacity:.25}
-      .ppv-ball .bd{fill:var(--accent,#7c5cff)}
+      .ppv-ball .bd{fill:#ef3b4b}
       .ppv-ball .eye{fill:#fff}.ppv-ball .pu{fill:#1a1a22}
       .ppv-ball .m{fill:none;stroke:var(--bl-ink,#1a1a22);stroke-width:2.4;stroke-linecap:round;display:none}
       .ppv-ball .m.open{fill:var(--bl-ink,#1a1a22);stroke:none}
@@ -229,13 +229,13 @@
     const blSkinOne = (k, part, g) => { const s = BL_SKINS[k]; return s && s[part] ? `<g class="sk" data-sk="${k}"${part === 'body' ? ` clip-path="url(#${g}bc)"` : ''}>${s[part](g)}</g>` : ''; };
     const blSkinPart = (part, g) => BL_SKIN_KEYS.map(k => blSkinOne(k, part, g)).join('');
     const blSkinCss = document.createElement('style');
-    blSkinCss.textContent = '.sk{display:none}.ppv-ball .bd{fill:var(--bl-skin,var(--accent,#7c5cff))}.ppv-ball .hd{fill:var(--bl-hand,var(--bl-skin,var(--accent,#7c5cff)))}.ppv-ball .arm{stroke:var(--bl-hand,var(--bl-skin,var(--accent,#7c5cff)))}' +
+    blSkinCss.textContent = '.sk{display:none}.ppv-ball .bd{fill:var(--bl-skin,#ef3b4b)}.ppv-ball .hd{fill:var(--bl-hand,var(--bl-skin,#ef3b4b))}.ppv-ball .arm{stroke:var(--bl-hand,var(--bl-skin,#ef3b4b))}' +
       BL_SKIN_KEYS.map(k => { const s = BL_SKINS[k]; return `[data-skin=${k}]{--bl-skin:${s.color};${s.hand ? '--bl-hand:' + s.hand + ';' : ''}${s.ink ? '--bl-ink:' + s.ink + ';' : ''}${s.eink ? '--bl-eink:' + s.eink + ';' : ''}}[data-skin=${k}] .sk[data-sk=${k}]{display:inline}`; }).join('') +
       '.ppv-ball[data-skin=soccer] .eye,.ppv-ball[data-skin=bunny] .eye,.ppv-ball[data-skin=penguin] .eye,.ppv-ball[data-skin=basketball] .eye{stroke:#b4b8c6;stroke-width:.8}';
     document.head.appendChild(blSkinCss);
     // small drawn preview of a skin for the menu (no key = the default Bloopy)
     const blSkinIcon = k => { const s = BL_SKINS[k], g = 'ppvs' + (++blIcId), ink = (s && s.ink) || '#1a1a22';
-      return `<svg class="bl-ic"${s ? ` data-skin="${k}"` : ''} viewBox="-8 -14 80 80" width="22" height="22" aria-hidden="true" style="vertical-align:-6px;margin-right:5px;overflow:visible"><defs>${BL_DEFS(g)}<radialGradient id="${g}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></radialGradient></defs>${s ? blSkinOne(k, 'rear', g) : ''}<circle cx="32" cy="34" r="24" style="fill:${s ? s.color : 'var(--accent,#7c5cff)'}"/>${s ? blSkinOne(k, 'body', g) : ''}<circle cx="32" cy="34" r="24" fill="url(#${g})"/><circle cx="24" cy="31" r="5.5" fill="#fff" stroke="#b4b8c6" stroke-width=".8"/><circle cx="40" cy="31" r="5.5" fill="#fff" stroke="#b4b8c6" stroke-width=".8"/><circle cx="25" cy="32" r="2.6" fill="#1a1a22"/><circle cx="41" cy="32" r="2.6" fill="#1a1a22"/><path d="M25 43q7 6 14 0" fill="none" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"/>${s ? blSkinOne(k, 'front', g) : ''}</svg>`; };
+      return `<svg class="bl-ic"${s ? ` data-skin="${k}"` : ''} viewBox="-8 -14 80 80" width="22" height="22" aria-hidden="true" style="vertical-align:-6px;margin-right:5px;overflow:visible"><defs>${BL_DEFS(g)}<radialGradient id="${g}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></radialGradient></defs>${s ? blSkinOne(k, 'rear', g) : ''}<circle cx="32" cy="34" r="24" style="fill:${s ? s.color : '#ef3b4b'}"/>${s ? blSkinOne(k, 'body', g) : ''}<circle cx="32" cy="34" r="24" fill="url(#${g})"/><circle cx="24" cy="31" r="5.5" fill="#fff" stroke="#b4b8c6" stroke-width=".8"/><circle cx="40" cy="31" r="5.5" fill="#fff" stroke="#b4b8c6" stroke-width=".8"/><circle cx="25" cy="32" r="2.6" fill="#1a1a22"/><circle cx="41" cy="32" r="2.6" fill="#1a1a22"/><path d="M25 43q7 6 14 0" fill="none" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"/>${s ? blSkinOne(k, 'front', g) : ''}</svg>`; };
     // ---------- Skin voices: each skin has its own lines for greetings, pokes, status, results and command replies. A skin line is used about two times in three; the normal lines fill the rest. ----------
     const BL_SKIN_SAY = {
       orange: { open: ["Hey there! It's me, Bloopy, fresh and juicy!", "Zest in time! Bloopy here. What are we listening to?"], ready: ["Squeezed and ready.", "Peeled and ready when you are."],

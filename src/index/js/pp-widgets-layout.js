@@ -1380,6 +1380,7 @@
   function currentZoneOnScreen(){ var K = kit(); return rsOn() ? 'ring' : openPageId === POMO_ID ? 'pendulum' : openPageId ? 'page:' + openPageId : body.hasAttribute('data-pl-player') ? (body.classList.contains('pl-video') ? 'video' : 'player') : K && K.view() === 'playlists' ? 'playlists' : K && K.view() === 'library' ? 'library' : K && K.view() === 'settings' ? 'settings' : 'home'; }
   // The look of each screen (what the old layout studio set): presets and every part's choices, from the Look button.
   function lookOf(zone){ return { player:'aud', video:'vid', library:'lib', playlists:'pls', settings:'set' }[zone] || null; }
+  window.__ppPwEdit = function(zone){ startEdit(zone || currentZoneOnScreen()); };   // the tutorial's "do it for me" on Hold an empty spot
   function startEdit(zone){
     var K = kit();
     if (!K || !K.on()){ toast('Layout editing works in the media player layout (Settings).'); return; }

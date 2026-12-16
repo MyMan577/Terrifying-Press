@@ -6,7 +6,7 @@
   const act = () => (V.currentSrc && V.videoWidth > 0) ? V : A;
 
   // ---- Extra keyboard shortcuts (existing: Space, arrows, , . A Z Esc) ----
-  const SPEEDS = [0.25,0.5,0.75,1,1.25,1.5,1.75,2,3,4];
+  const SPEEDS = [0.1,0.25,0.5,0.75,1,1.25,1.5,1.75,2,3,4,6,8,10];
   document.addEventListener('keydown', (e) => {
     const t = e.target.tagName;
     if (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;

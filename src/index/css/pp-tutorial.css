@@ -1,0 +1,133 @@
+/* ===================== Tutorial (pp-tutorial.js) =====================
+   A dim with a hole over the thing being shown (four blockers around it, so only that spot takes taps), a glowing ring,
+   small Bloopy who flies to it and taps it, and big Bloopy at the bottom (or top) with his text box on his left. */
+#pp-tut{position:fixed;inset:0;z-index:2147483647;pointer-events:none;font-family:inherit;-webkit-tap-highlight-color:transparent}
+#pp-tut[hidden]{display:none}
+#pp-tut .ptu-blk{position:fixed;background:rgba(5,6,9,.64);pointer-events:auto;transition:left .35s cubic-bezier(.2,.8,.2,1),top .35s cubic-bezier(.2,.8,.2,1),width .35s cubic-bezier(.2,.8,.2,1),height .35s cubic-bezier(.2,.8,.2,1)}
+#pp-tut.ptu-pass .ptu-blk{pointer-events:none}
+#pp-tut .ptu-hole{position:fixed;pointer-events:auto;background:transparent}
+#pp-tut.ptu-touch .ptu-hole{pointer-events:none}
+#pp-tut.ptu-open .ptu-blk{background:transparent;pointer-events:none}
+#pp-tut.ptu-open .ptu-hole{pointer-events:none}
+#pp-tut.ptu-open .ptu-ring{opacity:0}
+#pp-tut.ptu-open .ptu-mini{opacity:0}
+#pp-tut .ptu-ring{position:fixed;border-radius:14px;pointer-events:none;box-shadow:0 0 0 3px #ff5566,0 0 18px 4px rgba(255,70,90,.55);
+  transition:left .35s cubic-bezier(.2,.8,.2,1),top .35s cubic-bezier(.2,.8,.2,1),width .35s cubic-bezier(.2,.8,.2,1),height .35s cubic-bezier(.2,.8,.2,1),opacity .25s;animation:ptuGlow 1.6s ease-in-out infinite}
+#pp-tut .ptu-ring[hidden]{display:block;opacity:0}
+@keyframes ptuGlow{50%{box-shadow:0 0 0 4px #ff7a88,0 0 30px 8px rgba(255,70,90,.7)}}
+#pp-tut .ptu-ripple{position:fixed;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:3px solid #ff5566;pointer-events:none;animation:ptuRip .6s ease-out forwards}
+@keyframes ptuRip{from{transform:scale(.3);opacity:1}to{transform:scale(1.8);opacity:0}}
+
+/* Bloopy, drawn here (red by default, like his default skin) */
+.ptu-bl{display:block;overflow:visible}
+.ptu-bl .bd{fill:#ef3b4b}
+.ptu-bl .ink{fill:none;stroke:#2a0b10;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.ptu-bl .eye{fill:#fff;stroke:#c9b4b8;stroke-width:.8}
+.ptu-bl .pu{fill:#1a1a22}
+.ptu-bl [data-f]{display:none}
+.ptu-bl[data-face="smile"] [data-f~="smile"],.ptu-bl[data-face="happy"] [data-f~="happy"],.ptu-bl[data-face="shrug"] [data-f~="shrug"],
+.ptu-bl[data-face="excited"] [data-f~="excited"],.ptu-bl[data-face="proud"] [data-f~="proud"],.ptu-bl[data-face="wave"] [data-f~="wave"]{display:inline}
+.ptu-bl .crown{display:none}
+.ptu-bl.crowned .crown{display:inline;animation:ptuCrown .7s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes ptuCrown{from{transform:translateY(-30px);opacity:0}to{transform:none;opacity:1}}
+.ptu-bl .blink{animation:ptuBlink 4.5s infinite;transform-origin:32px 31px}
+@keyframes ptuBlink{0%,94%,100%{transform:none}96%{transform:scaleY(.1)}}
+
+/* small Bloopy: flies to the target and taps it */
+#pp-tut .ptu-mini{position:fixed;left:0;top:0;width:44px;height:44px;pointer-events:none;transition:transform .7s cubic-bezier(.45,.05,.3,1.2),opacity .3s;filter:drop-shadow(0 4px 8px rgba(0,0,0,.45))}
+#pp-tut .ptu-mini.gone{opacity:0}
+#pp-tut .ptu-mini .ptu-bl{animation:ptuFloat 2.2s ease-in-out infinite}
+#pp-tut .ptu-mini.tap .ptu-bl{animation:ptuTap .55s cubic-bezier(.3,.6,.4,1)}
+@keyframes ptuFloat{50%{transform:translateY(-5px)}}
+@keyframes ptuTap{30%{transform:translate(-6px,10px) scale(1.1,.85)}60%{transform:translateY(-4px)}}
+#pp-tut .ptu-spark{position:fixed;width:6px;height:6px;margin:-3px;border-radius:50%;background:#ffd95a;pointer-events:none;animation:ptuSpark .7s ease-out forwards}
+@keyframes ptuSpark{to{transform:scale(0);opacity:0}}
+
+/* big Bloopy and his box: box on the left, Bloopy on the right, facing it */
+#pp-tut .ptu-dock{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:flex-end;gap:6px;padding:10px 10px calc(12px + env(safe-area-inset-bottom));pointer-events:none;
+  transition:transform .4s cubic-bezier(.2,.8,.2,1),opacity .3s}
+#pp-tut .ptu-dock.top{bottom:auto;top:0;align-items:flex-start;padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:10px}
+#pp-tut .ptu-dock.hide{opacity:0;transform:translateY(30px)}
+#pp-tut .ptu-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+#pp-tut .ptu-dock.top .ptu-col{flex-direction:column-reverse}
+#pp-tut .ptu-box{position:relative;pointer-events:auto;background:linear-gradient(180deg,#1d1416,#141012);border:1.5px solid rgba(255,85,102,.55);border-radius:20px;
+  padding:14px 16px 12px;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.55);min-height:96px;display:flex;flex-direction:column}
+#pp-tut .ptu-box::after{content:"";position:absolute;right:-9px;bottom:34px;width:16px;height:16px;background:#161113;border-right:1.5px solid rgba(255,85,102,.55);border-top:1.5px solid rgba(255,85,102,.55);transform:rotate(45deg)}
+#pp-tut .ptu-dock.top .ptu-box::after{bottom:auto;top:34px}
+#pp-tut .ptu-txt{font-size:17px;line-height:1.42;font-weight:500;letter-spacing:.1px;flex:1}
+#pp-tut .ptu-txt b{color:#ff8592;font-weight:800}
+#pp-tut .ptu-txt u{text-decoration-color:#ff5566;text-decoration-thickness:2px;text-underline-offset:3px}
+#pp-tut .ptu-txt .c{opacity:0;transition:opacity .12s}
+#pp-tut .ptu-txt .c.on,#pp-tut .ptu-txt.done .c{opacity:1}
+#pp-tut .ptu-bar{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:rgba(255,255,255,.55)}
+#pp-tut .ptu-bar .ptu-where{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pp-tut .ptu-bar button{pointer-events:auto;background:none;border:0;color:rgba(255,255,255,.7);font:inherit;font-size:13px;padding:6px 8px;border-radius:10px;cursor:pointer}
+#pp-tut .ptu-bar button:active{background:rgba(255,255,255,.08)}
+#pp-tut .ptu-next{color:#fff!important;background:#ef3b4b!important;font-weight:700!important;padding:7px 14px!important;border-radius:999px!important}
+#pp-tut .ptu-next.wait{background:rgba(239,59,75,.22)!important;color:#ffb3bb!important}
+#pp-tut .ptu-next.blinky{animation:ptuNudge 1.4s ease-in-out infinite}
+@keyframes ptuNudge{50%{transform:translateX(3px)}}
+#pp-tut .ptu-big{width:96px;flex:0 0 96px;pointer-events:auto;cursor:pointer;filter:drop-shadow(0 6px 14px rgba(0,0,0,.5))}
+#pp-tut .ptu-big .ptu-bl{transform:scaleX(-1)}   /* faces left, toward his box */
+#pp-tut .ptu-big .ptu-blw{animation:ptuBob 2.6s ease-in-out infinite;transform-origin:50% 100%}
+#pp-tut .ptu-big.talk .ptu-blw{animation:ptuTalk .32s ease-in-out infinite}
+@keyframes ptuBob{50%{transform:translateY(-4px) scale(1.02,.98)}}
+@keyframes ptuTalk{50%{transform:scale(1.04,.95)}}
+
+/* info boxes, over the dim above the text box */
+#pp-tut .ptu-boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;pointer-events:auto;max-height:46vh;overflow:auto;padding:2px}
+#pp-tut .ptu-boxes:empty{display:none}
+#pp-tut .ptu-ib{background:#191b21;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:10px 12px;color:#fff;animation:ptuPop .35s cubic-bezier(.3,1.5,.5,1) both}
+#pp-tut .ptu-ib b{display:block;font-size:14px;margin-bottom:2px}
+#pp-tut .ptu-ib small{display:block;font-size:12.5px;line-height:1.35;color:rgba(255,255,255,.65)}
+#pp-tut .ptu-ib img{width:34px;height:34px;border-radius:9px;float:left;margin:0 9px 2px 0;object-fit:cover}
+@keyframes ptuPop{from{transform:scale(.7);opacity:0}}
+
+/* rainbow words that wave in */
+#pp-tut .ptu-rb{display:inline-block;font-weight:900;font-size:1.15em}
+#pp-tut .ptu-rb i{font-style:normal;display:inline-block;background:linear-gradient(90deg,#ff4d5e,#ffb03a,#ffe14a,#4be38a,#3ac4ff,#8c6bff,#ff4dc4,#ff4d5e);background-size:600% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+#pp-tut .ptu-rb i.c.on{animation:ptuWaveIn .7s cubic-bezier(.3,1.6,.5,1) both,ptuFlow 4s linear infinite}
+@keyframes ptuWaveIn{from{transform:translateY(16px) scale(.4);opacity:0}}
+@keyframes ptuFlow{to{background-position:600% 0}}
+
+/* cards: welcome, chapter end, the tutorial menu */
+#pp-tut .ptu-modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(5,6,9,.72);pointer-events:auto;animation:ptuFade .25s}
+#pp-tut .ptu-modal[hidden]{display:none}
+@keyframes ptuFade{from{opacity:0}}
+#pp-tut .ptu-card{width:min(400px,100%);max-height:86vh;overflow:auto;background:linear-gradient(180deg,#22171a,#141113);border:1.5px solid rgba(255,85,102,.5);border-radius:24px;padding:22px 18px 16px;color:#fff;text-align:center;
+  box-shadow:0 20px 60px rgba(0,0,0,.6);animation:ptuPop .4s cubic-bezier(.3,1.4,.5,1)}
+#pp-tut .ptu-card .ptu-cbl{width:120px;margin:-6px auto 6px}
+#pp-tut .ptu-card h3{margin:4px 0 8px;font-size:21px;line-height:1.25}
+#pp-tut .ptu-card h3 b{color:#ff8592}
+#pp-tut .ptu-card p{margin:0 0 14px;color:rgba(255,255,255,.75);font-size:15px;line-height:1.4}
+#pp-tut .ptu-btns{display:flex;flex-direction:column;gap:8px}
+#pp-tut .ptu-btns button{border:0;border-radius:14px;padding:13px;font:inherit;font-size:16px;font-weight:700;background:rgba(255,255,255,.08);color:#fff;cursor:pointer}
+#pp-tut .ptu-btns button.main{background:#ef3b4b}
+#pp-tut .ptu-btns button:active{transform:scale(.98)}
+#pp-tut .ptu-list{display:flex;flex-direction:column;gap:6px;text-align:left;margin:4px 0 14px}
+#pp-tut .ptu-li{display:flex;align-items:center;gap:12px;border:0;border-radius:14px;padding:11px 12px;background:rgba(255,255,255,.06);color:#fff;font:inherit;text-align:left;cursor:pointer}
+#pp-tut .ptu-li:disabled{opacity:.4;cursor:default}
+#pp-tut .ptu-li .n{width:28px;height:28px;flex:0 0 28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;background:rgba(255,255,255,.1)}
+#pp-tut .ptu-li.done .n{background:#ef3b4b}
+#pp-tut .ptu-li span{flex:1;min-width:0}
+#pp-tut .ptu-li b{display:block;font-size:15px}
+#pp-tut .ptu-li small{display:block;font-size:12px;color:rgba(255,255,255,.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pp-tut .ptu-confetti{position:fixed;top:-12px;width:8px;height:14px;pointer-events:none;animation:ptuFall linear forwards}
+@keyframes ptuFall{to{transform:translateY(110vh) rotate(720deg)}}
+#pp-tut .ptu-trophy{font-size:54px;line-height:1;margin-bottom:4px;animation:ptuPop .6s cubic-bezier(.3,1.6,.5,1) both}
+
+/* the entry in Settings */
+#pp-tut-entry{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 12px;padding:12px 14px;border:1.5px solid rgba(255,85,102,.45);border-radius:calc(18px*var(--ui-round,1));
+  background:linear-gradient(135deg,rgba(239,59,75,.18),rgba(239,59,75,.05));color:var(--text,#fff);font:inherit;text-align:left;cursor:pointer}
+#pp-tut-entry .ptu-bl{width:42px;height:42px;flex:0 0 42px}
+#pp-tut-entry span{flex:1;min-width:0}
+#pp-tut-entry b{display:block;font-size:16px}
+#pp-tut-entry small{display:block;font-size:12.5px;opacity:.7}
+#sidebar-pane-settings[data-sg-search] #pp-tut-entry{display:none}
+
+@media (prefers-reduced-motion:reduce){
+  #pp-tut *,#pp-tut *::before,#pp-tut *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+body.ptu-calm #pp-tut *{animation:none!important;transition:none!important}
+body.ptu-calm #pp-tut .ptu-txt .c{opacity:1}

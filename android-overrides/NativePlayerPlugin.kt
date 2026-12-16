@@ -682,10 +682,10 @@ class NativePlayerPlugin : Plugin() {
         MainActivity.instance?.keepScreenOn(false); call.resolve()
     }
     @PluginMethod fun setRate(call: PluginCall) {
-        val rate = (call.getFloat("rate") ?: 1f).coerceIn(0.25f, 4f)
+        val rate = (call.getFloat("rate") ?: 1f).coerceIn(0.1f, 10f)
         val keepPitch = call.getBoolean("preservePitch", true) ?: true
         val shift = (call.getFloat("pitch") ?: 1f).coerceIn(0.25f, 4f)        // the pitch slider, on top of the speed
-        val pitch = ((if (keepPitch) 1f else rate) * shift).coerceIn(0.1f, 8f)
+        val pitch = ((if (keepPitch) 1f else rate) * shift).coerceIn(0.1f, 10f)
         withSvc(call) { it.player.playbackParameters = PlaybackParameters(rate, pitch); call.resolve() }
     }
     @PluginMethod fun setVolume(call: PluginCall) {

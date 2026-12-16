@@ -59,6 +59,7 @@
     }
 
     let indices = tracks.map((_, i) => i);
+    indices = indices.filter(i => ppTutKeep(tracks[i]));   // the tutorial can hide the user's own tracks (29c)
     const filteringByPlaylist = curView !== '__all__';
     const activePl = (filteringByPlaylist && !stemsView) ? playlists.find(p => p.id === curView) : null;
     if (stemsView){

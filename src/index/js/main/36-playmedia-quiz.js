@@ -71,7 +71,7 @@
 
     // App & player features (the bulk of each attempt)
     const QUIZ_APP = [
-      ['What is the playback speed range?', '0.25x to 4x', '0.5x to 2x', '1x to 10x', '0.1x to 3x', 'The speed slider moves in 0.05 steps.'],
+      ['What is the playback speed range?', '0.10x to 10x', '0.5x to 2x', '0.25x to 4x', '1x to 16x', 'The speed slider moves in 0.05 steps.'],
       ['What does the repeat button cycle through?', 'Off, repeat all, repeat one', 'Off and on only', 'Repeat one, shuffle, off', 'Repeat all and shuffle', 'Three states, tapped in turn.'],
       ['Which is a sleep timer option?', 'End of current track', 'End of playlist', 'At sunrise', 'After 3 songs', 'Presets are 15, 30, 45 and 60 minutes plus end of track.'],
       ['Which subtitle formats can be loaded?', '.vtt, .srt, .ass and .ssa', 'Only .srt', '.docx and .pdf', '.mp4 and .mkv', 'Lyrics can also be loaded from .lrc files.'],

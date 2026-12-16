@@ -939,7 +939,7 @@
           if (btn) btn.click();
         }
         else if (a[0] === 'sk'){ var r = g('seek'); if (r){ var mx = +r.max || 0; r.value = a[1] === 'start' ? 0 : a[1] === 'pct' ? mx * (+a[2]) / 100 : Math.max(0, Math.min(mx, (+r.value || 0) + (+a[1]))); r.dispatchEvent(new Event('input', { bubbles:true })); r.dispatchEvent(new Event('change', { bubbles:true })); } }
-        else if (a[0] === 'sp'){ var sl = g('speed-slider'); if (sl){ sl.value = a[1] === 'd' ? Math.max(+sl.min || 0.25, Math.min(+sl.max || 4, (+sl.value || 1) + (+a[2]))).toFixed(2) : a[1]; sl.dispatchEvent(new Event('input', { bubbles:true })); sl.dispatchEvent(new Event('change', { bubbles:true })); } }
+        else if (a[0] === 'sp'){ var sl = g('speed-slider'); if (sl){ sl.value = a[1] === 'd' ? Math.max(+sl.min || 0.1, Math.min(+sl.max || 10, (+sl.value || 1) + (+a[2]))).toFixed(2) : a[1]; sl.dispatchEvent(new Event('input', { bubbles:true })); sl.dispatchEvent(new Event('change', { bubbles:true })); } }
         else if (a[0] === 'vo'){ var vr = g('volume'); if (vr){ if (a[1] === 'set'){ vr.value = a[2]; vr.dispatchEvent(new Event('input', { bubbles:true })); } else if (a[1] === 'mute'){ var GA = window.__ppApi && window.__ppApi.gestureActions ? window.__ppApi.gestureActions() : null; if (GA && GA.mute) GA.mute.run(); } else { vr.value = Math.max(0, Math.min(100, (+vr.value || 0) + (+a[1]))); vr.dispatchEvent(new Event('input', { bubbles:true })); } } }
         else if (a[0] === 'go'){ pin(panelSide, a[1]); openPanel(a[1], panelSide); islTick(); }   // jump straight to another piece of info
         else if (a[0] === 'btn'){ var rb = g(a[1]); if (rb) rb.click(); }

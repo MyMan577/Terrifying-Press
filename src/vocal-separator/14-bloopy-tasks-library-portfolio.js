@@ -92,9 +92,9 @@
       if (/^(?:slow (?:it )?down|(?:make it |play it |go |play )?(?:a (?:bit|little) )?slower)$/i.test(t)) return GA('speedDown') ? done('Slower (-0.25x).') : false;
       if (/^(?:normal|regular|default|reset|original) speed$|^(?:reset|restore) (?:the )?speed$|^speed (?:reset|normal)$|^(?:play )?(?:it )?at normal speed$/i.test(t)) return GA('speedReset') ? done('Normal speed.') : false;
       if ((m = t.match(/^(?:(?:set|change|play)(?: the)?(?: playback)? )?speed(?: to| at)? ?(\d+(?:\.\d+)?) ?x?$|^(?:play )?(?:it )?at (\d+(?:\.\d+)?) ?x(?: speed)?$|^(\d+(?:\.\d+)?)x(?: speed)?$/i))) {
-        const r = Math.max(.25, Math.min(4, Math.round(parseFloat(m[1] || m[2] || m[3]) * 4) / 4)), n = Math.round((r - 1) / .25);
+        const r = Math.max(.25, Math.min(10, Math.round(parseFloat(m[1] || m[2] || m[3]) * 4) / 4)), n = Math.round((r - 1) / .25);
         GA('speedReset'); for (let i = 0; i < Math.abs(n); i++) GA(n > 0 ? 'speedUp' : 'speedDown');
-        return done('Speed ' + r + 'x (steps of 0.25, between 0.25x and 4x).');
+        return done('Speed ' + r + 'x (steps of 0.25, between 0.25x and 10x).');
       }
       // volume shortcuts
       if (/^(?:max(?:imum)?|full) volume$|^volume (?:max|full)$|^(?:turn it|set it|put it) (?:up )?(?:to )?(?:max|full)$/i.test(t)) return setVol(100);

@@ -131,6 +131,7 @@
 @@include index/js/main/28d-song-info.js@@
 @@include index/js/main/29-replaygain-url-m3u-bookmarks-chapters-lyrics.js@@
 @@include index/js/main/29b-vlc-engine-network-shares.js@@
+@@include index/js/main/29c-tutorial-hooks.js@@
 @@include index/js/main/30-disc-clicker.js@@
 @@include index/js/main/31-disc-clicker-loop-portfolio.js@@
 @@include index/js/main/32-portfolio-stats-xp-leveling.js@@
@@ -310,6 +311,14 @@
 <!-- The phone's Back button: closes the top-most layer, one per press (MainActivity calls window.ppBack) -->
 <script id="pp-back">
 @@include index/js/pp-back.js@@
+</script>
+<!-- The tutorial: Bloopy walks through the app chapter by chapter (Settings > Tutorial; offered on a fresh install) -->
+<style id="pp-tutorial-style">
+@@include index/css/pp-tutorial.css@@
+</style>
+<script id="pp-tutorial">
+@@include index/js/pp-tutorial.js@@
+@@include index/js/pp-tutorial-chapters.js@@
 </script>
 </body>
 </html>
