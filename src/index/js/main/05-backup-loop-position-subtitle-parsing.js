@@ -98,7 +98,7 @@
 
   function saveLibraryMeta(){
     window.__ppCtxDirty = true;
-    const meta = tracks.map(t => ({
+    const meta = tracks.filter(t => !t._tut).map(t => ({   // the tutorial's demo songs are never saved (29c)
       dbId: t.dbId,
       artDbId: t.artDbId || null,
       kind: t.kind,

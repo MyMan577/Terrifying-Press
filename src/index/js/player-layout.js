@@ -1369,7 +1369,7 @@
   window.__ppOnChange = scheduleHome;
   window.__ppOnPlay = t => {
     if (miniDismissed){ miniDismissed = null; syncMini(); }   // playing a track again brings the mini-player back
-    if (!t || !t.dbId) return;
+    if (!t || !t.dbId || t._tut) return;   // the tutorial's demo songs are not history
     playHistory = playHistory.filter(h => h.id !== t.dbId);
     playHistory.unshift({ id:t.dbId, at:Date.now(), kind:t.kind });
     playHistory = playHistory.slice(0, 60);

@@ -999,7 +999,7 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
                 break;
             }
             case "speedUp": case "speedDown": case "speedReset": {
-                float r = "speedReset".equals(a) ? 1f : Math.max(0.25f, Math.min(4f, session.rate + ("speedUp".equals(a) ? 0.25f : -0.25f)));
+                float r = "speedReset".equals(a) ? 1f : Math.max(0.1f, Math.min(10f, session.rate + ("speedUp".equals(a) ? 0.25f : -0.25f)));
                 session.setRate(r);
                 refreshState();
                 showHint("forward", speedName(r));

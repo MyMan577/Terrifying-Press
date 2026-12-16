@@ -805,7 +805,7 @@
   // it normally does; scrolling still works, so long lists can be looked through.
   document.addEventListener('click', function(e){
     if (!open || !e.isTrusted) return; var t = e.target; if (!t || !t.closest) return;   // the app's own clicks (switching panes) go through
-    if (t.closest('#ls-edbar, #ls-studio, #pw-sheet, .modal-overlay.open')) return;
+    if (t.closest('#ls-edbar, #ls-studio, #pw-sheet, .modal-overlay.open, #pp-tut')) return;   // #pp-tut: the tutorial's own buttons
     var tag = t.closest('.ls-tag');
     e.preventDefault(); e.stopPropagation();
     if (tag){ openPart(+tag.dataset.part); return; }

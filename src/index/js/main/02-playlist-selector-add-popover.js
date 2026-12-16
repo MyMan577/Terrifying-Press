@@ -341,7 +341,7 @@
   let repeatMode = 0;   // 0 off, 1 all, 2 one, 3 play once (stop after this song)
   let shuffleOrder = [];
 
-  const SPEED_MIN = 0.25, SPEED_MAX = 4;
+  const SPEED_MIN = 0.1, SPEED_MAX = 10;
   let playbackSpeed = 1;
 
   // A/B loop: {a, b} in seconds, or null slots while being set. Keyed per
