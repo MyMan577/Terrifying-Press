@@ -288,16 +288,21 @@
     const gen = ppRowsGen = (ppRowsGen || 0) + 1, STEP = 150;   // || 0: may run before the var line above has
     ppRowsRest = null;
     // While the loading screen is up (window.__ppLoading, from loader-finish.js; not yet set while the page itself is
-    // still loading) it covers everything: build them all at once, so it is done before the app can be touched.
-    const loading = document.readyState === 'loading' || window.__ppLoading !== false;
-    const shown = !loading && (!playlistEl.checkVisibility || playlistEl.checkVisibility({ visibilityProperty: true }));
-    if (loading || shown || list.length <= STEP){ list.forEach(build); return; }
+    // still loading) and the Library is not the page it opens on, only the first rows are built: the rest wait until
+    // the loading screen has gone, then come in steps. Building them all under it (3000 rows and more) held the
+    // loading screen for 7 seconds and more, and every other start-up job was slowed by the huge list while it did.
+    const shown = document.readyState !== 'loading' && (!playlistEl.checkVisibility || playlistEl.checkVisibility({ visibilityProperty: true }));
+    if (shown || list.length <= STEP){ list.forEach(build); return; }
     let at = 0;
     const step = (all) => {
       if (gen !== ppRowsGen) return;
       const end = all ? list.length : Math.min(list.length, at + STEP);
       for (; at < end; at++) build(list[at], at);
-      if (at < list.length){ ppRowsRest = () => step(true); setTimeout(step, 0); }
+      if (at < list.length){
+        ppRowsRest = () => step(true);
+        if (window.__ppLoading !== false) ppAfterLoader(() => step(false));
+        else setTimeout(step, 0);
+      }
       else {
         ppRowsRest = null;
         if (!marqueePassQueued){ marqueePassQueued = true; requestAnimationFrame(() => { marqueePassQueued = false; setupMarquees(playlistEl.querySelectorAll('.marquee')); }); }
@@ -305,6 +310,11 @@
     };
     step(false);
     ppWatchRowsShown();
+  }
+  // Runs fn once the loading screen has gone (loader-finish.js sends pp-loader-done).
+  function ppAfterLoader(fn){
+    if (window.__ppLoading === false) return setTimeout(fn, 0);
+    window.addEventListener('pp-loader-done', () => setTimeout(fn, 0), { once: true });
   }
   var ppRowsWatch = null;
   function ppWatchRowsShown(){
