@@ -180,7 +180,14 @@ function role(t){
   if (/^(instrumental|accompaniment|music)$/.test(n)) return 'inst';
   return null;
 }
+// A split of the song's Instrumental stem (say piano from it) counts as one of the song's own splits, with the
+// song's vocals (from the split that made the Instrumental) kept as 'under'.
 function splitsOf(song, all){
+  var out = directSplits(song, all);
+  out.slice().forEach(function(s){ if (s.inst) directSplits(s.inst, all).forEach(function(sub){ sub.under = s; out.push(sub); }); });
+  return out;
+}
+function directSplits(song, all){
   var id = String(song.dbId), out = [], cur = null;
   all.forEach(function(x){
     if (!x || !x.stem || x === song || !x.url) return;
@@ -201,10 +208,7 @@ function plan(song, part){
     if (part === 'vocals' && s.inst) back = [s.inst];
     else ['vocals', 'drums', 'bass', 'other', 'guitar', 'piano'].forEach(function(r){ if (r !== part && s[r]) back.push(s[r]); });
     if (!back.length && part === 'drums') continue;
-    if (song.stem && role(song) === 'inst') {          // split from an Instrumental: the song's vocals play under it too
-      var up = all.filter(function(x){ return x && String(x.dbId) === String(song.stemOf); })[0], us = up ? splitsOf(up, all) : [];
-      for (var k = us.length - 1; k >= 0; k--) if (us[k].inst === song && us[k].vocals) { back.push(us[k].vocals); break; }
-    }
+    if (s.under && s.under.vocals) back.push(s.under.vocals);   // split from the Instrumental: the song's vocals play under it too
     return { part: s[part], back: back, drums: s.drums || null };
   }
   return null;
@@ -214,7 +218,7 @@ function songList(){
   if (!API) return [];
   var all = API.tracks(), list = [];
   all.forEach(function(t){
-    if (!t) return;                                    // a stem counts too when it was split again (piano from the Instrumental)
+    if (!t || t.stem) return;
     var sp = splitsOf(t, all), has = {};
     sp.forEach(function(s){ PARTS.forEach(function(r){ if (s[r]) has[r] = 1; }); });
     if (PARTS.some(function(r){ return has[r]; })) list.push({ t: t, has: has });
