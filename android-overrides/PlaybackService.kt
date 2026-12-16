@@ -126,6 +126,7 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         Catalog.ensureLoaded(this)
         fx = FxAudioProcessor()
+        watchSpeaker()
 
         // Settings > Audio quality and decoding. Applied when the service starts, so a change needs an app restart.
         val opts = getSharedPreferences("pp_audio", MODE_PRIVATE)
@@ -360,6 +361,31 @@ class PlaybackService : MediaLibraryService() {
     private var mediaAttrs: AudioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
     private var focusHandled: Boolean? = null
+    private var speakerCb: Any? = null      // an AudioDeviceCallback: tells the booster when the phone's own speaker plays
+
+    /** The booster cuts the deep bass the phone's speaker cannot play (more loudness for the rest), but only on that
+     *  speaker: anything plugged in or paired (headphones, earbuds, a car, a speaker) gets the full sound. */
+    private fun watchSpeaker() {
+        fun check() {
+            val ext = setOf(
+                android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_DEVICE,
+                android.media.AudioDeviceInfo.TYPE_USB_ACCESSORY, android.media.AudioDeviceInfo.TYPE_LINE_ANALOG,
+                android.media.AudioDeviceInfo.TYPE_LINE_DIGITAL, android.media.AudioDeviceInfo.TYPE_HDMI,
+                android.media.AudioDeviceInfo.TYPE_AUX_LINE, android.media.AudioDeviceInfo.TYPE_DOCK,
+                26 /* TYPE_BLE_HEADSET */, 27 /* TYPE_BLE_SPEAKER */, 23 /* TYPE_HEARING_AID */)
+            FxAudioProcessor.onSpeaker = try {
+                audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).none { it.type in ext }
+            } catch (_: Exception) { false }
+        }
+        check()
+        val cb = object : android.media.AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) = check()
+            override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) = check()
+        }
+        try { audioManager.registerAudioDeviceCallback(cb, Handler(Looper.getMainLooper())); speakerCb = cb } catch (_: Exception) {}
+    }
     private var modeListener: Any? = null   // an AudioManager.OnModeChangedListener (Android 12+ only)
 
     private fun inCall(): Boolean = when (audioManager.mode) {
@@ -508,6 +534,8 @@ class PlaybackService : MediaLibraryService() {
         ownDuckFocus(false)
         if (Build.VERSION.SDK_INT >= 31) (modeListener as? AudioManager.OnModeChangedListener)?.let { try { audioManager.removeOnModeChangedListener(it) } catch (_: Exception) {} }
         modeListener = null
+        (speakerCb as? android.media.AudioDeviceCallback)?.let { try { audioManager.unregisterAudioDeviceCallback(it) } catch (_: Exception) {} }
+        speakerCb = null
         clearMirror()   // so the session's player is ExoPlayer again when it is released below
         session?.run { player.release(); release() }
         session = null

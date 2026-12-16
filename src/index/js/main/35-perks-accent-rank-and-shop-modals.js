@@ -5,7 +5,7 @@
     const PERK_LEVELS = { speed: 340, skip: 360, boost: 425 };
     const PERKS_KEY = 'ppxpPerksV1';
     const QUICK_SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
-    const QUICK_BOOSTS = [100, 125, 150, 200, 300];
+    const QUICK_BOOSTS = [100, 150, 200, 300, 600, 1000];
     const perks = { introSec: 0, outroSec: 0 };
     (function loadPerks(){
       try {

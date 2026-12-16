@@ -664,18 +664,28 @@
     // regardless of which combination of knobs caused it, instead of every
     // effect having to individually guess at safe headroom.
     const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -2;
-    limiter.knee.value = 3;
-    limiter.ratio.value = 10;
-    limiter.attack.value = 0.002;
-    limiter.release.value = 0.12;
+    limiter.threshold.value = -1;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.001;
+    limiter.release.value = 0.05;
+    // Loudness for the booster (above 100% only): a smooth saturation that grows with the boost, ahead of
+    // the limiter, so 600% is clearly louder than 300% instead of being squashed back down. A WaveShaper only
+    // reads -1..1, so the signal is scaled down by BOOST_SAT_RANGE going in and the curve scales it back.
+    const boostIn = ctx.createGain();
+    boostIn.gain.value = 1 / BOOST_SAT_RANGE;
+    const boostSat = ctx.createWaveShaper();
+    boostSat.oversample = '2x';
+    boostSat.curve = boostSatCurve(effectiveBoost());
 
     // Everything from masterGain through outGain is wired up lazily by
     // rewireFxChain() below rather than connected here, so a fresh graph
     // starts with every FX stage - including the ScriptProcessor bitcrusher -
     // fully bypassed until a knob actually asks for it.
     trackGain.connect(masterGain);
-    outGain.connect(limiter);
+    outGain.connect(boostIn);
+    boostIn.connect(boostSat);
+    boostSat.connect(limiter);
     limiter.connect(analyser);
     analyser.connect(ctx.destination);
     // Negative latency = hold the SOUND back (for when the picture arrives
@@ -687,7 +697,7 @@
       analyser, dataArray, source, filters, masterGain, trackGain, filtersConnected: null,
       subsonicFilter, bassFilter, bassPeak, filterLP, filterHP, distortion, bitcrusher, lastDistortionAmount: distortionAmount,
       exciterBandpass, exciterShaper, exciterHighpass, exciterGain, lastExciterAmount: -1,
-      convolver, wetDampLP, wetDampHP, reverbDryGain, reverbWetGain, outGain, limiter,
+      convolver, wetDampLP, wetDampHP, reverbDryGain, reverbWetGain, outGain, limiter, boostSat,
       echoDelay, echoFeedback, echoWetGain, tremoloGain, tremoloLFO, tremoloDepth,
       audioDelay, audioDelayOn: false,
       fxWiring: null
@@ -882,7 +892,28 @@
     commitState(){ commitEqState(); }
   };
 
+  // The booster's saturation curve (see the graph): tanh(d*x)/d, with d = sqrt(log10(boost)), so 100% is a straight line.
+  const BOOST_SAT_RANGE = 16;
+  function effectiveBoost(){ return trackBoostOverrideActive ? trackBoost : masterBoost; }
+  let boostSatCache = null;
+  function boostSatCurve(boost){
+    const d = boost > 1 ? Math.sqrt(Math.min(1, Math.log10(boost))) : 0;
+    const key = Math.round(d * 1000);
+    if (boostSatCache && boostSatCache.key === key) return boostSatCache.curve;
+    const n = 4096, curve = new Float32Array(n);
+    for (let i = 0; i < n; i++){
+      const x = ((i * 2) / (n - 1) - 1) * BOOST_SAT_RANGE;
+      curve[i] = key ? Math.tanh(d * x) / d : x;
+    }
+    boostSatCache = { key, curve };
+    return curve;
+  }
+  function applyBoostSatAll(){
+    const c = boostSatCurve(effectiveBoost());
+    Object.values(graphs).forEach(g => { if (g && g.boostSat && g.boostSat.curve !== c) g.boostSat.curve = c; });
+  }
   function applyMasterBoostAll(){
+    applyBoostSatAll();
     // Only one of master/track boost is ever actually applied - when a
     // track override is active, master's gain node is neutralized so the
     // two don't stack.
@@ -897,6 +928,7 @@
     // override is on, so the track gain has to be kept in step on all of them too.
     const v = (trackBoostOverrideActive ? trackBoost : 1) * rgFactor();
     Object.values(graphs).forEach(g => { if (g && g.trackGain) rampParam(g.trackGain.gain, v); });
+    applyBoostSatAll();
   }
 
   // For games (the Obby Prodigy's beat lock): how loud the low end (kick, bass) of the playing song is

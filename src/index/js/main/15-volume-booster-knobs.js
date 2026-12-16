@@ -3,7 +3,7 @@
   // (which caps at 100%). masterBoost is the universal ("all songs") level;
   // an individual song can optionally override it instead of stacking on
   // top of it - only one of the two is ever actually applied at once.
-  let masterBoost = 1;   // 1 = 100% (no boost), up to 6 = 600%
+  let masterBoost = 1;   // 1 = 100% (no boost), up to 10 = 1000%
   let trackBoost = 1;    // this song's own boost, only used while the override is on
   let trackBoostOverrideActive = false;
   const TRACK_BOOST_KEY = 'playerTrackBoosts';

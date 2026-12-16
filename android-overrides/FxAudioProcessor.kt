@@ -17,7 +17,7 @@ import kotlin.math.*
 class FxParams(
     val eqOn: Boolean = false,
     val eq: FloatArray = FloatArray(10),   // dB per band, same 10 bands as the web EQ
-    val gain: Float = 1f,                  // master / per-track boost, linear (1 = off)
+    val gain: Float = 1f,                  // master / per-track boost, linear (1 = off, up to 10)
     val bass: Float = 0f,                  // 0..1
     val reverb: Float = 0f,                // 0..1
     val filter: Float = 0f,                // -1 (lowpass sweep) .. 1 (highpass sweep)
@@ -104,6 +104,7 @@ private class Chan(sr: Double, index: Int) {
     val exLp = Biquad(); val exHp = Biquad()
     val lp = Biquad(); val hp = Biquad()
     val wetHp = Biquad(); val wetLp = Biquad()
+    val spk = Biquad()                         // boost on the phone's own speaker: cuts the bass it cannot play
     var crushHold = 0.0; var crushCount = 0
     val echo = FloatArray(max(1, (sr * 0.24).roundToInt()))
     val pre = FloatArray(max(1, (sr * 0.018).roundToInt())); var preIdx = 0
@@ -124,7 +125,7 @@ private class Chan(sr: Double, index: Int) {
  * sounds the same whether ExoPlayer or the WebView plays it:
  *
  *   EQ -> boost -> bass (rumble filter, shelf, punch peak, harmonics) -> DJ filter -> distortion -> bitcrush
- *      -> tremolo -> echo -> reverb -> limiter
+ *      -> tremolo -> echo -> reverb -> loudness (boost only: speaker rumble cut, saturation) -> look-ahead limiter
  *
  * It also keeps the last few seconds of its output, stamped with the playback clock, so the visualizer can be
  * shown the sound that is leaving the speaker right now instead of sound that is still waiting in the buffer.
@@ -137,7 +138,10 @@ class FxAudioProcessor : BaseAudioProcessor() {
         private const val RING = 1 shl 17               // about 2.7 s at 48 kHz
         const val UNSET = Long.MIN_VALUE
         private const val ROOM_GAIN = 44.0              // loudness of the room model itself (measured), divided back out
-        private const val LIM_THRESH_DB = -2.0; private const val LIM_KNEE_DB = 3.0; private const val LIM_RATIO = 10.0
+        private const val LIM_CEIL = 0.944                // -0.5 dBFS: the limiter keeps peaks under this
+        private const val LIM_LOOKAHEAD_S = 0.004         // it sees peaks this early, so it turns down smoothly instead of clipping
+        /** True while sound comes out of the phone's own speaker (nothing plugged in or paired). Set by [PlaybackService]. */
+        @Volatile @JvmStatic var onSpeaker = false
         private fun easeIn(v: Double, curve: Double) = sign(v) * abs(v).pow(curve)
         private fun easeOut(v: Double, curve: Double) = sign(v) * (1 - (1 - abs(v)).pow(curve))
         /** The page's waveshaper curve (makeDistortionCurve) as a function. */
@@ -168,7 +172,13 @@ class FxAudioProcessor : BaseAudioProcessor() {
     private var echoOn = false; private var echoWet = 0f; private var echoFb = 0f
     private var revOn = false; private var revWet = 0.0; private var revDry = 1.0; private var revDark = 0.1; private var revNorm = 1.0
     private var gainTarget = 1.0; private var gainNow = 1.0; private var gainK = 1.0
-    private var limDb = 0.0; private var limAtk = 1.0; private var limRel = 1.0
+    // Look-ahead limiter: the sound is held back laN frames; the gain follows the lowest gain any of them needs.
+    // Two releases, fast and slow, blended: loud without pumping.
+    private var g1 = 0.0; private var g2 = 0.0; private var limAtk = 1.0; private var limRel = 1.0; private var limRelS = 1.0
+    private var laN = 1; private var laBuf = DoubleArray(2); private var laPos = 0
+    private var dqV = DoubleArray(3); private var dqI = LongArray(3); private var dqH = 0; private var dqN = 0; private var fi = 0L
+    // Loudness (boost above 100% only): smooth saturation that grows with the boost, so 600% is clearly louder than 300%.
+    private var driveT = 0.0; private var driveNow = 0.0; private var boostB = 0.0; private var spkApplied = false
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT || inputAudioFormat.channelCount !in 1..8) {
@@ -185,7 +195,9 @@ class FxAudioProcessor : BaseAudioProcessor() {
         tmp = DoubleArray(ch)
         echoIdx = 0
         gainK = 1 - exp(-1 / (0.015 * sr))
-        limAtk = 1 - exp(-1 / (0.002 * sr)); limRel = 1 - exp(-1 / (0.12 * sr))
+        laN = max(1, (LIM_LOOKAHEAD_S * sr).roundToInt()); laBuf = DoubleArray(laN * ch)
+        dqV = DoubleArray(laN + 2); dqI = LongArray(laN + 2)
+        limAtk = 1 - exp(-4.0 / laN); limRel = 1 - exp(-1 / (0.04 * sr)); limRelS = 1 - exp(-1 / (0.4 * sr))
         // The page's reverb is a convolution with a decaying burst of low-passed noise. Here a room model is voiced to
         // match it: the same dark tone (the noise's one-pole filter) and the same loudness for the same knob position.
         val fc = -ln(1 - 0.12) * 48000 / (2 * PI)
@@ -201,7 +213,8 @@ class FxAudioProcessor : BaseAudioProcessor() {
 
     private fun clearState() {
         chans.forEach { it.clear() }
-        echoIdx = 0; tremPhase = 0.0; limDb = 0.0
+        echoIdx = 0; tremPhase = 0.0; g1 = 0.0; g2 = 0.0
+        laBuf.fill(0.0); laPos = 0; dqH = 0; dqN = 0; fi = 0L
     }
 
     private fun refresh(p: FxParams) {
@@ -224,6 +237,10 @@ class FxAudioProcessor : BaseAudioProcessor() {
             c.wetHp.highpass(sr, 120.0, 0.5)
             c.wetLp.lowpass(sr, 5200.0, 0.5)
         }
+        // Boost: 0 at 100%, 1 at 1000%. The rumble cut rises from 80 to 180 Hz with it (speaker only).
+        boostB = if (p.gain > 1f) min(1.0, log10(p.gain.toDouble())) else 0.0
+        driveT = sqrt(boostB)
+        for (c in chans) c.spk.highpass(sr, 80.0 + 100.0 * boostB, -3.0)
         bassOn = p.bass > 0f; exK = shapeK(min(1.0, bassT * 0.6)); exGain = bassT * 0.85
         lpOn = filterT < 0; hpOn = filterT > 0
         distOn = p.distortion > 0f; distK = shapeK(p.distortion.toDouble().coerceIn(0.0, 1.0))
@@ -300,7 +317,9 @@ class FxAudioProcessor : BaseAudioProcessor() {
     private inline fun run(frames: Int, copy: () -> Float, read: () -> Double, write: (Double) -> Float) {
         val p = params
         if (p !== applied) { refresh(p); applied = p }
-        val bypass = p.neutral && abs(gainNow - 1.0) < 0.001 && limDb > -0.01
+        if (onSpeaker != spkApplied) { spkApplied = onSpeaker; chans.forEach { it.spk.reset() } }
+        val spkOn = spkApplied && boostB > 0.0
+        val bypass = p.neutral && abs(gainNow - 1.0) < 0.001 && g1 > -0.01 && g2 > -0.01 && driveNow < 1e-3
         val tremInc = 2 * PI * 5.2 / sr
         var rp = wPos
         val t = tmp
@@ -308,9 +327,14 @@ class FxAudioProcessor : BaseAudioProcessor() {
         for (f in 0 until frames) {
             var mono = 0f
             if (bypass) {
-                for (c in 0 until ch) mono += copy()
+                // Keep the look-ahead line filled, so turning an effect on doesn't start with a gap.
+                val o = laPos * ch
+                for (c in 0 until ch) { val v = copy(); laBuf[o + c] = v.toDouble(); mono += v }
+                if (++laPos >= laN) laPos = 0
+                fi++
             } else {
                 gainNow += (gainTarget - gainNow) * gainK
+                driveNow += (driveT - driveNow) * gainK
                 val trem = if (tremOn) (1 - tremDepth) + tremDepth * sin(tremPhase) else 1.0
                 var peak = 0.0
                 for (c in 0 until ch) {
@@ -350,31 +374,38 @@ class FxAudioProcessor : BaseAudioProcessor() {
                         x = x * revDry + r * revNorm * revWet
                     }
                     x += side
+                    if (spkOn) x = st.spk.process(x)
+                    if (driveNow > 1e-3) x = tanh(driveNow * x) / driveNow
                     t[c] = x
                     val a = abs(x); if (a > peak) peak = a
                 }
                 if (echoOn && ++echoIdx >= chans[0].echo.size) echoIdx = 0
                 if (tremOn) { tremPhase += tremInc; if (tremPhase > 2 * PI) tremPhase -= 2 * PI }
 
-                // Limiter: turns the whole signal down smoothly when it would clip (all channels together, so the
-                // stereo picture stays put). Fast to react, slow to let go, like the page's compressor.
-                var want = 0.0
-                if (peak > 0.7943) {                                 // -2 dB
-                    val over = 20 * log10(peak) - LIM_THRESH_DB
-                    val y = if (over < LIM_KNEE_DB) over - (1 - 1 / LIM_RATIO) * over * over / (2 * LIM_KNEE_DB)
-                            else LIM_KNEE_DB - (1 - 1 / LIM_RATIO) * LIM_KNEE_DB / 2 + (over - LIM_KNEE_DB) / LIM_RATIO
-                    want = y - over
-                }
-                limDb += (want - limDb) * (if (want < limDb) limAtk else limRel)
-                val lg = if (limDb < -0.001) 10.0.pow(limDb / 20) else 1.0
+                // Look-ahead limiter: the gain needed for this frame joins a sliding minimum over the next laN frames,
+                // and the sound that leaves now is the frame from laN ago, so the gain is already down when its peak
+                // arrives (all channels together, so the stereo picture stays put).
+                val req = if (peak > LIM_CEIL) 20 * log10(LIM_CEIL / peak) else 0.0
+                val cap = dqV.size
+                while (dqN > 0 && dqV[(dqH + dqN - 1) % cap] >= req) dqN--
+                val bk = (dqH + dqN) % cap; dqV[bk] = req; dqI[bk] = fi; dqN++
+                while (dqI[dqH] < fi - laN) { dqH = (dqH + 1) % cap; dqN-- }
+                val hold = dqV[dqH]
+                g1 += (hold - g1) * (if (hold < g1) limAtk else limRel)
+                g2 += (hold - g2) * (if (hold < g2) limAtk else limRelS)
+                val gDb = if (g2 < g1) 0.7 * g1 + 0.3 * g2 else g1
+                val lg = if (gDb < -0.001) 10.0.pow(gDb / 20) else 1.0
+                val o = laPos * ch
                 for (c in 0 until ch) {
-                    var x = t[c] * lg
-                    // What gets past in the first two milliseconds is rounded off instead of cut off. The curve has no
-                    // step in it (the old one jumped from 0.95 to 0.74, which is the crackle the booster made).
+                    var x = laBuf[o + c] * lg
+                    laBuf[o + c] = t[c]
+                    // Whatever still gets past is rounded off, never cut off (no step in the curve, so no crackle).
                     val a = abs(x)
-                    if (a > 0.9) x = sign(x) * (0.9 + 0.1 * tanh((a - 0.9) / 0.1))
+                    if (a > 0.92) x = sign(x) * (0.92 + 0.08 * tanh((a - 0.92) / 0.08))
                     mono += write(x)
                 }
+                if (++laPos >= laN) laPos = 0
+                fi++
             }
             ring[rp] = mono / ch; rp = (rp + 1) and (RING - 1)
         }
