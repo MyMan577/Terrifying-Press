@@ -54,6 +54,15 @@ public class OnnxSeparatorPlugin extends Plugin {
             e.put("note", note);
             notifyListeners("progress", e);
         };
+        Accel.runListener = (model, accel, sec, why, failed) -> {   // where the first piece really ran (or why it failed), for a toast at the start
+            JSObject e = new JSObject();
+            e.put("model", model);
+            e.put("accel", accel);
+            if (sec >= 0) e.put("firstSec", sec);
+            if (why != null) e.put("why", why);
+            e.put("failed", failed);
+            notifyListeners("ran", e);
+        };
     }
 
     private synchronized OrtEnvironment env() {
