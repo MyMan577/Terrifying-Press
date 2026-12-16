@@ -28,12 +28,12 @@
   .tag.p{ background:rgba(61,214,255,.15); color:#8fe6ff; } .tag.b{ background:rgba(120,255,140,.13); color:#9dffad; }
   .empty{ color:var(--dim); text-align:center; padding:40px 20px; line-height:1.5; }
   .back{ align-self:flex-start; border:0; background:none; color:var(--dim); padding:4px 0; font-size:14px; cursor:pointer; }
-  .head{ display:flex; gap:14px; align-items:center; margin:8px 0 18px; }
-  .head .art{ width:76px; height:76px; border-radius:14px; }
+  .head{ display:flex; gap:12px; align-items:center; margin:4px 0 6px; }
+  .head .art{ width:56px; height:56px; border-radius:12px; }
   .head .t{ font-size:19px; white-space:normal; }
-  .lbl{ font-size:12px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:var(--dim); margin:14px 0 7px; }
+  .lbl{ font-size:12px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:var(--dim); margin:12px 0 6px; }
   .seg{ display:flex; gap:8px; }
-  .seg button{ flex:1; padding:12px 6px; border-radius:12px; border:1.5px solid var(--line); background:var(--panel); font-weight:700; cursor:pointer; }
+  .seg button{ flex:1; padding:10px 6px; border-radius:12px; border:1.5px solid var(--line); background:var(--panel); font-weight:700; cursor:pointer; }
   .seg button.on{ border-color:var(--acc); background:rgba(139,92,255,.18); }
   .seg button:disabled{ opacity:.35; }
   #segPart{ flex-wrap:wrap; } #segPart button{ flex:1 1 40%; }
@@ -41,14 +41,19 @@
   .row{ display:flex; align-items:center; gap:10px; }
   .row input[type=range]{ flex:1; accent-color:var(--acc); }
   .row .v{ width:64px; text-align:right; color:var(--dim); font-size:13px; }
-  .sets{ background:var(--panel); border:1.5px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .sets{ background:var(--panel); border:1.5px solid var(--line); border-radius:12px; padding:0 14px; margin-top:14px; }
+  .sets summary{ list-style:none; display:flex; justify-content:space-between; align-items:center; gap:10px; padding:13px 0; cursor:pointer; }
+  .sets summary::-webkit-details-marker{ display:none; }
+  .sets summary span{ color:var(--dim); font-size:12px; text-align:right; }
+  .sets summary span::after{ content:'  ▾'; } .sets[open] summary span::after{ content:'  ▴'; }
+  .sets[open]{ padding-bottom:12px; }
   .tog{ display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; }
   .tog small{ display:block; color:var(--dim); font-size:12px; font-weight:500; margin-top:2px; }
   .tog input{ display:none; } .tog i{ flex:none; width:46px; height:28px; border-radius:14px; background:#3a3560; position:relative; transition:background .2s; }
   .tog i::after{ content:''; position:absolute; left:3px; top:3px; width:22px; height:22px; border-radius:50%; background:#fff; transition:transform .2s; }
   .tog input:checked + i{ background:var(--acc); } .tog input:checked + i::after{ transform:translateX(18px); }
   .hint{ color:var(--dim); font-size:12px; margin-top:4px; }
-  .best{ margin-top:16px; padding:12px; border-radius:12px; background:var(--panel); color:var(--dim); font-size:13px; }
+  .best{ margin:10px 0 12px; padding:10px 12px; border-radius:12px; background:var(--panel); color:var(--dim); font-size:13px; }
   .go{ margin-top:auto; padding:16px; border:0; border-radius:16px; font-size:18px; font-weight:900; letter-spacing:.5px; color:#fff; background:linear-gradient(90deg,#ff4fd8,#8b5cff); box-shadow:0 8px 30px rgba(139,92,255,.35); cursor:pointer; }
   .go:active{ transform:scale(.98); }
   .ghost{ margin-top:10px; padding:13px; border-radius:14px; border:1.5px solid var(--line); background:none; font-weight:700; cursor:pointer; }
@@ -101,15 +106,15 @@
   </div>
   <div class="lbl">Difficulty</div>
   <div class="seg" id="segDiff"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="hard">Hard</button></div>
-  <div class="lbl">Settings</div>
-  <div class="sets">
+  <details class="sets" id="setsBox">
+    <summary><b>Settings</b><span id="setsSum"></span></summary>
     <label class="tog"><span><b>Basic mode</b><small>A plain, bright highway with bigger notes</small></span><input type="checkbox" id="basic"><i></i></label>
-  </div>
-  <div class="lbl">Note speed</div>
-  <div class="row"><input type="range" id="spd" min="6" max="20" step="1"><span class="v" id="spdV"></span></div>
-  <div class="lbl">Timing</div>
-  <div class="row"><input type="range" id="off" min="-200" max="200" step="5"><span class="v" id="offV"></span></div>
-  <div class="hint">If hits feel late (you tap on the beat but get "Late"), move this left. Bluetooth headphones usually need it far left.</div>
+    <div class="lbl">Note speed</div>
+    <div class="row"><input type="range" id="spd" min="6" max="20" step="1"><span class="v" id="spdV"></span></div>
+    <div class="lbl">Timing</div>
+    <div class="row"><input type="range" id="off" min="-200" max="200" step="5"><span class="v" id="offV"></span></div>
+    <div class="hint">If hits feel late (you tap on the beat but get "Late"), move this left. Bluetooth headphones usually need it far left.</div>
+  </details>
   <div class="best" id="best"></div>
   <button class="go" id="goBtn">PLAY</button>
 </section>
@@ -266,8 +271,8 @@ function segPaint(){
   });
 }
 segInit('segPart', 'part'); segInit('segDiff', 'diff');
-function rangePaint(){ $('basic').checked = !!S.basic; $('spd').value = S.spd; $('spdV').textContent = (S.spd / 10).toFixed(1) + '×'; $('off').value = S.off; $('offV').textContent = (S.off > 0 ? '+' : '') + S.off + ' ms'; }
-$('basic').addEventListener('change', function(){ S.basic = this.checked; lsSet('ppJamSet', S); });
+function rangePaint(){ $('basic').checked = !!S.basic; $('spd').value = S.spd; $('spdV').textContent = (S.spd / 10).toFixed(1) + '×'; $('off').value = S.off; $('offV').textContent = (S.off > 0 ? '+' : '') + S.off + ' ms'; $('setsSum').textContent = (S.basic ? 'Basic · ' : '') + (S.spd / 10).toFixed(1) + '× · ' + (S.off > 0 ? '+' : '') + S.off + ' ms'; }
+$('basic').addEventListener('change', function(){ S.basic = this.checked; lsSet('ppJamSet', S); rangePaint(); });
 $('spd').addEventListener('input', function(){ S.spd = +this.value; lsSet('ppJamSet', S); rangePaint(); });
 $('off').addEventListener('input', function(){ S.off = +this.value; lsSet('ppJamSet', S); rangePaint(); });
 function bestKey(){ return String(cur.song.dbId) + '|' + S.part + '|' + S.diff; }
