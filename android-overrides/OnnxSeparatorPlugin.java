@@ -600,7 +600,7 @@ public class OnnxSeparatorPlugin extends Plugin {
         final boolean retry = call.getBoolean("retry", false);   // "Retry the NPU every time": remembered CPU choices and crash guards are ignored
         final boolean fast = call.getBoolean("fast", false);   // no optimization level picked: full speed, rest only at critical heat
         // Custom level speed-ups: less = less overlap between pieces (RoFormer, SCNet, Demucs), burst = NPU at its top clock,
-        // pipe = the next piece is prepared on the CPU while the NPU runs (RoFormer)
+        // pipe = the next piece is prepared on the CPU while the NPU runs (RoFormer, MDX)
         final boolean less = call.getBoolean("less", false), burst = call.getBoolean("burst", false), pipe = call.getBoolean("pipe", false);
         final double duty = call.getDouble("duty", 0.0);   // optional fixed extra rest (0.2 = sleep 20% of each chunk's time); thermal easing is always on
         if (kind == null || input == null || stemsJ == null) { call.reject("kind, input and stems are required"); return; }
@@ -879,7 +879,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                                 boolean feed = "Vocals".equals(st) && demucsNeeded && demucsIn == au;
                                 float[][] rest = feed ? new float[2][au.len] : null;
                                 StemNative.mdx(env(), s, au, p.getInt("nfft"), p.getInt("dimF"), p.optInt("dimT", 256), p.optDouble("comp", 1.035),
-                                        outs.get(st), "Vocals".equals(st) ? outs.get("Instrumental") : null, rest, pp);
+                                        outs.get(st), "Vocals".equals(st) ? outs.get("Instrumental") : null, rest, pp, pipe);
                                 if (feed) { SpleeterNative.Audio r = new SpleeterNative.Audio(); r.ch = rest; r.len = au.len; demucsIn = r; }
                             }
                             String a = s.accel();
@@ -900,7 +900,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                     open.add(s);
                     // swap: the model outputs the instrumental (UVR "Inst" models), so its output goes to Instrumental and the rest to Vocals
                     boolean swap = call.getBoolean("swap", false);
-                    StemNative.mdx(env(), s, au, nfft, dimF, dimT, comp, swap ? outs.get("Instrumental") : outs.get("Vocals"), swap ? outs.get("Vocals") : outs.get("Instrumental"), prog);
+                    StemNative.mdx(env(), s, au, nfft, dimF, dimT, comp, swap ? outs.get("Instrumental") : outs.get("Vocals"), swap ? outs.get("Vocals") : outs.get("Instrumental"), null, prog, pipe);
                     accel = s.accel();
                 }
                 JSObject files = new JSObject();
