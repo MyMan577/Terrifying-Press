@@ -643,9 +643,40 @@ function pitchChart(all, R){
 var ctx = null;
 function getCtx(){ if (!ctx) { var AC = window.AudioContext || window.webkitAudioContext; ctx = new AC({ latencyHint:'interactive' }); } return ctx; }
 async function decode(url){ var b = await (await fetch(url)).arrayBuffer(); return await getCtx().decodeAudioData(b); }
-async function loadAudio(pl, status){
+// What plays under the part: the whole song with the part taken out (the stems were split from it, so they line up),
+// so everything else is there whichever stems were kept. If that does not line up, the other stems added together.
+function lagOf(a, b){                                    // b[i + lag] lines up with a[i]; coarse on a decimated copy, then fine
+  var n = Math.min(a.length, b.length), best = 0, bi = 0, i, k, L, D = 8, W = Math.min(n, 44100 * 6), st = Math.max(0, Math.floor(n / 2 - W / 2));
+  var da = new Float32Array(W / D | 0), db = new Float32Array(W / D | 0);
+  for (i = 0; i < da.length; i++) { var sa = 0, sb = 0; for (k = 0; k < D; k++) { sa += a[st + i * D + k]; sb += b[st + i * D + k]; } da[i] = sa; db[i] = sb; }
+  for (L = -256; L <= 256; L++) { var c = 0; for (i = 300; i < da.length - 300; i++) c += da[i] * db[i + L]; if (c > best) { best = c; bi = L * D; } }
+  var f = bi; best = -1e9;
+  for (L = bi - D; L <= bi + D; L++) { var c2 = 0; for (i = st + 3000; i < st + 3000 + 44100 && i + L < n; i++) c2 += a[i] * b[i + L]; if (c2 > best) { best = c2; f = L; } }
+  return f;
+}
+function minusInto(base, sub){                           // base -= sub, lined up; false if it did not take the part out
+  var a0 = base.getChannelData(0), b0 = sub.getChannelData(0), lag = lagOf(a0, b0), n = base.length, before = 0, after = 0, i, c;
+  for (i = 0; i < n; i += 7) { var j = i + lag; if (j < 0 || j >= sub.length) continue; var x = a0[i], y = b0[j]; before += x * x; after += (x - y) * (x - y); }
+  if (!(after < before * 0.97)) return false;            // no closer: not the same audio, or not lined up
+  for (c = 0; c < base.numberOfChannels; c++) {
+    var d = base.getChannelData(c), e = sub.getChannelData(Math.min(c, sub.numberOfChannels - 1));
+    for (i = 0; i < n; i++) { var j2 = i + lag; if (j2 >= 0 && j2 < sub.length) d[i] -= e[j2]; }
+  }
+  return true;
+}
+async function songMinus(song, parts, status){
+  if (!song || !song.url || song.kind === 'video') return null;
+  try {
+    status('Loading the rest of the band…');
+    var mix = await decode(song.url);
+    for (var i = 0; i < parts.length; i++) if (!minusInto(mix, parts[i])) return null;
+    return mix;
+  } catch(e){ console.warn('song minus part', e); return null; }
+}
+async function loadAudio(pl, status, plain){
   status('Loading your ' + (PART_NAME[S.part] || S.part).toLowerCase() + '…');
-  var part = await decode(pl.part.url), back = null;
+  var part = await decode(pl.part.url), back = plain ? null : await songMinus(cur.song, [part], status);
+  if (back) return { part: part, back: back, how: 'minus' };
   for (var i = 0; i < pl.back.length; i++) {
     status('Loading the rest of the band (' + (i + 1) + ' of ' + pl.back.length + ')…');
     var b = await decode(pl.back[i].url);
@@ -738,7 +769,9 @@ async function loadMix(pls, parts, status){
   pls.forEach(function(pl){ pl.back.forEach(function(b){ if (own[b.dbId] || seen[b.dbId] || (role(b) === 'inst' && parts.indexOf('inst') < 0 && parts.some(function(r){ return !VOICE[r]; }))) return; seen[b.dbId] = 1; backs.push(b); }); });
   var bufs = [];
   for (var i = 0; i < pls.length; i++) { status('Loading your ' + PART_NAME[parts[i]].toLowerCase() + '…'); bufs.push(await decode(pls[i].part.url)); }
-  var rest = backs.length ? await loadAudio({ part: backs[0], back: backs.slice(1) }, status) : null, back = null;
+  var whole = await songMinus(cur.song, bufs, status);
+  if (whole) return { part: bufs[0], parts: bufs, back: whole, how: 'minus' };
+  var rest = backs.length ? await loadAudio({ part: backs[0], back: backs.slice(1) }, status, true) : null, back = null;
   if (rest) { back = rest.part; if (rest.back) for (var c = 0; c < back.numberOfChannels; c++) { var d = back.getChannelData(c), s2 = rest.back.getChannelData(Math.min(c, rest.back.numberOfChannels - 1)); for (var k = 0; k < Math.min(d.length, s2.length); k++) d[k] += s2[k]; } }
   return { part: bufs[0], parts: bufs, back: back };
 }
