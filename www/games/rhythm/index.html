@@ -113,7 +113,8 @@
   <div class="row"><small class="ends">Fewer</small><input type="range" id="holds" min="1" max="5" step="1"><small class="ends">More</small></div>
   <details class="sets" id="setsBox">
     <summary><b>Settings</b><span id="setsSum"></span></summary>
-    <label class="tog"><span><b>Basic mode</b><small>The older, darker highway with smaller notes</small></span><input type="checkbox" id="basic"><i></i></label>
+    <label class="tog"><span><b>Special notes</b><small>Double, boost, ghost, lane-switch and kill notes</small></span><input type="checkbox" id="specOn"><i></i></label>
+    <label class="tog" style="margin-top:12px"><span><b>Basic mode</b><small>The older, darker highway with smaller notes</small></span><input type="checkbox" id="basic"><i></i></label>
     <div class="lbl">Note speed</div>
     <div class="row"><input type="range" id="spd" min="6" max="20" step="1"><span class="v" id="spdV"></span></div>
     <div class="lbl">Timing</div>
@@ -307,7 +308,8 @@ function segPaint(){
   });
 }
 segInit('segPart', 'part'); segInit('segDiff', 'diff');
-function rangePaint(){ var NM = ['Fewest', 'Fewer', 'Normal', 'More', 'Most']; $('dens').value = S.dens; $('densV').textContent = NM[S.dens - 1]; $('holds').value = S.holds; $('holdV').textContent = NM[S.holds - 1]; $('basic').checked = !!S.plain; $('spd').value = S.spd; $('spdV').textContent = (S.spd / 10).toFixed(1) + '×'; $('off').value = S.off; $('offV').textContent = (S.off > 0 ? '+' : '') + S.off + ' ms'; $('setsSum').textContent = (S.plain ? 'Basic · ' : '') + (S.spd / 10).toFixed(1) + '× · ' + (S.off > 0 ? '+' : '') + S.off + ' ms'; }
+function rangePaint(){ var NM = ['Fewest', 'Fewer', 'Normal', 'More', 'Most']; $('dens').value = S.dens; $('densV').textContent = NM[S.dens - 1]; $('holds').value = S.holds; $('holdV').textContent = NM[S.holds - 1]; $('basic').checked = !!S.plain; $('specOn').checked = !S.noSpec; $('spd').value = S.spd; $('spdV').textContent = (S.spd / 10).toFixed(1) + '×'; $('off').value = S.off; $('offV').textContent = (S.off > 0 ? '+' : '') + S.off + ' ms'; $('setsSum').textContent = (S.plain ? 'Basic · ' : '') + (S.spd / 10).toFixed(1) + '× · ' + (S.off > 0 ? '+' : '') + S.off + ' ms'; }
+$('specOn').addEventListener('change', function(){ S.noSpec = !this.checked; lsSet('ppJamSet', S); rangePaint(); });
 $('basic').addEventListener('change', function(){ S.plain = this.checked; lsSet('ppJamSet', S); rangePaint(); });
 $('dens').addEventListener('input', function(){ S.dens = +this.value; lsSet('ppJamSet', S); rangePaint(); });
 $('holds').addEventListener('input', function(){ S.holds = +this.value; lsSet('ppJamSet', S); rangePaint(); });
@@ -562,8 +564,8 @@ function slideX(n, t){                                   // the hold's lane at t
   if (!n.path) return n.lane;
   var x = n.path[0].lane;
   for (var i = 1; i < n.path.length; i++) {
-    var q = n.path[i], a = (t - (q.t - SLIDE_T)) / SLIDE_T; if (a <= 0) break;
-    x = a >= 1 ? q.lane : x + (q.lane - x) * a * a * (3 - 2 * a);
+    var q = n.path[i], g = q.g || SLIDE_T, a = (t - (q.t - g)) / g; if (a <= 0) break;
+    x = a >= 1 ? q.lane : x + (q.lane - x) * a;   // a straight diagonal into the new lane
   }
   return x;
 }
@@ -572,7 +574,7 @@ function slideX(n, t){                                   // the hold's lane at t
 function taken(holds, c, t){
   return holds.some(function(h){
     if (!(h.end > t - 0.05 && h.t < t + 0.05)) return false;
-    var a = slideX(h, t - 0.2), b = slideX(h, t), d = slideX(h, t + 0.2 + SLIDE_T);
+    var a = slideX(h, t - 0.2), b = slideX(h, t), d = slideX(h, t + 0.6);
     return c > Math.min(a, b, d) - 0.75 && c < Math.max(a, b, d) + 0.75;
   });
 }
@@ -623,7 +625,7 @@ function pitchChart(all, R){
     if (grp.length > 1 && grp[grp.length - 1].end - x.t >= R.hold) {
       path = [{ t: x.t, lane: ln }]; var pl = ln, pp = x.p;
       for (j = 1; j < grp.length; j++) {
-        var l = laneOf(grp[j].p, pl, pp); if (l !== pl && grp[j].t - path[path.length - 1].t >= SLIDE_T + 0.05 && !taken(holds, l, grp[j].t)) { path.push({ t: grp[j].t, lane: l }); pl = l; }
+        var l = laneOf(grp[j].p, pl, pp); if (l !== pl && grp[j].t - path[path.length - 1].t >= SLIDE_T + 0.05 && !taken(holds, l, grp[j].t)) { var pt = path[path.length - 1].t; path.push({ t: grp[j].t, lane: l, g: Math.max(SLIDE_T, Math.min(0.4, 0.7 * (grp[j].t - pt))) }); pl = l; }
         pp = grp[j].p;
       }
       if (path.length < 2) path = null; else grp.forEach(function(g, k){ if (k) g.used = true; });
@@ -743,7 +745,45 @@ async function loadMix(pls, parts, status){
 $('loadBack').addEventListener('click', function(){ show('setup'); });
 $('goBtn').addEventListener('click', start);
 
+// Special notes, laid on the chart once (the same each time for a song): DOUBLE points (gold), BOOST (green: double
+// points for a while), GHOST (fades out before it lands), SWITCH (comes down one lane and glides into its own) and
+// KILL (red, extra: never tap it). Only plain taps change; kill notes go in empty lanes away from other notes.
+var SPEC_COL = { dbl:'#ffd23d', boost:'#3dff8a', kill:'#ff2a4a' };
+function addSpecials(notes, seedText){
+  var h = 2166136261; for (var i = 0; i < seedText.length; i++) { h ^= seedText.charCodeAt(i); h = Math.imul(h, 16777619); }
+  var rnd = function(){ h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
+  var hard = S.diff === 'hard' ? 1 : S.diff === 'medium' ? 0.7 : 0.4, lastBoost = -99, kills = [];
+  var near = function(t, ln, w){ return notes.some(function(m){ return (m.lane === ln || (m.path && Math.abs(slideX(m, t) - ln) < 1)) && t > m.t - w && t < (m.end || m.t) + w; }); };
+  notes.forEach(function(n, i){
+    if (n.end || n.path) return;
+    var r = rnd();
+    if (r < 0.05) n.sp = 'dbl';
+    else if (r < 0.07 && n.t - lastBoost > 25) { n.sp = 'boost'; lastBoost = n.t; }
+    else if (r < 0.07 + 0.04 * hard) n.sp = 'ghost';
+    else if (r < 0.07 + 0.09 * hard) {                 // switch: from a neighbouring lane that is free on the way down
+      var from = n.lane + (rnd() < 0.5 ? -1 : 1); if (from < 0 || from > 3) from = n.lane * 2 - from;
+      if (!near(n.t - 0.6, from, 0.6) && !near(n.t, from, 0.25)) { n.sp = 'switch'; n.from = from; }
+    }
+    if (rnd() < 0.05 * hard && i + 1 < notes.length) { // a kill note between this one and the next, in an empty lane
+      var t = (n.t + notes[i + 1].t) / 2; if (notes[i + 1].t - n.t < 0.5) return;
+      var ln = Math.floor(rnd() * 4);
+      for (var k = 0; k < 4; k++, ln = (ln + 1) % 4) if (!near(t, ln, 0.3)) { kills.push({ t: t, lane: ln, end: 0, sp: 'kill' }); break; }
+    }
+  });
+  kills.forEach(function(k){ notes.push(k); });
+  notes.sort(function(a, b){ return a.t - b.t; });
+  notes.spDone = true;
+}
+function laneNow(n, z){                                  // where a switch note is drawn at depth z: it glides in from z 0.75 to 0.35
+  if (n.sp !== 'switch') return n.lane;
+  var a = Math.max(0, Math.min(1, (0.75 - z) / 0.4)); return n.from + (n.lane - n.from) * a * a * (3 - 2 * a);
+}
+function boostOn(){ return G.boostUntil && performance.now() < G.boostUntil; }
+function debuffOn(){ return G.debuffUntil && performance.now() < G.debuffUntil; }
+function bonus(n){ return (n && n.sp === 'dbl' ? 2 : 1) * (boostOn() ? 2 : 1) * (debuffOn() ? 0.5 : 1); }
 function begin(song, part, an, notes, aud, mixKey){
+  if (!S.noSpec && !notes.spDone) addSpecials(notes, String(song.dbId) + '|' + part + '|' + (mixKey || '') + '|' + S.diff);
+  if (S.noSpec && notes.spDone) { for (var i = notes.length - 1; i >= 0; i--) { if (notes[i].sp === 'kill') notes.splice(i, 1); else delete notes[i].sp; } notes.spDone = false; }
   stopAudio();
   notes.forEach(function(n){ n.done = false; n.res = null; n.held = false; n.holdOk = false; n.dropped = false; n.hitAt = 0; n.tick = 0; n.hp = 0; n.off = 0; });
   G = { song: song, partName: part, an: an, notes: notes, aud: aud, diff: S.diff, basic: !S.plain,   // basic here is the bright neon look, now the default; Basic mode in Settings is the older one
@@ -751,7 +791,7 @@ function begin(song, part, an, notes, aud, mixKey){
         lookahead: 1.9 / (S.spd / 10), off: S.off / 1000, dur: an.dur || (aud.part.duration),
         score: 0, combo: 0, maxCombo: 0, cnt: { perfect:0, great:0, ok:0, miss:0 }, judged: 0, accSum: 0,
         next: 0, lanesDown: [0,0,0,0], flash: [0,0,0,0], pops: [], sparks: [], text: null, running: false, paused: false, ended: false,
-        partOn: [], mixKey: mixKey || null };
+        partOn: [], mixKey: mixKey || null, boostUntil: 0, debuffUntil: 0 };
   loadArt(song);
   var c = getCtx();
   G.gParts = (aud.parts || [aud.part]).map(function(){ var g = c.createGain(); g.connect(c.destination); return g; }); G.gPart = G.gParts[0];
@@ -791,12 +831,17 @@ function judge(n, dt){
   var a = Math.abs(dt), r = a <= WIN.perfect ? 'perfect' : a <= WIN.great ? 'great' : 'ok';
   n.done = true; n.res = r; G.cnt[r]++; G.judged++; G.accSum += r === 'perfect' ? 1 : r === 'great' ? 0.75 : 0.45;
   G.combo++; if (G.combo > G.maxCombo) G.maxCombo = G.combo;
-  G.score += PTS[r] * mult();
+  G.score += Math.round(PTS[r] * mult() * bonus(n));
+  if (n.sp === 'boost') { G.boostUntil = performance.now() + 8000; G.text = { s: 'BOOST  x2', c: SPEC_COL.boost, at: performance.now() }; }
   G.text = { s: r === 'perfect' ? 'PERFECT' : r === 'great' ? 'GREAT' : (dt < 0 ? 'EARLY' : 'LATE'), c: r === 'perfect' ? '#fff' : r === 'great' ? '#7cf3ff' : '#ffd166', at: performance.now() };
   G.flash[n.lane] = performance.now(); G.pops.push({ lane: n.lane, at: performance.now(), r: r });
   sparks(n.lane, r === 'perfect' ? 14 : 8);
   partVolume(1, n.pi);
   if (n.end) { n.held = true; n.tick = n.t; }
+}
+function killHit(n){                                   // tapped a kill note: the streak breaks and points are halved for a while
+  n.done = true; n.res = 'kill'; G.combo = 0; G.debuffUntil = performance.now() + 6000; G.kills = (G.kills || 0) + 1;
+  G.text = { s: 'OUCH', c: SPEC_COL.kill, at: performance.now() }; G.hurt = performance.now();
 }
 function miss(n){
   n.done = true; n.res = 'miss'; G.cnt.miss++; G.judged++; G.combo = 0;
@@ -806,7 +851,7 @@ function miss(n){
 // Holds: points flow in while the note is held. Letting go early only stops them (the streak stays); letting go at
 // the end is judged like a hit and adds to the streak.
 var HOLD_PTS = 60;                                      // a second of holding, before the multiplier
-function holdTick(n, t){ var a = Math.min(t, n.end), d = a - (n.tick || n.t); if (d > 0) { n.hp = (n.hp || 0) + d * HOLD_PTS * mult(); n.tick = a; var w = Math.floor(n.hp); G.score += w; n.hp -= w; } }
+function holdTick(n, t){ var a = Math.min(t, n.end), d = a - (n.tick || n.t); if (d > 0) { n.hp = (n.hp || 0) + d * HOLD_PTS * mult() * bonus(); n.tick = a; var w = Math.floor(n.hp); G.score += w; n.hp -= w; } }
 function holdDone(n, t){
   holdTick(n, t); n.held = false; n.holdOk = true;
   var a = Math.abs(t - n.end), r = a <= WIN.perfect ? 'perfect' : a <= WIN.great ? 'great' : 'ok';
@@ -822,9 +867,10 @@ function press(lane, perfMs){
   for (var i = G.next; i < G.notes.length; i++) {
     var n = G.notes[i]; if (n.t - t > WIN.ok) break;
     if (n.done || n.lane !== lane) continue;
-    var d = t - n.t; if (Math.abs(d) <= WIN.ok && Math.abs(d) < bd) { best = n; bd = Math.abs(d); }
+    var d = t - n.t, k = n.sp === 'kill' ? 1 : 0; if (Math.abs(d) <= (k ? WIN.great : WIN.ok) && Math.abs(d) + k < bd) { best = n; bd = Math.abs(d) + k; }   // a real note wins over a kill note
   }
-  if (best) judge(best, t - best.t); else G.flash[lane] = performance.now() - 60;
+  if (best && best.sp === 'kill') killHit(best);
+  else if (best) judge(best, t - best.t); else G.flash[lane] = performance.now() - 60;
 }
 function release(lane){
   if (!G || lane < 0 || lane > 3) return;
@@ -889,7 +935,7 @@ function frame(){
   while (G.next < G.notes.length && G.notes[G.next].done && !G.notes[G.next].held) G.next++;
   for (var i = G.next; i < G.notes.length; i++) {
     var n = G.notes[i]; if (n.t > t) break;
-    if (!n.done && t - n.t > WIN.ok) miss(n);
+    if (!n.done && t - n.t > WIN.ok) { if (n.sp === 'kill') { n.done = true; n.res = 'dodged'; } else miss(n); }
     if (n.held && n.path) {                              // a slide: a finger has to be on the lane it is in (or gliding to)
       var sx = slideX(n, t), on = false;
       for (var k = 0; k < 4; k++) if (G.lanesDown[k] && Math.abs(k - sx) < 1) on = true;
@@ -996,8 +1042,9 @@ function draw(t){
     var zh = Math.max(0, (n.t - t) / G.lookahead);
     if (n.end && !n.holdOk && n.path) {                                // a slide: a ribbon that bends from lane to lane
       var ze2 = Math.min(1, (n.end - t) / G.lookahead); if (ze2 <= 0) continue;
-      var t0 = n.held ? t : n.t, grey2 = n.res === 'miss' || n.dropped, cc = n.c || col[n.lane], STEPS = 40, lft = [], rgt = [];
+      var t0 = n.held ? t : n.t, grey2 = n.res === 'miss' || n.dropped, cc = n.c || col[n.lane], lft = [], rgt = [];
       var t1 = Math.min(n.end, t + G.lookahead * 1.02);
+      var STEPS = Math.min(240, Math.max(24, Math.ceil((t1 - t0) / 0.012)));   // fine steps: the bends stay round
       for (var q = 0; q <= STEPS; q++) {
         var tq = t0 + (t1 - t0) * q / STEPS, xq = slideX(n, tq), zq = Math.max(0, (tq - t) / G.lookahead);
         lft.push(proj(L, zq, xq + 0.04)); rgt.push(proj(L, zq, xq + 0.96));
@@ -1008,10 +1055,7 @@ function draw(t){
       cx.closePath();
       var rg2 = cx.createLinearGradient(0, lft[0].y, 0, lft[lft.length - 1].y);
       rg2.addColorStop(0, grey2 ? 'rgba(120,120,140,0.4)' : hexA(cc, n.held ? 0.95 : 0.75)); rg2.addColorStop(1, grey2 ? 'rgba(120,120,140,0.1)' : hexA(cc, 0.25));
-      cx.fillStyle = rg2; cx.fill();
-      cx.strokeStyle = grey2 ? 'rgba(160,160,180,0.4)' : 'rgba(255,255,255,0.55)'; cx.lineWidth = 1.5;
-      cx.beginPath(); cx.moveTo(lft[0].x, lft[0].y); for (q = 1; q < lft.length; q++) cx.lineTo(lft[q].x, lft[q].y); cx.stroke();
-      cx.beginPath(); cx.moveTo(rgt[0].x, rgt[0].y); for (q = 1; q < rgt.length; q++) cx.lineTo(rgt[q].x, rgt[q].y); cx.stroke();
+      cx.fillStyle = rg2; if (!grey2) { cx.shadowColor = hexA(cc, 0.8); cx.shadowBlur = 16; } cx.fill(); cx.shadowBlur = 0;   // a soft glow, no hard edge
       if (n.held) {                                                     // where the finger has to be now
         var sx2 = slideX(n, t); cx.globalCompositeOperation = 'lighter';
         bar(L, sx2, sx2 + 1, 0, laneW(L) * barH()); cx.fillStyle = hexA(cc, 0.55); cx.fill(); cx.globalCompositeOperation = 'source-over';
@@ -1027,7 +1071,11 @@ function draw(t){
       cx.fillStyle = tg; cx.fill(); }
     }
     if (n.done) continue;
-    cx.globalAlpha = fade(zh); slab(L, n.lane, zh, n.c || col[n.lane], !!n.end); cx.globalAlpha = 1;
+    var al = fade(zh); if (n.sp === 'ghost') al *= Math.max(0.06, Math.min(1, (zh - 0.25) / 0.25));   // a ghost fades out on the way down
+    cx.globalAlpha = al; var nl = laneNow(n, zh);
+    slab(L, nl, zh, SPEC_COL[n.sp] || n.c || col[n.lane], !!n.end);
+    if (n.sp && n.sp !== 'ghost' && n.sp !== 'switch') mark(L, nl, zh, n.sp);
+    cx.globalAlpha = 1;
   }
   // hit bursts: a glow that grows out of the target; Perfect adds a white flash
   G.pops = G.pops.filter(function(p){
@@ -1039,6 +1087,10 @@ function draw(t){
     return true;
   });
   drawSparks();
+  if (boostOn() || debuffOn()) {                         // boost: a green glow at the edges; after a kill note, red
+    var bc = debuffOn() ? [255, 42, 74] : [61, 255, 138], vg = cx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+    vg.addColorStop(0, 'rgba(' + bc + ',0)'); vg.addColorStop(1, 'rgba(' + bc + ',' + (debuffOn() ? 0.28 : 0.2) + ')'); cx.fillStyle = vg; cx.fillRect(0, 0, W, H);
+  }
   meter(L, tier);
   drawText(L.hitY - (L.hitY - L.farY) * 0.42, '#fff');
 }
@@ -1090,6 +1142,15 @@ function slab(L, ln, z, c, hold){
   g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, c); g.addColorStop(1, G.basic ? c : shade(c, 0.6)); cx.fillStyle = g; cx.fill();
   cx.lineWidth = G.basic ? 1.5 : 1; cx.strokeStyle = 'rgba(255,255,255,' + (G.basic ? 0.85 : 0.6) + ')'; cx.stroke();
 }
+// the sign on a special note: x2 for double, an arrow for boost, a cross for kill
+function mark(L, ln, z, sp){
+  var p = proj(L, z, ln + 0.5), hh = laneW(L) * barH() * p.s, w = p.w / 4;
+  cx.save(); cx.strokeStyle = sp === 'kill' ? '#fff' : '#1a1030'; cx.fillStyle = cx.strokeStyle; cx.lineWidth = Math.max(1.5, 2.5 * p.s); cx.lineCap = 'round';
+  if (sp === 'kill') { var r = hh * 0.55; cx.beginPath(); cx.moveTo(p.x - r, p.y - hh / 2 - r); cx.lineTo(p.x + r, p.y - hh / 2 + r); cx.moveTo(p.x + r, p.y - hh / 2 - r); cx.lineTo(p.x - r, p.y - hh / 2 + r); cx.stroke(); }
+  else if (sp === 'boost') { var a = hh * 0.6; cx.beginPath(); cx.moveTo(p.x - a, p.y - hh / 2 + a * 0.4); cx.lineTo(p.x, p.y - hh / 2 - a * 0.5); cx.lineTo(p.x + a, p.y - hh / 2 + a * 0.4); cx.stroke(); }
+  else { cx.font = '900 ' + Math.max(8, Math.round(hh * 0.95)) + 'px system-ui, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('x2', p.x, p.y - hh / 2); }
+  cx.restore();
+}
 function shade(hex, f){ var n = parseInt(hex.slice(1), 16); return 'rgb(' + Math.round((n >> 16) * f) + ',' + Math.round(((n >> 8) & 255) * f) + ',' + Math.round((n & 255) * f) + ')'; }
 function roundRect(x, y, w, h, r){ cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
 function hexA(hex, a){ var n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'; }
@@ -1115,7 +1176,7 @@ function quit(){ if (!G) return; G.running = false; stopAudio(); try { getCtx().
 function grade(acc, miss){ return miss === 0 && acc >= 97 ? 'S+' : acc >= 95 ? 'S' : acc >= 90 ? 'A' : acc >= 80 ? 'B' : acc >= 70 ? 'C' : 'D'; }
 function finish(){
   G.ended = true; G.running = false; stopAudio();
-  var tot = G.notes.length, hit = G.cnt.perfect + G.cnt.great + G.cnt.ok, acc = tot ? Math.round(100 * G.accSum / tot) : 0, gr = grade(acc, G.cnt.miss), fc = G.cnt.miss === 0;
+  var tot = G.notes.filter(function(n){ return n.sp !== 'kill'; }).length, hit = G.cnt.perfect + G.cnt.great + G.cnt.ok, acc = tot ? Math.round(100 * G.accSum / tot) : 0, gr = grade(acc, G.cnt.miss), fc = G.cnt.miss === 0;
   $('rSong').textContent = (G.song.title || '') + ' · ' + (G.mixKey ? G.mixKey.split('+').map(function(r){ return PART_NAME[r]; }).join(' + ') : (PART_NAME[G.partName] || '')) + ' · ' + G.diff;
   $('rGrade').textContent = gr; $('rFc').textContent = fc ? 'FULL COMBO' : '';
   $('rScore').textContent = G.score.toLocaleString(); $('rAcc').textContent = acc + '%'; $('rCombo').textContent = G.maxCombo;
