@@ -529,6 +529,11 @@ function proj(L, z, x){                         // x in lanes, 0..4 across
   var s = 1 / (1 + PERS * z), y = L.farY + (L.hitY - L.farY) * ((s - 1 / (1 + PERS)) / (1 - 1 / (1 + PERS)));
   var w = L.botW * s; return { x: W / 2 - w / 2 + w * x / 4, y: y, s: s, w: w };
 }
+// The depth at screen height y (below the strike line it is negative): the lines and the floor run on to the bottom edge.
+function zAtY(L, y){
+  var s1 = 1 / (1 + PERS), s = s1 + (y - L.farY) / (L.hitY - L.farY) * (1 - s1);
+  return (1 / s - 1) / PERS;
+}
 function sparks(lane, k){
   var L = geom(), p;
   if (L.tiles) p = { x: (lane + 0.5) * W / 4, y: L.hitY }; else p = proj(L, 0, lane + 0.5);
@@ -589,8 +594,9 @@ function draw(t){
   var gr = W * (0.55 + 0.15 * pulse), glow = cx.createRadialGradient(W / 2, L.farY, 0, W / 2, L.farY, gr);
   glow.addColorStop(0, hexA(tier, 0.18 + 0.22 * pulse)); glow.addColorStop(1, hexA(tier, 0)); cx.fillStyle = glow; cx.fillRect(0, 0, W, H);
   // the glass floor, running on into the dark (no far edge)
-  quad(L, 0, 4, -0.06, FAR);
-  var a = proj(L, FAR, 0), d = proj(L, -0.06, 0), fl = cx.createLinearGradient(0, a.y, 0, d.y);
+  var NEAR = zAtY(L, H + 2);
+  quad(L, 0, 4, NEAR, FAR);
+  var a = proj(L, FAR, 0), d = proj(L, NEAR, 0), fl = cx.createLinearGradient(0, a.y, 0, d.y);
   fl.addColorStop(0, 'rgba(14,10,34,0)'); fl.addColorStop(0.35, 'rgba(14,10,34,0.55)'); fl.addColorStop(1, 'rgba(14,10,34,0.96)'); cx.fillStyle = fl; cx.fill();
   // stripes across the floor on every beat, scrolling with the music; brighter on the first beat of a bar
   var bl = G.an.beats || [], dn = G.an.downs || [], di = 0;
@@ -612,13 +618,13 @@ function draw(t){
   // lane dividers, faint
   cx.lineWidth = 1;
   for (ln = 1; ln < 4; ln++) {
-    var u = proj(L, FAR, ln), v = proj(L, -0.06, ln), lg = cx.createLinearGradient(0, u.y, 0, v.y);   // on past the targets, to the floor's near edge
+    var u = proj(L, FAR, ln), v = proj(L, NEAR, ln), lg = cx.createLinearGradient(0, u.y, 0, v.y);   // fanning on past the targets to the bottom of the screen
     lg.addColorStop(0, 'rgba(200,190,255,0)'); lg.addColorStop(1, 'rgba(200,190,255,0.16)'); cx.strokeStyle = lg;
     cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(v.x, v.y); cx.stroke();
   }
   // glowing side rails in the multiplier's colour
   [0, 4].forEach(function(x){
-    var u = proj(L, FAR, x), v = proj(L, -0.06, x);
+    var u = proj(L, FAR, x), v = proj(L, NEAR, x);
     [[9, 0.08], [4, 0.22], [1.6, 0.95]].forEach(function(w){
       var rg = cx.createLinearGradient(0, u.y, 0, v.y); rg.addColorStop(0, hexA(tier, 0)); rg.addColorStop(0.45, hexA(tier, w[1] * 0.5)); rg.addColorStop(1, hexA(tier, w[1]));
       cx.strokeStyle = rg; cx.lineWidth = w[0]; cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(v.x, v.y); cx.stroke();
