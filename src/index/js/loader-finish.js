@@ -4,7 +4,7 @@
    to go as soon as Home was drawn, while that work still kept the app busy: for about 10 seconds after it, rows
    scrolled (the browser does that by itself) but taps did nothing. */
 (function(){
-  var el = document.getElementById('pp-loader'); if (!el){ window.__ppLoading = false; return; }
+  var el = document.getElementById('pp-loader'); if (!el){ window.__ppLoading = false; try { window.dispatchEvent(new Event('pp-loader-done')); } catch(e){} return; }
   var t0 = performance.now(), MIN = 350, CAP = 25000, QUIET = 700, BUSY = 50, finished = false;
   window.__ppLoading = true;
   // Long tasks (anything holding the page for more than 50 ms). Where the browser reports them, they are the measure
@@ -30,6 +30,7 @@
     setTimeout(function(){
       window.__ppLoading = false;
       el.classList.add('done');
+      try { window.dispatchEvent(new Event('pp-loader-done')); } catch(e){}
       setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 450);
       watchAfter();
     }, wait);
