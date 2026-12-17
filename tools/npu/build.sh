@@ -136,7 +136,7 @@ case "${1:-all}" in
   scnet_l)     scnet  scl  https://huggingface.co/audiojs/scnet-large/resolve/95f22d9e68f6cab78aef358f1a0de248d4edf805/scnet-large.int8.onnx 45082486 scnet-large.v75.qnn.onnx ;;
   demucs4)     demucs hd4  $HF/htdemucs.onnx 316446953 htdemucs.v75.qnn.onnx ;;
   demucs6)     demucs hd6  $HF/htdemucs_6s.onnx 258159781 htdemucs_6s.v75.qnn.onnx ;;
-  rofo6)       rofo   rf6  https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors 698840448 bsrofo_sw.v75.qnn.onnx bsrofo_sw.onnx ;;
+  rofo6)       rofo   rf6  https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors 698840448 bsrofo_sw.v75.qnn.onnx - sw 6 256 ;;   # NPU file only (the app keeps npu-prebuilt-5/bsrofo_sw.onnx); 256-frame pieces: at 512 it did not fit (4000)
   # the CPU RoFormers (app files on the rofo-cpu-1 release) and MDX23C: weights as in rofo-models.yml
   rofo_kara)   rofo rka https://huggingface.co/anvuew/karaoke_bs_roformer/resolve/main/karaoke_bs_roformer_anvuew.ckpt 204486925 bsrofo_karaoke.v75.qnn.onnx - kara 6 ;;
   rofo_kim)    rofo rkm https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt 913106900 melrofo_vocals_kim.v75.qnn.onnx - melvoc 8 ;;
