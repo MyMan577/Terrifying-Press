@@ -134,7 +134,7 @@ final class Accel {
         String inName, outName;
 
         Sess(OrtSession s, File f, String key, boolean nn) throws Exception {
-            this.s = s; this.f = f; this.key = key; this.nn = nn;
+            this.s = s; this.f = f; this.key = key; this.nn = nn; this.nn0 = nn;
             inName = s.getInputNames().iterator().next();
             outName = s.getOutputNames().iterator().next();
         }
@@ -144,6 +144,10 @@ final class Accel {
         boolean ranOnce;          // the first NPU run is timed and has a limit (a stuck NPU run would otherwise hang the split)
         boolean told, failTold;   // the page was told where the first piece ran / that a run failed
         String why;               // why this model opened on the CPU when the NPU was wanted (null: no NPU failure while opening it)
+        String warmKey;           // set by open(): the model and settings it was opened with, so park() can keep it for the next split
+        boolean warm;             // taken from the warm models: no load this split
+        boolean wanted;           // the NPU was asked for when it was opened
+        final boolean nn0;        // where it opened (nn can turn false later: a fallback to the CPU partway)
     }
 
     private static volatile String seenNote = null;
@@ -157,6 +161,45 @@ final class Accel {
     }
 
     /** Look up the Sess for a session opened through open(); unknown sessions are wrapped as CPU. */
+    // ---------- Warm models: the last split's models stay loaded for WARM_MS, so the next split with the same model and settings
+    // starts at once instead of loading 100-650 MB again (other apps keep their model loaded too). Any other model load (build(),
+    // the AI chat's engine) or low memory frees them first, so they never sit beside a second big model.
+    static final long WARM_MS = 5 * 60_000L;
+    private static final Map<String, Sess> WARM = new java.util.LinkedHashMap<>();
+    private static final java.util.concurrent.ScheduledExecutorService WARM_TIMER = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "warm-models"); t.setDaemon(true); return t; });
+    private static java.util.concurrent.ScheduledFuture<?> warmExpiry = null;
+
+    /** The model and every setting its session was built with: a warm session is reused only when all of them match. */
+    private static String warmKey(String key, File f, boolean want) {
+        return key + "|" + f.getAbsolutePath() + "|" + f.length() + "|" + f.lastModified() + "|" + want + "|" + customThreads + "|" + customSpin + "|" + customLean + "|" + fastMode + "|" + burst + "|" + ignoreVerdicts;
+    }
+    private static synchronized Sess takeWarm(String wk) {
+        Sess w = WARM.remove(wk);
+        if (w == null) return null;
+        w.told = false; w.failTold = false; w.warm = true;   // the page hears where it runs again, as on a fresh load
+        return w;
+    }
+    /** Keeps a finished split's model loaded for the next split (or closes it when it cannot be reused as it is). */
+    static synchronized void park(Sess x) {
+        if (x == null) return;
+        if (x.warmKey == null || (x.nn0 && !x.nn)) { close(x); return; }   // moved to the CPU partway: the next split should try the NPU again
+        Sess old = WARM.put(x.warmKey, x);
+        if (old != null && old != x) close(old);
+        if (warmExpiry != null) warmExpiry.cancel(false);
+        warmExpiry = WARM_TIMER.schedule(Accel::dropWarm, WARM_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+    /** Closes every warm model (another model is about to load, memory is low, or they were not used in time). */
+    static synchronized void dropWarm() {
+        if (WARM.isEmpty()) return;
+        for (Sess x : WARM.values()) close(x);
+        WARM.clear();
+    }
+
+    // Time spent this split, for the result line ("loading 9 s, model 180 s, …"): reset by the plugin at the start of a split.
+    static volatile long loadNanos = 0, runNanos = 0;
+    private static int loadDepth = 0;
+    static void resetTimes() { loadNanos = 0; runNanos = 0; }
+
     static Sess wrap(OrtSession s) {
         Sess x = REG.get(s);
         if (x != null) return x;
@@ -195,6 +238,7 @@ final class Accel {
 
     /** lowMem = no extra memory pools or copies of the weights (right for one huge model, wrong for loops that run a session thousands of times). */
     static OrtSession build(OrtEnvironment env, File f, boolean nnapi, boolean lowMem) throws Exception {
+        if (f.length() > 50_000_000L) dropWarm();   // a big model is loading: free the kept ones first (never two big models at once); the small taggers may load beside them
         if (nnapi && qnn()) {
             final String id = f.getAbsolutePath();
             if (COMPILING.contains(id)) throw new java.util.concurrent.TimeoutException("the NPU is still compiling this model from the last split (it keeps going in the background); this split runs on the CPU");
@@ -530,6 +574,16 @@ final class Accel {
     /** tune = false: never run the NNAPI-vs-CPU race. A verdict from an earlier race is still honoured, otherwise NNAPI is used
      *  as asked (run() already swaps to CPU on a crash or NaN and remembers it). */
     static Sess open(OrtEnvironment env, String key, File f, boolean wantNnapi, long[] shape, boolean tune) throws Exception {
+        final String wk = warmKey(key, f, wantNnapi);
+        Sess w = takeWarm(wk);
+        if (w != null) return w;
+        final long t0 = System.nanoTime();
+        loadDepth++;
+        try { Sess s = open0(env, key, f, wantNnapi, shape, tune); s.warmKey = wk; s.wanted = wantNnapi; return s; }
+        finally { if (--loadDepth == 0) loadNanos += System.nanoTime() - t0; }
+    }
+
+    private static Sess open0(OrtEnvironment env, String key, File f, boolean wantNnapi, long[] shape, boolean tune) throws Exception {
         if (!tune) shape = null;
         if (!wantNnapi) return reg(new Sess(build(env, f, false), f, key, false));
         String tk = tuneKey(key, f);
@@ -584,6 +638,16 @@ final class Accel {
     }
 
     static Sess openDemucs(OrtEnvironment env, String key, File f, boolean wantNpu, int seg, boolean tune) throws Exception {
+        final String wk = warmKey("demucs:" + key, f, wantNpu);
+        Sess w = takeWarm(wk);
+        if (w != null) return w;
+        final long t0 = System.nanoTime();
+        loadDepth++;
+        try { Sess s = openDemucs0(env, key, f, wantNpu, seg, tune); s.warmKey = wk; s.wanted = wantNpu; return s; }
+        finally { if (--loadDepth == 0) loadNanos += System.nanoTime() - t0; }
+    }
+
+    private static Sess openDemucs0(OrtEnvironment env, String key, File f, boolean wantNpu, int seg, boolean tune) throws Exception {
         if (!wantNpu || !qnn() || !roomy() || prefs == null) {   // each road to the CPU says why
             lastNpuNote = !wantNpu ? "the NPU is switched off" : prefs == null ? "settings not ready"
                 : !qnn() ? "the NPU library was not found (libQnnHtp.so in " + libDir + ") or this is not a Qualcomm chip"
@@ -755,13 +819,14 @@ final class Accel {
 
     static OrtSession.Result run(OrtEnvironment env, Sess x, FloatBuffer in, long[] dims) throws Exception {
         final boolean wasNn = x.nn, first = !x.told;
-        final long t0 = System.currentTimeMillis();
+        final long t0 = System.currentTimeMillis(), t0n = System.nanoTime();
         final OrtSession.Result r;
         try { r = run0(env, x, in, dims); }
         catch (Exception e) {
             if (!x.failTold) { x.failTold = true; x.told = true; told(x, x.accel(), -1, e.getMessage() != null ? e.getMessage() : e.toString(), true, false); }
             throw e;
         }
+        finally { runNanos += System.nanoTime() - t0n; }
         lastRunAccel = x.accel();   // x.nn is the session that just ran this piece, after any fallback inside run0
         if (first || wasNn != x.nn) {
             x.told = true;

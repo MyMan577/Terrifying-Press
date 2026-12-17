@@ -119,12 +119,30 @@
   };
   const ranListen = () => NP && NP.addListener ? NP.addListener('ran', ranToast) : Promise.resolve({ remove() {} });
 
+  // The split's input file. The app copies the track's own file natively (copyInput); reading the whole song into the page and
+  // sending it over as base64 text (writeInput) is the fallback (older app, a track with no file on the phone, a failed copy).
+  async function nativeInput(SS, track) {
+    const name = 'track-' + Date.now() + '.audio';
+    if (track && track.nativeUri && !/^(blob|data|https?):/i.test(String(track.nativeUri))) {
+      try { return await SS.copyInput({ uri: String(track.nativeUri), name }); }
+      catch (e) { console.warn('native copy of the song failed, sending it over instead', e); }
+    }
+    const blob = await (await fetch(track.url)).blob();
+    const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
+    return SS.writeInput({ name, data: b64 });
+  }
+  // "loading 9 s, model 180 s, audio maths 22 s": where a native split's time went (Java's own clocks, plus the page's copy of the song).
+  const sepTimes = (out, tPrep) => {
+    if (!out || out.tModel == null) return '';
+    const f = x => (x < 10 ? (Math.round(x * 10) / 10) : Math.round(x)) + ' s';
+    const rest = Math.max(0, out.seconds - (out.tDecode || 0) - (out.tLoad || 0) - (out.tModel || 0));
+    return ': song ' + f(tPrep + (out.tDecode || 0)) + ', ' + (out.warm ? 'model already loaded' : 'loading ' + f(out.tLoad || 0)) + ', model ' + f(out.tModel) + ', audio maths and saving ' + f(rest);
+  };
+
   async function nativeStems(m, id, track, wanted, opts, status, onProgress) {
     const SS = window.Capacitor.Plugins.SpleeterSeparator;
     status('Preparing audio…');
-    const blob = await (await fetch(track.url)).blob();
-    const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
-    const saved = await SS.writeInput({ name: 'track-' + Date.now() + '.audio', data: b64 });
+    const tp0 = Date.now(), saved = await nativeInput(SS, track), tPrep = (Date.now() - tp0) / 1000;
     window.__ppLastSep = '';
     // Until the first chunk is done, a seconds counter shows the load is alive (it used to sit silent on "Loading models…").
     let loadLbl = 'Loading models…', running = false; const lt0 = Date.now();
@@ -171,7 +189,7 @@
       else out = await NP.separate(Object.assign({ kind: 'mdx', model: id, nfft: m.nfft, dimF: m.dimF, dimT: m.dimT || 256, comp: m.comp, swap: !!m.swap }, base));
     } finally { h.remove(); hr.remove(); clearInterval(ltick); }
     if (m.cpu) out.npuNote = '';                                       // runs on the CPU by design: nothing to warn about
-    window.__ppLastSep = ' (' + Math.round(out.seconds) + ' s on ' + out.accel + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
+    window.__ppLastSep = ' (' + Math.round(out.seconds + tPrep) + ' s on ' + out.accel + sepTimes(out, tPrep) + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
     try { localStorage.setItem(accKey, /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     if (opts.judge && out.files.Vocals) {                              // after the split: the taggers judge the finished Vocals stem
       try { const sp = await opts.judge(window.Capacitor.convertFileSrc(out.files.Vocals)); if (sp) { nm.spans = sp; nm.floor = 0; nm.fade = MASKS[3].fade; } }
@@ -193,14 +211,7 @@
   async function nativeSpleeter(track, wanted, opts, status, onProgress) {
     const SS = window.Capacitor.Plugins.SpleeterSeparator;
     status('Preparing audio…');
-    const blob = await (await fetch(track.url)).blob();
-    const b64 = await new Promise((res, rej) => {
-      const fr = new FileReader();
-      fr.onload = () => res(String(fr.result).split(',')[1]);
-      fr.onerror = () => rej(fr.error);
-      fr.readAsDataURL(blob);
-    });
-    const saved = await SS.writeInput({ name: 'track-' + Date.now() + '.audio', data: b64 });
+    const saved = await nativeInput(SS, track);
     window.__ppLastSep = '';
     sepHw = null;
     const h = await SS.addListener('progress', e => { sepSeen(e && e.accel); onProgress(e.fraction); status(sepLabel() + ' ' + Math.round(e.fraction * 100) + '%'); });

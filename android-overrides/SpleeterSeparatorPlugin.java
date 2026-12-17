@@ -48,6 +48,38 @@ public class SpleeterSeparatorPlugin extends Plugin {
     }
 
     /**
+     * Copies a track's own file (uri: content://, file:// or a plain path) into the cache as the split's input, natively. The page
+     * used to read the whole song into memory and send it over as base64 text (writeInput), which took seconds on long songs and
+     * videos. Resolves with path, like writeInput. The copy is the split's to delete; the track's own file is never touched.
+     */
+    @PluginMethod
+    public void copyInput(PluginCall call) {
+        final String uri = call.getString("uri");
+        final String name = call.getString("name", "input.audio");
+        if (uri == null || uri.isEmpty()) { call.reject("uri is required"); return; }
+        new Thread(() -> {
+            File f = new File(getContext().getCacheDir(), "in_" + name.replaceAll("[^A-Za-z0-9._-]", "_"));
+            try {
+                android.net.Uri u = android.net.Uri.parse(uri);
+                String sch = u.getScheme();
+                try (java.io.InputStream in = "content".equals(sch) ? getContext().getContentResolver().openInputStream(u)
+                         : new java.io.FileInputStream("file".equals(sch) ? u.getPath() : uri);
+                     FileOutputStream o = new FileOutputStream(f)) {
+                    if (in == null) throw new java.io.IOException("could not open " + uri);
+                    byte[] b = new byte[1 << 20]; int n;
+                    while ((n = in.read(b)) > 0) o.write(b, 0, n);
+                }
+                JSObject r = new JSObject();
+                r.put("path", f.getAbsolutePath());
+                call.resolve(r);
+            } catch (Throwable e) {
+                f.delete();
+                call.reject(msg(e));
+            }
+        }).start();
+    }
+
+    /**
      * Separates a saved track into vocals and instrumental WAV files.
      * Options: sharp (number), nnapi (boolean, default true = try GPU/NPU first).
      * Emits "progress" events. Resolves with vocals, instrumental, seconds, accel.

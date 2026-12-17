@@ -48,6 +48,15 @@ public class OnnxSeparatorPlugin extends Plugin {
     @Override
     public void load() {
         Accel.init(getContext());
+        // Kept (warm) stem models give their memory back as soon as the phone asks for it
+        getContext().getApplicationContext().registerComponentCallbacks(new android.content.ComponentCallbacks2() {
+            @Override public void onTrimMemory(int level) {
+                if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return;   // only the screen went away: keep them for the timer
+                if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) Accel.dropWarm();
+            }
+            @Override public void onLowMemory() { Accel.dropWarm(); }
+            @Override public void onConfigurationChanged(android.content.res.Configuration c) { }
+        });
         Accel.stageListener = note -> {                   // live NPU steps (download progress, loading, CPU fallback) on the page
             JSObject e = new JSObject();
             e.put("fraction", 0.0);
@@ -93,6 +102,7 @@ public class OnnxSeparatorPlugin extends Plugin {
     public void remove(PluginCall call) {
         String id = call.getString("id");
         if (id != null) {
+            Accel.dropWarm();   // a kept stem model may hold this file
             unloadById(id);
             if (id.startsWith("llm_")) { llm.cancel(); llm.close(); }
             if (id.startsWith("lm_")) { lite.close(); }
@@ -626,7 +636,9 @@ public class OnnxSeparatorPlugin extends Plugin {
             final Map<String, File> outs = new LinkedHashMap<>();
             Accel.lastNpuNote = null;
             Accel.lastRunAccel = null;
-            long t0 = System.currentTimeMillis();
+            Accel.resetTimes();
+            boolean okSplit = false;
+            long t0 = System.currentTimeMillis(), tDec = 0;
             try {
                 final String[] want = new String[stemsJ.length()];
                 for (int i = 0; i < want.length; i++) want[i] = stemsJ.getString(i);
@@ -642,7 +654,9 @@ public class OnnxSeparatorPlugin extends Plugin {
                     if (fr < 1.0) th.tick();   // runs per chunk on this worker thread: eases off when the phone warms up
                 };
                 File inFile = new File(input);
+                long td0 = System.nanoTime();
                 SpleeterNative.Audio au = SpleeterNative.decode(inFile);
+                tDec = System.nanoTime() - td0;
                 inFile.delete();   // the decoded audio is in memory now
                 String accel;
                 if ("sp4".equals(kind)) {
@@ -921,13 +935,24 @@ public class OnnxSeparatorPlugin extends Plugin {
                 r.put("files", files);
                 r.put("seconds", (System.currentTimeMillis() - t0) / 1000.0);
                 r.put("accel", accel);
+                // where the time went: reading the song, loading the model (0 when it was still loaded), the model's own runs,
+                // and the rest (the audio maths before and after each piece, writing the stems) is seconds minus these
+                r.put("tDecode", tDec / 1e9);
+                r.put("tLoad", Accel.loadNanos / 1e9);
+                r.put("tModel", Accel.runNanos / 1e9);
+                boolean allWarm = !open.isEmpty();
+                for (Accel.Sess s : open) if (!s.warm) allWarm = false;
+                r.put("warm", allWarm);
+                okSplit = true;
                 if (Accel.lastNpuNote != null) r.put("npuNote", Accel.lastNpuNote);   // why the NPU was not used
                 call.resolve(r);
             } catch (Throwable e) {
                 for (File f : outs.values()) f.delete();
                 call.reject(e.getMessage() != null ? e.getMessage() : e.toString());
             } finally {
-                for (Accel.Sess s : open) Accel.close(s);
+                // a finished split keeps its models loaded for the next one (Accel.park; freed after a few minutes, on low memory
+                // or when another model loads); after a failure they are closed
+                for (Accel.Sess s : open) { if (okSplit) Accel.park(s); else Accel.close(s); }
                 Accel.clearCustom();
                 Accel.setIgnoreVerdicts(false);
             }

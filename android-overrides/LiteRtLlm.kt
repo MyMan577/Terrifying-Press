@@ -35,6 +35,7 @@ class LiteRtLlm {
     @Synchronized
     fun load(model: File, cacheDir: File?, tryGpu: Boolean, cpuThreads: Int): String {
         close()
+        Accel.dropWarm()   // kept stem models give their memory to the chat model
         val cache = cacheDir?.absolutePath
         var gpuErr: Throwable? = null
         if (tryGpu) {
