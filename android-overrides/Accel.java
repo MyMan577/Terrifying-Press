@@ -347,21 +347,23 @@ final class Accel {
         {"scnet_l.onnx", "45082486", "SM8650", "npu-prebuilt-1/scnet-large.v75.qnn.onnx"},
         {"demucs6.onnx", "258159781", "SM8650", "npu-prebuilt-4/htdemucs_6s.v75.qnn.onnx"},
         {"scnet.onnx", "12900277", "SM8650", "npu-prebuilt-1/scnet.v75.qnn.onnx"},
-        // npu-prebuilt-7 (the RoFormers): the same contexts as -5/-6, repacked so their pieces share one spill-fill buffer (max_size,
-        // npu-repack.yml); with one buffer per piece ViperX needed 8 x 585 MB and failed to load (QNN error 4000).
+        // npu-prebuilt-7 (the RoFormers repacked so their pieces share one spill-fill buffer, max_size) is not used: on the S24 Ultra
+        // that group made BS-RoFormer SW fail on its first run (QNN error 1003) and still did not let ViperX load (4000).
+        // An NPU session can map about 3.75 GB, so the pieces' own buffers have to fit in that: Kim's 8 x 411 MB do.
         // npu-prebuilt-5: BS-RoFormer SW written for the NPU (tools/npu/rofo_export.py), six pieces, one context each.
         // Not the -7 repack: with its pieces in one spill-fill group the first piece failed to run on the S24 Ultra
         // (QNN graph execute error 1003). Six separate 330 MB buffers fit, so it needs no sharing.
         {"rofo6.onnx", "363276766", "SM8650", "npu-prebuilt-5/bsrofo_sw.v75.qnn.onnx"},
         // npu-prebuilt-6: the 1-stem RoFormers and MDX23C (app files on rofo-cpu-1), the four Demucs FT networks (built from the
         // full-precision copies of the half-precision files the app runs)
-        {"rofo_kara.onnx", "116065900", "SM8650", "npu-prebuilt-7/bsrofo_karaoke.v75.qnn.onnx"},
-        {"rofo_kim.onnx", "467514238", "SM8650", "npu-prebuilt-7/melrofo_vocals_kim.v75.qnn.onnx"},
-        {"rofo_derev.onnx", "467514238", "SM8650", "npu-prebuilt-7/melrofo_dereverb.v75.qnn.onnx"},
-        {"rofo_crowd.onnx", "467514238", "SM8650", "npu-prebuilt-7/melrofo_crowd.v75.qnn.onnx"},
-        {"rofo_denoise.onnx", "467514238", "SM8650", "npu-prebuilt-7/melrofo_denoise.v75.qnn.onnx"},
-        {"rofo_mf.onnx", "277283193", "SM8650", "npu-prebuilt-7/bsrofo_male_female.v75.qnn.onnx"},
-        {"rofo_viperx.onnx", "346054357", "SM8650", "npu-prebuilt-7/bsrofo_vocals_viperx.v75.qnn.onnx"},
+        {"rofo_kara.onnx", "116065900", "SM8650", "npu-prebuilt-6/bsrofo_karaoke.v75.qnn.onnx"},
+        {"rofo_kim.onnx", "467514238", "SM8650", "npu-prebuilt-6/melrofo_vocals_kim.v75.qnn.onnx"},
+        {"rofo_derev.onnx", "467514238", "SM8650", "npu-prebuilt-6/melrofo_dereverb.v75.qnn.onnx"},
+        {"rofo_crowd.onnx", "467514238", "SM8650", "npu-prebuilt-6/melrofo_crowd.v75.qnn.onnx"},
+        {"rofo_denoise.onnx", "467514238", "SM8650", "npu-prebuilt-6/melrofo_denoise.v75.qnn.onnx"},
+        {"rofo_mf.onnx", "277283193", "SM8650", "npu-prebuilt-6/bsrofo_male_female.v75.qnn.onnx"},
+        // npu-prebuilt-8: ViperX built with 256-frame pieces (at 512 its 8 x 585 MB buffers did not fit); StemNative.rofo reads the length
+        {"rofo_viperx.onnx", "346054357", "SM8650", "npu-prebuilt-8/bsrofo_vocals_viperx.v75.qnn.onnx"},
         {"mdx23c.onnx", "224370793", "SM8650", "npu-prebuilt-6/mdx23c_instvoc_hq.v75.qnn.onnx"},
         {"dft_vocals.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_vocals.v75.qnn.onnx"},
         {"dft_drums.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_drums.v75.qnn.onnx"},
