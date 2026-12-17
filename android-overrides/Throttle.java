@@ -95,6 +95,26 @@ final class Throttle {
         return f;
     }
 
+    private boolean hot = false;
+    private long coolAt = 0;
+    private boolean coolCached = true;
+
+    /** True while the phone is cool enough for the NPU's top clock ("burst"): Android's 10-second heat forecast below 0.6 and no
+     *  throttling reported. Once it reaches 0.8 (or any throttling) it stays false until the forecast is back under 0.6, so the
+     *  clock does not flip every piece. Phones without the forecast (below Android 11) go by the thermal status alone. */
+    synchronized boolean cool() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - coolAt < 1500) return coolCached;            // headroom must not be polled faster than ~1/s
+        coolAt = now;
+        try {
+            float h = Build.VERSION.SDK_INT >= 30 && pm != null ? pm.getThermalHeadroom(10) : Float.NaN;
+            int st = Build.VERSION.SDK_INT >= 29 && pm != null ? pm.getCurrentThermalStatus() : 0;
+            if (hot) { if (st == 0 && (Float.isNaN(h) || h < 0.6f)) hot = false; }
+            else if (st >= 1 || (!Float.isNaN(h) && h >= 0.8f)) hot = true;
+        } catch (Throwable ignored) { hot = true; }
+        return coolCached = !hot;
+    }
+
     private static double ramp(double v, double lo, double hi, double max) {
         return v <= lo ? 0 : v >= hi ? max : (v - lo) / (hi - lo) * max;
     }
