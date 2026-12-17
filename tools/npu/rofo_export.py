@@ -266,11 +266,12 @@ def load_weights(f):
 if __name__ == '__main__':
     wf, T, out_npu, out_app = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
     CFG = CFGS[sys.argv[5] if len(sys.argv) > 5 else 'sw']
-    m = Rofo(T, load_weights(wf), CFG).eval()
+    W = load_weights(wf); m = Rofo(T, W, CFG).eval()
+    del W; import gc; gc.collect()   # the checkpoint's own tensors: the model holds its reshaped copies (ViperX: 6.6 GB peak with both, the runner has 7)
     X = torch.randn(1, T, 4100) * 10
     with torch.no_grad():
         torch.onnx.export(m, (X,), out_npu, input_names=['spec'], output_names=['masks'], opset_version=17, do_constant_folding=True, dynamo=False)
-    half_weights(out_npu, out_app)
+    # verify one thing at a time and free each before the next: a GitHub runner has 7 GB, and ViperX (dim 512) went past it
     import onnxruntime as ort
     with torch.no_grad(): ref = m(X).numpy()
     if m.S > 1:   # the per-stem, split and padded estimators must give what the original batched ones give
@@ -278,7 +279,11 @@ if __name__ == '__main__':
         with torch.no_grad(): ref0 = m(X).numpy()
         m.ref = False
         e0 = np.sqrt(np.mean((ref - ref0) ** 2) / np.mean(ref0 ** 2)); print('rel rms err vs the original estimators %.2e' % e0); assert e0 < 1e-5
+    del m; gc.collect()
+    half_weights(out_npu, out_app); gc.collect()
+    so = ort.SessionOptions(); so.enable_cpu_mem_arena = False   # the arena keeps its peak until the session goes
     for f in (out_npu, out_app):
-        y = ort.InferenceSession(f, providers=['CPUExecutionProvider']).run(None, {'spec': X.numpy()})[0]
+        sess = ort.InferenceSession(f, so, providers=['CPUExecutionProvider'])
+        y = sess.run(None, {'spec': X.numpy()})[0]; del sess; gc.collect()
         err = np.sqrt(np.mean((y - ref) ** 2) / np.mean(ref ** 2))
         print(f, 'rel rms err vs torch %.2e' % err); assert err < (1e-4 if f == out_npu else 5e-2), f
