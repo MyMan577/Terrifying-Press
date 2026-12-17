@@ -346,8 +346,10 @@ final class Accel {
         {"scnet.onnx", "12900277", "SM8650", "npu-prebuilt-1/scnet.v75.qnn.onnx"},
         // npu-prebuilt-7 (the RoFormers): the same contexts as -5/-6, repacked so their pieces share one spill-fill buffer (max_size,
         // npu-repack.yml); with one buffer per piece ViperX needed 8 x 585 MB and failed to load (QNN error 4000).
-        // npu-prebuilt-5: BS-RoFormer SW written for the NPU (tools/npu/rofo_export.py), six pieces, one context each
-        {"rofo6.onnx", "363276766", "SM8650", "npu-prebuilt-7/bsrofo_sw.v75.qnn.onnx"},
+        // npu-prebuilt-5: BS-RoFormer SW written for the NPU (tools/npu/rofo_export.py), six pieces, one context each.
+        // Not the -7 repack: with its pieces in one spill-fill group the first piece failed to run on the S24 Ultra
+        // (QNN graph execute error 1003). Six separate 330 MB buffers fit, so it needs no sharing.
+        {"rofo6.onnx", "363276766", "SM8650", "npu-prebuilt-5/bsrofo_sw.v75.qnn.onnx"},
         // npu-prebuilt-6: the 1-stem RoFormers and MDX23C (app files on rofo-cpu-1), the four Demucs FT networks (built from the
         // full-precision copies of the half-precision files the app runs)
         {"rofo_kara.onnx", "116065900", "SM8650", "npu-prebuilt-7/bsrofo_karaoke.v75.qnn.onnx"},
