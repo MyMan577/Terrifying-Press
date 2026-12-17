@@ -381,7 +381,6 @@ final class Accel {
         // the NPU, which put clicks and noise into the stems (drums 9.5 dB from the CPU result).
         {"demucs4.onnx", "316446953", "SM8650", "npu-prebuilt-4/htdemucs.v75.qnn.onnx"},     // Snapdragon 8 Gen 3 (HTP v75)
         {"demucs4s.onnx", "165612636", "SM8650", "npu-prebuilt-4/htdemucs.v75.qnn.onnx"},    // same network, half-precision weights: same graph
-        {"scnet_l.onnx", "45082486", "SM8650", "npu-prebuilt-1/scnet-large.v75.qnn.onnx"},
         {"demucs6.onnx", "258159781", "SM8650", "npu-prebuilt-4/htdemucs_6s.v75.qnn.onnx"},
         {"scnet.onnx", "12900277", "SM8650", "npu-prebuilt-1/scnet.v75.qnn.onnx"},
         // npu-prebuilt-7 (the RoFormers repacked so their pieces share one spill-fill buffer, max_size): used again for SW and ViperX,
