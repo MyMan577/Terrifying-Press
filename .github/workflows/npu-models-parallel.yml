@@ -38,6 +38,12 @@ jobs:
           pip install -q numpy==1.26.4 onnx==1.16.1 onnxruntime==1.22.0 protobuf==3.20.3 pyyaml packaging
           if [[ "${{ matrix.model }}" == drumsep || "${{ matrix.model }}" == vr_* ]]; then pip install -q onnxsim==0.4.36; fi
           if [[ "${{ matrix.model }}" == rofo* || "${{ matrix.model }}" == mdx23c ]]; then pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu && pip install -q safetensors==0.4.5; fi
+      - name: More swap
+        # ViperX's prep was stopped three times by a runner shutdown about 40 s in (out of memory, the runner has 7 GB): 10 GB of swap
+        run: |
+          sudo swapoff -a || true; sudo rm -f /mnt/swapfile /swapfile
+          sudo fallocate -l 10G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile >/dev/null && sudo swapon /mnt/swapfile
+          free -m; df -h / /mnt | tail -2
       - name: Export and cut ${{ matrix.model }}
         run: QNN_SDK_ROOT=/nonexistent STAGE=prep PYTHON=python WORK=$PWD/npu-work DIST=$PWD/dist tools/npu/build.sh ${{ matrix.model }}
       - name: Sort the pieces for upload
