@@ -462,7 +462,7 @@
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-pipe"> Prepare the next piece while the NPU works (RoFormer and MDX models; a little faster, same result)</label></div></div>' +
       '<div id="ppv-stems"></div>' +
       '<div style="margin-top:8px">Mute vocal gaps</div><select id="ppv-gate"><option value="0">Off</option><option value="1">Gentle</option><option value="2">Normal</option><option value="3">Strong</option></select><div style="opacity:.6;font-size:11px;margin-top:4px">Silences leftover noise between sung lines, soft piano or drums in a solo included. That sound goes to the instrumental.</div>' +
-      '<label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-agree"> Keep only real vocals (AIs check the Vocals stem)</label><div style="opacity:.6;font-size:11px;margin-top:4px">After the split, three taggers listen to the Vocals stem 2 seconds at a time and say voice or instrument. Parts with no voice (solos, synths) move to Instrumental / Other, and you are told what was moved. Parts they are unsure about are listed for you to hear and keep or cut, and so are parts that sound like a cut part elsewhere in the song (repeats of the same solo or synth line) or a cut part that sounds like the singing.</div>' +
+      '<label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-agree"> Keep only real vocals (AIs check the Vocals stem)</label><div style="opacity:.6;font-size:11px;margin-top:4px">After the split, three taggers listen to the Vocals stem 2 seconds at a time and say voice or instrument. Two more judges vote when they can: how loud the Vocals stem is next to the other stems (leftover bleed is much quieter than singing), and the song\u2019s synced lyrics. Cut edges are moved to the nearest pause in the singing. Parts with no voice (solos, synths) move to Instrumental / Other, and you are told what was moved. Parts they are unsure about are listed for you to hear and keep or cut, and so are parts that sound like a cut part elsewhere in the song (repeats of the same solo or synth line) or a cut part that sounds like the singing.</div>' +
       '<div id="ppv-spl" style="margin-top:8px">Strength: <span id="ppv-sv">1</span><input id="ppv-sl" type="range" min="1" max="4" step="0.5" value="1" style="width:100%"><div style="opacity:.6;font-size:11px">Higher = less bleed, more watery artifacts</div><div style="margin-top:8px">Quality</div><select id="ppv-q"><option value="0">Standard</option><option value="1">Better (smooth seams, ~1.3x time)</option><option value="2">Best (+ averaged 2nd pass, ~2.7x time)</option></select></div>' +
       '<label id="ppv-nn" class="ppv-c" style="display:none;margin-top:8px"><input type="checkbox" id="ppv-nnc"> Phone GPU/NPU (experimental). Demucs: Snapdragon NPU only, CPU on other phones</label>' +
       '<label id="ppv-tn" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-tnc"> Speed test NPU vs CPU on first use (slower first split, then keeps the faster one)</label>' +
@@ -784,6 +784,7 @@
             const e = c.end > c.start ? c.end : c.start + sungSecs(txt);
             spans.push([c.start - 0.5, e + 0.5]);
           }
+          if (j.lyr) for (const q of j.lyr) spans.push(q);               // a stretch the synced lyrics sing is not wordless, whatever the transcriber heard
           const words = (a, b) => spans.some(w => w[0] < b && w[1] > a);
           const keep = [], moved = []; let secs = 0;
           for (const [a, b] of j.keep) {
@@ -798,30 +799,38 @@
           if (secs) j.note = ((j.note || '') + ' ' + Math.round(secs) + ' second' + (Math.round(secs) === 1 ? '' : 's') + ' sounded sung but had no clear words, so ' + (moved.length > 1 ? 'they were' : 'it was') + ' listed for you, set to Cut.').trim();
         };
         // After the split: taggers judge the Vocals stem; unsure parts go to you. Returns padded keep spans.
-        const judge = async url => {
+        // url: the Vocals stem. rest: the other stems (the level judge sums them). The synced lyrics, when there are complete ones, vote too.
+        const judge = async (url, rest) => {
           status('Checking the Vocals stem…');
-          const j = await judgeStem(await decodeMono(url, 32000), status, LV());
+          const x32 = await decodeMono(url, 32000);
+          let inst = null;
+          try { for (const u of rest || []) { const y = await decodeMono(u, 32000); if (!inst) inst = y; else for (let i = 0, n = Math.min(inst.length, y.length); i < n; i++) inst[i] += y[i]; } }
+          catch (e) { console.warn('level judge: could not read the other stems', e); inst = null; }
+          let lyr = null; try { let tg = null; try { tg = loadTags()[t.dbId]; } catch (e) {} const ls1 = subtitleSpans(t.dbId, 3, x32.length / 32000, tg); if (ls1 && ls1.spans) lyr = ls1.spans; } catch (e) {}
+          const j = await judgeStem(x32, status, LV(), { inst, lyr });
           await skeptic(j);
           const ref = { cut: [], left: j.unsure, note: j.note ? ' ' + j.note : '' }; let kept = [];   // unsure parts go straight to you (transcriber referees were too slow)
           const msgs = [];
-          if (j.cut.length) msgs.push('The taggers heard no voice in ' + j.cut.length + ' part' + (j.cut.length > 1 ? 's' : '') + ' of the Vocals stem, so ' + (j.cut.length > 1 ? 'they were' : 'it was') + ' moved out: ' + j.cut.map(c => fmt(c.a) + '–' + fmt(c.b) + ' (' + c.what + ')').join(', ') + '.');
+          if (j.cut.length) msgs.push('The judges heard no voice in ' + j.cut.length + ' part' + (j.cut.length > 1 ? 's' : '') + ' of the Vocals stem, so ' + (j.cut.length > 1 ? 'they were' : 'it was') + ' moved out: ' + j.cut.map(c => fmt(c.a) + '–' + fmt(c.b) + ' (' + c.what + ')').join(', ') + '.');
           const cutMsg = msgs.join(' ');
           if (ref.left.length) { status((cutMsg ? cutMsg + ' ' : '') + ref.left.length + ' part' + (ref.left.length > 1 ? 's' : '') + ' still unclear: listen and choose below.'); kept = await reviewClips(ref.left, j.x16, j.nJ, cutMsg); }
           else if (cutMsg) status(cutMsg);
           const sp = mergeSpans(j.keep.concat(kept));
           maskNote = ' Vocal check: ' + (j.cut.length + ref.cut.length ? cutMsg : 'every noisy part of the Vocals stem sounded like a voice.') + (ref.left.length ? ' You judged ' + ref.left.length + ' unclear part' + (ref.left.length > 1 ? 's' : '') + '.' : '') + ref.note;
-          const pd = sp.map(q => [Math.max(0, q[0] - 0.1), q[1] + 0.2]);
+          const pd = sharpEdges(sp, j.x16);
           return pd.length ? pd : [[-10, -9]];
         };
         status('Decoding audio…');
         let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo', 'vr'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
         const mask = null, nmask = null, wantJ = agree.checked && !want.includes('Vocals') ? want.concat('Vocals') : want;
-        const res = await run(id, pcm, pcm ? wantJ : want, { judge: agree.checked && !pcm ? (u => { judgedNative = true; return judge(u); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
+        const res = await run(id, pcm, pcm ? wantJ : want, { judge: agree.checked && !pcm ? ((u, r) => { judgedNative = true; return judge(u, r); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
         pcm = null;
         if (agree.checked && !judgedNative && res.Vocals) {               // in-page engines: judge the finished Vocals, then move the cut parts
           const toUrl = e => URL.createObjectURL(e.blob || encode(e).blob);
           const vu = toUrl(res.Vocals); let spans = null;
-          try { spans = await judge(vu); } catch (e) { console.warn('vocal check failed', e); maskNote = ' Vocal check failed (' + errText(e) + '), so the stems were left as they came out.'; }
+          const ru = (res.Instrumental ? ['Instrumental'] : Object.keys(res).filter(n => n !== 'Vocals')).map(n => toUrl(res[n]));
+          try { spans = await judge(vu, ru); } catch (e) { console.warn('vocal check failed', e); maskNote = ' Vocal check failed (' + errText(e) + '), so the stems were left as they came out.'; }
+          ru.forEach(u => URL.revokeObjectURL(u));
           const m = spans ? makeMask(spans, 3) : null;
           const V = await decode(vu); URL.revokeObjectURL(vu);
           const ex = []; for (const n of ['Instrumental', 'Other']) if (res[n]) { const u = toUrl(res[n]); ex.push([n, await decode(u)]); URL.revokeObjectURL(u); }

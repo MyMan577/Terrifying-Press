@@ -119,6 +119,26 @@
     }
     return { keep, unsure };
   }
+  // The verdicts come in 1 s steps, so a kept part's edge can be up to a second off. Each edge moves to the nearest clear pause in the
+  // Vocals stem (x: 16 kHz mono) within 0.8 s: a 100 ms frame at most twice as loud as the quietest there, and that quietest under a
+  // quarter of the typical level around the edge. No clear pause: the old fixed padding (0.1 s before, 0.2 s after).
+  function sharpEdges(sp, x) {
+    const W = 1600, n = Math.floor(x.length / W), e = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let s = 0; for (let j = i * W, k = j + W; j < k; j++) s += x[j] * x[j]; e[i] = s / W; }
+    const pause = t => {
+      const a = Math.max(0, Math.floor((t - 0.8) * 10)), b = Math.min(n - 1, Math.ceil((t + 0.8) * 10)); if (b - a < 6) return -1;
+      const w = Array.from(e.subarray(a, b + 1)).sort((p, q) => p - q), lo = w[0], med = w[w.length >> 1];
+      if (!(lo < med * 0.25)) return -1;
+      let at = -1; for (let i = a; i <= b; i++) if (e[i] <= Math.max(lo * 2, 1e-10) && (at < 0 || Math.abs(i + 0.5 - t * 10) < Math.abs(at + 0.5 - t * 10))) at = i;
+      return at;
+    };
+    const out = sp.map(([a, b]) => {
+      const i = a > 0.5 ? pause(a) : -1, k = pause(b);
+      const s = i >= 0 ? i * 0.1 : a - 0.1, f = k >= 0 ? (k + 1) * 0.1 : b + 0.2;
+      return f - s >= 0.3 ? [Math.max(0, s), f] : [Math.max(0, a - 0.1), b + 0.2];
+    });
+    return mergeSpans(out);
+  }
   const mergeSpans = sp => { const o = []; for (const q of sp.slice().sort((a, b) => a[0] - b[0])) { const l = o[o.length - 1]; if (l && q[0] <= l[1] + 0.3) l[1] = Math.max(l[1], q[1]); else o.push([q[0], q[1]]); } return o; };
 
   async function alignedCues(t, o, status) {
