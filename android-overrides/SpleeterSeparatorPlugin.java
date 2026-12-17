@@ -108,7 +108,7 @@ public class SpleeterSeparatorPlugin extends Plugin {
                 inFile.delete();
 
                 Accel.lastRunAccel = null;
-                OrtEnvironment env = OrtEnvironment.getEnvironment();
+                OrtEnvironment env = Accel.env();
                 vS = SpleeterNative.open(env, vm, useNnapi, tune);
                 aS = SpleeterNative.open(env, am, useNnapi, tune);
 

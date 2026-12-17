@@ -76,7 +76,7 @@ public class OnnxSeparatorPlugin extends Plugin {
     }
 
     private synchronized OrtEnvironment env() {
-        if (env == null) env = OrtEnvironment.getEnvironment();
+        if (env == null) env = Accel.env();
         return env;
     }
 
