@@ -391,7 +391,7 @@ final class Accel {
         // npu-prebuilt-8: BS-RoFormer SW written for the NPU (tools/npu/rofo_export.py), six pieces, one context each, 256-frame
         // pieces. The 512-frame file (-5) did not load on the S24 Ultra (QNN error 4000), and its -7 repack with one shared
         // spill-fill group loaded but failed on the first run (1003). StemNative.rofo reads the piece length from the file.
-        {"rofo6.onnx", "363276766", "SM8650", "npu-prebuilt-9/bsrofo_sw.v75.qnn.onnx"},   // -9: one mask estimator per stem (-7 and -8 stopped the NPU in the piece with the six-stem batched estimators, 1003); 256-frame pieces, about 880 MB on the NPU in all
+        {"rofo6.onnx", "363276766", "SM8650", "npu-prebuilt-10/bsrofo_sw.v75.qnn.onnx"},   // -10: estimators per stem, at most 12 bands and 32 outputs per MatMul (-7, -8, -9 stopped the NPU in the piece with the 24 narrowest bands, 1003); 256-frame pieces, about 870 MB on the NPU in all
         // npu-prebuilt-6: the 1-stem RoFormers and MDX23C (app files on rofo-cpu-1), the four Demucs FT networks (built from the
         // full-precision copies of the half-precision files the app runs)
         {"rofo_kara.onnx", "116065900", "SM8650", "npu-prebuilt-6/bsrofo_karaoke.v75.qnn.onnx"},
