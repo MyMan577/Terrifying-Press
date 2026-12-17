@@ -375,13 +375,14 @@ final class Accel {
         {"scnet_l.onnx", "45082486", "SM8650", "npu-prebuilt-1/scnet-large.v75.qnn.onnx"},
         {"demucs6.onnx", "258159781", "SM8650", "npu-prebuilt-4/htdemucs_6s.v75.qnn.onnx"},
         {"scnet.onnx", "12900277", "SM8650", "npu-prebuilt-1/scnet.v75.qnn.onnx"},
-        // npu-prebuilt-7 (the RoFormers repacked so their pieces share one spill-fill buffer, max_size) is not used: on the S24 Ultra
-        // that group made BS-RoFormer SW fail on its first run (QNN error 1003) and still did not let ViperX load (4000).
+        // npu-prebuilt-7 (the RoFormers repacked so their pieces share one spill-fill buffer, max_size): used again for SW and ViperX,
+        // whose unshared files do not fit the one NPU session an app gets. On the S24 Ultra SW then failed on its first run (QNN error
+        // 1003); run failures now carry the driver's log to find out why.
         // An NPU session can map about 3.75 GB, so the pieces' own buffers have to fit in that: Kim's 8 x 411 MB do.
         // npu-prebuilt-8: BS-RoFormer SW written for the NPU (tools/npu/rofo_export.py), six pieces, one context each, 256-frame
         // pieces. The 512-frame file (-5) did not load on the S24 Ultra (QNN error 4000), and its -7 repack with one shared
         // spill-fill group loaded but failed on the first run (1003). StemNative.rofo reads the piece length from the file.
-        {"rofo6.onnx", "363276766", "SM8650", "npu-prebuilt-5/bsrofo_sw.v75.qnn.onnx"},   // -8 (256-frame pieces) once built and checked
+        {"rofo6.onnx", "363276766", "SM8650", "npu-prebuilt-7/bsrofo_sw.v75.qnn.onnx"},   // -7 again (shared spill-fill, the lower-memory pack): -5 does not fit one NPU session
         // npu-prebuilt-6: the 1-stem RoFormers and MDX23C (app files on rofo-cpu-1), the four Demucs FT networks (built from the
         // full-precision copies of the half-precision files the app runs)
         {"rofo_kara.onnx", "116065900", "SM8650", "npu-prebuilt-6/bsrofo_karaoke.v75.qnn.onnx"},
@@ -391,7 +392,7 @@ final class Accel {
         {"rofo_denoise.onnx", "467514238", "SM8650", "npu-prebuilt-6/melrofo_denoise.v75.qnn.onnx"},
         {"rofo_mf.onnx", "277283193", "SM8650", "npu-prebuilt-6/bsrofo_male_female.v75.qnn.onnx"},
         // npu-prebuilt-8: ViperX built with 256-frame pieces (at 512 its 8 x 585 MB buffers did not fit); StemNative.rofo reads the length
-        {"rofo_viperx.onnx", "346054357", "SM8650", "npu-prebuilt-6/bsrofo_vocals_viperx.v75.qnn.onnx"},   // -8 once built and checked
+        {"rofo_viperx.onnx", "346054357", "SM8650", "npu-prebuilt-7/bsrofo_vocals_viperx.v75.qnn.onnx"},   // -7 again (shared spill-fill); -6 does not fit one NPU session
         {"mdx23c.onnx", "224370793", "SM8650", "npu-prebuilt-6/mdx23c_instvoc_hq.v75.qnn.onnx"},
         {"dft_vocals.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_vocals.v75.qnn.onnx"},
         {"dft_drums.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_drums.v75.qnn.onnx"},
@@ -408,7 +409,7 @@ final class Accel {
         try { return android.os.Build.VERSION.SDK_INT >= 31 ? android.os.Build.SOC_MODEL : ""; } catch (Throwable e) { return ""; }
     }
     private static String fromKey(File f) { return "prebuiltfrom:" + f.getName() + ":" + f.length(); }
-    private static String badKey(File f) { return "prebuiltbad:" + f.getName() + ":" + f.length(); }
+    private static String badKey(File f) { return "prebuiltbad:" + f.getName() + ":" + f.length() + ":" + prebuilt(f); }   // a new ready-made file starts with no failures
     /** True when this model has a ready-made NPU graph for this phone's chip (whether or not it worked). */
     static boolean hasPrebuilt(File f) { return prebuilt(f) != null; }
 
@@ -940,11 +941,19 @@ final class Accel {
         return r;
     }
 
+    /** An NPU run error with the driver's own lines since t added (QNN 1003 alone does not say what failed). */
+    private static Exception withDriverLog(Exception e, long t) {
+        final String drv = driverLog(t);
+        if (drv.isEmpty()) return e;
+        return new Exception((e.getMessage() != null ? e.getMessage() : e.toString()) + " NPU driver log: " + drv, e);
+    }
+
     private static OrtSession.Result run0(OrtEnvironment env, Sess x, FloatBuffer in, long[] dims) throws Exception {
         if (x.nn && x.f != null && !x.ranOnce) synchronized (x) { if (!x.ranOnce) {   // other threads wait for the first run's verdict
             x.ranOnce = true;
             OrtSession.Result r0 = null; boolean failed = false;
-            try { r0 = firstRun(env, x, in, dims); } catch (Exception e) { failed = true; npuFailed(e); stage("The NPU failed on the first piece (" + lastNpuNote + "); switching to the CPU…"); }
+            final long tr = System.currentTimeMillis();
+            try { r0 = firstRun(env, x, in, dims); } catch (Exception e) { failed = true; npuFailed(withDriverLog(e, tr)); stage("The NPU failed on the first piece (" + lastNpuNote + "); switching to the CPU…"); }
             if (r0 == null && !failed) {             // stuck or far too slow: leave that run behind (its session is not closed under it)
                 lastNpuNote = "the NPU took over " + FIRST_RUN_LIMIT_S + " s on the first piece (it should take a few seconds), so this split runs on the CPU";
                 stage("The NPU was too slow on the first piece; switching to the CPU…");
@@ -982,6 +991,7 @@ final class Accel {
             remember(tuneKey(x.key, x.f), "CPU");
             return once(env, x, in, dims);
         } }
+        final long tr = System.currentTimeMillis();
         try {
             OrtSession.Result r = once(env, x, in, dims);
             if (!x.nn || x.f == null || allFinite(r)) {
@@ -995,7 +1005,7 @@ final class Accel {
             lastNpuNote = "the NPU gave invalid numbers (NaN) partway through";
         } catch (Exception e) {
             if (!x.nn || x.f == null) throw e;
-            npuFailed(e);
+            npuFailed(withDriverLog(e, tr));
         }
         OrtSession old = x.s;
         x.s = build(env, x.f, false);
