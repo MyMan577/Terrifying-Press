@@ -189,13 +189,27 @@ class Rofo(nn.Module):
         y = safe_norm(x, 1.0) if self.has_final else x                         # final norm (gamma in the first mask layer)
         outs = []
         for gi, (b0, n, din) in enumerate(self.G):
-            h = y[b0:b0 + n][None]                                             # [1, n, T, dim]
             gm = self.m_w[gi]
-            for k in range(self.nlin):
-                h = h @ gm.w[k] + gm.b[k]                                      # [S, n, T, out]
-                if k < self.nlin - 1: h = torch.tanh(h)
-            o = h[..., :din] * torch.sigmoid(h[..., din:])                     # GLU
-            outs.append(o.transpose(1, 2).reshape(self.S, T, n * din))
+            if self.S == 1:
+                h = y[b0:b0 + n][None]                                         # [1, n, T, dim]
+                for k in range(self.nlin):
+                    h = h @ gm.w[k] + gm.b[k]                                  # [1, n, T, out]
+                    if k < self.nlin - 1: h = torch.tanh(h)
+                o = h[..., :din] * torch.sigmoid(h[..., din:])                 # GLU
+                outs.append(o.transpose(1, 2).reshape(self.S, T, n * din))
+                continue
+            # several stems: one estimator per stem, each the same graph as a one-stem model's ([n, T, dim] @ [n, dim, out]).
+            # The single [1, n, T, dim] @ [S, n, dim, out] (batch broadcast over the stems) is only in the 6-stem: on the S24 Ultra
+            # its NPU piece holding the estimators stopped the NPU process (DspTransport 0x10, 1003) in both -7 and -8.
+            per = []
+            for si in range(self.S):
+                h = y[b0:b0 + n]                                               # [n, T, dim]
+                for k in range(self.nlin):
+                    h = h @ gm.w[k][si] + gm.b[k][si]                          # [n, T, out]
+                    if k < self.nlin - 1: h = torch.tanh(h)
+                o = h[..., :din] * torch.sigmoid(h[..., din:])                 # GLU
+                per.append(o.transpose(0, 1).reshape(T, n * din))
+            outs.append(torch.stack(per))                                      # [S, T, n * din]
         o = torch.cat(outs, -1)                                                # [S, T, bands' inputs]
         if self.mel:
             o = torch.cat([o, torch.zeros_like(o[..., :1])], -1)
