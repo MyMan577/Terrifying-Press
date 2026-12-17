@@ -1,0 +1,36 @@
+# Diagnostic: reads the ready-made NPU files' context binaries with Qualcomm's qnn-context-binary-utility and prints their
+# figures: spill-fill buffer size per piece and more (that is how ViperX's failure to load, QNN error 4000, was found).
+name: NPU inspect
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: 'Files to read, space separated, as <release>/<file name>'
+        default: 'npu-prebuilt-6/melrofo_vocals_kim.v75.qnn.onnx npu-prebuilt-6/bsrofo_vocals_viperx.v75.qnn.onnx'
+env:
+  QAIRT_VERSION: 2.33.0.250327
+  FILES: ${{ inputs.files }}
+jobs:
+  inspect:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.10' }
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q libc++1 libc++abi1
+          pip install -q numpy==1.26.4 onnx==1.16.1 protobuf==3.20.3
+      - name: Qualcomm AI Runtime SDK (context reader)
+        run: |
+          curl -fsSL --retry 4 -o qairt.zip "https://apigwx-aws.qualcomm.com/qsc/public/v1/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/${QAIRT_VERSION}/v${QAIRT_VERSION}.zip"
+          unzip -q qairt.zip "qairt/${QAIRT_VERSION}/bin/*" "qairt/${QAIRT_VERSION}/lib/x86_64-linux-clang/*"
+          rm qairt.zip
+          R=$PWD/qairt/${QAIRT_VERSION}
+          echo "$R/bin/x86_64-linux-clang" >> $GITHUB_PATH
+          echo "LD_LIBRARY_PATH=$R/lib/x86_64-linux-clang" >> $GITHUB_ENV
+      - name: Inspect
+        run: |
+          mkdir w && cd w
+          for f in $FILES; do curl -fsSL -o "$(basename $f)" "https://github.com/${GITHUB_REPOSITORY}/releases/download/$f"; done
+          python ../.github/scripts/npu-inspect.py *.onnx
