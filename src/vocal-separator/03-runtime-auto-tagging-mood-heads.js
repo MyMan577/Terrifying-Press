@@ -114,7 +114,7 @@
     w = w.charAt(0).toUpperCase() + w.slice(1);
     if (!/[.!?)]$/.test(w)) w += '.';
     const head = sepHw.switched ? 'This split started on the NPU and was moved to the CPU partway. ' : 'This split is running on the CPU instead of the NPU. ';
-    const tip = /Retry the NPU|re-download|switched off|turned off|CPU only/i.test(w) ? '' : ' To try the NPU again, turn on \u201cRetry the NPU every time\u201d in the stem settings.';
+    const tip = /Retry the NPU|re-download|downloaded again|next split|next one tries|switched off|turned off|CPU only/i.test(w) ? '' : ' To try the NPU again, turn on \u201cRetry the NPU every time\u201d in the stem settings.';
     return head + 'Reason: ' + w + tip;
   };
   const ranListen = () => NP && NP.addListener ? NP.addListener('ran', ranToast) : Promise.resolve({ remove() {} });
