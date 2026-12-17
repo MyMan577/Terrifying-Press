@@ -269,7 +269,7 @@ final class Accel {
     static volatile String lastNpuNote = null;
     private static void npuFailed(Throwable e) {
         String m = e == null ? "" : (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
-        if (m.length() > 700) m = m.substring(0, 700) + "…";   // shown in full behind the progress line's Why?
+        if (m.length() > 3000) m = m.substring(0, 3000) + "…";   // shown in full behind the progress line's Why? (with the driver's own lines)
         lastNpuNote = e instanceof java.util.concurrent.TimeoutException || e instanceof PrebuiltLoadFail ? m : "NPU failed: " + m;
     }
 
@@ -355,7 +355,7 @@ final class Accel {
         // npu-prebuilt-8: BS-RoFormer SW written for the NPU (tools/npu/rofo_export.py), six pieces, one context each, 256-frame
         // pieces. The 512-frame file (-5) did not load on the S24 Ultra (QNN error 4000), and its -7 repack with one shared
         // spill-fill group loaded but failed on the first run (1003). StemNative.rofo reads the piece length from the file.
-        {"rofo6.onnx", "363276766", "SM8650", "npu-prebuilt-8/bsrofo_sw.v75.qnn.onnx"},
+        {"rofo6.onnx", "363276766", "SM8650", "npu-prebuilt-5/bsrofo_sw.v75.qnn.onnx"},   // -8 (256-frame pieces) once built and checked
         // npu-prebuilt-6: the 1-stem RoFormers and MDX23C (app files on rofo-cpu-1), the four Demucs FT networks (built from the
         // full-precision copies of the half-precision files the app runs)
         {"rofo_kara.onnx", "116065900", "SM8650", "npu-prebuilt-6/bsrofo_karaoke.v75.qnn.onnx"},
@@ -365,7 +365,7 @@ final class Accel {
         {"rofo_denoise.onnx", "467514238", "SM8650", "npu-prebuilt-6/melrofo_denoise.v75.qnn.onnx"},
         {"rofo_mf.onnx", "277283193", "SM8650", "npu-prebuilt-6/bsrofo_male_female.v75.qnn.onnx"},
         // npu-prebuilt-8: ViperX built with 256-frame pieces (at 512 its 8 x 585 MB buffers did not fit); StemNative.rofo reads the length
-        {"rofo_viperx.onnx", "346054357", "SM8650", "npu-prebuilt-8/bsrofo_vocals_viperx.v75.qnn.onnx"},
+        {"rofo_viperx.onnx", "346054357", "SM8650", "npu-prebuilt-6/bsrofo_vocals_viperx.v75.qnn.onnx"},   // -8 once built and checked
         {"mdx23c.onnx", "224370793", "SM8650", "npu-prebuilt-6/mdx23c_instvoc_hq.v75.qnn.onnx"},
         {"dft_vocals.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_vocals.v75.qnn.onnx"},
         {"dft_drums.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_drums.v75.qnn.onnx"},
@@ -385,6 +385,26 @@ final class Accel {
     private static String badKey(File f) { return "prebuiltbad:" + f.getName() + ":" + f.length(); }
     /** True when this model has a ready-made NPU graph for this phone's chip (whether or not it worked). */
     static boolean hasPrebuilt(File f) { return prebuilt(f) != null; }
+
+    /** The NPU driver's own error and warning lines since `since` (ms), from this app's part of the system log: ONNX Runtime only
+     *  passes on a number (QNN error 4000), the reason is in these lines (QnnDsp, adsprpc, fastrpc). "" when there are none. */
+    static String driverLog(long since) {
+        try {
+            java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US);
+            Process p = new ProcessBuilder("logcat", "-d", "-v", "time", "-T", fmt.format(new java.util.Date(since - 1000)), "*:W").redirectErrorStream(true).start();
+            java.util.ArrayDeque<String> keep = new java.util.ArrayDeque<>();
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
+                for (String l; (l = r.readLine()) != null; ) {
+                    if (!l.matches("(?i).*(qnn|htp|dsp|rpc|onnxruntime|context|graph).*")) continue;
+                    String t = l.length() > 19 ? l.substring(19).trim() : l;   // drop the date and time
+                    if (t.length() > 300) t = t.substring(0, 300) + "\u2026";
+                    keep.addLast(t); if (keep.size() > 12) keep.removeFirst();
+                }
+            }
+            p.destroy();
+            return String.join(" / ", keep);
+        } catch (Throwable e) { return ""; }
+    }
     /** Forgets a failed ready-made graph (the model was deleted, so the next download tries it again). */
     static void forgetPrebuiltFailure(File f) { if (prefs != null && f != null) prefs.edit().remove(badKey(f)).apply(); }
     /** Download address of a ready-made NPU graph for this model on this phone, or null. */
@@ -479,6 +499,8 @@ final class Accel {
             } catch (Throwable e) {
                 String m = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
                 if (m.length() > 600) m = m.substring(0, 600) + "\u2026";
+                final String drv = driverLog(t0);
+                if (!drv.isEmpty()) m += " NPU driver log: " + drv;
                 final int n = fails + 1;
                 if (n >= 2) ctx.delete();   // from the second failure on: download the file again in case this copy is damaged
                 if (prefs != null) prefs.edit().putString(badKey(f), n + "|" + m).apply();
