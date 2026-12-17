@@ -75,6 +75,7 @@ public class SpleeterSeparatorPlugin extends Plugin {
                 SpleeterNative.Audio au = SpleeterNative.decode(inFile);
                 inFile.delete();
 
+                Accel.lastRunAccel = null;
                 OrtEnvironment env = OrtEnvironment.getEnvironment();
                 vS = SpleeterNative.open(env, vm, useNnapi, tune);
                 aS = SpleeterNative.open(env, am, useNnapi, tune);
@@ -84,6 +85,7 @@ public class SpleeterSeparatorPlugin extends Plugin {
                 SpleeterNative.separate(env, vS, aS, au, sharp, outV, outA, f -> {
                     JSObject e = new JSObject();
                     e.put("fraction", f);
+                    if (Accel.lastRunAccel != null) e.put("accel", Accel.lastRunAccel);   // where the last piece really ran
                     notifyListeners("progress", e);
                 });
 

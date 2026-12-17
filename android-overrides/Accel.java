@@ -719,13 +719,16 @@ final class Accel {
     }
 
     /** Where a model really ran, told to the page as soon as its first piece is done (and again the moment it falls back or fails). */
-    interface RunListener { void ran(String model, String accel, double firstSec, String why, boolean failed); }
+    /** switched: this model was on the NPU and has just been moved to the CPU (on its first piece or partway). */
+    interface RunListener { void ran(String model, String accel, double firstSec, String why, boolean failed, boolean switched); }
     static volatile RunListener runListener = null;
-    private static void told(Sess x, String accel, double sec, String why, boolean failed) {
+    /** Where the last piece really ran ("NPU", "NNAPI" or "CPU"), read from the session that ran it; sent with every progress event. */
+    static volatile String lastRunAccel = null;
+    private static void told(Sess x, String accel, double sec, String why, boolean failed, boolean switched) {
         RunListener l = runListener;
         if (l == null) return;
         String m = x.key != null ? x.key : x.f != null ? x.f.getName() : "model";
-        try { l.ran(m, accel, sec, why, failed); } catch (Throwable ignored) { }
+        try { l.ran(m, accel, sec, why, failed, switched); } catch (Throwable ignored) { }
     }
 
     static OrtSession.Result run(OrtEnvironment env, Sess x, FloatBuffer in, long[] dims) throws Exception {
@@ -734,13 +737,14 @@ final class Accel {
         final OrtSession.Result r;
         try { r = run0(env, x, in, dims); }
         catch (Exception e) {
-            if (!x.failTold) { x.failTold = true; x.told = true; told(x, x.accel(), -1, e.getMessage() != null ? e.getMessage() : e.toString(), true); }
+            if (!x.failTold) { x.failTold = true; x.told = true; told(x, x.accel(), -1, e.getMessage() != null ? e.getMessage() : e.toString(), true, false); }
             throw e;
         }
+        lastRunAccel = x.accel();   // x.nn is the session that just ran this piece, after any fallback inside run0
         if (first || wasNn != x.nn) {
             x.told = true;
             // on the CPU: say why it is not on the NPU (a failed load, a remembered verdict, or the fallback that just happened)
-            told(x, x.accel(), (System.currentTimeMillis() - t0) / 1000.0, x.nn ? null : wasNn ? lastNpuNote : x.why, false);
+            told(x, x.accel(), (System.currentTimeMillis() - t0) / 1000.0, x.nn ? null : wasNn ? lastNpuNote : x.why, false, wasNn && !x.nn);
         }
         return r;
     }
