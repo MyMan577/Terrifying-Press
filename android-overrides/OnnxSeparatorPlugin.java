@@ -90,6 +90,16 @@ public class OnnxSeparatorPlugin extends Plugin {
         return new File(dir, id + (id.startsWith("lm_") ? ".litertlm" : ".onnx"));
     }
 
+    /** The last NPU failure's full text, saved when it happened, so it can be read and copied after a crash. */
+    @PluginMethod
+    public void lastNpuFail(PluginCall call) {
+        Accel.init(getContext());
+        JSObject r = new JSObject();
+        String v = Accel.lastNpuFail(Boolean.TRUE.equals(call.getBoolean("clear", false)));
+        if (v != null) r.put("text", v);
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void exists(PluginCall call) {
         String id = call.getString("id");

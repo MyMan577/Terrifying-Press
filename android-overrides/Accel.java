@@ -297,6 +297,15 @@ final class Accel {
         String m = e == null ? "" : (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
         if (m.length() > 5000) m = m.substring(0, 5000) + "…";   // shown in full behind the progress line's Why? (with the driver's own lines)
         lastNpuNote = e instanceof java.util.concurrent.TimeoutException || e instanceof PrebuiltLoadFail ? m : "NPU failed: " + m;
+        // written at once (commit, not apply): if the app crashes right after, the next start can still show and copy it
+        if (prefs != null) prefs.edit().putString("lastNpuFail", new java.text.SimpleDateFormat("d MMM HH:mm:ss", java.util.Locale.US).format(new java.util.Date()) + ": " + lastNpuNote).commit();
+    }
+    /** The last NPU failure saved by npuFailed (kept across a crash), or null. clear: forget it. */
+    static String lastNpuFail(boolean clear) {
+        if (prefs == null) return null;
+        String v = prefs.getString("lastNpuFail", null);
+        if (clear) prefs.edit().remove("lastNpuFail").apply();
+        return v;
     }
 
     /** True when opening this model on the NPU compiles it first (slow, once per model): the page shows a note. */

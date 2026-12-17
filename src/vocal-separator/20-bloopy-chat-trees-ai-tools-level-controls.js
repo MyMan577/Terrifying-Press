@@ -622,6 +622,20 @@
       rtc.onchange = () => { ls('ppvRetry', rtc.checked ? '1' : '0'); if (rtc.checked) { try { NP.clearTune(); Object.keys(localStorage).filter(k => /^ppvAccel2?_/.test(k) || k === 'ppvCpuOnly').forEach(k => localStorage.removeItem(k)); cpuOnly.clear(); } catch (e) { if (typeof ppCaught === 'function') ppCaught(e); } } };
       syncTn();
     }
+    if (NATIVE && NP && NP.lastNpuFail) {   // the last NPU error, saved when it happened: still readable and copyable after a crash
+      NP.lastNpuFail({}).then(r => {
+        if (!r || !r.text) return;
+        const d = document.createElement('div'); d.className = 'ppv-whyt';
+        const h = document.createElement('b'); h.textContent = 'Last NPU error (saved, also after a crash):';
+        const tx = document.createElement('span'); tx.className = 'ppv-whyx'; tx.textContent = r.text;
+        const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'ppv-why ppv-whyc'; cp.textContent = 'Copy';
+        cp.onclick = ev => { ev.stopPropagation(); copyText(r.text, cp); };
+        const cl = document.createElement('button'); cl.type = 'button'; cl.className = 'ppv-why ppv-whyc'; cl.textContent = 'Dismiss';
+        cl.onclick = ev => { ev.stopPropagation(); NP.lastNpuFail({ clear: true }).catch(() => {}); d.remove(); };
+        d.append(h, document.createElement('br'), tx, document.createElement('br'), cp, ' ', cl);
+        st.parentNode.insertBefore(d, st.nextSibling);
+      }).catch(e => { if (typeof ppCaught === 'function') ppCaught(e); });
+    }
     const savedModel = ls('ppvModel'); if (savedModel && MODELS[savedModel] && (NATIVE || !MODELS[savedModel].nativeOnly)) sel.value = savedModel;
     if (ls('ppvStrength')) { sl.value = ls('ppvStrength'); sv.textContent = sl.value; }
     lsel.value = ls('ppvLevel') || (NATIVE || ls('ppvLow') === '0' ? '0' : '2'); showLv();   // app: Off by default (the phone eases off itself when it gets hot)
