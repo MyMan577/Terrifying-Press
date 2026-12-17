@@ -274,7 +274,7 @@ AI on your phone: the models
     https://github.com/tsurumeso/vocal-remover
     https://huggingface.co/LeeAeron/uvr_vr
 
-* SCNet (SCNet and SCNet-large stem models)
+* SCNet (SCNet stem model)
     By: Weinan Tong et al. (starrytong/SCNet, ICASSP 2024); checkpoints as released by Roman Solovyev (ZFTurbo, Music-Source-Separation-Training); ONNX int8 export by audiojs
     Why: Fast, good 4-stem split (vocals, drums, bass, other), run on the phone's NPU when that is quicker.
     Licence: MIT. Trained on MUSDB18-HQ, which is licensed for educational use.

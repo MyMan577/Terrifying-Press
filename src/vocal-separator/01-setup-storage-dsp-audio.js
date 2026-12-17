@@ -79,10 +79,9 @@
     vr_dereverb:{ label: 'Remove echo and reverb · UVR DeEcho-DeReverb (~223 MB, app only)', kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-DeEcho-DeReverb.onnx', vr: VRB(''), invert: true },
     // BVE: the model's own stem is the backing vocals; Lead = the input minus them (and keeps the top end).
     vr_bve:    { label: 'Lead / backing vocals · UVR BVE (~223 MB, app only)', kind: 'vr', nativeOnly: true, sources: [], stems: ['Lead', 'Backing'], file: VRF + 'UVR-BVE-4B_SN-44100-1.onnx', vr: VRB('stereo_n'), sstem: 'Backing', ostem: 'Lead' },
-    // SCNet (starrytong/SCNet, MIT; int8 ONNX by audiojs): small 4-stem models; the STFT runs in Java, the network on the NPU (SCNet Large's LSTMs on the CPU).
-    // On the S24 Ultra they are not faster than Demucs on the NPU and usually not cleaner, so they are not offered as the quick pick.
+    // SCNet (starrytong/SCNet, MIT; int8 ONNX by audiojs): a small 4-stem model; the STFT runs in Java, the network on the NPU. (SCNet Large was removed: not worth keeping.)
+    // On the S24 Ultra it is not faster than Demucs on the NPU and usually not cleaner, so it is not offered as the quick pick.
     scnet:     { label: 'Small 4 stems · SCNet (~13 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
-    scnet_l:   { label: '4 stems · SCNet Large (~45 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet-large/resolve/95f22d9e68f6cab78aef358f1a0de248d4edf805/scnet-large.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
     // ---- Multi-stem sets (Android app): several models run one after another, each gives its own stems. ----
     // kuielab: the MDX-Net models that won the 2021 Music Demixing Challenge (one small model per stem; A has longer chunks).
     // Demucs FT: four runs of the full network (NPU: ready-made files in npu-prebuilt-6 for Snapdragon 8 Gen 3). Instrumental = the song minus the FT vocals.
