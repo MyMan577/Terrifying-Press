@@ -103,19 +103,21 @@ scnet() {  # scnet <short name> <url> <size> <output file>
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
   pieces "$n" "$4" 1
 }
-rofo() {  # rofo <short name> <weights url> <size> <output file> <app model file or -> [config] [pieces]: a RoFormer written for the NPU by
+rofo() {  # rofo <short name> <weights url> <size> <output file> <app model file or -> [config] [pieces] [frames]: a RoFormer written for the NPU by
   # rofo_export.py (config: a CFGS name, default sw). "-": the app's file is published elsewhere (rofo-models.yml), only the NPU file is made here.
   if later; then pieces "$1" "$4" x; return; fi
   local n=$1 w; case "$2" in *.safetensors) w=$n.safetensors ;; *) w=$n.ckpt ;; esac
   fetch "$w" "$2" "$3"
   local app="$D/$5"; [ "$5" = - ] && app="$n.app.onnx"
-  $P "$here/rofo_export.py" "$w" 512 "$n.onnx" "$app" "${6:-sw}"
+  # frames: piece length (default 512). ViperX takes 256: at 512 its eight pieces need 8 x 585 MB of NPU working memory, more
+  # than one NPU session can map (it failed to load, QNN error 4000). The app reads the length from the file (StemNative.rofo).
+  $P "$here/rofo_export.py" "$w" "${8:-512}" "$n.onnx" "$app" "${6:-sw}"
   $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
   $P "$here/opset20.py" "$n.basic.onnx" "$n.b.onnx"
   $P "$here/gelu_fuse.py" "$n.b.onnx" "$n.c.onnx"           # the converter takes Gelu, not the Erf form torch exports
   $P "$here/opset20.py" "$n.c.onnx" "$n.npu.onnx"
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
-  SEPCTX=1 pieces "$n" "$4" "${7:-6}"
+  SEPCTX=1 SPLIT_BY=weights pieces "$n" "$4" "${7:-6}"
 }
 mdx23c() {  # mdx23c <short name> <weights url> <size> <output file>: MDX23C written out by mdx23c_export.py (spectrogram in and out)
   if later; then pieces "$1" "$4" x; return; fi
@@ -134,7 +136,7 @@ case "${1:-all}" in
   scnet_l)     scnet  scl  https://huggingface.co/audiojs/scnet-large/resolve/95f22d9e68f6cab78aef358f1a0de248d4edf805/scnet-large.int8.onnx 45082486 scnet-large.v75.qnn.onnx ;;
   demucs4)     demucs hd4  $HF/htdemucs.onnx 316446953 htdemucs.v75.qnn.onnx ;;
   demucs6)     demucs hd6  $HF/htdemucs_6s.onnx 258159781 htdemucs_6s.v75.qnn.onnx ;;
-  rofo6)       rofo   rf6  https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors 698840448 bsrofo_sw.v75.qnn.onnx bsrofo_sw.onnx ;;
+  rofo6)       rofo   rf6  https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors 698840448 bsrofo_sw.v75.qnn.onnx - sw 8 256 ;;   # NPU file only (the app keeps npu-prebuilt-5/bsrofo_sw.onnx); 256-frame pieces: at 512 it did not fit (4000)
   # the CPU RoFormers (app files on the rofo-cpu-1 release) and MDX23C: weights as in rofo-models.yml
   rofo_kara)   rofo rka https://huggingface.co/anvuew/karaoke_bs_roformer/resolve/main/karaoke_bs_roformer_anvuew.ckpt 204486925 bsrofo_karaoke.v75.qnn.onnx - kara 6 ;;
   rofo_kim)    rofo rkm https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt 913106900 melrofo_vocals_kim.v75.qnn.onnx - melvoc 8 ;;
@@ -142,7 +144,7 @@ case "${1:-all}" in
   rofo_crowd)  rofo rcw https://huggingface.co/oulianov/mel_band_roformer_crowd_aufr33_viperx/resolve/main/mel_band_roformer_crowd_aufr33_viperx_sdr_8.7144.ckpt 913096801 melrofo_crowd.v75.qnn.onnx - melcrowd 8 ;;
   rofo_denoise) rofo rdn https://huggingface.co/poiqazwsx/melband-roformer-denoise/resolve/main/denoise_mel_band_roformer_aufr33_sdr_27.9959.ckpt 913097300 melrofo_denoise.v75.qnn.onnx - meldenoise 8 ;;
   rofo_mf)     rofo rmf https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer/resolve/main/model_chorus_bs_roformer_ep_267_sdr_24.1275.ckpt 527121477 bsrofo_male_female.v75.qnn.onnx - malefemale 8 ;;
-  rofo_viperx) rofo rvx https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt 639331213 bsrofo_vocals_viperx.v75.qnn.onnx - viperx 8 ;;
+  rofo_viperx) rofo rvx https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt 639331213 bsrofo_vocals_viperx.v75.qnn.onnx - viperx 8 256 ;;
   mdx23c)      mdx23c m23 https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/MDX23C-8KFFT-InstVoc_HQ.ckpt 448101203 mdx23c_instvoc_hq.v75.qnn.onnx ;;
   # Demucs FT (StemSplitio's export, pinned): the same network as htdemucs with other weights, so the same rewrite; the app runs
   # the half-precision-weight copies, which get these (built from the full-precision files, as demucs4s gets htdemucs's)

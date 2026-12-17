@@ -636,9 +636,23 @@ final class StemNative {
         rofo(env, ss, au, rows, files, prog, less, pipe, RF_H);
     }
 
+    /** The piece length (frames) is the model file's own: ViperX's NPU file takes 256 (its 512-frame pieces needed more NPU memory
+     *  than a session has), the CPU files 512. If the model moves to another file mid-split and that one wants another length,
+     *  the split starts over at that length. */
     static void rofo(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int[][] rows, File[] files,
                      SpleeterNative.Progress prog, boolean less, boolean pipe, int hop) throws Exception {
-        final int T = RF_T, n = RF_N, F = RF_F, C = RF_C, half = n >> 1;
+        final int T = ss.dim(1, RF_T);
+        try { rofo(env, ss, au, rows, files, prog, less, pipe, hop, T); }
+        catch (Exception e) {
+            final int T2 = ss.dim(1, RF_T);
+            if (T2 == T) throw e;
+            rofo(env, ss, au, rows, files, prog, less, pipe, hop, T2);
+        }
+    }
+
+    static void rofo(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int[][] rows, File[] files,
+                     SpleeterNative.Progress prog, boolean less, boolean pipe, int hop, int T) throws Exception {
+        final int n = RF_N, F = RF_F, C = RF_C, half = n >> 1;
         final int L = (T - 1) * hop;
         final int N0 = au.len, no = files.length, step = less ? L * 9 / 10 : L / 2, border = L - step;
         final float[][] pcm = au.ch;

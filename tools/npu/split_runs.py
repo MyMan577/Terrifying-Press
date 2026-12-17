@@ -51,8 +51,14 @@ for t,c in last.items():
 CUTS=regroup(g, BLOCK) if BLOCK else set()
 if BLOCK:                                     # positions changed: recompute the indices used below
     idx={o:k for k,n in enumerate(g.node) for o in n.output}
+# SPLIT_BY=weights: even shares of weight bytes instead of node count (a RoFormer's mask heads hold half its weights in its last
+# few nodes; by node count they all land in one piece, too big for the phone's NPU to map: BS-RoFormer SW's last piece, 364 MB)
+wsz={t.name:t.raw_data and len(t.raw_data) or 4*int(np.prod(t.dims) if len(t.dims) else 1) for t in g.initializer}
+cumw=np.cumsum([0]+[sum(wsz.get(i,0) for i in n.input) for n in g.node])
 for j in range(1,PARTS):
-    t=j*N//PARTS; lo,hi=max(1,t-N//(PARTS*4)),min(N-1,t+N//(PARTS*4))
+    t=j*N//PARTS
+    if os.environ.get("SPLIT_BY")=="weights": t=int(np.searchsorted(cumw, cumw[-1]*j/PARTS)); t=min(max(t,1),N-1)
+    lo,hi=max(1,t-N//(PARTS*4)),min(N-1,t+N//(PARTS*4))
     c=min(range(lo,hi+1),key=lambda i:cost[i]); CUTS.add(c)
     print(f"cut {j}: node {c} of {N}, {cost[c]/1e6:.1f} MB crossing (even split would cross {cost[t]/1e6:.1f} MB)")
 runs=[[]]; cpu=[]
