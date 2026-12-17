@@ -51,7 +51,7 @@ final class Accel {
      *  make the pool wait at every sync point) and draw noticeably less power. Raise to 5 or 6 if you prefer speed. */
     private static final int MAX_THREADS = 4;
     /** Bump this when session settings change, so old "NNAPI vs CPU" timing verdicts are measured again. */
-    private static final String TUNE_VER = ":v5";   // v5: timeouts no longer leave a CPU verdict, so every old CPU verdict is dropped once
+    private static final String TUNE_VER = ":v6";   // v6: a failed load of a ready-made NPU file no longer leaves a CPU verdict (v5: timeouts), so old ones are dropped once
     private static String tuneKey(String key, File f) { return key + ":" + f.length() + TUNE_VER; }
 
     // "Retry the NPU every time": remembered CPU verdicts and crash guards are ignored (and not written) while a split runs.
@@ -61,7 +61,17 @@ final class Accel {
     private static String verdict(String tk) { return ignoreVerdicts || prefs == null ? null : prefs.getString(tk, null); }
     private static boolean isTimeout(Throwable e) { return e instanceof java.util.concurrent.TimeoutException; }
     /** Only a real failure (error, crash, NaN) keeps a model on the CPU. A timeout never does: the compile finishes in the background. */
-    private static void rememberCpu(String tk, Throwable e) { if (!isTimeout(e)) remember(tk, "CPU"); }
+    private static void rememberCpu(String tk, Throwable e) { if (!isTimeout(e) && !(e instanceof PrebuiltLoadFail)) remember(tk, "CPU"); }
+    /** A ready-made NPU file did not load. Its own failure count (badKey) decides when to stop trying, not a CPU verdict:
+     *  a single failure can be passing (low memory at that moment), and one failure used to keep the model on the CPU for good. */
+    static final class PrebuiltLoadFail extends Exception { PrebuiltLoadFail(String m) { super(m); } }
+    /** Failed loads of a ready-made NPU file before the app stops trying it (until "Retry the NPU every time" or a re-download). */
+    static final int PREBUILT_TRIES = 3;
+    /** Failures recorded for this model's ready-made file: "count|message" (an older plain message counts as 1). */
+    private static int badCount(String v) { if (v == null) return 0; int i = v.indexOf('|'); try { return i > 0 ? Integer.parseInt(v.substring(0, i)) : 1; } catch (NumberFormatException e) { return 1; } }
+    private static String badMsg(String v) { if (v == null) return ""; int i = v.indexOf('|'); return i > 0 && v.substring(0, i).matches("\\d+") ? v.substring(i + 1) : v; }
+    /** True when the ready-made file has failed too often to be tried again (the retry switch overrides it). */
+    private static boolean prebuiltGivenUp(File f) { return !ignoreVerdicts && prefs != null && badCount(prefs.getString(badKey(f), null)) >= PREBUILT_TRIES; }
     private static void clearTrying(String tk) {
         if (prefs != null && "TRYING".equals(prefs.getString(tk, null))) prefs.edit().remove(tk).apply();
     }
@@ -210,8 +220,8 @@ final class Accel {
     static volatile String lastNpuNote = null;
     private static void npuFailed(Throwable e) {
         String m = e == null ? "" : (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
-        if (m.length() > 120) m = m.substring(0, 120) + "…";
-        lastNpuNote = e instanceof java.util.concurrent.TimeoutException ? m : "NPU failed: " + m;
+        if (m.length() > 700) m = m.substring(0, 700) + "…";   // shown in full behind the progress line's Why?
+        lastNpuNote = e instanceof java.util.concurrent.TimeoutException || e instanceof PrebuiltLoadFail ? m : "NPU failed: " + m;
     }
 
     /** True when opening this model on the NPU compiles it first (slow, once per model): the page shows a note. */
@@ -339,7 +349,7 @@ final class Accel {
     /** Downloads the ready-made graph if this model has one and it is not on the phone yet. Throws when the download fails. */
     static void ensurePrebuilt(File f) throws Exception {
         if (prebuilt(f) == null) return;
-        if (prefs != null && prefs.getString(badKey(f), null) != null) return;   // buildQnn explains it
+        if (prebuiltGivenUp(f)) return;   // buildQnn explains it
         File ctx = qnnCache(f);
         if (ctx.exists() && ctx.lastModified() < f.lastModified()) ctx.delete();
         String url = prebuilt(f), had = prefs == null ? null : prefs.getString(fromKey(f), null);
@@ -396,20 +406,29 @@ final class Accel {
         if (ctx.exists() && ctx.lastModified() < f.lastModified()) ctx.delete();   // model replaced: compile again
         if (hasPrebuilt(f)) {                                                    // ready-made graph for this chip: never compile on the phone
             String bad = prefs == null ? null : prefs.getString(badKey(f), null);
-            if (bad != null) throw new Exception("the ready-made NPU version failed on this phone before (" + bad + "); the CPU is used. Delete and re-download the model to try again");
+            final int fails = badCount(bad);
+            if (prebuiltGivenUp(f)) throw new PrebuiltLoadFail("the ready-made NPU version failed to load " + fails + " times on this phone, so the CPU is used (turn on \u201cRetry the NPU every time\u201d, or delete and re-download the model, to try again). Last error: " + badMsg(bad));
             if (!ctx.exists()) {
                 if (!fetchPrebuilt(f, ctx)) throw new java.util.concurrent.TimeoutException("could not download the ready-made NPU version (" + lastFetchError + "); this split runs on the CPU and the next one tries again");
                 if (prefs != null) prefs.edit().putString(fromKey(f), prebuilt(f)).apply();
             }
-            stage("Loading the ready-made NPU version (" + ctx.length() / 1_000_000L + " MB)…");
+            stage("Loading the ready-made NPU version (" + ctx.length() / 1_000_000L + " MB)" + (fails > 0 ? ", try " + (fails + 1) + " after a failed load" : "") + "\u2026");
             long t0 = System.currentTimeMillis();
-            try { OrtSession s = env.createSession(ctx.getAbsolutePath(), qnnOpts(false, ctx)); markSlow(f, false); stage("NPU ready (loaded in " + (System.currentTimeMillis() - t0) / 1000 + " s)"); return s; }
-            catch (Throwable e) {
-                ctx.delete();
+            try {
+                OrtSession s = env.createSession(ctx.getAbsolutePath(), qnnOpts(false, ctx));
+                markSlow(f, false);
+                if (bad != null && prefs != null) prefs.edit().remove(badKey(f)).apply();   // it loads now: forget the earlier failures
+                stage("NPU ready (loaded in " + (System.currentTimeMillis() - t0) / 1000 + " s)");
+                return s;
+            } catch (Throwable e) {
                 String m = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-                if (m.length() > 160) m = m.substring(0, 160) + "…";
-                if (prefs != null) prefs.edit().putString(badKey(f), m).apply();
-                throw new Exception("the ready-made NPU version did not load: " + m);
+                if (m.length() > 600) m = m.substring(0, 600) + "\u2026";
+                final int n = fails + 1;
+                if (n >= 2) ctx.delete();   // from the second failure on: download the file again in case this copy is damaged
+                if (prefs != null) prefs.edit().putString(badKey(f), n + "|" + m).apply();
+                throw new PrebuiltLoadFail("the ready-made NPU version did not load (failure " + n + " of " + PREBUILT_TRIES + "; "
+                    + (n >= PREBUILT_TRIES ? "the CPU is used from now on until \u201cRetry the NPU every time\u201d is on or the model is downloaded again"
+                       : n >= 2 ? "the next split downloads it again and retries" : "the next split tries it again") + "): " + m);
             }
         }
         if (ctx.exists()) {
