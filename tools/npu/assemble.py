@@ -4,8 +4,8 @@
 # Usage: assemble.py <model with piece boundary names> <out.onnx> <context.bin>[,<context2.bin>,...] <piece1.onnx> <piece2.onnx> ...
 #        (each piece's graph in the context is named after its file stem). With one context per piece (comma list, in piece order;
 #        compiled in parallel by npu-models-parallel.yml) every piece's EPContext node carries its own context (main_context=1):
-#        ONNX Runtime 1.22's QNN EP loads each main context and shares the largest spill-fill buffer between them (only when the
-#        nodes carry max_size, which this script writes).
+#        ONNX Runtime 1.22's QNN EP loads each main context, each with its own spill-fill buffer (max_size, which would group them
+#        to share one, is only written with SHARE_SPILL=1: that group broke BS-RoFormer SW on the phone).
 import sys, os, re, json, subprocess, onnx
 from onnx import helper, TensorProto
 full, outf, ctxarg, pieces = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
@@ -27,7 +27,7 @@ for pon in pieces:
     for x in outs: assert san(x) in q_out and q_out[san(x)]["dataType"]=="QNN_DATATYPE_FLOAT_32", x; vinfo[x]=q_out[san(x)]["dimensions"]
     cb=BLOB[gi["graphName"]]; first=cb not in loaded; loaded.add(cb)
     extra=dict(main_context=1, ep_cache_context=open(cb,"rb").read()) if first else dict(main_context=0)
-    if first and len(CTXS)>1:   # max_size: ONNX Runtime registers the contexts as one group sharing one spill-fill buffer only when
+    if first and len(CTXS)>1 and os.environ.get("SHARE_SPILL")=='1':   # off: on the S24 Ultra the shared group made BS-RoFormer SW fail on its first run (QNN error 1003) and did not let ViperX load (4000). max_size: ONNX Runtime registers the contexts as one group sharing one spill-fill buffer only when
         extra["max_size"]=max(int(GRAPHS[k]["graphBlobInfo"][0]["info"]["spillFillBufferSize"]) for k in GRAPHS if BLOB[k]==cb)   # it is set; without it every context gets its own (BS-RoFormer ViperX: 8 x 585 MB, which the phone's NPU cannot map)
     ep.append(helper.make_node("EPContext",[san(x) for x in ins],[san(x) for x in outs],name=gi["graphName"],domain="com.microsoft",
         embed_mode=1, ep_sdk_version="2.33.0", partition_name=gi["graphName"], source="QNN", **extra))

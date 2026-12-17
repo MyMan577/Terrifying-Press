@@ -140,6 +140,9 @@ final class Accel {
         }
         String accel() { return nn ? accelName() : "CPU"; }
         void names() throws Exception { inName = s.getInputNames().iterator().next(); outName = s.getOutputNames().iterator().next(); }
+        /** Size of input axis i in this model file, or def when that axis is free. (The NPU and CPU files of one model can differ:
+         *  ViperX's NPU file takes 256-frame pieces, its CPU file 512.) */
+        int dim(int i, int def) { long[] sh = inShape(s); return sh != null && sh.length > i && sh[i] > 0 ? (int) sh[i] : def; }
         String guard, guardVal;   // openDemucs crash guard: pref key to settle after the first good accelerated run
         boolean ranOnce;          // the first NPU run is timed and has a limit (a stuck NPU run would otherwise hang the split)
         boolean told, failTold;   // the page was told where the first piece ran / that a run failed
@@ -743,7 +746,15 @@ final class Accel {
         } catch (Throwable t) { return true; }
     }
 
+    /** The session's first input shape, or null when it cannot be read. */
+    static long[] inShape(OrtSession s) {
+        try { Object o = s.getInputInfo().values().iterator().next().getInfo(); return o instanceof ai.onnxruntime.TensorInfo ? ((ai.onnxruntime.TensorInfo) o).getShape() : null; }
+        catch (Throwable e) { return null; }
+    }
+
     private static long time(OrtEnvironment env, OrtSession s, long[] shape) throws Exception {
+        long[] own = inShape(s);                      // a model file with fixed sizes is timed at its own sizes
+        if (own != null && own.length == shape.length) { boolean fixed = true; for (long d : own) if (d <= 0) fixed = false; if (fixed) shape = own; }
         int n = 1;
         for (long d : shape) n *= (int) d;
         FloatBuffer b = directFloats(n);
