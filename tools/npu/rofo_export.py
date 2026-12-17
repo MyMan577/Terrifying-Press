@@ -141,6 +141,15 @@ class Rofo(nn.Module):
                 bb = torch.stack([torch.stack([W[f'mask_estimators.{s}.to_freqs.{b}.0.{2 * k}.bias'][None, :] for b in range(b0, b0 + n)]) for s in range(self.S)])
                 if k == 0 and self.has_final: w = w * self.fg[None, None, :, None]   # final norm gamma folded in
                 gm.w.append(P(w)); gm.b.append(P(bb))
+            # several stems: the last layer is padded to at least 16 outputs per GLU half (zeros, sliced off again), see forward()
+            gm.w0 = [t.data.clone() for t in gm.w]; gm.b0 = [t.data.clone() for t in gm.b]   # unchanged weights for the reference path (not exported)
+            gm.dp = max(din, 16) if self.S > 1 else din
+            if gm.dp > din:
+                w, bb = gm.w[nlin - 1].data, gm.b[nlin - 1].data
+                wp = torch.zeros(*w.shape[:-1], 2 * gm.dp); bp = torch.zeros(*bb.shape[:-1], 2 * gm.dp)
+                wp[..., :din] = w[..., :din]; wp[..., gm.dp:gm.dp + din] = w[..., din:]
+                bp[..., :din] = bb[..., :din]; bp[..., gm.dp:gm.dp + din] = bb[..., din:]
+                gm.w[nlin - 1] = P(wp); gm.b[nlin - 1] = P(bp)
             self.m_w.append(gm)
         if self.mel:   # averaging the overlapping bands: out[p] = sum over layers L of O[idx_L[p]] / count[p]; O has a zero last column
             Dtot = sum(len(cc) for cc in cols); zero = Dtot
@@ -190,6 +199,14 @@ class Rofo(nn.Module):
         outs = []
         for gi, (b0, n, din) in enumerate(self.G):
             gm = self.m_w[gi]
+            if self.S > 1 and getattr(self, 'ref', False):              # check only: the original batched form with the unpadded weights
+                h = y[b0:b0 + n][None]
+                for k in range(self.nlin):
+                    h = h @ gm.w0[k] + gm.b0[k]
+                    if k < self.nlin - 1: h = torch.tanh(h)
+                o = h[..., :din] * torch.sigmoid(h[..., din:])
+                outs.append(o.transpose(1, 2).reshape(self.S, T, n * din))
+                continue
             if self.S == 1:
                 h = y[b0:b0 + n][None]                                         # [1, n, T, dim]
                 for k in range(self.nlin):
@@ -201,13 +218,20 @@ class Rofo(nn.Module):
             # several stems: one estimator per stem, each the same graph as a one-stem model's ([n, T, dim] @ [n, dim, out]).
             # The single [1, n, T, dim] @ [S, n, dim, out] (batch broadcast over the stems) is only in the 6-stem: on the S24 Ultra
             # its NPU piece holding the estimators stopped the NPU process (DspTransport 0x10, 1003) in both -7 and -8.
+            # In -9 the NPU still stopped in the piece holding only the 24 narrowest bands ([24, T, 1024] @ [24, 1024, 16]); the
+            # piece before it, with groups of 8 and 12 bands and 32 to 192 outputs, ran. So at most 12 bands per MatMul and at least
+            # 16 outputs per GLU half (dp): every MatMul then has a shape that ran on the S24 Ultra ([12, T, 1024] @ [12, 1024, 32]).
             per = []
             for si in range(self.S):
-                h = y[b0:b0 + n]                                               # [n, T, dim]
-                for k in range(self.nlin):
-                    h = h @ gm.w[k][si] + gm.b[k][si]                          # [n, T, out]
-                    if k < self.nlin - 1: h = torch.tanh(h)
-                o = h[..., :din] * torch.sigmoid(h[..., din:])                 # GLU
+                ch = []
+                for c0 in range(0, n, 12):
+                    c1 = min(n, c0 + 12)
+                    h = y[b0 + c0:b0 + c1]                                     # [<=12, T, dim]
+                    for k in range(self.nlin):
+                        h = h @ gm.w[k][si][c0:c1] + gm.b[k][si][c0:c1]        # [<=12, T, out]
+                        if k < self.nlin - 1: h = torch.tanh(h)
+                    ch.append(h[..., :din] * torch.sigmoid(h[..., gm.dp:gm.dp + din]))   # GLU
+                o = torch.cat(ch, 0) if len(ch) > 1 else ch[0]                 # [n, T, din]
                 per.append(o.transpose(0, 1).reshape(T, n * din))
             outs.append(torch.stack(per))                                      # [S, T, n * din]
         o = torch.cat(outs, -1)                                                # [S, T, bands' inputs]
@@ -249,6 +273,11 @@ if __name__ == '__main__':
     half_weights(out_npu, out_app)
     import onnxruntime as ort
     with torch.no_grad(): ref = m(X).numpy()
+    if m.S > 1:   # the per-stem, split and padded estimators must give what the original batched ones give
+        m.ref = True
+        with torch.no_grad(): ref0 = m(X).numpy()
+        m.ref = False
+        e0 = np.sqrt(np.mean((ref - ref0) ** 2) / np.mean(ref0 ** 2)); print('rel rms err vs the original estimators %.2e' % e0); assert e0 < 1e-5
     for f in (out_npu, out_app):
         y = ort.InferenceSession(f, providers=['CPUExecutionProvider']).run(None, {'spec': X.numpy()})[0]
         err = np.sqrt(np.mean((y - ref) ** 2) / np.mean(ref ** 2))
