@@ -737,8 +737,12 @@
   // Three taggers vote on every patch that has sound in it: the vocal head (voice or instrumental), the instrument head's "voice"
   // score, and the AudioSet tagger's singing/speech classes (5 s around the patch). A tagger that cannot load sits the vote out.
   // Quiet patches are not voted on, but their fingerprints are kept for stemVerdict's sound-alike check.
-  // Returns { keep: [[a,b]...], unsure: [{a,b,v,d,why}], cut: [{a,b,what}], nJ, x16, note } in seconds.
-  async function judgeStem(x32, status, lv) {
+  // Two more judges when they have something to go on (extra):
+  //  - level (extra.inst: the rest of the split, 32 kHz mono): the Vocals stem is not more than 15 dB quieter, next to the rest of the
+  //    split, than it is in the song's clear singing. Leftover bleed during a solo is much quieter there than real singing.
+  //  - lyrics (extra.lyr: sung-line spans from the synced lyrics): a sung line covers at least half a second of the patch.
+  // Returns { keep: [[a,b]...], unsure: [{a,b,v,d,why}], cut: [{a,b,what}], nJ, x16, lyr, note } in seconds.
+  async function judgeStem(x32, status, lv, extra) {
     await loadOrt();
     const low = !!(lv && lv.blob);
     for (const k of ['tg_effnet', 'tg_hinst', 'tg_hvoice', 'tg_mel']) await ensureTagFile(k, status, low);
@@ -814,11 +818,35 @@
       }
     } finally { own.forEach(s => { try { s.release && s.release(); } catch (e) {} }); }
     if (!nJ) throw new Error('none of the taggers could run.' + note);
+    const nT = nJ, lyr = extra && extra.lyr && extra.lyr.length ? extra.lyr : null;
+    // judge 4: level. Its bar is the song's own clear singing (patches every tagger called voice), so a quiet mix or a loud one does not matter.
+    if (extra && extra.inst) {
+      const I = extra.inst, rd = new Float32Array(nP).fill(NaN), ref = [];
+      for (const p of idx) {
+        const a = Math.round(p * HOP * 32000), b = Math.min(x32.length, I.length, a + 65536); if (b - a < 3200) continue;
+        let v = 0, w = 0; for (let j = a; j < b; j++) { v += x32[j] * x32[j]; w += I[j] * I[j]; }
+        rd[p] = 10 * Math.log10((v + 1e-9) / (w + 1e-9)); if (yes[p] >= nT) ref.push(rd[p]);
+      }
+      if (ref.length >= 6) {
+        ref.sort((a, b) => a - b); const bar = ref[ref.length >> 1] - 15;
+        nJ++; note += ' The level check voted too (Vocals against the other stems).';
+        for (const p of idx) { const r = isFinite(rd[p]) ? rd[p] : bar; if (r >= bar) yes[p]++; near[p] += Math.max(0, Math.min(1, (r - bar + 12) / 12)); }
+      } else note += ' The level check sat out (too little clear singing to compare with).';
+    }
+    // judge 5: the synced lyrics
+    if (lyr) {
+      nJ++; note += ' The synced lyrics voted too.';
+      for (const p of idx) {
+        const a = p * HOP, b = a + 2.048; let o = 0;
+        for (const q of lyr) if (q[1] > a && q[0] < b) o += Math.min(b, q[1]) - Math.max(a, q[0]);
+        if (o >= 0.5) { yes[p]++; near[p] += 1; } else near[p] += o / 0.5;
+      }
+    }
     const nS = Math.max(1, Math.ceil(x16.length / 16000 / HOP));
     const v = await stemVerdict({ yes, loud, near, feat, what, nP, nJ, nS, HOP }, status);
     if (v.nearCut) note += ' ' + v.nearCut + ' second' + (v.nearCut > 1 ? 's' : '') + ' next to or between cut parts ' + (v.nearCut > 1 ? 'were' : 'was') + ' cut too or listed for you, set to Cut.';
     if (v.long) note += ' The track is too long to compare its parts with each other, so only the taggers\' votes were used.';
     if (v.rescued) note += ' ' + v.rescued + ' second' + (v.rescued > 1 ? 's' : '') + ' the taggers would have cut sounded like singing, so ' + (v.rescued > 1 ? 'they were' : 'it was') + ' listed for you instead.';
     if (v.suspects) note += ' ' + v.suspects + ' second' + (v.suspects > 1 ? 's' : '') + ' sounded like a part that was cut, so ' + (v.suspects > 1 ? 'they were' : 'it was') + ' listed for you, set to Cut.';
-    return { keep: v.keep, unsure: v.unsure, cut: v.cut, nJ, x16, note: note.trim() };
+    return { keep: v.keep, unsure: v.unsure, cut: v.cut, nJ, x16, lyr, note: note.trim() };
   }
