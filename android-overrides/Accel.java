@@ -434,6 +434,9 @@ final class Accel {
             try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
                 for (String l; (l = r.readLine()) != null; ) {
                     if (!l.matches("(?i).*(qnn|htp|dsp|rpc|onnxruntime|context|graph).*")) continue;
+                    // ONNX Runtime's own verbose lines (memory arena growth etc.) are noise: only its QNN lines and its errors/warnings stay
+                    if (l.contains("onnxruntime") && !l.matches("(?i).*(qnn|htp|dsp).*") && !l.matches("^\\d\\d-\\d\\d [\\d:.]+ [EWF]/.*")) continue;
+                    if (l.contains("bfc_arena") || l.matches(".*onnxruntime\\(\\d+\\):\\s*$")) continue;
                     String t = l.length() > 19 ? l.substring(19).trim() : l;   // drop the date and time
                     if (t.length() > 300) t = t.substring(0, 300) + "\u2026";
                     // the NPU library's own lines (QnnDsp <E> ..., through ONNX Runtime) first; the fastrpc channel lines after
