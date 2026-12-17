@@ -1,0 +1,55 @@
+# Repacks already published ready-made NPU files so their contexts share one spill-fill buffer (.github/scripts/npu-repack.py)
+# and publishes them to a pre-release. The compiled contexts are not touched.
+name: NPU repack (shared spill-fill)
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: 'Files to repack, space separated, as <release>/<file name>'
+        default: 'npu-prebuilt-5/bsrofo_sw.v75.qnn.onnx npu-prebuilt-6/bsrofo_karaoke.v75.qnn.onnx npu-prebuilt-6/melrofo_vocals_kim.v75.qnn.onnx npu-prebuilt-6/melrofo_dereverb.v75.qnn.onnx npu-prebuilt-6/melrofo_crowd.v75.qnn.onnx npu-prebuilt-6/melrofo_denoise.v75.qnn.onnx npu-prebuilt-6/bsrofo_male_female.v75.qnn.onnx npu-prebuilt-6/bsrofo_vocals_viperx.v75.qnn.onnx'
+      release:
+        description: 'Pre-release to publish to (must match the entries in Accel.PREBUILT)'
+        default: 'npu-prebuilt-7'
+permissions:
+  contents: write
+env:
+  QAIRT_VERSION: 2.33.0.250327
+jobs:
+  repack:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.10' }
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q libc++1 libc++abi1
+          pip install -q numpy==1.26.4 onnx==1.16.1 protobuf==3.20.3
+      - name: Qualcomm AI Runtime SDK (context reader)
+        run: |
+          curl -fsSL --retry 4 -o qairt.zip "https://apigwx-aws.qualcomm.com/qsc/public/v1/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/${QAIRT_VERSION}/v${QAIRT_VERSION}.zip"
+          unzip -q qairt.zip "qairt/${QAIRT_VERSION}/bin/*" "qairt/${QAIRT_VERSION}/lib/x86_64-linux-clang/*"
+          rm qairt.zip
+          R=$PWD/qairt/${QAIRT_VERSION}
+          echo "$R/bin/x86_64-linux-clang" >> $GITHUB_PATH
+          echo "LD_LIBRARY_PATH=$R/lib/x86_64-linux-clang" >> $GITHUB_ENV
+      - name: Repack
+        run: |
+          mkdir -p w dist && cd w
+          for f in ${{ inputs.files }}; do
+            n=$(basename "$f"); curl -fsSL -o "$n" "https://github.com/${GITHUB_REPOSITORY}/releases/download/$f"
+            python ../.github/scripts/npu-repack.py "$n" "../dist/$n"; rm -f "$n" ctx.bin ctx.json
+          done
+          ls -la ../dist
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release }}
+        run: |
+          if gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/*.onnx --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$RELEASE_TAG" dist/*.onnx -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "NPU models (Snapdragon 8 Gen 3), shared spill-fill" \
+              --notes "Ready-made Snapdragon NPU (HTP v75) files repacked so their pieces share one spill-fill buffer (max_size on each EPContext node). Same compiled contexts as before. The app downloads these itself; this is not an app update."
+          fi
