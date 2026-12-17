@@ -61,7 +61,7 @@ public class EmbedPlugin extends Plugin {
                     Accel.init(getContext());
                     File f = modelFile(id);
                     if (!f.exists() || f.length() < 1024) throw new IllegalStateException("Model not downloaded: " + id);
-                    env = OrtEnvironment.getEnvironment();
+                    env = Accel.env();
                     session = Accel.build(env, f, false, false);   // plain CPU session (XNNPACK + big cores)
                     wantsTypeIds = session.getInputNames().contains("token_type_ids");
                     loadedId = id;

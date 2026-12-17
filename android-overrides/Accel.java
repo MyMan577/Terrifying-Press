@@ -386,23 +386,37 @@ final class Accel {
     /** True when this model has a ready-made NPU graph for this phone's chip (whether or not it worked). */
     static boolean hasPrebuilt(File f) { return prebuilt(f) != null; }
 
+    /** The one ONNX Runtime environment, logging at VERBOSE: ONNX Runtime hands the NPU library's own messages (why a context did
+     *  not load) to its default logger at VERBOSE only, so at the default level they were thrown away. Sessions log at WARNING
+     *  (quiet()), which also sets the NPU library to report warnings and errors only. Every plugin gets its environment here. */
+    static synchronized OrtEnvironment env() {
+        try { return OrtEnvironment.getEnvironment(ai.onnxruntime.OrtLoggingLevel.ORT_LOGGING_LEVEL_VERBOSE, "pp"); }
+        catch (Throwable e) { return OrtEnvironment.getEnvironment(); }
+    }
+    static void quiet(OrtSession.SessionOptions o) {
+        try { o.setSessionLogLevel(ai.onnxruntime.OrtLoggingLevel.ORT_LOGGING_LEVEL_WARNING); } catch (Throwable ignored) { }
+    }
+
     /** The NPU driver's own error and warning lines since `since` (ms), from this app's part of the system log: ONNX Runtime only
      *  passes on a number (QNN error 4000), the reason is in these lines (QnnDsp, adsprpc, fastrpc). "" when there are none. */
     static String driverLog(long since) {
         try {
             java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US);
             Process p = new ProcessBuilder("logcat", "-d", "-v", "time", "-T", fmt.format(new java.util.Date(since - 1000)), "*:W").redirectErrorStream(true).start();
-            java.util.ArrayDeque<String> keep = new java.util.ArrayDeque<>();
+            java.util.ArrayDeque<String> lib = new java.util.ArrayDeque<>(), rpc = new java.util.ArrayDeque<>();
             try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
                 for (String l; (l = r.readLine()) != null; ) {
                     if (!l.matches("(?i).*(qnn|htp|dsp|rpc|onnxruntime|context|graph).*")) continue;
                     String t = l.length() > 19 ? l.substring(19).trim() : l;   // drop the date and time
                     if (t.length() > 300) t = t.substring(0, 300) + "\u2026";
-                    keep.addLast(t); if (keep.size() > 12) keep.removeFirst();
+                    // the NPU library's own lines (QnnDsp <E> ..., through ONNX Runtime) first; the fastrpc channel lines after
+                    java.util.ArrayDeque<String> q = t.matches("(?i).*(qnn|htp|onnxruntime).*") && !t.contains("fastrpc") ? lib : rpc;
+                    q.addLast(t); if (q.size() > (q == lib ? 16 : 6)) q.removeFirst();
                 }
             }
             p.destroy();
-            return String.join(" / ", keep);
+            java.util.List<String> all = new java.util.ArrayList<>(lib); all.addAll(rpc);
+            return String.join(" / ", all);
         } catch (Throwable e) { return ""; }
     }
     /** Forgets a failed ready-made graph (the model was deleted, so the next download tries it again). */
@@ -525,6 +539,7 @@ final class Accel {
 
     private static OrtSession.SessionOptions qnnOpts(boolean dump, File ctx) throws Exception {
         OrtSession.SessionOptions o = new OrtSession.SessionOptions();
+        quiet(o);
         o.setIntraOpNumThreads(threads());                  // for the ops left on the CPU
         try { o.addConfigEntry("session.intra_op.allow_spinning", customSpin ? "1" : "0"); } catch (Throwable ignored) { }
         o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
@@ -545,6 +560,7 @@ final class Accel {
 
     private static OrtSession buildPlain(OrtEnvironment env, File f, boolean nnapi, boolean lowMem) throws Exception {
         OrtSession.SessionOptions o = new OrtSession.SessionOptions();
+        quiet(o);
         int th = threads();
         o.setIntraOpNumThreads(th);
         try { o.setInterOpNumThreads(1); } catch (Throwable ignored) { }
