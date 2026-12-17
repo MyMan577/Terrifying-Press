@@ -241,7 +241,9 @@ final class Accel {
 
     /** lowMem = no extra memory pools or copies of the weights (right for one huge model, wrong for loops that run a session thousands of times). */
     static OrtSession build(OrtEnvironment env, File f, boolean nnapi, boolean lowMem) throws Exception {
-        if (f.length() > 50_000_000L) dropWarm();   // a big model is loading: free the kept ones first (never two big models at once); the small taggers may load beside them
+        // Free the kept models first when a big model loads, and before every NPU load whatever the file size: the NPU's memory
+        // is small, and an NPU model kept from the last split made the next one fail to load (SCNet Large's file is only 45 MB).
+        if (f.length() > 50_000_000L || (nnapi && qnn())) dropWarm();
         if (nnapi && qnn()) {
             final String id = f.getAbsolutePath();
             if (COMPILING.contains(id)) throw new java.util.concurrent.TimeoutException("the NPU is still compiling this model from the last split (it keeps going in the background); this split runs on the CPU");
