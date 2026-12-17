@@ -141,9 +141,9 @@ class Rofo(nn.Module):
                 bb = torch.stack([torch.stack([W[f'mask_estimators.{s}.to_freqs.{b}.0.{2 * k}.bias'][None, :] for b in range(b0, b0 + n)]) for s in range(self.S)])
                 if k == 0 and self.has_final: w = w * self.fg[None, None, :, None]   # final norm gamma folded in
                 gm.w.append(P(w)); gm.b.append(P(bb))
-            # several stems: the last layer is padded to at least 16 outputs per GLU half (zeros, sliced off again), see forward()
+            # the last layer is padded to at least 16 outputs per GLU half (zeros, sliced off again), see forward()
             gm.w0 = [t.data.clone() for t in gm.w]; gm.b0 = [t.data.clone() for t in gm.b]   # unchanged weights for the reference path (not exported)
-            gm.dp = max(din, 16) if self.S > 1 else din
+            gm.dp = max(din, 16)
             if gm.dp > din:
                 w, bb = gm.w[nlin - 1].data, gm.b[nlin - 1].data
                 wp = torch.zeros(*w.shape[:-1], 2 * gm.dp); bp = torch.zeros(*bb.shape[:-1], 2 * gm.dp)
@@ -199,20 +199,12 @@ class Rofo(nn.Module):
         outs = []
         for gi, (b0, n, din) in enumerate(self.G):
             gm = self.m_w[gi]
-            if self.S > 1 and getattr(self, 'ref', False):              # check only: the original batched form with the unpadded weights
+            if getattr(self, 'ref', False):              # check only: the original batched form with the unpadded weights
                 h = y[b0:b0 + n][None]
                 for k in range(self.nlin):
                     h = h @ gm.w0[k] + gm.b0[k]
                     if k < self.nlin - 1: h = torch.tanh(h)
                 o = h[..., :din] * torch.sigmoid(h[..., din:])
-                outs.append(o.transpose(1, 2).reshape(self.S, T, n * din))
-                continue
-            if self.S == 1:
-                h = y[b0:b0 + n][None]                                         # [1, n, T, dim]
-                for k in range(self.nlin):
-                    h = h @ gm.w[k] + gm.b[k]                                  # [1, n, T, out]
-                    if k < self.nlin - 1: h = torch.tanh(h)
-                o = h[..., :din] * torch.sigmoid(h[..., din:])                 # GLU
                 outs.append(o.transpose(1, 2).reshape(self.S, T, n * din))
                 continue
             # several stems: one estimator per stem, each the same graph as a one-stem model's ([n, T, dim] @ [n, dim, out]).
@@ -274,7 +266,7 @@ if __name__ == '__main__':
     # verify one thing at a time and free each before the next: a GitHub runner has 7 GB, and ViperX (dim 512) went past it
     import onnxruntime as ort
     with torch.no_grad(): ref = m(X).numpy()
-    if m.S > 1:   # the per-stem, split and padded estimators must give what the original batched ones give
+    if True:   # the per-stem, split and padded estimators must give what the original batched ones give
         m.ref = True
         with torch.no_grad(): ref0 = m(X).numpy()
         m.ref = False
