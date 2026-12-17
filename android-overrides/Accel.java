@@ -761,10 +761,26 @@ final class Accel {
         return t;
     }
 
+    /** NPU clock for the next runs: "burst" (top clock) or "sustained_high_performance". Null: the session's own setting.
+     *  The separator sets it per piece from the phone's heat (Throttle.cool) when no optimization level was picked. */
+    static volatile String runPerf = null;
+    private static final Map<String, OrtSession.RunOptions> PERF_OPTS = new HashMap<>();
+    private static synchronized OrtSession.RunOptions perfOpts(String mode) {
+        OrtSession.RunOptions o = PERF_OPTS.get(mode);
+        if (o == null) {
+            try { o = new OrtSession.RunOptions(); o.addRunConfigEntry("qnn.htp_perf_mode", mode); }   // ONNX Runtime's per-run QNN clock (OnRunStart)
+            catch (Throwable e) { return null; }
+            PERF_OPTS.put(mode, o);
+        }
+        return o;
+    }
+
     private static OrtSession.Result once(OrtEnvironment env, Sess x, FloatBuffer in, long[] dims) throws Exception {
         in.rewind();
+        final String perf = runPerf;
+        final OrtSession.RunOptions ro = perf != null && x.nn && qnn() ? perfOpts(perf) : null;
         try (OnnxTensor t = OnnxTensor.createTensor(env, in, dims)) {   // direct buffer: no copy
-            return x.s.run(Collections.singletonMap(x.inName, t));
+            return ro != null ? x.s.run(Collections.singletonMap(x.inName, t), ro) : x.s.run(Collections.singletonMap(x.inName, t));
         }
     }
 

@@ -684,6 +684,7 @@ final class StemNative {
         };
         final float[][][] acc = new float[no][2][L];
         final float[] wsum = new float[L];
+        final float[][] Ya = new float[1][];   // this piece's masks, copied out of the model's output
         final FloatBuffer inBuf = Accel.directFloats(T * C);
         final long[] dims = {1, T, C};
         final ByteBuffer bb = ByteBuffer.allocate(L * 4).order(ByteOrder.LITTLE_ENDIAN);
@@ -701,7 +702,13 @@ final class StemNative {
                 Accel.fill(inBuf, X);
                 try (OrtSession.Result res = Accel.run(env, ss, inBuf, dims)) {
                     if (next != null) next.get();   // the next piece's spectrogram, made while the NPU ran (its workers are needed below)
-                    final FloatBuffer Y = ((OnnxTensor) res.get(0)).getFloatBuffer();
+                    final FloatBuffer Yb = ((OnnxTensor) res.get(0)).getFloatBuffer();
+                    // the masks into a plain array once per piece (one bulk copy): reading a direct buffer value by value in the
+                    // loop below is slow on Android
+                    final int yn = Yb.limit();
+                    if (Ya[0] == null || Ya[0].length < yn) Ya[0] = new float[yn];
+                    final float[] Y = Ya[0];
+                    { FloatBuffer d = Yb.duplicate(); d.position(0); d.get(Y, 0, yn); }
                     final boolean firstSeg = k == 0;
                     par(pool, no * 2, (oc, wk) -> {
                         final int o = oc >> 1, c = oc & 1;
@@ -717,7 +724,7 @@ final class StemNative {
                             final int base = (s < 0 ? ~s : s) * T * C;
                             for (int t = 0; t < T; t++) for (int f = 1; f < F; f++) {   // f = 0: DC bin zeroed
                                 int b = t * C + (f * 2 + c) * 2;
-                                float xr = X[b], xi = X[b + 1], mr = sg * Y.get(base + b), mi = sg * Y.get(base + b + 1);
+                                float xr = X[b], xi = X[b + 1], mr = sg * Y[base + b], mi = sg * Y[base + b + 1];
                                 Zr[t * F + f] += xr * mr - xi * mi; Zi[t * F + f] += xr * mi + xi * mr;
                             }
                         }

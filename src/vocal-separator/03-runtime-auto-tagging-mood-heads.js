@@ -92,7 +92,7 @@
   // ran, read from the session that ran it. why and switched come from the 'ran' events (a model's first piece, or a fallback).
   let sepHw = null;   // { hw: 'NPU' | 'CPU' | 'NPU (NNAPI)' | null, why: text or null, switched: started on the NPU, moved to the CPU }
   const hwName = a => { a = String(a || ''); return /^nnapi$/i.test(a) ? 'NPU (NNAPI)' : /npu|nnapi|gpu/i.test(a) && /cpu/i.test(a) ? 'NPU + CPU' : /npu|nnapi|gpu/i.test(a) ? 'NPU' : 'CPU'; };
-  const sepLabel = () => sepHw && sepHw.hw ? 'Separating on the ' + sepHw.hw + '\u2026' : 'Separating\u2026';
+  const sepLabel = () => sepHw && sepHw.hw ? 'Separating on the ' + sepHw.hw + (sepHw.burst && /NPU/.test(sepHw.hw) ? ' (top speed)' : '') + '\u2026' : 'Separating\u2026';
   const sepSeen = acc => { if (!acc) return; sepHw = sepHw || { hw: null, why: null, switched: false }; sepHw.hw = hwName(acc); if (/NPU/.test(sepHw.hw)) { sepHw.why = null; sepHw.switched = false; } };
   // Toast from Java the moment a model's first piece has run (where it really ran, how long it took) or a run failed, so the
   // hardware and any NPU trouble are known at the start of a split, not at the end.
@@ -149,7 +149,7 @@
     const ltick = setInterval(() => { if (!running) status(loadLbl + ' ' + Math.round((Date.now() - lt0) / 1000) + ' s'); }, 1000);
     sepHw = null;
     const hr = await ranListen();
-    const h = await NP.addListener('progress', e => { if (e && e.note) { loadLbl = e.note; running = false; status(e.note); return; } running = true; sepSeen(e.accel); onProgress(e.fraction); status(sepLabel() + ' ' + Math.round(e.fraction * 100) + '%'); });
+    const h = await NP.addListener('progress', e => { if (e && e.note) { loadLbl = e.note; running = false; status(e.note); return; } running = true; sepSeen(e.accel); if (sepHw) sepHw.burst = !!e.burst; onProgress(e.fraction); status(sepLabel() + ' ' + Math.round(e.fraction * 100) + '%'); });
     const nm = opts.nmask || (opts.judge || +opts.gate > 0 ? {} : null), hid = !!nm && !wanted.includes('Vocals') && (wanted.includes('Instrumental') || wanted.includes('Other'));
     const W = hid ? wanted.concat('Vocals') : wanted;                 // vocals are needed to put the removed sound back
     const accKey = 'ppvAccel2_' + id, remembered = ls0(accKey);

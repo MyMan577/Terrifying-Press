@@ -632,6 +632,10 @@ public class OnnxSeparatorPlugin extends Plugin {
             Accel.burst = burst;
             Accel.setIgnoreVerdicts(retry);
             final Throttle th = new Throttle(getContext(), duty, fast);
+            // No optimization level picked (fast): the NPU runs at its top clock ("burst") while the phone is cool and drops to
+            // sustained when it warms (Throttle.cool). The levels keep sustained; Custom's own burst switch sets the whole split.
+            final boolean autoBurst = fast && !burst;
+            Accel.runPerf = autoBurst ? (th.cool() ? "burst" : "sustained_high_performance") : null;
             final List<Accel.Sess> open = new ArrayList<>();
             final Map<String, File> outs = new LinkedHashMap<>();
             Accel.lastNpuNote = null;
@@ -650,6 +654,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                     JSObject e = new JSObject();
                     e.put("fraction", fr);
                     if (Accel.lastRunAccel != null) e.put("accel", Accel.lastRunAccel);   // where the last piece really ran
+                    if (autoBurst) { Accel.runPerf = th.cool() ? "burst" : "sustained_high_performance"; e.put("burst", "burst".equals(Accel.runPerf)); }
                     notifyListeners("progress", e);
                     if (fr < 1.0) th.tick();   // runs per chunk on this worker thread: eases off when the phone warms up
                 };
@@ -954,6 +959,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                 // or when another model loads); after a failure they are closed
                 for (Accel.Sess s : open) { if (okSplit) Accel.park(s); else Accel.close(s); }
                 Accel.clearCustom();
+                Accel.runPerf = null;
                 Accel.setIgnoreVerdicts(false);
             }
         }).start();
