@@ -402,7 +402,7 @@ final class Accel {
     static String driverLog(long since) {
         try {
             java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US);
-            Process p = new ProcessBuilder("logcat", "-d", "-v", "time", "-T", fmt.format(new java.util.Date(since - 1000)), "*:W").redirectErrorStream(true).start();
+            Process p = new ProcessBuilder("logcat", "-d", "-v", "time", "-T", fmt.format(new java.util.Date(since - 1000)), "onnxruntime:V", "*:W").redirectErrorStream(true).start();
             java.util.ArrayDeque<String> lib = new java.util.ArrayDeque<>(), rpc = new java.util.ArrayDeque<>();
             try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
                 for (String l; (l = r.readLine()) != null; ) {
