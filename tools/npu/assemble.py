@@ -26,6 +26,11 @@ for pon in pieces:
     for x in ins: assert q_in[san(x)]["dataType"]=="QNN_DATATYPE_FLOAT_32"; vinfo[x]=q_in[san(x)]["dimensions"]
     for x in outs: assert san(x) in q_out and q_out[san(x)]["dataType"]=="QNN_DATATYPE_FLOAT_32", x; vinfo[x]=q_out[san(x)]["dimensions"]
     cb=BLOB[gi["graphName"]]; first=cb not in loaded; loaded.add(cb)
+    if first:   # one context = its weights + its own spill-fill buffer, mapped on the NPU at load
+        need=(os.path.getsize(cb)+max(int(GRAPHS[k]["graphBlobInfo"][0]["info"]["spillFillBufferSize"]) for k in GRAPHS if BLOB[k]==cb))/1e6
+        print(f"{gi['graphName']}: context {os.path.getsize(cb)/1e6:.0f} MB + spill-fill = {need:.0f} MB")
+        # On the S24 Ultra every context that loaded needed at most 487 MB (Kim); every one that failed (QNN 4000) needed 582 MB or more.
+        assert need <= float(os.environ.get("MAX_CTX_MB", "480")), f"{gi['graphName']} needs {need:.0f} MB on the NPU, over the {os.environ.get('MAX_CTX_MB', '480')} MB a context can map on the phone: cut it into more pieces"
     extra=dict(main_context=1, ep_cache_context=open(cb,"rb").read()) if first else dict(main_context=0)
     if first and len(CTXS)>1 and os.environ.get("SHARE_SPILL")=='1':   # off: on the S24 Ultra the shared group made BS-RoFormer SW fail on its first run (QNN error 1003) and did not let ViperX load (4000). max_size: ONNX Runtime registers the contexts as one group sharing one spill-fill buffer only when
         extra["max_size"]=max(int(GRAPHS[k]["graphBlobInfo"][0]["info"]["spillFillBufferSize"]) for k in GRAPHS if BLOB[k]==cb)   # it is set; without it every context gets its own (BS-RoFormer ViperX: 8 x 585 MB, which the phone's NPU cannot map)
