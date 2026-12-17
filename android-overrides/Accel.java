@@ -81,6 +81,32 @@ final class Accel {
     /** Graph finalization on the HTP: "1" prepares faster than the default "0" (the compiled graph is saved, so this is paid once). "2"/"3" prepare longer for a faster graph. */
     private static final String QNN_FINALIZE_MODE = "1";
     private static final Map<OrtSession, Sess> REG = Collections.synchronizedMap(new IdentityHashMap<OrtSession, Sess>());
+    /** Every NPU load in this app process, in order (file, loaded or failed, when), for the "Why?" text when a load fails. */
+    private static final java.util.List<String> NPU_LOADS = Collections.synchronizedList(new java.util.ArrayList<String>());
+    private static void npuLoad(File f, String what) {
+        synchronized (NPU_LOADS) {
+            NPU_LOADS.add(f.getName() + " " + what + " at " + new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date()));
+            if (NPU_LOADS.size() > 30) NPU_LOADS.remove(0);
+        }
+    }
+    /** What the app had on the NPU when a load failed: models open now, earlier NPU loads in this process, and the process age. */
+    static String npuState() {
+        StringBuilder b = new StringBuilder();
+        java.util.List<String> open = new java.util.ArrayList<>();
+        synchronized (REG) { for (Sess x : REG.values()) if (x.nn || x.nn0) open.add((x.key != null ? x.key : x.f.getName()) + (x.nn ? "" : " (moved to CPU)")); }
+        java.util.List<String> warm = new java.util.ArrayList<>();
+        synchronized (WARM) { for (Sess x : WARM.values()) if (x.nn) warm.add(x.key != null ? x.key : x.f.getName()); }
+        b.append(" Open on the NPU now: ").append(open.isEmpty() ? "none" : String.join(", ", open));
+        b.append(". Kept warm: ").append(warm.isEmpty() ? "none" : String.join(", ", warm));
+        synchronized (NPU_LOADS) { b.append(". NPU loads since the app started: ").append(NPU_LOADS.isEmpty() ? "none" : String.join("; ", NPU_LOADS)); }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 24) {
+                long up = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime();
+                b.append(". App process running for ").append(up / 60000L).append(" min ").append(up / 1000L % 60L).append(" s");
+            }
+        } catch (Throwable ignored) { }
+        return b.append('.').toString();
+    }
 
     static synchronized void init(Context c) {
         if (prefs == null) prefs = c.getApplicationContext().getSharedPreferences("ppv_accel", Context.MODE_PRIVATE);
@@ -269,7 +295,7 @@ final class Accel {
     static volatile String lastNpuNote = null;
     private static void npuFailed(Throwable e) {
         String m = e == null ? "" : (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
-        if (m.length() > 3000) m = m.substring(0, 3000) + "…";   // shown in full behind the progress line's Why? (with the driver's own lines)
+        if (m.length() > 5000) m = m.substring(0, 5000) + "…";   // shown in full behind the progress line's Why? (with the driver's own lines)
         lastNpuNote = e instanceof java.util.concurrent.TimeoutException || e instanceof PrebuiltLoadFail ? m : "NPU failed: " + m;
     }
 
@@ -506,6 +532,7 @@ final class Accel {
             long t0 = System.currentTimeMillis();
             try {
                 OrtSession s = env.createSession(ctx.getAbsolutePath(), qnnOpts(false, ctx));
+                npuLoad(ctx, "loaded");
                 markSlow(f, false);
                 if (bad != null && prefs != null) prefs.edit().remove(badKey(f)).apply();   // it loads now: forget the earlier failures
                 stage("NPU ready (loaded in " + (System.currentTimeMillis() - t0) / 1000 + " s)");
@@ -513,6 +540,9 @@ final class Accel {
             } catch (Throwable e) {
                 String m = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
                 if (m.length() > 600) m = m.substring(0, 600) + "\u2026";
+                final String st = npuState();
+                npuLoad(ctx, "failed");
+                m += st;
                 final String drv = driverLog(t0);
                 if (!drv.isEmpty()) m += " NPU driver log: " + drv;
                 final int n = fails + 1;
@@ -524,16 +554,19 @@ final class Accel {
             }
         }
         if (ctx.exists()) {
-            try { return env.createSession(ctx.getAbsolutePath(), qnnOpts(false, ctx)); }
-            catch (Throwable e) { ctx.delete(); }
+            try { OrtSession s = env.createSession(ctx.getAbsolutePath(), qnnOpts(false, ctx)); npuLoad(ctx, "loaded"); return s; }
+            catch (Throwable e) { npuLoad(ctx, "failed"); ctx.delete(); }
         }
-        try { return env.createSession(f.getAbsolutePath(), qnnOpts(true, ctx)); }
+        try { OrtSession s = env.createSession(f.getAbsolutePath(), qnnOpts(true, ctx)); npuLoad(f, "compiled and loaded"); return s; }
         catch (Throwable e) {
+            npuLoad(f, "compile failed");
             ctx.delete();
             // The context dump itself can fail on some graphs. Compiling again without it is fine for small models, but for big ones
             // (Demucs, SCNet Large) it doubles a many-minute compile and still saves nothing, so every split would compile again.
             if (f.length() > 40_000_000L) throw (e instanceof Exception) ? (Exception) e : new RuntimeException(e);
-            return env.createSession(f.getAbsolutePath(), qnnOpts(false, ctx));
+            OrtSession s = env.createSession(f.getAbsolutePath(), qnnOpts(false, ctx));
+            npuLoad(f, "compiled and loaded");
+            return s;
         }
     }
 
