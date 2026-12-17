@@ -87,13 +87,35 @@
     });
   }
 
+  // Where the split in progress really runs, for the "Separating on the NPU/CPU… 23%" line, and why it is not on the NPU
+  // (behind an underlined "Why?" on that line). hw comes only from Java: every progress event carries where the piece before it
+  // ran, read from the session that ran it. why and switched come from the 'ran' events (a model's first piece, or a fallback).
+  let sepHw = null;   // { hw: 'NPU' | 'CPU' | 'NPU (NNAPI)' | null, why: text or null, switched: started on the NPU, moved to the CPU }
+  const hwName = a => { a = String(a || ''); return /^nnapi$/i.test(a) ? 'NPU (NNAPI)' : /npu|nnapi|gpu/i.test(a) && /cpu/i.test(a) ? 'NPU + CPU' : /npu|nnapi|gpu/i.test(a) ? 'NPU' : 'CPU'; };
+  const sepLabel = () => sepHw && sepHw.hw ? 'Separating on the ' + sepHw.hw + '\u2026' : 'Separating\u2026';
+  const sepSeen = acc => { if (!acc) return; sepHw = sepHw || { hw: null, why: null, switched: false }; sepHw.hw = hwName(acc); if (/NPU/.test(sepHw.hw)) { sepHw.why = null; sepHw.switched = false; } };
   // Toast from Java the moment a model's first piece has run (where it really ran, how long it took) or a run failed, so the
   // hardware and any NPU trouble are known at the start of a split, not at the end.
   const ranToast = e => {
-    if (!e || !window.ppToast) return;
+    if (!e) return;
     const hw = /npu|nnapi|gpu/i.test(String(e.accel)) ? 'the NPU' : 'the CPU', t = e.firstSec != null ? ' (first piece ' + (+e.firstSec).toFixed(1) + ' s)' : '';
+    if (!e.failed) {
+      sepSeen(e.accel);
+      if (hw === 'the CPU') { if (e.why) sepHw.why = e.why; if (e.switched) sepHw.switched = true; }
+    }
+    if (!window.ppToast) return;
     window.ppToast(e.failed ? 'Stems: ' + e.model + ' failed on ' + hw + ': ' + e.why
       : 'Stems: ' + e.model + ' running on ' + hw + t + (e.why && hw === 'the CPU' ? '. Not on the NPU: ' + e.why : ''));
+  };
+  /** The explanation behind "Why?", in full sentences, or '' when there is nothing to explain. */
+  const sepWhy = () => {
+    if (!sepHw || !sepHw.why) return '';
+    let w = String(sepHw.why).trim();
+    w = w.charAt(0).toUpperCase() + w.slice(1);
+    if (!/[.!?)]$/.test(w)) w += '.';
+    const head = sepHw.switched ? 'This split started on the NPU and was moved to the CPU partway. ' : 'This split is running on the CPU instead of the NPU. ';
+    const tip = /Retry the NPU|re-download|switched off|turned off|CPU only/i.test(w) ? '' : ' To try the NPU again, turn on \u201cRetry the NPU every time\u201d in the stem settings.';
+    return head + 'Reason: ' + w + tip;
   };
   const ranListen = () => NP && NP.addListener ? NP.addListener('ran', ranToast) : Promise.resolve({ remove() {} });
 
@@ -107,8 +129,9 @@
     // Until the first chunk is done, a seconds counter shows the load is alive (it used to sit silent on "Loading models…").
     let loadLbl = 'Loading models…', running = false; const lt0 = Date.now();
     const ltick = setInterval(() => { if (!running) status(loadLbl + ' ' + Math.round((Date.now() - lt0) / 1000) + ' s'); }, 1000);
+    sepHw = null;
     const hr = await ranListen();
-    const h = await NP.addListener('progress', e => { if (e && e.note) { loadLbl = e.note; running = false; status(e.note); return; } running = true; onProgress(e.fraction); status('Separating… ' + Math.round(e.fraction * 100) + '%'); });
+    const h = await NP.addListener('progress', e => { if (e && e.note) { loadLbl = e.note; running = false; status(e.note); return; } running = true; sepSeen(e.accel); onProgress(e.fraction); status(sepLabel() + ' ' + Math.round(e.fraction * 100) + '%'); });
     const nm = opts.nmask || (opts.judge || +opts.gate > 0 ? {} : null), hid = !!nm && !wanted.includes('Vocals') && (wanted.includes('Instrumental') || wanted.includes('Other'));
     const W = hid ? wanted.concat('Vocals') : wanted;                 // vocals are needed to put the removed sound back
     const accKey = 'ppvAccel2_' + id, remembered = ls0(accKey);
@@ -116,6 +139,8 @@
     // (per model file), so the page's old 'cpu' note does not block them: Demucs now tries the Snapdragon NPU once.
     const ownVerdict = /^demucs/.test(id) || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo' || m.kind === 'vr';
     const useNn = !m.cpu && opts.nnapi !== false && (opts.retry || !cpuOnly.has(id)) && (ownVerdict || opts.retry || remembered !== 'cpu');   // retry: the page's own CPU marks are ignored too
+    if (!useNn) sepHw = { hw: null, switched: false, why: m.cpu ? null : opts.nnapi === false ? 'the NPU is switched off in the stem settings'
+      : 'an earlier run of this model on the NPU failed or was slower than the CPU, so the app keeps it on the CPU (turn on \u201cRetry the NPU every time\u201d to try again)' };
     // tune (optional checkbox): race the NPU/NNAPI against the CPU once per model per phone (verdict remembered natively). Off: the NPU is
     // used straight away, and only a crash or NaN output moves that model to the CPU (also remembered).
     // fast: no optimization level picked, so run flat out (spinning pool, big-model memory arena, less Demucs overlap, rest only at critical heat).
@@ -177,7 +202,8 @@
     });
     const saved = await SS.writeInput({ name: 'track-' + Date.now() + '.audio', data: b64 });
     window.__ppLastSep = '';
-    const h = await SS.addListener('progress', e => { onProgress(e.fraction); status('Separating… ' + Math.round(e.fraction * 100) + '%'); });
+    sepHw = null;
+    const h = await SS.addListener('progress', e => { sepSeen(e && e.accel); onProgress(e.fraction); status(sepLabel() + ' ' + Math.round(e.fraction * 100) + '%'); });
     const hr = await ranListen();
     let out;
     try { out = await SS.separate({ input: saved.path, sharp: opts.strength, nnapi: opts.nnapi !== false && ls0('ppvAccel_spleeter2') !== 'cpu' && !cpuOnly.has('spleeter2'), tune: false }); try { localStorage.setItem('ppvAccel_spleeter2', /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }

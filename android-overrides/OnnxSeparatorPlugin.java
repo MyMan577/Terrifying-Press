@@ -54,13 +54,14 @@ public class OnnxSeparatorPlugin extends Plugin {
             e.put("note", note);
             notifyListeners("progress", e);
         };
-        Accel.runListener = (model, accel, sec, why, failed) -> {   // where the first piece really ran (or why it failed), for a toast at the start
+        Accel.runListener = (model, accel, sec, why, failed, switched) -> {   // where the first piece really ran (or why it failed), for a toast at the start
             JSObject e = new JSObject();
             e.put("model", model);
             e.put("accel", accel);
             if (sec >= 0) e.put("firstSec", sec);
             if (why != null) e.put("why", why);
             e.put("failed", failed);
+            e.put("switched", switched);
             notifyListeners("ran", e);
         };
     }
@@ -624,6 +625,7 @@ public class OnnxSeparatorPlugin extends Plugin {
             final List<Accel.Sess> open = new ArrayList<>();
             final Map<String, File> outs = new LinkedHashMap<>();
             Accel.lastNpuNote = null;
+            Accel.lastRunAccel = null;
             long t0 = System.currentTimeMillis();
             try {
                 final String[] want = new String[stemsJ.length()];
@@ -635,6 +637,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                 SpleeterNative.Progress prog = fr -> {
                     JSObject e = new JSObject();
                     e.put("fraction", fr);
+                    if (Accel.lastRunAccel != null) e.put("accel", Accel.lastRunAccel);   // where the last piece really ran
                     notifyListeners("progress", e);
                     if (fr < 1.0) th.tick();   // runs per chunk on this worker thread: eases off when the phone warms up
                 };

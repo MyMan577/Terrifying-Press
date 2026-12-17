@@ -577,7 +577,43 @@
     const $ = s => p.querySelector(s), st = $('#ppv-sst'), bar = $('#ppv-bar i'), go = $('#ppv-go'), sel = $('#ppv-model'), sl = $('#ppv-sl'), sv = $('#ppv-sv'), lsel = $('#ppv-lvl'), lvi = $('#ppv-lvi'), qsel = $('#ppv-q'), gsel = $('#ppv-gate'), agree = $('#ppv-agree');
     const LV = () => +lsel.value === 4 ? customLevel() : LEVELS[+lsel.value] || null, showLv = () => { const l = LV(); lvi.textContent = !l ? 'No limits. Fastest, but can crash weak phones.' : l.custom ? 'Custom: ' + (l.threads ? l.threads + ' thread' + (l.threads > 1 ? 's' : '') : 'auto threads') + ', ' + Math.round(l.duty * 100) + '% rest.' : l.info; };
     let holdUntil = 0;                                                // keep "Done"/"Error" visible instead of being wiped by "Ready" a split second later
-    const status = t => { st.textContent = t; document.querySelectorAll('.ppv-stx').forEach(e => { e.textContent = t; }); if (/^(Done|Error)/.test(t)) holdUntil = Date.now() + 5000; mas.react(t); }, ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+    // "Separating on the NPU/CPU… 23%" with an underlined "Why?" when the split is not on the NPU; tapping it opens the reason
+    // under the line with a Copy button. It stays open while the split runs; progress updates only change the line's own text,
+    // so a long-press selection in the reason is not wiped every few seconds.
+    let whyOpen = false;
+    const copyText = async (txt, btn) => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {
+        try { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (e2) { }
+      }
+      btn.textContent = ok ? 'Copied' : 'Press and hold the text to copy it';
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1800);
+    };
+    const paint = (el, t) => {
+      const why = /^Separating on the /.test(t) ? sepWhy() : '';
+      let line = el.querySelector(':scope > .ppv-stt');
+      if (!why) { if (line) el.textContent = ''; el.textContent = t; return; }
+      if (!line) {
+        el.textContent = '';
+        line = document.createElement('span'); line.className = 'ppv-stt';
+        const a = document.createElement('button');
+        a.type = 'button'; a.className = 'ppv-why';
+        a.onclick = ev => { ev.stopPropagation(); whyOpen = !whyOpen; status(el.__ppT || t); };
+        const d = document.createElement('div'); d.className = 'ppv-whyt';
+        const dt = document.createElement('span'); dt.className = 'ppv-whyx';
+        const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'ppv-why ppv-whyc'; cp.textContent = 'Copy';
+        cp.onclick = ev => { ev.stopPropagation(); copyText(dt.textContent + (el.__ppT ? '\n(' + el.__ppT + ')' : ''), cp); };
+        d.append(dt, document.createElement('br'), cp);
+        el.append(line, ' ', a, d);
+      }
+      el.__ppT = t;
+      line.textContent = t;
+      el.querySelector(':scope > .ppv-why').textContent = whyOpen ? 'Hide' : 'Why?';
+      const d = el.querySelector(':scope > .ppv-whyt'), dt = d.querySelector('.ppv-whyx');
+      d.style.display = whyOpen ? '' : 'none';
+      if (dt.textContent !== why) dt.textContent = why;   // only when it changes: keeps a selection alive
+    };
+    const status = t => { paint(st, t); document.querySelectorAll('.ppv-stx').forEach(e => paint(e, t)); if (/^(Done|Error)/.test(t)) holdUntil = Date.now() + 5000; mas.react(t); }, ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
     const nnc = $('#ppv-nnc'); if (NATIVE) { $('#ppv-nn').style.display = 'block'; nnc.checked = ls('ppvNnapi') !== '0'; nnc.onchange = () => { ls('ppvNnapi', nnc.checked ? '1' : '0'); syncTn(); }; }
     const tnc = $('#ppv-tnc'), rtc = $('#ppv-rtc'), syncTn = () => { $('#ppv-tn').style.opacity = nnc.checked ? 1 : .4; tnc.disabled = !nnc.checked; $('#ppv-rt').style.opacity = nnc.checked ? 1 : .4; rtc.disabled = !nnc.checked; };
     if (NATIVE) { $('#ppv-tn').style.display = 'block'; tnc.checked = ls('ppvTune') === '1'; tnc.onchange = () => ls('ppvTune', tnc.checked ? '1' : '0'); syncTn(); }
