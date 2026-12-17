@@ -546,11 +546,11 @@ final class Accel {
                 final String drv = driverLog(t0);
                 if (!drv.isEmpty()) m += " NPU driver log: " + drv;
                 final int n = fails + 1;
-                if (n >= 2) ctx.delete();   // from the second failure on: download the file again in case this copy is damaged
+                // The file is kept: a load failure (QNN 4000, no free NPU session) is not a damaged download, and deleting it made every retry download it again.
                 if (prefs != null) prefs.edit().putString(badKey(f), n + "|" + m).apply();
                 throw new PrebuiltLoadFail("the ready-made NPU version did not load (failure " + n + " of " + PREBUILT_TRIES + "; "
                     + (n >= PREBUILT_TRIES ? "the CPU is used from now on until \u201cRetry the NPU every time\u201d is on or the model is downloaded again"
-                       : n >= 2 ? "the next split downloads it again and retries" : "the next split tries it again") + "): " + m);
+                       : "the next split tries it again") + "): " + m);
             }
         }
         if (ctx.exists()) {
