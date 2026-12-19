@@ -806,6 +806,40 @@ public class OnnxSeparatorPlugin extends Plugin {
                     }
                     StemNative.rofo(env(), s, au, rows, files, prog, less, pipe, call.getInt("hop", StemNative.RF_H));
                     accel = s.accel();
+                } else if ("mega".equals(kind)) {
+                    // MVSep Mega in parts: the shared trunk (model) and one head per wanted track (sources[i] = the head for stems[i]).
+                    // Heads are opened in groups of up to 8 (each is about 50 MB in memory on the CPU); the trunk runs once per group.
+                    if (srcJ == null || srcJ.length() != want.length) throw new IOException("Mega needs one instrument per track");
+                    File tf = modelFile(model);
+                    if (!tf.exists()) throw new IOException("Model not downloaded: " + model);
+                    npuNote(model, tf, nnapi);
+                    Accel.Sess trunk;
+                    try { trunk = Accel.open(env(), model, tf, nnapi, new long[] {1, 256, StemNative.RF_C}, tune); }
+                    catch (Throwable e) { throw new IOException("Could not load model " + model + ": " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
+                    open.add(trunk);
+                    final int G = 8, nG = (want.length + G - 1) / G;
+                    for (int g = 0; g < nG; g++) {
+                        final int a0 = g * G, a1 = Math.min(want.length, a0 + G), gg = g;
+                        Accel.Sess[] hs = new Accel.Sess[a1 - a0];
+                        int[][] rows = new int[a1 - a0][];
+                        File[] files = new File[a1 - a0];
+                        try {
+                            for (int i = a0; i < a1; i++) {
+                                String hk = srcJ.getString(i);
+                                File hf = modelFile(hk);
+                                if (!hf.exists()) throw new IOException("Instrument not downloaded: " + want[i]);
+                                try { hs[i - a0] = Accel.open(env(), hk, hf, nnapi, new long[] {1, 62, 256, 256}, tune); }
+                                catch (Throwable e) { throw new IOException("Could not load model " + hk + ": " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
+                                rows[i - a0] = new int[] {i - a0};
+                                files[i - a0] = outs.get(want[i]);
+                            }
+                            SpleeterNative.Progress gp = fr -> prog.onProgress((gg + fr) / nG);
+                            StemNative.rofo(env(), trunk, hs, au, rows, files, gp, less, pipe, call.getInt("hop", StemNative.RF_H));
+                        } finally {
+                            for (Accel.Sess h : hs) if (h != null) Accel.close(h);
+                        }
+                    }
+                    accel = trunk.accel();
                 } else if ("vr".equals(kind)) {
                     JSObject vj = call.getObject("vr");
                     if (vj == null) throw new IOException("vr settings are required");
