@@ -1562,7 +1562,10 @@
     const btns = [...row.querySelectorAll('.pill-btn, .view-sel')].filter(b => b.getClientRects().length && getComputedStyle(b).display !== 'none');
     const rowCs = getComputedStyle(row), gap = parseFloat(rowCs.columnGap) || 0;
     if (!btns.length || rowCs.position === 'fixed' || rowCs.flexDirection === 'column'){ row.classList.remove('qb-full'); return; }   // landscape rail, or nothing to place
-    const need = btns.reduce((w, b) => w + b.offsetWidth, 0) + gap * (btns.length - 1);
+    // Each button's full size is its slot (--qb-slot, CSS), not its width right now: on a crowded row the slots shrink,
+    // and counting the shrunk widths would make the row look like it fits again and flip back and forth.
+    const slot = parseFloat(rowCs.getPropertyValue('--qb-slot')) || 0;
+    const need = btns.reduce((w, b) => w + (slot || b.offsetWidth), 0) + gap * (btns.length - 1);
     const colCs = getComputedStyle(col);
     const room = col.clientWidth - (parseFloat(colCs.paddingLeft) || 0) - (parseFloat(colCs.paddingRight) || 0);
     row.classList.toggle('qb-full', need + FOOTER_MIN > room);
