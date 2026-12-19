@@ -41,6 +41,13 @@ jobs:
           if [[ "${{ matrix.model }}" == drumsep || "${{ matrix.model }}" == vr_* ]]; then pip install -q onnxsim==0.4.36; fi
           if [[ "${{ matrix.model }}" == *_w8 ]]; then sudo apt-get install -y -q ffmpeg; fi   # calibration clips (tools/npu/calib_spec.py)
           if [[ "${{ matrix.model }}" == rofo* || "${{ matrix.model }}" == mdx23c* ]]; then pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu && pip install -q safetensors==0.4.5; fi
+      - name: More swap
+        if: endsWith(matrix.model, '_w8')
+        # the RoFormer exports and the 8-bit calibration ran a runner out of memory (shutdown signal); as npu-models-parallel.yml
+        run: |
+          sudo swapoff -a || true; sudo rm -f /mnt/swapfile /swapfile
+          sudo fallocate -l 10G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile >/dev/null && sudo swapon /mnt/swapfile
+          free -m; df -h / /mnt | tail -2
       - name: Qualcomm AI Runtime SDK
         run: |
           curl -fsSL --retry 4 -o qairt.zip "https://apigwx-aws.qualcomm.com/qsc/public/v1/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/${QAIRT_VERSION}/v${QAIRT_VERSION}.zip"

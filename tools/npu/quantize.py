@@ -58,7 +58,8 @@ for k, r in enumerate(runs):
         drop("c", NC, need_later(k)); gc.collect(); continue
     QUANTIZED.append(os.path.basename(f)[:-5])
     w = QuantType.QUInt16 if ACT == 16 else QuantType.QUInt8
-    ex = [n.name for n in onnx.load(fl, load_external_data=False).graph.node if KEEP and KEEP.search(n.name)]
+    # LayerNormalization stays float: ONNX Runtime's QNN settings refuse it with per-channel weights (Demucs, RoFormers)
+    ex = [n.name for n in onnx.load(fl, load_external_data=False).graph.node if (KEEP and KEEP.search(n.name)) or n.op_type == "LayerNormalization"]
     cfg = get_qnn_qdq_config(fl, Reader(r["ins"], NC), activation_type=w, weight_type=QuantType.QInt8, weight_symmetric=True, per_channel=True, nodes_to_exclude=ex or None)
     quantize(fl, f, cfg)
     print(f"{f}: quantized (activations {ACT}-bit, weights 8-bit per channel, {len(ex)} nodes left in float), {os.path.getsize(f) / 1e6:.0f} MB", flush=True)
