@@ -360,6 +360,9 @@
   .ph-hero-wrap{ margin:16px var(--ph-r, 24px) 0 var(--ph-l, 24px); }
   .ph-hero{ display:block; width:100%; }
   .ph-hero .ph-thumb{ width:100%; }
+  .ph-hero-aud .ph-thumb img{ object-fit:contain; }   /* a square cover shows whole in the wide box */
+  /* the Playground chips start at the same margin as the rest of Home, and still scroll past the right edge */
+  #pl-home .pgr-strip{ padding-left:var(--ph-l, 24px); padding-right:var(--ph-r, 24px); scroll-padding-inline:var(--ph-l, 24px); }
   .ph-hero-label{ margin-top:10px; font-size:10.5px; font-weight:800; letter-spacing:1.2px; color:var(--text-dim); }
   .ph-hero .ph-title{ font-size:15px; margin-top:3px; }
   .ph-lrow{ display:flex; align-items:center; gap:12px; width:100%; padding:8px var(--ph-r, 24px) 8px var(--ph-l, 24px); }
