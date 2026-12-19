@@ -34,53 +34,52 @@
   enhSplit.innerHTML = '<span class="es-tag es-l">Before</span><span class="es-tag es-r">After</span><i class="es-line"></i>'
     + '<b class="es-grip" aria-label="Drag to compare" role="slider" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg></b>';
   videoWrap.appendChild(enhSplit);
-  // Where the picture really is inside the video box, in the box's own px: the fit mode (Fit, Fill, Stretch or a forced
-  // ratio) places it, then the zoom, pan and ratio scaling that <video> carries as its transform move and grow it about
-  // the box's centre. This is the same placement the native renderer uses (NativeVideoView.placeQuad), so the line
-  // lands exactly where the GPU splits the picture at every zoom level. vis is the part of the picture that can be seen.
+  // Where the picture really is on screen, in the video box's own coordinates (its padding box, which #enh-split is
+  // placed in). Fit, Fill, Stretch and the forced ratios (object-fit), then the zoom, pan and ratio scaling that
+  // Fit & zoom puts on the picture's element as a transform around its centre. The visible element is the smoothing
+  // canvas when it is on, the native player's box (the whole video box) in the app, and the <video> otherwise.
+  // vis: the part of the box the picture covers (the box clips the rest).
   function enhPicRect(){
-    const r = videoWrap.getBoundingClientRect(), W = r.width, H = r.height;
-    const ns = window.PPNative && PPNative.videoSize && PPNative.videoActive && PPNative.videoActive() ? PPNative.videoSize() : null;
-    const vw = (ns && ns.w) || videoEl.videoWidth || W, vh = (ns && ns.h) || videoEl.videoHeight || H;
+    const W = videoWrap.clientWidth, H = videoWrap.clientHeight;
+    const nat = document.documentElement.classList.contains('pp-native-video');
+    const mc = document.getElementById('memc-canvas');
+    const el = nat ? null : (memcActive && mc && mc.offsetWidth ? mc : videoEl);
+    let ex = 0, ey = 0, ew = W, eh = H;
+    if (el && el.offsetWidth && el.offsetHeight && el.offsetParent === videoWrap){ ex = el.offsetLeft; ey = el.offsetTop; ew = el.offsetWidth; eh = el.offsetHeight; }
+    const vw = videoEl.videoWidth || (window.PPNative && PPNative.videoSize && PPNative.videoSize().w) || ew;
+    const vh = videoEl.videoHeight || (window.PPNative && PPNative.videoSize && PPNative.videoSize().h) || eh;
     const a = vw / Math.max(1, vh);
-    const fit = (getComputedStyle(videoWrap).getPropertyValue('--vfit') || '').trim() || 'contain';
-    let w, h;
-    if (fit === 'fill'){ w = W; h = H; }
-    else if (fit === 'cover'){ if (W / Math.max(1, H) > a){ w = W; h = W / a; } else { h = H; w = H * a; } }
-    else { if (W / Math.max(1, H) > a){ h = H; w = H * a; } else { w = W; h = W / a; } }
+    let fit = '';
+    try { fit = (nat ? getComputedStyle(videoWrap).getPropertyValue('--vfit') : getComputedStyle(el || videoEl).objectFit || '').trim(); } catch (x){}
+    let w = ew, h = eh;
+    if (fit !== 'fill'){
+      const wide = ew / Math.max(1, eh) > a;
+      if (fit === 'cover' ? !wide : wide) w = eh * a; else h = ew / a;
+    }
+    let left = ex + (ew - w) / 2, top = ey + (eh - h) / 2;
+    // the zoom / pan / ratio transform (written inline on all of the picture's elements by Fit & zoom)
     let sx = 1, sy = 1, tx = 0, ty = 0;
     try {
-      const t = getComputedStyle(videoEl).transform;
-      if (t && t !== 'none'){ const m = new DOMMatrixReadOnly(t); sx = m.a || 1; sy = m.d || 1; tx = m.e || 0; ty = m.f || 0; }
-    } catch (e){}
-    w *= sx; h *= sy;
-    const left = W / 2 + tx - w / 2, top = H / 2 + ty - h / 2;
-    const vl = Math.max(0, left), vt = Math.max(0, top), vr = Math.min(W, left + w), vb = Math.min(H, top + h);
-    return { left, top, w, h, vis: { left: vl, top: vt, w: Math.max(0, vr - vl), h: Math.max(0, vb - vt) } };
-  }
-  // The range of split positions (fractions of the picture) that are on screen, kept a little inside the edges.
-  function enhSplitRange(p){
-    const pad = Math.min(24, p.vis.w * 0.05);
-    const lo = (p.vis.left + pad - p.left) / Math.max(1, p.w), hi = (p.vis.left + p.vis.w - pad - p.left) / Math.max(1, p.w);
-    return [Math.max(0.02, lo), Math.min(0.98, Math.max(lo, hi))];
+      const t = videoEl.style.transform;
+      if (t && t !== 'none' && typeof DOMMatrix === 'function'){ const m = new DOMMatrix(t); sx = m.a || 1; sy = m.d || 1; tx = m.e || 0; ty = m.f || 0; }
+    } catch (x){}
+    const cx = ex + ew / 2, cy = ey + eh / 2;
+    left = cx + tx + (left - cx) * sx; top = cy + ty + (top - cy) * sy; w *= sx; h *= sy;
+    const vis = { l: Math.max(0, left), t: Math.max(0, top), r: Math.min(W, left + w), b: Math.min(H, top + h) };
+    return { left, top, w, h, vis };
   }
   function enhSplitPaint(){
     const show = enhCompare && enhAnyOn() && currentIndex !== -1 && tracks[currentIndex] && tracks[currentIndex].kind === 'video';
     enhSplit.classList.toggle('on', !!show);
     if (!show) return;
-    const p = enhPicRect();
-    if (p.vis.w < 2 || p.vis.h < 2){ enhSplit.classList.remove('on'); return; }
-    // Zoomed in on one side, the split can be off screen: move it to the nearest edge of what can be seen, so the line
-    // is never lost (and the picture is still split exactly where the line is drawn).
-    const [lo, hi] = enhSplitRange(p);
-    if (enhCompareX < lo || enhCompareX > hi){
-      enhCompareX = Math.max(lo, Math.min(hi, enhCompareX));
-      if (memcActive) memcRepaint();
-      try { nativeMemcPush(); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
-    }
-    enhSplit.style.left = (p.left + p.w * enhCompareX) + 'px';
-    enhSplit.style.top = p.vis.top + 'px';
-    enhSplit.style.height = p.vis.h + 'px';
+    const p = enhPicRect(), v = p.vis;
+    // The line covers the part of the picture you can see (all of it when zoomed in), at the exact place the GPU
+    // splits the picture. Panned out of view, it waits at the nearest edge so it can be dragged back in.
+    const x = p.left + p.w * enhCompareX, xin = Math.max(v.l, Math.min(v.r, x));
+    enhSplit.classList.toggle('out', Math.abs(xin - x) > 0.5);
+    enhSplit.style.left = xin + 'px';
+    enhSplit.style.top = v.t + 'px';
+    enhSplit.style.height = Math.max(0, v.b - v.t) + 'px';
     enhSplit.querySelector('.es-grip').setAttribute('aria-valuenow', Math.round(enhCompareX * 100));
   }
   function enhAnyOn(){ return memcEnhOn(); }
@@ -94,8 +93,9 @@
   enhSplit.addEventListener('pointermove', (e) => {
     if (!enhDrag || e.pointerId !== enhDrag.id) return;
     e.preventDefault(); e.stopPropagation();
-    const r = videoWrap.getBoundingClientRect(), p = enhPicRect(), [lo, hi] = enhSplitRange(p);
-    enhCompareX = Math.max(lo, Math.min(hi, (e.clientX - r.left - p.left) / Math.max(1, p.w)));
+    const r = videoWrap.getBoundingClientRect(), p = enhPicRect();
+    const px = Math.max(p.vis.l, Math.min(p.vis.r, e.clientX - r.left - videoWrap.clientLeft));   // only where the picture can be seen
+    enhCompareX = Math.max(0.02, Math.min(0.98, (px - p.left) / Math.max(1, p.w)));
     enhSplitPaint();
     if (memcActive) memcRepaint();
     try { nativeMemcPush(); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
@@ -117,6 +117,7 @@
   document.addEventListener('fullscreenchange', () => setTimeout(enhSplitPaint, 60));
   try { new ResizeObserver(enhSplitPaint).observe(videoWrap); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
   videoEl.addEventListener('loadedmetadata', enhSplitPaint);
+  window.addEventListener('pp-viewmove', enhSplitPaint);   // zoom, pan, fit or ratio changed (Fit & zoom)
 
   // Any enhance change: start/stop the GPU engine as needed, resize its output, and show the result (also while paused).
   // auto (default): a setting was changed, which turns the enhancements on so its effect shows straight away.
