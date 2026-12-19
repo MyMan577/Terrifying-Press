@@ -16,7 +16,7 @@ for ctxbin in CTXS:
     for gg in json.load(open(ctxbin+".json"))["info"]["graphs"]: GRAPHS[gg["info"]["graphName"]]=gg["info"]; BLOB[gg["info"]["graphName"]]=ctxbin
 m=onnx.load(full); g=m.graph
 san=lambda s: (("_" if re.match(r"\d", s) else "") + re.sub(r"[^A-Za-z0-9_]", "_", s))
-covered=set(); ep=[]; vinfo={}; loaded=set()
+covered=set(); covnames=set(); ep=[]; vinfo={}; loaded=set()
 for pon in pieces:
     sub=onnx.load(pon,load_external_data=False)
     assert os.path.basename(pon)[:-5] in GRAPHS, (pon, sorted(GRAPHS))
@@ -42,7 +42,8 @@ for pon in pieces:
     for x in outs:
         if san(x)!=x: ep.append(helper.make_node("Identity",[san(x)],[x],name="out_"+san(x)))
     covered|={o for n in sub.graph.node for o in n.output}
-allnodes=ep+[n for n in g.node if not any(o in covered for o in n.output)]
+    covnames|={n.name for n in sub.graph.node if n.name}   # an 8-bit (QDQ) piece can rename a node's output, never its name
+allnodes=ep+[n for n in g.node if not any(o in covered for o in n.output) and not (n.name and n.name in covnames)]
 avail={i.name for i in g.input}|{t.name for t in g.initializer}; ordered=[]; left=allnodes[:]
 while left:                                                    # topological order
     prog=False
