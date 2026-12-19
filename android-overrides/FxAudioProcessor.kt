@@ -264,13 +264,27 @@ class FxAudioProcessor : BaseAudioProcessor() {
             copy = { val s = inputBuffer.getShort(); out.putShort(s); s / 32768.0f },
             read = { inputBuffer.getShort() / 32768.0 },
             write = { x ->
-                val s = (x * 32767.0).roundToInt().coerceIn(-32768, 32767)
+                // TPDF dither: the effects' result has far more than 16 bits; rounding it plainly leaves distortion that
+                // follows the music. Two uniform randoms (difference = triangular, +-1 LSB) turn that into a steady,
+                // far quieter hiss. Only reached when an effect is on; neutral playback is copied bit for bit above.
+                val s = (x * 32767.0 + dither()).roundToInt().coerceIn(-32768, 32767)
                 out.putShort(s.toShort())
                 s / 32768.0f
             })
         // Any trailing partial frame is dropped (never happens with whole-frame PCM).
         inputBuffer.position(inputBuffer.limit())
         out.flip()
+    }
+
+    private var rng = 0x2545F491
+    /** Triangular noise in -1..1 (16-bit steps), from a cheap xorshift generator. */
+    private fun dither(): Double {
+        var r = rng
+        r = r xor (r shl 13); r = r xor (r ushr 17); r = r xor (r shl 5)
+        val a = (r and 0xffff) / 65536.0
+        val b = ((r ushr 16) and 0xffff) / 65536.0
+        rng = r
+        return a - b
     }
 
     // ---------- Hi-res: the same chain on 24-bit, 32-bit and float PCM, giving 32-bit float ----------

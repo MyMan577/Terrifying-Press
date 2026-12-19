@@ -130,7 +130,7 @@ class PlaybackService : MediaLibraryService() {
 
         // Settings > Audio quality and decoding. Applied when the service starts, so a change needs an app restart.
         val opts = getSharedPreferences("pp_audio", MODE_PRIVATE)
-        hiRes = opts.getBoolean("hiRes", false)
+        hiRes = opts.getBoolean("hiRes", true)   // on unless turned off: 24-bit and 32-bit files keep their full depth
         up16 = opts.getBoolean("up16", false)
         val audioDec = opts.getString("adec", "auto") ?: "auto"
         audioDecoderMode = audioDec

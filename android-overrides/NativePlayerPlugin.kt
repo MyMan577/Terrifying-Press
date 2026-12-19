@@ -324,10 +324,10 @@ class NativePlayerPlugin : Plugin() {
     @PluginMethod
     fun getAudioOptions(call: PluginCall) {
         val p = context.getSharedPreferences("pp_audio", Context.MODE_PRIVATE)
-        call.resolve(JSObject().put("hiRes", p.getBoolean("hiRes", false)).put("up16", p.getBoolean("up16", false))
+        call.resolve(JSObject().put("hiRes", p.getBoolean("hiRes", true)).put("up16", p.getBoolean("up16", false))
             .put("activeUp16", PlaybackService.instance?.up16 ?: p.getBoolean("up16", false))
             .put("adec", p.getString("adec", "auto")).put("vdec", p.getString("vdec", "auto"))
-            .put("activeHiRes", PlaybackService.instance?.hiRes ?: p.getBoolean("hiRes", false)))
+            .put("activeHiRes", PlaybackService.instance?.hiRes ?: p.getBoolean("hiRes", true)))
     }
 
     /** Saved now, used the next time the playback service starts (the audio output is built once). */
