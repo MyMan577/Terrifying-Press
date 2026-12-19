@@ -469,6 +469,8 @@
       '<label id="ppv-rt" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-rtc"> Retry the NPU every time (ignore remembered CPU choices, for Demucs, SCNet and the rest)</label>' +
       '<label id="ppv-w8" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-w8c"> 8-bit NPU models (test). Off uses the original 16-bit files. Now covers: MDX23C (146 MB instead of 209). Maybe faster, maybe a faint hiss in quiet parts; switching downloads the other file once</label>' +
       '<label id=\"ppv-vidl\" class=\"ppv-c\" style=\"display:block;margin-top:8px\"><input type=\"checkbox\" id=\"ppv-vid\"> Keep the original video (videos, and songs converted from video)</label><div class=\"ppv-note\">Each stem is saved as a copy of the video with that stem as its sound. The picture is copied as it is, so this takes a second or two per stem. Only if that fails is the video re-recorded in real time (the video\u2019s full length per stem, keep the screen on). If that fails too, the stem is saved as audio only. The video tool loads from the internet, so this may need a connection.</div>' +
+      '<label class="ppv-c" style="display:block;margin-top:8px"><input type="checkbox" id="ppv-small"> Smaller split tracks (Opus, about half the size of MP3; off keeps MP3)</label>' +
+      '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-skipsil"> Don\u2019t save stems that come out silent</label><div class="ppv-note">For instruments the song doesn\u2019t have. If every stem is silent, they are all kept.</div>' +
       '<details><summary>Where split tracks go</summary><div class="ppv-note">Split tracks never count as new library tracks. They are all kept together under \u201cSplit tracks\u201d in the library\u2019s view selector.</div>' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-mkpl"> Also make a playlist for each split song</label>' +
       '<label id="ppv-tabl" class="ppv-c" style="display:block"><input type="checkbox" id="ppv-pltab"> Show those playlists in the Playlists tab</label>' +
@@ -654,6 +656,8 @@
     mkpl.onchange = () => { ls('ppvMkPl', mkpl.checked ? '1' : '0'); syncPl(); };
     pltab.onchange = () => ls('ppvPlTab', pltab.checked ? '1' : '0');
     const vid = $('#ppv-vid'); vid.checked = ls('ppvVid') === '1'; vid.onchange = () => ls('ppvVid', vid.checked ? '1' : '0');
+    const small = $('#ppv-small'); small.checked = ls('ppvSmall') === '1'; small.onchange = () => ls('ppvSmall', small.checked ? '1' : '0');
+    const skipSil = $('#ppv-skipsil'); skipSil.checked = ls('ppvSkipSil') !== '0'; skipSil.onchange = () => ls('ppvSkipSil', skipSil.checked ? '1' : '0');
     const sect = $('#ppv-sect'); sect.checked = ls('ppvSect') === '1';
     sect.onchange = () => { ls('ppvSect', sect.checked ? '1' : '0'); const A = window.__ppApi; A && A.setStemSections && A.setStemSections(sect.checked); };
     { const A = window.__ppApi; A && A.setStemSections && A.setStemSections(sect.checked); }
@@ -863,13 +867,26 @@
         const encd = {}, frac = {}; let lastPct = -1, muxing = false;
         const encStatus = () => { const k = Object.keys(frac); if (!k.length || muxing) return; const p = Math.round(k.reduce((a, q) => a + frac[q], 0) / k.length * 100); if (p !== lastPct) { lastPct = p; status('Encoding ' + (k.length > 1 ? k.length + ' stems' : k[0]) + '… ' + p + '%'); } };
         status('Encoding…'); await tick();
-        for (const n of want) {
-          const e = res[n].blob ? res[n] : encode(res[n]); delete res[n];
+        // Stems that came out silent (an instrument the song doesn't have) are not saved, unless every stem is silent.
+        const enc0 = {}, silent = [];
+        for (const n of want) { if (res[n]) { enc0[n] = res[n].blob ? res[n] : encode(res[n]); delete res[n]; } }
+        let keepN = want.filter(n => enc0[n]);
+        if (skipSil.checked && keepN.length > 1) {
+          for (const n of keepN) { try { if (await stemSilent(enc0[n].blob)) silent.push(n); } catch (e) { console.warn('silence check failed', e); } }
+          if (silent.length < keepN.length) { keepN = keepN.filter(n => !silent.includes(n)); silent.forEach(n => delete enc0[n]); }
+          else silent.length = 0;
+        }
+        // WAV from the Android engines: 192 kbps MP3 (the default), or Opus when Smaller split tracks is on (about half the size; MP3 if it fails).
+        const toMp3 = (n, e) => wavToMp3(e.blob, f => { frac[n] = f; encStatus(); }).then(mp => mp ? { blob: mp, ext: 'mp3' } : e, err => { console.warn('WAV to MP3 failed, keeping the WAV:', err); return e; });
+        for (const n of keepN) {
+          const e = enc0[n]; delete enc0[n];
           if (e.ext !== 'wav') { encd[n] = Promise.resolve(e); continue; }
           frac[n] = 0;
-          encd[n] = wavToMp3(e.blob, f => { frac[n] = f; encStatus(); }).then(mp => mp ? { blob: mp, ext: 'mp3' } : e, err => { console.warn('WAV to MP3 failed, keeping the WAV:', err); return e; });
+          encd[n] = !small.checked ? toMp3(n, e)
+            : wavToOpus(e.blob, f => { frac[n] = f; encStatus(); }).catch(err => { console.warn('WAV to Opus failed, using MP3:', err); return null; })
+              .then(op => op ? { blob: op, ext: 'ogg' } : toMp3(n, e));
         }
-        for (const n of want) {
+        for (const n of keepN) {
           const e = await encd[n]; delete encd[n];
           let blob = e.blob, ext = e.ext;
           if (vid.checked && (t.kind === 'video' || t.convertedFromVideo)) {   // a song turned into audio with To MP3 still holds its video
@@ -881,7 +898,7 @@
         }
         videoBlobCache = null; videoBlobFor = null;
         addSplit(files, { srcId: t.dbId, srcTitle: t.title, makePlaylist: mkpl.checked, showInTab: mkpl.checked && pltab.checked });
-        status('Done. Added ' + files.length + ' split track' + (files.length > 1 ? 's' : '') + ' to Split tracks' + (mkpl.checked ? ' + a playlist.' : '.') + (window.__ppLastSep || '') + maskNote + (vidFail ? ' ' + vidFail + ' stem' + (vidFail > 1 ? 's' : '') + ' saved as audio only (video failed).' : ''));
+        status('Done. Added ' + files.length + ' split track' + (files.length > 1 ? 's' : '') + ' to Split tracks' + (mkpl.checked ? ' + a playlist.' : '.') + (window.__ppLastSep || '') + maskNote + (silent.length ? ' Not saved, silent: ' + silent.join(', ') + '.' : '') + (vidFail ? ' ' + vidFail + ' stem' + (vidFail > 1 ? 's' : '') + ' saved as audio only (video failed).' : ''));
       } catch (e) { console.error(e); status('Error: ' + errText(e)); if (window.ppToast) window.ppToast('Splitting failed: ' + errText(e)); }
       if (NATIVE) NP.keepAlive({ on: false }).catch(() => {});
       wl && wl.release().catch(() => {});
