@@ -558,6 +558,28 @@ class VizClockSink(sink: AudioSink, private val fx: FxAudioProcessor) : Forwardi
 }
 
 /**
+ * AudioTrack buffer size for the output. Media3's default provider multiplies the buffer by the largest speed the
+ * AudioTrack may play at (8x) whenever AudioTrack speed is on, which it always is on the Hi-res / upconvert path
+ * (PlaybackService). That made the buffer 2 to 6 seconds long, and since the effects run before it, every change
+ * (boost, EQ, bass, ReplayGain...) was heard that much later. Here the buffer is sized for the speed in use when the
+ * track starts (at least 1x, at most Media3's own 8x), so at normal speed it is the same 250-750 ms as the 16-bit
+ * path. [speed] follows the sink's playback parameters (HiResFxSink.setPlaybackParameters).
+ */
+@UnstableApi
+object HiResBufferSize : androidx.media3.exoplayer.audio.DefaultAudioSink.AudioTrackBufferSizeProvider {
+    @Volatile var speed: Float = 1f
+    private val base = androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider.Builder().build()
+    override fun getBufferSizeInBytes(
+        minBufferSizeInBytes: Int, encoding: Int, outputMode: Int, pcmFrameSize: Int, sampleRate: Int, bitrate: Int,
+        maxAudioTrackPlaybackSpeed: Double
+    ): Int {
+        val want = speed.toDouble().coerceIn(1.0, 8.0)
+        return base.getBufferSizeInBytes(minBufferSizeInBytes, encoding, outputMode, pcmFrameSize, sampleRate, bitrate,
+            min(maxAudioTrackPlaybackSpeed, want).coerceAtLeast(1.0))
+    }
+}
+
+/**
  * Hi-res output with the effects. Media3 plays 24-bit, 32-bit and float PCM as 32-bit float when Hi-res output is on,
  * but on that path it skips every audio processor: the EQ, effects, boost, ReplayGain, visualizer and speed all
  * stopped for exactly the files Hi-res is for. This sits in front of the real output and runs the effect chain
@@ -621,6 +643,11 @@ class HiResFxSink(sink: AudioSink, private val fx: FxAudioProcessor, private val
         fx.processHiRes(buffer.duplicate().order(java.nio.ByteOrder.LITTLE_ENDIAN), enc, frames, s)
         s.flip()
         return s
+    }
+
+    override fun setPlaybackParameters(playbackParameters: androidx.media3.common.PlaybackParameters) {
+        HiResBufferSize.speed = playbackParameters.speed
+        super.setPlaybackParameters(playbackParameters)
     }
 
     override fun flush() { pending = null; if (active) fx.flushHiRes(); super.flush() }

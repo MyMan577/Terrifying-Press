@@ -148,6 +148,10 @@ class PlaybackService : MediaLibraryService() {
                 // either way; Hi-res only keeps the extra depth.
                 .setEnableFloatOutput(floatOut)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams || floatOut)
+                // With AudioTrack speed on, Media3 sizes the AudioTrack buffer for 8x speed (2 to 6 seconds of sound).
+                // The effects run before that buffer, so the boost, EQ and every other knob were heard seconds late
+                // with Hi-res on. HiResBufferSize sizes it for the speed actually in use instead (see there).
+                .setAudioTrackBufferSizeProvider(HiResBufferSize)
                 .setAudioProcessors(arrayOf(fx))
                 .build(), fx, up16).also { hiSink = it }, fx).also { vizClock = it }
 
