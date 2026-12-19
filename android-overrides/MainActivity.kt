@@ -188,9 +188,11 @@ class MainActivity : BridgeActivity() {
         if (inPip) return
         val pv = playerView ?: return
         val lp = pv.layoutParams
-        lp.width = w; lp.height = h
-        pv.layoutParams = lp
-        pv.translationX = x.toFloat(); pv.translationY = y.toFloat()
+        // Only a real size change lays the view out again: zoom and pan send the same box many times a second, and
+        // setting the layout params every time made Android measure and lay out the video view on every frame.
+        if (lp.width != w || lp.height != h) { lp.width = w; lp.height = h; pv.layoutParams = lp }
+        if (pv.translationX != x.toFloat()) pv.translationX = x.toFloat()
+        if (pv.translationY != y.toFloat()) pv.translationY = y.toFloat()
         val show = rectVisible && NativePlayerPlugin.instance != null
         pv.visibility = if (show) View.VISIBLE else View.GONE
         setSeeThrough(show)

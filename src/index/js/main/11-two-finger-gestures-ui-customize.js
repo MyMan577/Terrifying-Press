@@ -25,6 +25,14 @@
       mMaxDistDelta = Math.max(mMaxDistDelta, Math.abs(p.d - mStartDist));
       if (!mRefDist) return;
       const ratio = p.d / mRefDist;
+      // Pinching the video with the usual zoom in / zoom out set: the picture follows the fingers smoothly and settles on
+      // the nearest zoom level when they lift. A small dead zone keeps two-finger swipes and taps from zooming.
+      if (pinchFollows()){
+        if (!pinchZoomActive()){
+          if (ratio >= 1.06 || ratio <= 1 / 1.06){ mPinched = true; mRefDist = p.d; pinchZoomBegin(); }
+        } else pinchZoomMove(ratio, p.cx, p.cy);
+        return;
+      }
       // Fires repeatedly as the fingers keep spreading / closing, so a long
       // pinch can step through several zoom levels.
       if (ratio >= PINCH_STEP){
@@ -35,8 +43,12 @@
         runGesture(wrapEl, 'pinchIn', 'any');
       }
     }
+    function pinchFollows(){
+      return canPan && gesturesEnabled && slotAction('pinchOut') === 'zoomIn' && slotAction('pinchIn') === 'zoomOut';
+    }
     function endMulti(){
       panEnd();
+      if (pinchZoomActive()) pinchZoomEnd();
       if (mPinched || mPanned) return;
       const dt = Date.now() - mStartT;
       const dx = mCx - mStartCx, dy = mCy - mStartCy;
@@ -82,6 +94,7 @@
     }, { passive: true });
     layer.addEventListener('touchcancel', () => {
       multi = false; clearTimeout(longPressTimer); panEnd(); cancelTapSequence();
+      if (canPan && pinchZoomActive()) pinchZoomEnd();
       if (longPressFired) hold.cancel();
     }, { passive: true });
     // iOS Safari reports pinches as proprietary gesture events and would
