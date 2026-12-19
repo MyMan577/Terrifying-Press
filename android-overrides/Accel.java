@@ -401,7 +401,10 @@ final class Accel {
         {"rofo_mf.onnx", "277283193", "SM8650", "npu-prebuilt-6/bsrofo_male_female.v75.qnn.onnx"},
         // npu-prebuilt-8: ViperX built with 256-frame pieces (at 512 its 8 x 585 MB buffers did not fit); StemNative.rofo reads the length
         {"rofo_viperx.onnx", "346054357", "SM8650", "npu-prebuilt-11/bsrofo_vocals_viperx.v75.qnn.onnx"},   // -11: 256-frame pieces, no shared buffer (about 1.9 GB on the NPU in all, biggest piece 369 MB), the 6-stem's band fix
-        {"mdx23c.onnx", "224370793", "SM8650", "npu-prebuilt-6/mdx23c_instvoc_hq.v75.qnn.onnx"},
+        // npu-prebuilt-12: MDX23C with 8-bit weights in its four middle pieces (tools/npu/quantize.py, build.sh mdx23c_w8; 26 dB worst, 37 dB average
+        // from the float model on a held-out song; 146 MB instead of 209). To go back to the 16-bit file, swap the two lines below.
+        {"mdx23c.onnx", "224370793", "SM8650", "npu-prebuilt-12/mdx23c_instvoc_hq.w8.v75.qnn.onnx"},
+        // {"mdx23c.onnx", "224370793", "SM8650", "npu-prebuilt-6/mdx23c_instvoc_hq.v75.qnn.onnx"},
         {"dft_vocals.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_vocals.v75.qnn.onnx"},
         {"dft_drums.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_drums.v75.qnn.onnx"},
         {"dft_bass.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_bass.v75.qnn.onnx"},
