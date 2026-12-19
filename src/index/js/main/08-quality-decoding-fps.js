@@ -90,17 +90,31 @@
     try { enhSplit.setPointerCapture(e.pointerId); } catch (x){}
     enhSplit.classList.add('drag');
   });
+  // A finger sends far more moves than the screen shows frames: keep only the newest and do the work once per frame.
+  // Each step moves the line, and redraws the picture only where needed (the native engine redoes just its last pass;
+  // a playing video picks up the new place with its next frame anyway).
+  let enhDragX = 0, enhDragRaf = 0;
+  function enhDragStep(){
+    enhDragRaf = 0;
+    const r = videoWrap.getBoundingClientRect(), p = enhPicRect();
+    const px = Math.max(p.vis.l, Math.min(p.vis.r, enhDragX - r.left - videoWrap.clientLeft));   // only where the picture can be seen
+    const x = Math.max(0.02, Math.min(0.98, (px - p.left) / Math.max(1, p.w)));
+    if (Math.abs(x - enhCompareX) < 0.0005) return;
+    enhCompareX = x;
+    enhSplitPaint();
+    if (memcActive && videoEl.paused) memcRepaint();
+    try { nativeMemcPush(); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
+  }
   enhSplit.addEventListener('pointermove', (e) => {
     if (!enhDrag || e.pointerId !== enhDrag.id) return;
     e.preventDefault(); e.stopPropagation();
-    const r = videoWrap.getBoundingClientRect(), p = enhPicRect();
-    const px = Math.max(p.vis.l, Math.min(p.vis.r, e.clientX - r.left - videoWrap.clientLeft));   // only where the picture can be seen
-    enhCompareX = Math.max(0.02, Math.min(0.98, (px - p.left) / Math.max(1, p.w)));
-    enhSplitPaint();
-    if (memcActive) memcRepaint();
-    try { nativeMemcPush(); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
+    enhDragX = e.clientX;
+    if (!enhDragRaf) enhDragRaf = requestAnimationFrame(enhDragStep);
   });
-  const enhDragEnd = (e) => { if (!enhDrag) return; e.stopPropagation(); enhDrag = null; enhSplit.classList.remove('drag'); };
+  const enhDragEnd = (e) => {
+    if (!enhDrag) return; e.stopPropagation(); enhDrag = null; enhSplit.classList.remove('drag');
+    if (enhDragRaf){ cancelAnimationFrame(enhDragRaf); enhDragStep(); }   // the line ends exactly where the finger left it
+  };
   enhSplit.addEventListener('pointerup', enhDragEnd);
   enhSplit.addEventListener('pointercancel', enhDragEnd);
   // keep the video's own taps and swipes from reacting to the handle
