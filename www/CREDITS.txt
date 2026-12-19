@@ -264,6 +264,15 @@ AI on your phone: the models
     Licence: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
     https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer
 
+* MVSep Mega (53 instruments)
+    By: Roman Solovyev (ZFTurbo) and the MVSep team (BS-RoFormer by Wei-Tsung Lu et al., ByteDance; code by Phil Wang (lucidrains)
+        and ZFTurbo, Music-Source-Separation-Training)
+    Why: Splits out instruments no other model here does (strings, brass, woodwinds, saxophone, synth, organ and more). Cut by
+        tools/npu/rofo_export.py into a shared part and one small part per instrument, so each instrument downloads on its own
+        (published on "mega-cpu-1", NPU versions on "npu-mega-1").
+    Licence: MIT (the weights, as ZFTurbo stated for this model). The MIT licence text is in Part 2.
+    https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.21
+
 * UVR VR models: De-Echo Normal and Aggressive, DeEcho-DeReverb, BVE (lead / backing vocals)
     By: FoxJoy (De-Echo, DeEcho-DeReverb), aufr33 and the Ultimate Vocal Remover project (BVE); VR architecture by tsurumeso
         (vocal-remover); ONNX files by LeeAeron

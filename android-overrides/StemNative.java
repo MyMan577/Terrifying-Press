@@ -641,16 +641,24 @@ final class StemNative {
      *  the split starts over at that length. */
     static void rofo(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int[][] rows, File[] files,
                      SpleeterNative.Progress prog, boolean less, boolean pipe, int hop) throws Exception {
+        rofo(env, ss, null, au, rows, files, prog, less, pipe, hop);
+    }
+
+    /** heads != null: MVSep Mega in parts. ss is the shared trunk (spectrogram [1, T, 4100] -> band features [1, 62, T, 256]) and
+     *  heads[h] gives instrument h's mask from those features ([1, 1, T, 4100]); mask h then plays the part of stem h, as the
+     *  stems of a many-stem RoFormer do (rows). The trunk runs once per piece for all the heads. */
+    static void rofo(OrtEnvironment env, Accel.Sess ss, Accel.Sess[] heads, SpleeterNative.Audio au, int[][] rows, File[] files,
+                     SpleeterNative.Progress prog, boolean less, boolean pipe, int hop) throws Exception {
         final int T = ss.dim(1, RF_T);
-        try { rofo(env, ss, au, rows, files, prog, less, pipe, hop, T); }
+        try { rofo(env, ss, heads, au, rows, files, prog, less, pipe, hop, T); }
         catch (Exception e) {
             final int T2 = ss.dim(1, RF_T);
             if (T2 == T) throw e;
-            rofo(env, ss, au, rows, files, prog, less, pipe, hop, T2);
+            rofo(env, ss, heads, au, rows, files, prog, less, pipe, hop, T2);
         }
     }
 
-    static void rofo(OrtEnvironment env, Accel.Sess ss, SpleeterNative.Audio au, int[][] rows, File[] files,
+    static void rofo(OrtEnvironment env, Accel.Sess ss, Accel.Sess[] heads, SpleeterNative.Audio au, int[][] rows, File[] files,
                      SpleeterNative.Progress prog, boolean less, boolean pipe, int hop, int T) throws Exception {
         final int n = RF_N, F = RF_F, C = RF_C, half = n >> 1;
         final int L = (T - 1) * hop;
@@ -701,6 +709,8 @@ final class StemNative {
         final float[][] Ya = new float[1][];   // this piece's masks, copied out of the model's output
         final FloatBuffer inBuf = Accel.directFloats(T * C);
         final long[] dims = {1, T, C};
+        final FloatBuffer[] featBuf = new FloatBuffer[1];   // Mega: the trunk's band features, handed to every head
+        long[] featDims = null;
         final ByteBuffer bb = ByteBuffer.allocate(L * 4).order(ByteOrder.LITTLE_ENDIAN);
         final OutputStream[] os = new OutputStream[no];
         try {
@@ -715,14 +725,29 @@ final class StemNative {
                 if (pipe && !last) { final int kk = k + 1; next = pre.submit(() -> { stft.run(kk, kk & 1); return null; }); }
                 Accel.fill(inBuf, X);
                 try (OrtSession.Result res = Accel.run(env, ss, inBuf, dims)) {
-                    if (next != null) next.get();   // the next piece's spectrogram, made while the NPU ran (its workers are needed below)
-                    final FloatBuffer Yb = ((OnnxTensor) res.get(0)).getFloatBuffer();
+                    final OnnxTensor out0 = (OnnxTensor) res.get(0);
+                    final FloatBuffer Yb = out0.getFloatBuffer();
                     // the masks into a plain array once per piece (one bulk copy): reading a direct buffer value by value in the
                     // loop below is slow on Android
-                    final int yn = Yb.limit();
+                    final int yn = heads == null ? Yb.limit() : heads.length * T * C;
                     if (Ya[0] == null || Ya[0].length < yn) Ya[0] = new float[yn];
                     final float[] Y = Ya[0];
-                    { FloatBuffer d = Yb.duplicate(); d.position(0); d.get(Y, 0, yn); }
+                    if (heads == null) { FloatBuffer d = Yb.duplicate(); d.position(0); d.get(Y, 0, yn); }
+                    else {                          // Mega: the trunk's features through each instrument's head, masks side by side
+                        if (featDims == null) {
+                            featDims = out0.getInfo().getShape();
+                            featBuf[0] = Accel.directFloats(Yb.limit());
+                        }
+                        { FloatBuffer d = Yb.duplicate(); d.position(0); featBuf[0].clear(); featBuf[0].put(d); featBuf[0].flip(); }
+                        for (int h = 0; h < heads.length; h++) {
+                            featBuf[0].position(0);
+                            try (OrtSession.Result hr = Accel.run(env, heads[h], featBuf[0], featDims)) {
+                                FloatBuffer d = ((OnnxTensor) hr.get(0)).getFloatBuffer().duplicate(); d.position(0);
+                                d.get(Y, h * T * C, T * C);
+                            }
+                        }
+                    }
+                    if (next != null) next.get();   // the next piece's spectrogram, made while the NPU ran (its workers are needed below)
                     final boolean firstSeg = k == 0;
                     par(pool, no * 2, (oc, wk) -> {
                         final int o = oc >> 1, c = oc & 1;

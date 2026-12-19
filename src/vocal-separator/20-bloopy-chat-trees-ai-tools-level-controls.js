@@ -460,6 +460,7 @@
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-less"> Less overlap between pieces (BS-RoFormer ~1.8x, SCNet ~1.5x, Demucs ~1.15x faster; a faint seam is possible on long held notes)</label>' +
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-burst"> NPU burst mode (top NPU speed; hotter, may slow down on long songs when the phone heats up)</label>' +
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-pipe"> Prepare the next piece while the NPU works (RoFormer and MDX models; a little faster, same result)</label></div></div>' +
+      '<div id="ppv-mega" style="display:none"></div>' +
       '<div id="ppv-stems"></div>' +
       '<div id="ppv-voc"><div style="margin-top:8px">Mute vocal gaps</div><select id="ppv-gate"><option value="0">Off</option><option value="1">Gentle</option><option value="2">Normal</option><option value="3">Strong</option></select><div style="opacity:.6;font-size:11px;margin-top:4px">Silences leftover noise between sung lines, soft piano or drums in a solo included. That sound goes to the instrumental.</div>' +
       '<label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-agree"> Keep only real vocals (AIs check the Vocals stem)</label><div style="opacity:.6;font-size:11px;margin-top:4px">After the split, three taggers listen to the Vocals stem 2 seconds at a time and say voice or instrument. Two more judges vote when they can: how loud the Vocals stem is next to the other stems (leftover bleed is much quieter than singing), and the song\u2019s synced lyrics. Cut edges are moved to the nearest pause in the singing. Parts with no voice (solos, synths) move to Instrumental / Other, and you are told what was moved. Parts they are unsure about are listed for you to hear and keep or cut, and so are parts that sound like a cut part elsewhere in the song (repeats of the same solo or synth line) or a cut part that sounds like the singing.</div>' +
@@ -686,8 +687,38 @@
       $('#ppv-stems').innerHTML = names.map(n => '<label class="ppv-c"><input type="checkbox" value="' + n + '"' + (saved.includes(n) ? ' checked' : '') + '> ' + n + '</label>').join('');
       $('#ppv-stems').querySelectorAll('input').forEach(i => i.onchange = () => ls('ppvStems_' + id, picked().join(',')));
       $('#ppv-spl').style.display = MODELS[id].kind === 'spleeter' ? 'block' : 'none';
+      megaMenu();
       const have = await haveModel(id); $('#ppv-del').style.display = have ? 'block' : 'none';
       if (!go.disabled && Date.now() > holdUntil) status(have ? 'Ready' : 'Model not downloaded yet (one time).');
+    }
+    // Mega: every instrument listed by name, each downloaded (or deleted) on its own. The part they share comes with the first one.
+    function megaMenu() {
+      const box = $('#ppv-mega'), on = sel.value === 'mega';
+      box.style.display = on ? 'block' : 'none'; if (!on) return;
+      const have = megaPicked();
+      box.innerHTML = '<div style="margin-top:8px">Mega instruments (' + have.length + ' of ' + MEGA_INST.length + ' downloaded)</div>' +
+        '<div class="ppv-note">Download only the ones you want, one at a time: about 25 MB each, plus a 66 MB part they all share that comes with the first. The ones you have show up as tracks to tick below. “All” tracks overlap the others (All guitars holds both guitars).</div>' +
+        '<div style="max-height:40vh;overflow:auto;margin-top:6px">' + MEGA_INST.map(k => '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0"><span>' + megaName(k) + '</span>' +
+          '<button class="ppv-sec" data-k="' + k + '" style="width:auto;margin:0;padding:4px 12px">' + (have.includes(k) ? 'Delete' : 'Download') + '</button></div>').join('') + '</div>';
+      box.querySelectorAll('button[data-k]').forEach(b => b.onclick = async () => {
+        const k = b.dataset.k, list = megaPicked();
+        if (go.disabled || heavyJob) { status('Wait for the split to finish first.'); return; }   // (splitting is declared further down)
+        box.querySelectorAll('button[data-k]').forEach(x => { x.disabled = true; });
+        try {
+          if (list.includes(k)) {
+            if (NATIVE) await NP.remove({ id: 'mega_' + k }).catch(() => {});
+            ls('ppvMegaInst', list.filter(x => x !== k).join(','));
+            status(megaName(k) + ' deleted.');
+          } else {
+            if (!NATIVE) throw new Error('Mega runs in the Android app only.');
+            if (!(await NP.exists({ id: 'mega' })).ready) { status('Downloading the part the instruments share…'); await nativeFetch('mega', MODELS.mega.file, status); }
+            if (!(await NP.exists({ id: 'mega_' + k })).ready) { status('Downloading ' + megaName(k) + '…'); await nativeFetch('mega_' + k, MG + 'mega_' + k + '.onnx', status); }
+            ls('ppvMegaInst', list.concat(k).join(','));
+            status(megaName(k) + ' downloaded. Tick it below to split it out.'); holdUntil = Date.now() + 4000;
+          }
+        } catch (e) { status('Error: ' + errText(e)); holdUntil = Date.now() + 8000; }
+        refresh();
+      });
     }
     $('#ppv-x').onclick = () => { p.style.display = 'none'; };
     sel.onchange = () => { ls('ppvModel', sel.value); refresh(); };
@@ -728,6 +759,7 @@
       mdx4_b:     { g: 1, n: 'MDX-Net B, 4 stems', sz: '110 MB', pro: 'quick, 4 separate small models', con: '2021 quality, more bleed', use: 'Older. Demucs is cleaner.' },
       mdx4_a:     { g: 1, n: 'MDX-Net A, 4 stems', sz: '119 MB', pro: 'longer context than B, a bit smoother', con: '2021 quality, slower than B', use: 'Older. Use Demucs.' },
       spleeter5:  { g: 2, n: 'Spleeter 5 stems', sz: '~100 MB', rec: 'quick piano', pro: 'separate piano, much quicker than Demucs', con: 'more bleed, no guitar, new and untested', use: 'Quick piano stem. App only.' },
+      mega:       { g: 2, n: 'Mega (53 instruments)', sz: '66 MB + 25 MB per instrument', pro: 'instruments no other model here separates: strings, brass, woodwinds, sax, synth, organ, harmonica and 40 more, each downloaded on its own', con: 'each instrument a bit weaker than a model made for it (its guitar scores 8.25 against SW\u2019s 9.01 on MVSep); the \u201cAll\u201d tracks overlap the others', use: 'For instruments the other models lump into Other.' },
       rofo6:      { g: 2, n: 'BS-RoFormer SW', sz: '360 MB + 640 MB NPU', pro: 'cleanest 6 stems here, much better piano and guitar than Demucs, runs on the Snapdragon NPU', con: 'big download, new (first NPU run on your phone)', use: 'Try it first for piano, guitar or a clean full split.' },
       drumkit:    { g: 2, n: 'Drum kit (DrumSep)', sz: '~330 MB', rec: 'drum parts', pro: 'splits the drums into kick, snare, cymbals and toms, plus the usual 4 stems', con: 'toms are the weakest part; the drum split adds time (less on phones with its NPU version)', use: 'For drummers and remixes. Shares its Demucs download with Demucs 4 stems, small.' },
       demucs6:    { g: 2, n: 'Demucs 6 stems', sz: '316 MB', rec: 'piano and guitar', pro: 'piano and guitar, cleaner than Spleeter', con: 'those two stems are weaker, big download', use: 'Pick it only when you need piano or guitar.' },
@@ -773,7 +805,7 @@
       const cur = box.querySelector('.ml-i.on'); if (cur) setTimeout(() => { try { cur.scrollIntoView({ block: 'nearest' }); } catch (e) {} }, 0);
     })();
     b.onclick = () => { p.style.display = p.style.display === 'block' ? 'none' : 'block'; if (p.style.display === 'block') { mas.opened(); document.getElementById('ppv-mfloat').style.display = 'none'; } refresh(); };
-    $('#ppv-del').onclick = async () => { await deleteModel(sel.value); status('Deleted.'); refresh(); };
+    $('#ppv-del').onclick = async () => { const mega = sel.value === 'mega'; await deleteModel(sel.value); if (mega) ls('ppvMegaInst', ''); status('Deleted.'); refresh(); };   // Mega: the shared part and every instrument
     let splitting = false;
     async function splitTrack(t) {
       if (splitting || heavyJob) { status('Already splitting or transcribing. Wait for it to finish.'); return; }   // two runs at once is a sure way to run out of memory
@@ -783,7 +815,7 @@
         if (LV() && LV().wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
         const id = sel.value, want = picked();
         if (!t) throw new Error('Play or select a track first.');
-        if (!want.length) throw new Error('Tick at least one stem.');
+        if (!want.length) throw new Error(id === 'mega' && !megaPicked().length ? 'Download at least one instrument in the Mega list first.' : 'Tick at least one stem.');
         await downloadModel(id, status, !!(LV() && LV().blob));
         let maskNote = '', judgedNative = false;
         const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
@@ -844,7 +876,7 @@
           return pd.length ? pd : [[-10, -9]];
         };
         status('Decoding audio…');
-        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo', 'vr'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
+        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo', 'vr', 'mega'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
         const chk = agree.checked && stemNames(id).includes('Vocals');    // no vocal check for models that give no Vocals (clean-up, lead/backing...)
         const mask = null, nmask = null, wantJ = chk && !want.includes('Vocals') ? want.concat('Vocals') : want;
         const res = await run(id, pcm, pcm ? wantJ : want, { judge: chk && !pcm ? ((u, r) => { judgedNative = true; return judge(u, r); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked, w8: NATIVE && nnc.checked && w8c.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });

@@ -12,7 +12,11 @@
 # In:  X [1, T, 4100]  spectrogram, last axis ((freq * 2 + stereo) * 2 + re/im)   Out: [1, S, T, 4100] complex masks, same layout.
 # Usage: rofo_export.py <weights .safetensors or .ckpt> <T> <out npu fp32.onnx> <out app.onnx (fp16 weights, fp32 maths)> [model]
 #   model: sw (default), kara (anvuew BS-RoFormer karaoke), melvoc (Kim Mel-Band RoFormer vocals), melderev (anvuew dereverb),
-#          melcrowd (crowd removal), meldenoise (noise removal), malefemale (male / female voices), viperx (BS-RoFormer ViperX 1297 vocals)
+#          melcrowd (crowd removal), meldenoise (noise removal), malefemale (male / female voices), viperx (BS-RoFormer ViperX 1297 vocals),
+#          mega-trunk / mega-head:<instrument>: MVSep Mega (ZFTurbo, MIT; 53 instruments) cut in two, so each instrument downloads on its own:
+#            trunk: spectrogram in, the shared band features out: X [1, T, 4100] -> feats [1, 62, T, 256] (band split, the 24 transformers, final norm)
+#            head:  feats [1, 62, T, 256] -> masks [1, 1, T, 4100] (that instrument's mask estimator; same layout as the other RoFormers)
+#          The trunk then one head gives what the whole model gives for that instrument (checked below against the uncut model).
 import sys, math, torch, torch.nn as nn, numpy as np, onnx
 from onnx import helper, numpy_helper, TensorProto
 
@@ -26,7 +30,15 @@ CFGS = {
     'meldenoise': dict(dim=384, depth=6, heads=8, dim_head=64, num_stems=1, mel_bands=60),        # model_mel_band_roformer_denoise.yaml (aufr33)
     'malefemale': dict(dim=384, depth=8, heads=8, dim_head=64, num_stems=2, freqs_per_bands=SW),  # config_chorus_male_female_bs_roformer.yaml (Sucial)
     'viperx':   dict(dim=512, depth=12, heads=8, dim_head=64, num_stems=1, freqs_per_bands=SW),   # model_bs_roformer_ep_317_sdr_12.9755.yaml
+    'mega':     dict(dim=256, depth=12, heads=8, dim_head=64, num_stems=53, freqs_per_bands=SW),  # mvsep_mega_model_bs_roformer_53_stems.yaml (mlp_expansion 2: read from the weights)
 }
+# MVSep Mega's instruments, in its mask estimators' order (training.instruments of mvsep_mega_model_bs_roformer_53_stems.yaml)
+MEGA = ['accordion', 'acoustic-guitar', 'back-vocal', 'banjo', 'bass', 'bassoon', 'bells', 'bowed_strings', 'brass', 'cello', 'clarinet',
+        'congas', 'digital-piano', 'dobro', 'double-bass', 'drums', 'electric-guitar', 'flute', 'french-horn', 'glockenspiel', 'guitar',
+        'harmonica', 'harp', 'harpsichord', 'hh', 'keys', 'kick', 'lead-vocal', 'mandolin', 'marimba', 'oboe', 'organ', 'percussion',
+        'piano', 'saxophone', 'sitar', 'snare', 'strings', 'synth', 'tambourine', 'timpani', 'toms', 'triangle', 'trombone', 'trumpet',
+        'tuba', 'ukulele', 'viola', 'violin', 'vocal', 'wind', 'wind-chimes', 'woodwind']
+assert len(MEGA) == 53
 CFG = CFGS['sw']
 
 
@@ -72,11 +84,13 @@ def safe_norm(x, g):
 
 
 class Rofo(nn.Module):
-    def __init__(self, T, W, c=None):
+    def __init__(self, T, W, c=None, stems=None, part='all'):
         super().__init__()
         c = c or CFG
         self.T, self.depth, self.H, self.dh, self.dim = T, c['depth'], c['heads'], c['dim_head'], c['dim']
-        self.S = c['num_stems']
+        self.stems = list(stems) if stems is not None else list(range(c['num_stems']))   # which mask estimators to keep
+        self.S = len(self.stems)
+        self.part = part   # 'all': spectrogram -> masks; 'trunk': spectrogram -> band features; 'head': band features -> masks
         self.mel = 'mel_bands' in c
         if self.mel:
             self.bins = mel_bands(c['mel_bands'])
@@ -130,15 +144,15 @@ class Rofo(nn.Module):
         self.has_final = 'final_norm.gamma' in W
         self.fg = P(W['final_norm.gamma'] * sd) if self.has_final else None
         # mask estimators per group: a stack of Linear layers with Tanh between, then GLU. Layer k: W [S, n, in, out], b [S, n, 1, out]
-        nlin = 0
-        while f'mask_estimators.0.to_freqs.0.0.{2 * nlin}.weight' in W: nlin += 1
+        nlin, s0 = 0, (self.stems[0] if self.stems else 0)
+        while self.S and f'mask_estimators.{s0}.to_freqs.0.0.{2 * nlin}.weight' in W: nlin += 1
         self.nlin = nlin
         self.m_w = nn.ModuleList()
-        for (b0, n, din) in self.G:
+        for (b0, n, din) in (self.G if self.S else ()):   # a Mega trunk has no mask estimators
             gm = nn.Module(); gm.w = nn.ParameterList(); gm.b = nn.ParameterList()
             for k in range(nlin):
-                w = torch.stack([torch.stack([W[f'mask_estimators.{s}.to_freqs.{b}.0.{2 * k}.weight'].t() for b in range(b0, b0 + n)]) for s in range(self.S)])
-                bb = torch.stack([torch.stack([W[f'mask_estimators.{s}.to_freqs.{b}.0.{2 * k}.bias'][None, :] for b in range(b0, b0 + n)]) for s in range(self.S)])
+                w = torch.stack([torch.stack([W[f'mask_estimators.{s}.to_freqs.{b}.0.{2 * k}.weight'].float().t() for b in range(b0, b0 + n)]) for s in self.stems])
+                bb = torch.stack([torch.stack([W[f'mask_estimators.{s}.to_freqs.{b}.0.{2 * k}.bias'].float()[None, :] for b in range(b0, b0 + n)]) for s in self.stems])
                 if k == 0 and self.has_final: w = w * self.fg[None, None, :, None]   # final norm gamma folded in
                 gm.w.append(P(w)); gm.b.append(P(bb))
             # the last layer is padded to at least 16 outputs per GLU half (zeros, sliced off again), see forward()
@@ -181,6 +195,11 @@ class Rofo(nn.Module):
         return x
 
     def forward(self, X):
+        if self.part == 'head': return self.heads(X[0])
+        y = self.trunk(X)
+        return y[None] if self.part == 'trunk' else self.heads(y)
+
+    def trunk(self, X):
         T = self.T
         x = X.reshape(T, 4100)
         feats = []
@@ -195,7 +214,10 @@ class Rofo(nn.Module):
             x = self.attn_ff(self.blocks[2 * l], x)                            # attention over time
             x = self.attn_ff(self.blocks[2 * l + 1], x.transpose(0, 1))        # attention over bands
             x = x.transpose(0, 1)
-        y = safe_norm(x, 1.0) if self.has_final else x                         # final norm (gamma in the first mask layer)
+        return safe_norm(x, 1.0) if self.has_final else x                      # final norm (gamma in the first mask layer)
+
+    def heads(self, y):                                                        # y [bands, T, dim]
+        T = self.T
         outs = []
         for gi, (b0, n, din) in enumerate(self.G):
             gm = self.m_w[gi]
@@ -255,18 +277,47 @@ def load_weights(f):
     return {k[6:] if k.startswith('model.') else k: v for k, v in sd.items()}
 
 
+def mega_part(W, T, arg):
+    """mega-trunk / mega-head:<instrument> -> (model to export, its input, its input and output names, the uncut reference model or None)."""
+    c = CFGS['mega']
+    keep = None if arg == 'mega-trunk' else 'mask_estimators.%d.' % MEGA.index(arg.split(':', 1)[1])
+    # the checkpoint holds half-precision weights: only the ones this part needs, as fp32 (all 53 estimators would be 2.6 GB)
+    W = {k: v.float() for k, v in W.items() if not k.startswith('mask_estimators.') or (keep and k.startswith(keep))}
+    if arg == 'mega-trunk':
+        m = Rofo(T, W, c, stems=[], part='trunk').eval()
+        return m, torch.randn(1, T, 4100) * 10, ('spec', 'feats'), None
+    si = MEGA.index(arg.split(':', 1)[1])
+    m = Rofo(T, W, c, stems=[si], part='head').eval()
+    full = Rofo(T, W, c, stems=[si], part='all').eval()   # same weights, uncut: trunk then head must give exactly this
+    return m, None, ('feats', 'masks'), full
+
+
 if __name__ == '__main__':
     wf, T, out_npu, out_app = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
-    CFG = CFGS[sys.argv[5] if len(sys.argv) > 5 else 'sw']
-    W = load_weights(wf); m = Rofo(T, W, CFG).eval()
-    del W; import gc; gc.collect()   # the checkpoint's own tensors: the model holds its reshaped copies (ViperX: 6.6 GB peak with both, the runner has 7)
-    X = torch.randn(1, T, 4100) * 10
+    arg = sys.argv[5] if len(sys.argv) > 5 else 'sw'
+    import gc
+    W = load_weights(wf)
+    names, full = ('spec', 'masks'), None
+    if arg.startswith('mega-'):
+        m, X, names, full = mega_part(W, T, arg)
+        if X is None:   # a head: its input is the trunk's output for a random spectrogram, as on the phone
+            X0 = torch.randn(1, T, 4100) * 10
+            with torch.no_grad():
+                X = full.trunk(X0)[None]; ref_full = full(X0).numpy()
+            del full; gc.collect()
+            with torch.no_grad(): e = m(X).numpy()
+            e = np.sqrt(np.mean((e - ref_full) ** 2) / np.mean(ref_full ** 2)); print('trunk + head vs the uncut model: rel rms err %.2e' % e); assert e < 1e-5
+    else:
+        CFG = CFGS[arg]
+        m = Rofo(T, W, CFG).eval()
+        X = torch.randn(1, T, 4100) * 10
+    del W; gc.collect()   # the checkpoint's own tensors: the model holds its reshaped copies (ViperX: 6.6 GB peak with both, the runner has 7)
     with torch.no_grad():
-        torch.onnx.export(m, (X,), out_npu, input_names=['spec'], output_names=['masks'], opset_version=17, do_constant_folding=True, dynamo=False)
+        torch.onnx.export(m, (X,), out_npu, input_names=[names[0]], output_names=[names[1]], opset_version=17, do_constant_folding=True, dynamo=False)
     # verify one thing at a time and free each before the next: a GitHub runner has 7 GB, and ViperX (dim 512) went past it
     import onnxruntime as ort
     with torch.no_grad(): ref = m(X).numpy()
-    if True:   # the per-stem, split and padded estimators must give what the original batched ones give
+    if m.S:   # the per-stem, split and padded estimators must give what the original batched ones give (a Mega trunk has none)
         m.ref = True
         with torch.no_grad(): ref0 = m(X).numpy()
         m.ref = False
@@ -276,6 +327,6 @@ if __name__ == '__main__':
     so = ort.SessionOptions(); so.enable_cpu_mem_arena = False   # the arena keeps its peak until the session goes
     for f in (out_npu, out_app):
         sess = ort.InferenceSession(f, so, providers=['CPUExecutionProvider'])
-        y = sess.run(None, {'spec': X.numpy()})[0]; del sess; gc.collect()
+        y = sess.run(None, {names[0]: X.numpy()})[0]; del sess; gc.collect()
         err = np.sqrt(np.mean((y - ref) ** 2) / np.mean(ref ** 2))
         print(f, 'rel rms err vs torch %.2e' % err); assert err < (1e-4 if f == out_npu else 5e-2), f

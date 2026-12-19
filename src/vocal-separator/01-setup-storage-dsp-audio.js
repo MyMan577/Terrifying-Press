@@ -11,6 +11,21 @@
   // so these files can only be downloaded by the Android app (Java); models marked nativeOnly are hidden in the browser.
   const UVR = 'https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/';
   const RF = 'https://github.com/MyMan577/Terrifying-Press/releases/download/rofo-cpu-1/';
+  // MVSep Mega (ZFTurbo and MVSep, MIT): one BS-RoFormer for 53 instruments, cut in parts by tools/npu/rofo_export.py: a shared trunk
+  // (mega.onnx, spectrogram -> band features) and a small head per instrument (mega_<name>.onnx, band features -> its mask). Each
+  // instrument is downloaded on its own from the Mega menu in the Stems panel; a split runs the trunk once per group of heads.
+  const MG = 'https://github.com/MyMan577/Terrifying-Press/releases/download/mega-cpu-1/';
+  const MEGA_INST = ['accordion', 'acoustic-guitar', 'back-vocal', 'banjo', 'bass', 'bassoon', 'bells', 'bowed_strings', 'brass', 'cello',
+    'clarinet', 'congas', 'digital-piano', 'dobro', 'double-bass', 'drums', 'electric-guitar', 'flute', 'french-horn', 'glockenspiel',
+    'guitar', 'harmonica', 'harp', 'harpsichord', 'hh', 'keys', 'kick', 'lead-vocal', 'mandolin', 'marimba', 'oboe', 'organ', 'percussion',
+    'piano', 'saxophone', 'sitar', 'snare', 'strings', 'synth', 'tambourine', 'timpani', 'toms', 'triangle', 'trombone', 'trumpet', 'tuba',
+    'ukulele', 'viola', 'violin', 'vocal', 'wind', 'wind-chimes', 'woodwind'];   // the order of the model's mask estimators
+  // Track names. The broad ones say so, because they overlap the narrow ones (Guitar holds both guitars, Vocals all the voices).
+  const MEGA_NAMES = { 'back-vocal': 'Backing vocals', 'lead-vocal': 'Lead vocals', vocal: 'All vocals', hh: 'Hi-hat', guitar: 'All guitars',
+    strings: 'All strings', wind: 'All winds', keys: 'All keys', percussion: 'Percussion', drums: 'Drum kit', 'bowed_strings': 'Bowed strings' };
+  const megaName = k => MEGA_NAMES[k] || (k[0].toUpperCase() + k.slice(1)).replace(/[-_]/g, ' ');
+  // Instruments the person downloaded (Mega menu), in the model's order
+  const megaPicked = () => { let a = []; try { a = (localStorage.getItem('ppvMegaInst') || '').split(','); } catch (e) {} return MEGA_INST.filter(k => a.includes(k)); };
   // One MDX pass of a multi-stem set. key: where the file is stored (shared with the 2-stem model of the same file, so nothing downloads twice).
   const KL = (set, stem, nfft, dimT) => ({ kind: 'mdx', key: 'mx_kl' + set + '_' + stem, file: UVR + 'kuielab_' + set + '_' + stem + '.onnx', stem: stem[0].toUpperCase() + stem.slice(1), nfft, dimF: 2048, dimT, comp: 1.035 });
   const VFT = { kind: 'mdx', key: 'mdx_voc', file: 'UVR-MDX-NET-Voc_FT.onnx', stem: 'Vocals', nfft: 7680, dimF: 3072, comp: 1.021 };
@@ -83,6 +98,7 @@
     vr_bve:    { label: 'Lead / backing vocals · UVR BVE (~223 MB, app only)', kind: 'vr', nativeOnly: true, sources: [], stems: ['Lead', 'Backing'], file: VRF + 'UVR-BVE-4B_SN-44100-1.onnx', vr: VRB('stereo_n'), sstem: 'Backing', ostem: 'Lead' },
     // SCNet (starrytong/SCNet, MIT; int8 ONNX by audiojs): a small 4-stem model; the STFT runs in Java, the network on the NPU. (SCNet Large was removed: not worth keeping.)
     // On the S24 Ultra it is not faster than Demucs on the NPU and usually not cleaner, so it is not offered as the quick pick.
+    mega:      { label: 'Mega · pick from 53 instruments, each downloaded on its own (BS-RoFormer, app only)', kind: 'mega', nativeOnly: true, file: MG + 'mega_trunk.onnx', sources: [] },
     scnet:     { label: 'Small 4 stems · SCNet (~13 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
     // ---- Multi-stem sets (Android app): several models run one after another, each gives its own stems. ----
     // kuielab: the MDX-Net models that won the 2021 Music Demixing Challenge (one small model per stem; A has longer chunks).
@@ -232,7 +248,7 @@
   const idbPut = async (k, v) => { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('models', 'readwrite'); tx.objectStore('models').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); };
   const idbDel = async k => { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('models', 'readwrite'); tx.objectStore('models').delete(k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); };
   // [storage key, file name] pairs a model needs
-  const parts = id => { const m = MODELS[id]; return m.kind === 'spleeter' ? Object.entries(m.files).map(([k, f]) => ['sp_' + k, f]) : m.kind === 'sp4' ? Object.entries(m.files).map(([k, f]) => [(m.five ? 'sp5_' : 'sp4_') + k, f]) : m.kind === 'multi' ? m.passes.map(p => [p.key, p.file]) : [[id, m.file]]; };
+  const parts = id => { const m = MODELS[id]; return m.kind === 'spleeter' ? Object.entries(m.files).map(([k, f]) => ['sp_' + k, f]) : m.kind === 'sp4' ? Object.entries(m.files).map(([k, f]) => [(m.five ? 'sp5_' : 'sp4_') + k, f]) : m.kind === 'multi' ? m.passes.map(p => [p.key, p.file]) : m.kind === 'mega' ? [[id, m.file]].concat(megaPicked().map(k => ['mega_' + k, MG + 'mega_' + k + '.onnx'])) : [[id, m.file]]; };
   const legacyKey = k => k.replace('sp_', '');                      // v1 stored spleeter files as 'vocals'/'accomp'
   const getPart = async k => { const v = (await idbGet(k)) || (k.startsWith('sp_') ? await idbGet(legacyKey(k)) : null); return v instanceof Blob ? v.arrayBuffer() : v; };
 

@@ -165,6 +165,27 @@ mdx23c() {  # mdx23c <short name> <weights url> <size> <output file>: MDX23C wri
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
   SEPCTX=1 pieces "$n" "$4" 6
 }
+# MVSep Mega (ZFTurbo and MVSep, MIT): 53 instruments on one BS-RoFormer, built in parts so each instrument downloads on its own:
+# the trunk (spectrogram -> band features, shared) and one head per instrument (band features -> its mask). 256-frame pieces, as rofo6.
+MEGA_URL=https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.21/mvsep_mega_model_bs_roformer_53_stems_v1.ckpt
+megaone() {  # megaone <short name> <part: mega-trunk | mega-head:<instrument>> <output file> <pieces>
+  local n=$1; fetch mega.ckpt "$MEGA_URL" 1368919887
+  $P "$here/rofo_export.py" mega.ckpt 256 "$n.onnx" "$n.app.onnx" "$2"   # the app's CPU files come from rofo-models.yml (same export)
+  $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
+  $P "$here/opset20.py" "$n.basic.onnx" "$n.b.onnx"
+  $P "$here/gelu_fuse.py" "$n.b.onnx" "$n.c.onnx"
+  $P "$here/opset20.py" "$n.c.onnx" "$n.npu.onnx"
+  $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
+  SEPCTX=1 SPLIT_BY=weights pieces "$n" "$3" "$4"
+  rm -f "$n".*.onnx "$n.onnx" "${n}"_r*   # a job builds several heads: keep the disk free
+}
+mega() {  # mega trunk | mega h<k>: the trunk, or heads 9k .. 9k+8 (in the order of rofo_export.MEGA)
+  if [ "$1" = trunk ]; then megaone mgt mega-trunk mega_trunk.v75.qnn.onnx 6; return; fi
+  local k=${1#h} j=0 inst
+  for inst in $($P -c "import sys; sys.path.insert(0, '$here'); from rofo_export import MEGA; print(' '.join(MEGA[$k * 9:$k * 9 + 9]))"); do
+    megaone "mgh$((k * 9 + j))" "mega-head:$inst" "mega_$inst.v75.qnn.onnx" 1; j=$((j + 1))
+  done
+}
 HF=https://huggingface.co/Myman577/Splitter/resolve/main
 case "${1:-all}" in
   scnet)       scnet  scs  https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx 12900277 scnet.v75.qnn.onnx ;;
@@ -180,6 +201,9 @@ case "${1:-all}" in
   rofo_denoise) rofo rdn https://huggingface.co/poiqazwsx/melband-roformer-denoise/resolve/main/denoise_mel_band_roformer_aufr33_sdr_27.9959.ckpt 913097300 melrofo_denoise.v75.qnn.onnx - meldenoise 8 ;;
   rofo_mf)     rofo rmf https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer/resolve/main/model_chorus_bs_roformer_ep_267_sdr_24.1275.ckpt 527121477 bsrofo_male_female.v75.qnn.onnx - malefemale 8 ;;
   rofo_viperx) rofo rvx https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt 639331213 bsrofo_vocals_viperx.v75.qnn.onnx - viperx 8 256 ;;
+  # MVSep Mega in parts (named rofo_* so npu-models.yml installs torch for them): the trunk, and six jobs of up to 9 heads (53 instruments)
+  rofo_mega_trunk) mega trunk ;;
+  rofo_mega_h[0-5]) mega "${1#rofo_mega_}" ;;
   mdx23c)      mdx23c m23 https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/MDX23C-8KFFT-InstVoc_HQ.ckpt 448101203 mdx23c_instvoc_hq.v75.qnn.onnx ;;
   # 8-bit weights and 16-bit activations for the four middle pieces (most of the weights, about half the work); the first and last
   # pieces, which take and give the raw spectrogram, stay 16-bit float: 8-bit there put audible noise into quiet passages.
