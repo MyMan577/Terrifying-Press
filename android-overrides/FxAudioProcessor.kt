@@ -181,6 +181,8 @@ class FxAudioProcessor : BaseAudioProcessor() {
     // cached per-refresh
     private var eqOn = false; private val eqActive = BooleanArray(10)
     private var peqN = 0; private var peqPreLin = 1.0
+    /** Bit-perfect USB output is on (BitPerfect in PlaybackService.kt): every sample passes through untouched. */
+    @Volatile var bitPerfect = false
     private var bassOn = false; private var exK = 0.0; private var exGain = 0.0
     private var lpOn = false; private var hpOn = false
     private var distOn = false; private var distK = 0.0
@@ -363,7 +365,7 @@ class FxAudioProcessor : BaseAudioProcessor() {
         if (p !== applied) { refresh(p); applied = p }
         if (onSpeaker != spkApplied) { spkApplied = onSpeaker; chans.forEach { it.spk.reset() } }
         val spkOn = spkApplied && boostB > 0.0
-        val bypass = p.neutral && abs(gainNow - 1.0) < 0.001 && g1 > -0.01 && g2 > -0.01 && driveNow < 1e-3
+        val bypass = bitPerfect || p.neutral && abs(gainNow - 1.0) < 0.001 && g1 > -0.01 && g2 > -0.01 && driveNow < 1e-3
         val tremInc = 2 * PI * 5.2 / sr
         var rp = wPos
         val t = tmp

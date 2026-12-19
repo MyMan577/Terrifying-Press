@@ -5,7 +5,7 @@
     if (!(P && P.enabled && P.audioInfo && P.audioOptions)) return;
     const npFmt = document.getElementById('np-format'), nowEl = document.getElementById('audio-quality-now');
     const note = document.getElementById('audio-quality-note');
-    const hiTg = document.getElementById('hires-toggle'), upTg = document.getElementById('up16-toggle'), aSel = document.getElementById('adec-select'), vSel = document.getElementById('vdec-select');
+    const hiTg = document.getElementById('hires-toggle'), upTg = document.getElementById('up16-toggle'), bpTg = document.getElementById('bitperfect-toggle'), bpSt = document.getElementById('bitperfect-status'), aSel = document.getElementById('adec-select'), vSel = document.getElementById('vdec-select');
     const CODEC = { 'audio/flac': 'FLAC', 'audio/mpeg': 'MP3', 'audio/mp4a-latm': 'AAC', 'audio/opus': 'Opus', 'audio/vorbis': 'Vorbis', 'audio/raw': 'PCM',
       'audio/alac': 'ALAC', 'audio/ac3': 'Dolby Digital', 'audio/eac3': 'Dolby Digital Plus', 'audio/amr-wb': 'AMR-WB', 'audio/3gpp': 'AMR', 'audio/x-ms-wma': 'WMA',
       'audio/mpeg-L2': 'MP2', 'audio/vnd.dts': 'DTS', 'audio/true-hd': 'TrueHD' };
@@ -30,6 +30,7 @@
         let out = '';
         if (i.outBits) out = ' Played at ' + (i.outFloat ? '32-bit float' : i.outBits + '-bit') + (i.upconverted ? ' (upconverted from 16-bit)' : '') + (i.rate ? ', ' + khz(i.rate) : '') + '.';
         if (i.bits > 16 && !i.outFloat) out += i.hiRes ? '' : ' Turn on Hi-res output to play it at full depth.';
+        if (i.bitPerfect) out += ' Bit-perfect to the USB DAC: untouched, effects skipped.';
         nowEl.textContent = 'Now playing: ' + full.join(' · ') + '.' + (i.decoder ? ' Decoder: ' + i.decoder + '.' : '') + out;
       }
     }
@@ -45,16 +46,17 @@
 
     // Settings
     let saved = null;
-    const changed = () => { if (note && saved) note.hidden = !(hiTg.checked !== saved.hiRes || (upTg && upTg.checked !== saved.up16) || aSel.value !== saved.adec || vSel.value !== saved.vdec); };
-    const save = () => { P.audioOptions.set({ hiRes: hiTg.checked, up16: !!(upTg && upTg.checked), adec: aSel.value, vdec: vSel.value }).catch(() => {}); changed(); };
+    const changed = () => { if (note && saved) note.hidden = !(hiTg.checked !== saved.hiRes || (upTg && upTg.checked !== saved.up16) || (bpTg && bpTg.checked !== saved.bp) || aSel.value !== saved.adec || vSel.value !== saved.vdec); };
+    const save = () => { P.audioOptions.set({ hiRes: hiTg.checked, up16: !!(upTg && upTg.checked), bitPerfect: !!(bpTg && bpTg.checked), adec: aSel.value, vdec: vSel.value }).catch(() => {}); changed(); };
     if (hiTg && aSel && vSel){
       P.audioOptions.get().then(o => {
         // "saved" is what the running player was started with, so the restart note shows until the two agree
-        saved = { hiRes: !!o.activeHiRes, up16: !!o.activeUp16, adec: o.adec || 'auto', vdec: o.vdec || 'auto' };
-        hiTg.checked = !!o.hiRes; if (upTg) upTg.checked = !!o.up16; aSel.value = o.adec || 'auto'; vSel.value = o.vdec || 'auto';
+        saved = { hiRes: !!o.activeHiRes, up16: !!o.activeUp16, bp: !!o.activeBitPerfect, adec: o.adec || 'auto', vdec: o.vdec || 'auto' };
+        hiTg.checked = !!o.hiRes; if (upTg) upTg.checked = !!o.up16; if (bpTg) bpTg.checked = !!o.bitPerfect;
+        if (bpSt) bpSt.textContent = o.activeBitPerfect && o.bitPerfectStatus ? 'Right now: ' + o.bitPerfectStatus + '.' : ''; aSel.value = o.adec || 'auto'; vSel.value = o.vdec || 'auto';
         changed();
       }).catch(() => {});
-      hiTg.addEventListener('change', save); if (upTg) upTg.addEventListener('change', save); aSel.addEventListener('change', save); vSel.addEventListener('change', save);
+      hiTg.addEventListener('change', save); if (upTg) upTg.addEventListener('change', save); if (bpTg) bpTg.addEventListener('change', save); aSel.addEventListener('change', save); vSel.addEventListener('change', save);
     }
   })();
 

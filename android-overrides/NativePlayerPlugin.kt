@@ -318,6 +318,7 @@ class NativePlayerPlugin : Plugin() {
         o.put("outBits", if (fl) 32 else if (decBits > 0) 16 else 0)
         o.put("outFloat", fl)
         o.put("upconverted", s.hiSink?.upconverting == true)
+        o.put("bitPerfect", BitPerfect.active)
         call.resolve(o)
     }
 
@@ -327,7 +328,9 @@ class NativePlayerPlugin : Plugin() {
         call.resolve(JSObject().put("hiRes", p.getBoolean("hiRes", true)).put("up16", p.getBoolean("up16", false))
             .put("activeUp16", PlaybackService.instance?.up16 ?: p.getBoolean("up16", false))
             .put("adec", p.getString("adec", "auto")).put("vdec", p.getString("vdec", "auto"))
-            .put("activeHiRes", PlaybackService.instance?.hiRes ?: p.getBoolean("hiRes", true)))
+            .put("activeHiRes", PlaybackService.instance?.hiRes ?: p.getBoolean("hiRes", true))
+            .put("bitPerfect", p.getBoolean("bitPerfect", false)).put("activeBitPerfect", BitPerfect.enabled)
+            .put("bitPerfectStatus", BitPerfect.status))
     }
 
     /** Saved now, used the next time the playback service starts (the audio output is built once). */
@@ -336,6 +339,7 @@ class NativePlayerPlugin : Plugin() {
         val e = context.getSharedPreferences("pp_audio", Context.MODE_PRIVATE).edit()
         call.getBoolean("hiRes")?.let { e.putBoolean("hiRes", it) }
         call.getBoolean("up16")?.let { e.putBoolean("up16", it) }
+        call.getBoolean("bitPerfect")?.let { e.putBoolean("bitPerfect", it) }
         call.getString("adec")?.let { if (it == "auto" || it == "soft" || it == "hard") e.putString("adec", it) }
         call.getString("vdec")?.let { if (it == "auto" || it == "soft" || it == "hard") e.putString("vdec", it) }
         e.apply()

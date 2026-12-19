@@ -560,6 +560,16 @@
         </div>
         <div class="settings-row" style="margin-top:12px;">
           <div class="settings-row-text">
+            <div class="settings-row-title">Bit-perfect USB DAC</div>
+            <div class="settings-row-sub">Sends music to a USB DAC exactly as it is in the file: no mixing with other sounds, no resampling, no volume change (use the DAC's or the phone's volume buttons). The equalizer and effects are skipped while it is in use. Needs Android 14 or newer and a phone that supports it; when it can't be used, music plays the normal way. <span id="bitperfect-status"></span></div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="bitperfect-toggle">
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row" style="margin-top:12px;">
+          <div class="settings-row-text">
             <div class="settings-row-title">Save a high bit depth copy</div>
             <div class="settings-row-sub">Makes a permanent WAV copy of the playing song at 24-bit or 32-bit float and adds it to your library. It sounds the same as the original (the extra bits start out empty) and is much bigger: about 15 MB a minute at 24-bit, 20 MB at 32-bit. For smoother effects, Upconvert 16-bit audio above does the same job without the big file.</div>
             <div id="hd-copy-msg" class="settings-row-sub" hidden></div>
