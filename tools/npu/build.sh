@@ -34,9 +34,11 @@ convq() {
   fb=$(grep -o -- '--enable_float_fallback\|--float_fallback' <<<"$help" | head -1)
   [ -n "$fb" ] || { echo "$help" | head -80; echo "qairt-quantizer has no float fallback option"; exit 1; }
   grep -q -- '--preserve_io_datatype' <<<"$help" && io=--preserve_io_datatype
-  $CONV -i "$1.onnx" -o "$1.f.dlc" --preserve_io_datatype > "$1.conv.log" 2>&1 || { tail -30 "$1.conv.log"; exit 1; }
-  $QZ --input_dlc "$1.f.dlc" --output_dlc "$1.dlc" $fb --float_bitwidth 16 $io >> "$1.conv.log" 2>&1 || { tail -30 "$1.conv.log"; exit 1; }
-  echo "$1: 8-bit weights ($fb $io)"; grep -i -E 'warn|error' "$1.conv.log" | sort | uniq -c | sort -rn | head -5 || true
+  mkdir -p float   # same file name as the output: the graph inside is named after it, and assemble.py looks it up by the piece's name
+  $CONV -i "$1.onnx" -o "float/$1.dlc" --preserve_io_datatype > "$1.conv.log" 2>&1 || { tail -30 "$1.conv.log"; exit 1; }
+  $QZ --input_dlc "float/$1.dlc" --output_dlc "$1.dlc" $fb --float_bitwidth 16 $io >> "$1.conv.log" 2>&1 || { tail -30 "$1.conv.log"; exit 1; }
+  echo "$1: 8-bit weights ($fb $io); ops left in float:"
+  sed -n '/Following OPs fallback to float/,/^[0-9]\{4\}-/p' "$1.conv.log" | head -40 || true
 }
 # 8-bit weights (QUANT = activation bits per piece, 0 = that piece stays 16-bit float): quantize.py calibrates every piece on
 # music clips made the way the app makes them (calib_spec.py), from librosa's example recordings (pinned), and stops the build

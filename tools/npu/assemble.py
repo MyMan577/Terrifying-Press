@@ -19,6 +19,7 @@ san=lambda s: (("_" if re.match(r"\d", s) else "") + re.sub(r"[^A-Za-z0-9_]", "_
 covered=set(); ep=[]; vinfo={}; loaded=set()
 for pon in pieces:
     sub=onnx.load(pon,load_external_data=False)
+    assert os.path.basename(pon)[:-5] in GRAPHS, (pon, sorted(GRAPHS))
     gi=GRAPHS[os.path.basename(pon)[:-5]]
     q_in={t["info"]["name"]:t["info"] for t in gi["graphInputs"]}; q_out={t["info"]["name"]:t["info"] for t in gi["graphOutputs"]}
     ins=[i.name for i in sub.graph.input if san(i.name) in q_in]; outs=[o.name for o in sub.graph.output]   # the converter drops unused inputs
