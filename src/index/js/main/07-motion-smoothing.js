@@ -660,7 +660,7 @@
     const FS_PIX = ''
       + 'const float MVR = 128.0;\n'
       + 'vec2 mvDec(vec2 e){ vec2 s = e * 2.0 - 1.0; return s * abs(s) * MVR; }\n'
-      + 'uniform sampler2D uL0; uniform sampler2D uL1; uniform sampler2D uMvF; uniform sampler2D uMvB; uniform float uA; uniform vec2 uInvAna;\n'
+      + 'uniform sampler2D uL0; uniform sampler2D uL1; uniform sampler2D uMvF; uniform sampler2D uMvB; uniform sampler2D uMvF2; uniform sampler2D uMvB2; uniform float uA; uniform vec2 uInvAna;\n'
       + 'vec2 decL(sampler2D t, vec2 uv){ return mvDec(texture(t, clamp(uv, 0.0, 1.0)).rg); }\n'
       + 'vec2 decN(sampler2D t, vec2 uv){ ivec2 n = textureSize(t, 0); return mvDec(texelFetch(t, clamp(ivec2(uv * vec2(n)), ivec2(0), n - 1), 0).rg); }\n'
       + 'float near(vec2 a, vec2 b){ float t = 1.0 + 0.05 * length(a); return 1.0 - smoothstep(t, 3.0 * t, length(a - b)); }\n'
@@ -675,7 +675,7 @@
       + '  float sa = abs(A0 - ma) + abs(A1 - ma) + abs(A2 - ma) + abs(A3 - ma) + abs(A4 - ma), sb = abs(B0 - mb) + abs(B1 - mb) + abs(B2 - mb) + abs(B3 - mb) + abs(B4 - mb);\n'
       + '  float g = clamp((sa + 0.02) / (sb + 0.02), 0.4, 2.5);\n'
       + '  float e = 0.2 * (abs(A0 - ma - g * (B0 - mb)) + abs(A1 - ma - g * (B1 - mb)) + abs(A2 - ma - g * (B2 - mb)) + abs(A3 - ma - g * (B3 - mb)) + abs(A4 - ma - g * (B4 - mb))) + 0.3 * abs(dm) + 0.02 * abs(log(g));\n'
-      + '  float cf = near(v, decN(uMvF, p1)), cb = near(v, -decN(uMvB, p0));\n'
+      + '  float cf = near(v, decN(uMvF2, p1)), cb = near(v, -decN(uMvB2, p0));\n'
       + '  float bid = e + 0.015 * (1.0 - cf * cb);\n'
       + '  float side = max(cf, cb) * (1.0 - min(cf, cb));\n'
       + '  float one = 0.13 + 0.06 * (1.0 - side);\n'
@@ -709,6 +709,9 @@
       + '  for (int i = 0; i < 10; i++){ float s = 0.0; for (int j = 0; j < 10; j++) s += length(cs[i] - cs[j]); if (s < bm){ bm = s; vAvg = cs[i]; } } kCoh = 0.004;\n'
       + '  tryV(x, d, 0.0);\n'
       + '  tryV(x, -e, 0.0);\n'
+      + '  vec2 d2 = decL(uMvF2, x), e2 = decL(uMvB2, x);\n'
+      + '  for (int i = 0; i < 3; i++){ d2 = decL(uMvF2, x - d2 * uInvAna * wa); e2 = decL(uMvB2, x - e2 * uInvAna * a); }\n'
+      + '  tryV(x, d2, 0.0); tryV(x, -e2, 0.0);\n'
       + '  tryV(x, vec2(0.0), 0.004);\n'
       + '  tryV(x, n0, 0.002); tryV(x, n1, 0.002); tryV(x, n2, 0.002); tryV(x, n3, 0.002);\n'
       + '  tryV(x, n4, 0.002); tryV(x, n5, 0.002); tryV(x, n6, 0.002); tryV(x, n7, 0.002);\n'
@@ -846,7 +849,7 @@
         dil:   mk(FS_DIL,   ['uMv', 'uGrid', 'uSize']),
         ref:   mk(FS_REF,   ['uCur', 'uPrev', 'uRaw', 'uPrior', 'uHasPrior', 'uSize', 'uGrid']),
         mc2:   mk(FS_MC2,   ['uF0', 'uF1', 'uMvF', 'uMvB', 'uMvDF', 'uMvDB', 'uA', 'uInvAna', 'uFall', 'uUp']),
-        pix:   mk(FS_PIX,   ['uL0', 'uL1', 'uMvF', 'uMvB', 'uA', 'uInvAna']),
+        pix:   mk(FS_PIX,   ['uL0', 'uL1', 'uMvF', 'uMvB', 'uMvF2', 'uMvB2', 'uA', 'uInvAna']),
         vmf:   mk(FS_VMF,   ['uPix']),
         mc3:   mk(FS_MC3,   ['uF0', 'uF1', 'uPix', 'uA', 'uInvAna', 'uFall', 'uUp', 'uTop', 'uMvP', 'uHasP']),
         enhPre: mk(FS_ENH_PRE, ['uTex', 'uSize', 'uDeblock', 'uDeband', 'uAnime', 'uBlock', 'uRad', 'uSeed', 'uFlipY']),
@@ -923,6 +926,10 @@
         slot.mvTexDB = memcMakeTex(mw, mh, gl.NEAREST, fine ? memcVecFmt() : undefined);
         slot.mvFboDB = memcMakeFbo(slot.mvTexDB);
       }
+      if (fine && memcFloatOk){   // Ultra keeps the 8px fields too (same search): steadier on large smooth motion
+        slot.mv8Tex = memcMakeTex(memcAna.gw, memcAna.gh, gl.LINEAR, memcVecFmt()); slot.mv8Fbo = memcMakeFbo(slot.mv8Tex);
+        slot.mvB8Tex = memcMakeTex(memcAna.gw, memcAna.gh, gl.LINEAR, memcVecFmt()); slot.mvB8Fbo = memcMakeFbo(slot.mvB8Tex);
+      }
       if (memcFloatOk){   // this frame's luma at the analysis size, for per-pixel matching
         slot.luTex = memcMakeTex(memcAna.w, memcAna.h, gl.LINEAR);
         slot.luFbo = memcMakeFbo(slot.luTex);
@@ -945,6 +952,10 @@
         if (s.mvTexD) gl.deleteTexture(s.mvTexD);
         if (s.mvFboDB) gl.deleteFramebuffer(s.mvFboDB);
         if (s.mvTexDB) gl.deleteTexture(s.mvTexDB);
+        if (s.mv8Fbo) gl.deleteFramebuffer(s.mv8Fbo);
+        if (s.mv8Tex) gl.deleteTexture(s.mv8Tex);
+        if (s.mvB8Fbo) gl.deleteFramebuffer(s.mvB8Fbo);
+        if (s.mvB8Tex) gl.deleteTexture(s.mvB8Tex);
         if (s.luFbo) gl.deleteFramebuffer(s.luFbo);
         if (s.luTex) gl.deleteTexture(s.luTex);
       });
@@ -1255,19 +1266,32 @@
   // into outFbo, gw x gh or fw x fh). la/lb: luma of the frame the field sits on / the frame it points into.
   // prior: the previous unique frame's forward field (or null); sgn: +1 if this field points the same way, -1 if
   // it points the other way (the backward field), so it is negated when read.
-  function memcMeVec(la, lb, outFbo, ow, oh, medIn, prior, sgn, outTex, dilFbo){
+  function memcMeVec(la, lb, outFbo, ow, oh, medIn, prior, sgn, outTex, dilFbo, out8Fbo, prior8){
     const gl = memcGL, A = memcAna, M = memcProgs;
     const hp = prior ? sgn : 0;
+    const p8 = prior8 || prior;   // Ultra: the 8px field seeds the 8px search
     gl.bindFramebuffer(gl.FRAMEBUFFER, memcMvRaw.fbo);
     gl.viewport(0, 0, A.gw, A.gh);
     gl.useProgram(M.me.p);
-    memcBind(0, la.tex); memcBind(1, lb.tex); memcBind(2, prior || la.tex);
+    memcBind(0, la.tex); memcBind(1, lb.tex); memcBind(2, p8 || la.tex);
     gl.uniform1i(M.me.u.uCur, 0); gl.uniform1i(M.me.u.uPrev, 1); gl.uniform1i(M.me.u.uPrior, 2);
     gl.uniform1f(M.me.u.uHasPrior, hp);
     gl.uniform2i(M.me.u.uSize, A.w, A.h);
     gl.uniform1f(M.me.u.uLambda, 0.0006);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
+    if (memcMvRef && medIn === memcMvRef.tex && out8Fbo){
+      // the 8px result, cleaned up on its own (one small pass)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, out8Fbo);
+      gl.viewport(0, 0, A.gw, A.gh);
+      gl.useProgram(M.med.p);
+      memcBind(0, memcMvRaw.tex); memcBind(1, la.tex); memcBind(2, lb.tex); memcBind(3, p8 || memcMvRaw.tex);
+      gl.uniform1i(M.med.u.uRaw, 0); gl.uniform1i(M.med.u.uCur, 1); gl.uniform1i(M.med.u.uPrev, 2);
+      gl.uniform1i(M.med.u.uPrior, 3); gl.uniform1f(M.med.u.uHasPrior, hp);
+      gl.uniform2i(M.med.u.uGrid, A.gw, A.gh);
+      gl.uniform2i(M.med.u.uSize, A.w, A.h);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     if (memcMvRef && medIn === memcMvRef.tex){
       gl.bindFramebuffer(gl.FRAMEBUFFER, memcMvRef.fbo);
       gl.viewport(0, 0, A.fw, A.fh);
@@ -1308,9 +1332,10 @@
   // frame's own positions it is exactly the opposite of the backward field when motion is steady).
   function memcUltraMv(slot, cur, prev, pu){
     const A = memcAna;
-    const prior = (pu && pu.hasMv && pu.mvTex && pu.seq === slot.prevSeq) ? pu.mvTex : null;
-    memcMeVec(memcLuma[cur], memcLuma[prev], slot.mvFbo, A.fw, A.fh, memcMvRef.tex, prior, 1, slot.mvTex, slot.mvFboD);
-    memcMeVec(memcLuma[prev], memcLuma[cur], slot.mvFboB, A.fw, A.fh, memcMvRef.tex, prior, -1, slot.mvTexB, slot.mvFboDB);
+    const ok = !!(pu && pu.hasMv && pu.mvTex && pu.seq === slot.prevSeq);
+    const prior = ok ? pu.mvTex : null, prior8 = ok ? (pu.mv8Tex || null) : null;
+    memcMeVec(memcLuma[cur], memcLuma[prev], slot.mvFbo, A.fw, A.fh, memcMvRef.tex, prior, 1, slot.mvTex, slot.mvFboD, slot.mv8Fbo, prior8);
+    memcMeVec(memcLuma[prev], memcLuma[cur], slot.mvFboB, A.fw, A.fh, memcMvRef.tex, prior, -1, slot.mvTexB, slot.mvFboDB, slot.mvB8Fbo, prior8);
     slot.hasMv = true;
   }
 
@@ -1342,8 +1367,14 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER, memcPixRaw.fbo);
       gl.viewport(0, 0, memcAna.w, memcAna.h);
       gl.useProgram(X.p);
-      memcBind(0, f0.luTex); memcBind(1, f1.luTex); memcBind(2, f1.mvTex); memcBind(3, f1.mvTexB);
+      // Ultra: work from the 8px fields and offer the 4px ones (uMvF2/uMvB2) as extra picks and for the which-side
+      // check; Advanced passes its one pair twice
+      const both = !!(f1.mv8Tex && f1.mvB8Tex);
+      memcBind(0, f0.luTex); memcBind(1, f1.luTex);
+      memcBind(2, both ? f1.mv8Tex : f1.mvTex); memcBind(3, both ? f1.mvB8Tex : f1.mvTexB);
+      memcBind(6, f1.mvTex); memcBind(7, f1.mvTexB);
       gl.uniform1i(X.u.uL0, 0); gl.uniform1i(X.u.uL1, 1); gl.uniform1i(X.u.uMvF, 2); gl.uniform1i(X.u.uMvB, 3);
+      gl.uniform1i(X.u.uMvF2, 6); gl.uniform1i(X.u.uMvB2, 7);
       gl.uniform1f(X.u.uA, a);
       gl.uniform2f(X.u.uInvAna, 1 / memcAna.w, 1 / memcAna.h);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1363,7 +1394,8 @@
       gl.useProgram(M.p);
       // the previous pair's motion (at the earlier frame) bends the path where motion speeds up or curves
       const hasP = !!(f0.hasMv && f0.mvTex);
-      memcBind(0, f0.tex); memcBind(1, f1.tex); memcBind(2, memcPix.tex); memcBind(3, hasP ? f0.mvTex : f1.mvTex);
+      memcBind(6, null); memcBind(7, null);
+      memcBind(0, f0.tex); memcBind(1, f1.tex); memcBind(2, memcPix.tex); memcBind(3, hasP ? (f0.mv8Tex || f0.mvTex) : f1.mvTex);
       gl.uniform1i(M.u.uF0, 0); gl.uniform1i(M.u.uF1, 1); gl.uniform1i(M.u.uPix, 2); gl.uniform1i(M.u.uMvP, 3);
       gl.uniform1f(M.u.uHasP, hasP ? 1 : 0); gl.uniform1i(M.u.uTop, memcPix.levels - 1);
       gl.uniform1f(M.u.uA, a);
