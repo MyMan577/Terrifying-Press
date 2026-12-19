@@ -570,6 +570,8 @@ async function ppMp4Chapters(blob){
   // song" saves the current settings as the song's own; while that song plays, any change goes to the song (captured
   // when it changes and when the song is left). Other songs get the "all songs" settings, which are kept aside
   // (and in localStorage, in case the app closes mid-song) while a song's own are showing.
+  // The "all songs" settings kept aside are the ones the song started with (songOvEntry), not the ones showing when the
+  // switch is ticked: people pick a look first and then tick the switch, and that look is meant for this song only.
   const SONG_OV_KEY = 'ppSongOv', SONG_OV_BASE_KEY = 'ppSongOvBase';
   const songOvGroups = {
     filters: {
@@ -646,7 +648,7 @@ async function ppMp4Chapters(blob){
       set: (v) => { viewFitIdx = v.f; viewZoomIdx = v.z; viewPanX = 0; viewPanY = 0; applyViewMode(); }
     }
   };
-  let songOv = {}, songOvBase = {}, songOvTrack = null, songOvBooted = false;
+  let songOv = {}, songOvBase = {}, songOvEntry = {}, songOvTrack = null, songOvBooted = false;
   try { songOv = JSON.parse(localStorage.getItem(SONG_OV_KEY) || '{}') || {}; } catch (e){ songOv = {}; }
   try { songOvBase = JSON.parse(localStorage.getItem(SONG_OV_BASE_KEY) || '{}') || {}; } catch (e){ songOvBase = {}; }
   const songOvSave = () => { try { localStorage.setItem(SONG_OV_KEY, JSON.stringify(songOv)); localStorage.setItem(SONG_OV_BASE_KEY, JSON.stringify(songOvBase)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
@@ -689,21 +691,27 @@ async function ppMp4Chapters(blob){
         const b = songOvBase[g]; delete songOvBase[g]; songOvSafeSet(g, b);
       }
     });
+    songOvEntry = {};
+    Object.keys(songOvGroups).forEach(g => { if (!(o && o[g])) try { songOvEntry[g] = songOvGroups[g].get(); } catch (e){} });   // this song started with these
     songOvSave();
     songOvPaint();
   }
   function songOvToggle(g, on){
     const t = songOvTrack; if (!t) return;
     if (on){
-      if (!(g in songOvBase)) songOvBase[g] = songOvGroups[g].get();
+      // Other songs keep what this song started with: a change made just before ticking is this song's, not everyone's.
+      if (!(g in songOvBase)) songOvBase[g] = (g in songOvEntry) ? songOvEntry[g] : songOvGroups[g].get();
+      delete songOvEntry[g];
       (songOv[t.dbId] = songOv[t.dbId] || {})[g] = songOvGroups[g].get();
       showToast('This song keeps its own ' + songOvName(g) + ' from now on');
     } else {
       if (songOv[t.dbId]){ delete songOv[t.dbId][g]; if (!Object.keys(songOv[t.dbId]).length) delete songOv[t.dbId]; }
       if (g in songOvBase){ const b = songOvBase[g]; delete songOvBase[g]; songOvSafeSet(g, b); }
+      try { songOvEntry[g] = songOvGroups[g].get(); } catch (e){}
       showToast('This song uses the ' + songOvName(g) + ' for all songs again');
     }
     songOvSave();
+    try { saveSettings(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // the saved "all songs" filters, FX and subtitle look are the parked ones
     songOvPaint();
   }
   function songOvName(g){ return { filters: 'filters', viz: 'visualizer style', memc: 'motion smoothing', enhance: 'picture enhance', fx: 'FX', subs: 'subtitle look', view: 'fit & zoom' }[g] || 'settings'; }
@@ -734,9 +742,11 @@ async function ppMp4Chapters(blob){
   });
   songOvPaint();
   // Changes come from many places (menus, gestures, keys, the quick bar), so they are picked up by looking, not by listening.
-  setInterval(() => { if (songOvTrack) songOvCapture(songOvTrack); }, 1500);
-  window.addEventListener('pagehide', () => { if (songOvTrack) songOvCapture(songOvTrack); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && songOvTrack) songOvCapture(songOvTrack); });
+  // Only while that song is still the one loaded: after "Stop the track" or deleting it, changes are not the song's.
+  const songOvNow = () => { if (songOvTrack && currentIndex !== -1 && tracks[currentIndex] === songOvTrack) songOvCapture(songOvTrack); };
+  setInterval(songOvNow, 1500);
+  window.addEventListener('pagehide', songOvNow);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) songOvNow(); });
 
   // ---------- Sharper artwork (AI) ----------
   // Covers and video thumbnails are often far smaller than they are shown (a 300 px cover on the player, a 160 px video
