@@ -367,8 +367,8 @@
             const after = (set, i) => { let v = Infinity; for (const j of set) if (at[j] > at[i] && at[j] < v) v = at[j]; return v; };
             const segs = []; for (let a = 0; a < ws.length;) { if (!bv[a]) { a++; continue; } let b = a; while (b + 1 < ws.length && bv[b + 1]) b++; const g = []; for (let i = a; i <= b; i++) g.push(i); segs.push(g); a = b + 1; }
             if (wt && wt.at && wt.at.length === ws.length && ws.length) {   // the file says when each word starts
-              const Z = ws.length - 1, WE = wt.end > wt.at[Z] ? wt.end : Math.min(e > wt.at[Z] ? e : wt.at[Z] + 1, tail(Z));
               ws.forEach((x, i) => { at[i] = wt.at[i]; });
+              const Z = ws.length - 1, WE = wt.end > at[Z] ? wt.end : Math.min(e > at[Z] ? e : at[Z] + 1, tail(Z));
               // A word that starts before the word written ahead of it was sung over it (an echo with no brackets): from there on it is
               // a second voice, so both light up together.
               const vo = []; let cur = [], top = -1; lead.forEach(i => { if (cur.length && at[i] < at[cur[cur.length - 1]] - 0.05) { vo.push(cur); cur = []; } cur.push(i); if (top < 0 || at[i] >= at[top]) top = i; }); if (cur.length) vo.push(cur);
