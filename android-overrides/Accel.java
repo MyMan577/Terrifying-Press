@@ -476,6 +476,17 @@ final class Accel {
             if (p[0].equals(f.getName()) && Long.parseLong(p[1]) == f.length() && soc.toUpperCase(java.util.Locale.ROOT).startsWith(p[2])) return PREBUILT_BASE + p[3];
         for (String[] p : PREBUILT)
             if (p[0].equals(f.getName()) && Long.parseLong(p[1]) == f.length() && soc.toUpperCase(java.util.Locale.ROOT).startsWith(p[2])) return PREBUILT_BASE + p[3];
+        String mega = megaPrebuilt(f, soc);
+        if (mega != null) return mega;
+        return null;
+    }
+    /** MVSep Mega (npu-mega-1, build.sh mega_trunk and mega_h0 .. mega_h5): the shared trunk (mega.onnx, from mega-cpu-1's
+     *  mega_trunk.onnx) and one small head per instrument (mega_<instrument>.onnx), each with its own ready-made NPU file. */
+    private static String megaPrebuilt(File f, String soc) {
+        String n = f.getName();
+        if (!n.startsWith("mega") || !soc.toUpperCase(java.util.Locale.ROOT).startsWith("SM8650")) return null;
+        if (n.equals("mega.onnx") && f.length() == 66076464L) return PREBUILT_BASE + "npu-mega-1/mega_trunk.v75.qnn.onnx";
+        if (n.startsWith("mega_") && n.endsWith(".onnx") && f.length() == 25151903L) return PREBUILT_BASE + "npu-mega-1/" + n.replace(".onnx", ".v75.qnn.onnx");
         return null;
     }
     /** Why this model has no ready-made NPU graph on this phone (shown in the compile note), or "" when it has one. */
