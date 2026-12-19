@@ -200,7 +200,7 @@ final class Accel {
 
     /** The model and every setting its session was built with: a warm session is reused only when all of them match. */
     private static String warmKey(String key, File f, boolean want) {
-        return key + "|" + f.getAbsolutePath() + "|" + f.length() + "|" + f.lastModified() + "|" + want + "|" + customThreads + "|" + customSpin + "|" + customLean + "|" + fastMode + "|" + burst + "|" + ignoreVerdicts;
+        return key + "|" + f.getAbsolutePath() + "|" + f.length() + "|" + f.lastModified() + "|" + want + "|" + customThreads + "|" + customSpin + "|" + customLean + "|" + fastMode + "|" + burst + "|" + ignoreVerdicts + "|" + w8;
     }
     private static synchronized Sess takeWarm(String wk) {
         Sess w = WARM.remove(wk);
@@ -401,10 +401,7 @@ final class Accel {
         {"rofo_mf.onnx", "277283193", "SM8650", "npu-prebuilt-6/bsrofo_male_female.v75.qnn.onnx"},
         // npu-prebuilt-8: ViperX built with 256-frame pieces (at 512 its 8 x 585 MB buffers did not fit); StemNative.rofo reads the length
         {"rofo_viperx.onnx", "346054357", "SM8650", "npu-prebuilt-11/bsrofo_vocals_viperx.v75.qnn.onnx"},   // -11: 256-frame pieces, no shared buffer (about 1.9 GB on the NPU in all, biggest piece 369 MB), the 6-stem's band fix
-        // npu-prebuilt-12: MDX23C with 8-bit weights in its four middle pieces (tools/npu/quantize.py, build.sh mdx23c_w8; 26 dB worst, 37 dB average
-        // from the float model on a held-out song; 146 MB instead of 209). To go back to the 16-bit file, swap the two lines below.
-        {"mdx23c.onnx", "224370793", "SM8650", "npu-prebuilt-12/mdx23c_instvoc_hq.w8.v75.qnn.onnx"},
-        // {"mdx23c.onnx", "224370793", "SM8650", "npu-prebuilt-6/mdx23c_instvoc_hq.v75.qnn.onnx"},
+        {"mdx23c.onnx", "224370793", "SM8650", "npu-prebuilt-6/mdx23c_instvoc_hq.v75.qnn.onnx"},
         {"dft_vocals.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_vocals.v75.qnn.onnx"},
         {"dft_drums.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_drums.v75.qnn.onnx"},
         {"dft_bass.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_bass.v75.qnn.onnx"},
@@ -416,6 +413,15 @@ final class Accel {
         {"vr_dereverb.onnx", "223250504", "SM8650", "npu-prebuilt-6/uvr_deecho_dereverb.v75.qnn.onnx"},
         {"vr_bve.onnx", "223250504", "SM8650", "npu-prebuilt-6/uvr_bve.v75.qnn.onnx"},
     };
+    /** Opt-in 8-bit files (stem settings: "8-bit NPU file for MDX23C"), used instead of the entry above while w8 is on.
+     *  npu-prebuilt-12: MDX23C with 8-bit weights in its four middle pieces (tools/npu/quantize.py, build.sh mdx23c_w8; 26 dB worst,
+     *  37 dB average from the float model on a held-out song; 146 MB instead of 209). Switching re-downloads the other file. */
+    private static final String[][] PREBUILT_W8 = {
+        {"mdx23c.onnx", "224370793", "SM8650", "npu-prebuilt-12/mdx23c_instvoc_hq.w8.v75.qnn.onnx"},
+    };
+    /** Set for each split from the stem settings; cleared when it ends. */
+    private static volatile boolean w8 = false;
+    static void setW8(boolean b) { w8 = b; }
     private static String soc() {
         try { return android.os.Build.VERSION.SDK_INT >= 31 ? android.os.Build.SOC_MODEL : ""; } catch (Throwable e) { return ""; }
     }
@@ -466,6 +472,8 @@ final class Accel {
     static String prebuilt(File f) {
         if (f == null) return null;
         String soc = soc(); if (soc == null) soc = "";
+        if (w8) for (String[] p : PREBUILT_W8)
+            if (p[0].equals(f.getName()) && Long.parseLong(p[1]) == f.length() && soc.toUpperCase(java.util.Locale.ROOT).startsWith(p[2])) return PREBUILT_BASE + p[3];
         for (String[] p : PREBUILT)
             if (p[0].equals(f.getName()) && Long.parseLong(p[1]) == f.length() && soc.toUpperCase(java.util.Locale.ROOT).startsWith(p[2])) return PREBUILT_BASE + p[3];
         return null;
