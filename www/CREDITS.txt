@@ -87,7 +87,7 @@ Playing music and video
 
 * Mediabunny
     By: Vanilagy
-    Why: Reading and writing audio and video files in the page (clip cutter and conversions).
+    Why: Reading and writing audio and video files in the page (clip cutter, conversions, and the smaller Opus split tracks).
     Licence: MPL 2.0. Its source: https://github.com/Vanilagy/mediabunny
     https://mediabunny.dev
 

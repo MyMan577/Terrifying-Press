@@ -268,6 +268,71 @@
     catch (e) { console.warn('MP3 worker failed, encoding on the page', e); }
     return wavMp3Core(await blob.arrayBuffer(), onFrac, tick);
   }
+  // 16-bit PCM WAV (what the Android engines hand back) -> { ch, sr, frames, pcm (interleaved Int16Array) }, else null.
+  function wavPcm16(buf) {
+    const dv = new DataView(buf), len = buf.byteLength;
+    const str = o => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
+    if (len < 44 || str(0) !== 'RIFF' || str(8) !== 'WAVE') return null;
+    let p = 12, fmt = null, data = null;
+    while (p + 8 <= len) {
+      const id = str(p), sz = dv.getUint32(p + 4, true);
+      if (id === 'fmt ') fmt = { tag: dv.getUint16(p + 8, true), ch: dv.getUint16(p + 10, true), sr: dv.getUint32(p + 12, true), bits: dv.getUint16(p + 22, true) };
+      else if (id === 'data') { data = { off: p + 8, len: Math.min(sz, len - p - 8) }; break; }
+      p += 8 + sz + (sz & 1);
+    }
+    if (!fmt || !data || fmt.tag !== 1 || fmt.bits !== 16 || fmt.ch < 1 || fmt.ch > 2 || !fmt.sr) return null;
+    const ch = fmt.ch, frames = Math.floor(data.len / (2 * ch));
+    const pcm = data.off % 2 ? new Int16Array(buf.slice(data.off, data.off + frames * ch * 2)) : new Int16Array(buf, data.off, frames * ch);
+    return { ch, sr: fmt.sr, frames, pcm };
+  }
+  // A stem with nothing in it: no stretch of one second anywhere louder than -50 dBFS (RMS). Rare instruments come out like
+  // this on most songs (Mega's harp on a rock song); saving them only fills the phone. Not a WAV: never called silent.
+  const SILENT_RMS = 32768 * Math.pow(10, -50 / 20);
+  function pcmSilent(w) {
+    const n = Math.max(1, w.sr) * w.ch, lim = SILENT_RMS * SILENT_RMS;
+    for (let i = 0; i < w.pcm.length; i += n) {
+      const end = Math.min(w.pcm.length, i + n); let s = 0;
+      for (let j = i; j < end; j++) { const v = w.pcm[j]; s += v * v; }
+      if (s / (end - i) > lim) return false;
+    }
+    return true;
+  }
+  async function stemSilent(blob) {
+    if (!blob || !/wav/i.test(blob.type || '')) return false;
+    const w = wavPcm16(await blob.arrayBuffer());
+    return !!w && w.frames > 0 && pcmSilent(w);
+  }
+  // Smaller split tracks: Opus in an Ogg file at 96 kbps (about 0.7 MB a minute, half of the 192 kbps MP3), made by the
+  // phone's own encoder (WebCodecs, through mediabunny). Opus works at 48 kHz, so the 44.1 kHz stem is resampled on the way.
+  // null when this WebView can't encode Opus: the caller falls back to MP3. At most two run at once (each holds its WAV).
+  const opusQ = { busy: 0, wait: [] };
+  async function wavToOpus(blob, onFrac) {
+    if (typeof AudioEncoder === 'undefined' || !blob) return null;
+    if (opusQ.busy >= 2) await new Promise(r => opusQ.wait.push(r));
+    opusQ.busy++;
+    try {
+      const w = wavPcm16(await blob.arrayBuffer()); if (!w) return null;
+      const mb = mbLib || (mbLib = await import(MB));
+      const q = new mb.Quality(96000);
+      if (!(await mb.canEncodeAudio('opus', { numberOfChannels: w.ch, sampleRate: 48000, quality: q }))) return null;
+      const out = new mb.Output({ format: new mb.OggOutputFormat(), target: new mb.BufferTarget() });
+      const src = new mb.AudioSampleSource({ codec: 'opus', quality: q, transform: { sampleRate: 48000 } });
+      out.addAudioTrack(src);
+      await out.start();
+      for (let i = 0; i < w.frames; i += w.sr) {        // one second per sample
+        const n = Math.min(w.sr, w.frames - i);
+        const s = new mb.AudioSample({ data: w.pcm.slice(i * w.ch, (i + n) * w.ch), format: 's16', numberOfChannels: w.ch, sampleRate: w.sr, timestamp: i / w.sr });
+        await src.add(s); s.close();
+        if (onFrac) onFrac(i / w.frames);
+      }
+      src.close();
+      await out.finalize();
+      if (onFrac) onFrac(1);
+      return new Blob([out.target.buffer], { type: 'audio/ogg' });
+    } finally {
+      opusQ.busy--; const nx = opusQ.wait.shift(); if (nx) nx();
+    }
+  }
   function addSplit(files, info) {        // split tracks: kept out of "All tracks", grouped under "Split tracks"
     const A = window.__ppApi;
     if (A && A.addStemFiles) A.addStemFiles(files, info); else addToLibrary(files);
