@@ -99,6 +99,23 @@
   const WT_RE = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g, WT_TAG = /<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/g;
   const wtSec = m => +m[1] * 60 + +m[2] + (m[3] ? +m[3].padEnd(3, '0').slice(0, 3) / 1000 : 0);
   const wtNorm = w => String(w).toLowerCase().replace(/[’‘`']/g, '').replace(/[^a-z0-9À-￿]+/g, '');
+  // Backing vocals in lyrics: words inside (), [], {} or their full-width forms, e.g. "I can't stop (can't stop) loving you".
+  // A closing bracket with no opening one before it in the line ends a part that began on the line above, so the words before it
+  // are backing too. Returns one true/false per word (true = backing). Their timing must never push the lead words back.
+  const BV_OPEN = '([{（［｛【〔〈《', BV_CLOSE = ')]}）］｝】〕〉》', BV_RE = /[()[\]{}（）［］｛｝【】〔〕〈〉《》]/g;
+  function bvMark(words) {
+    const out = []; let d = 0;
+    for (const w of words) {
+      let first = null;
+      for (const ch of String(w)) {
+        if (BV_OPEN.includes(ch)) { d++; continue; }
+        if (BV_CLOSE.includes(ch)) { if (d > 0) d--; else { out.fill(true); first = true; } continue; }
+        if (first === null && /[\p{L}\p{N}]/u.test(ch)) first = d > 0;
+      }
+      out.push(first === null ? d > 0 : first);
+    }
+    return out;
+  }
   // The lines that can be timed: one time stamp and some words. s/next are song times (the file's offset and the per-song timing applied).
   function wtLines(raw, sync) {
     const rows = String(raw).split(/\r?\n/), lines = [], starts = []; let off = 0;
@@ -119,15 +136,17 @@
   // words were heard is left alone. Returns the lyrics with a <mm:ss.xx> tag before each word.
   function wtApply(raw, plan, heard, sync) {
     const L = [], H = heard.map(w => ({ s: w.s, e: w.e, n: wtNorm(w.text) })).filter(w => w.n && isFinite(w.s));
-    plan.lines.forEach((l, li) => l.words.forEach((w, k) => L.push({ li, k, n: wtNorm(w) })));
+    plan.lines.forEach((l, li) => { l.bv = bvMark(l.words); if (l.bv.every(Boolean)) l.bv.fill(false);   // a line that is all backing is timed like any line
+      l.words.forEach((w, k) => L.push({ li, k, n: wtNorm(w), bv: l.bv[k] })); });
     const n = L.length, m = H.length, W = 4, C = m + 1;
     if (!n || !m || n * m > 6e6) return { text: raw, timed: 0 };
     const sim = (i, j) => {
       const a = L[i].n, b = H[j].n, l = plan.lines[L[i].li];
       if (!a || H[j].s < l.s - W || H[j].s > l.next + W) return 0;
-      if (a === b) return 1;
+      const g = L[i].bv ? 0.75 : 1;                                   // a word heard once goes to the lead, not to its backing echo
+      if (a === b) return g;
       const mx = Math.max(a.length, b.length); if (mx < 3) return 0;
-      const r = 1 - rpLev(a, b) / mx; return r >= 0.6 ? r * 0.8 : 0;
+      const r = 1 - rpLev(a, b) / mx; return r >= 0.6 ? r * 0.8 * g : 0;
     };
     const S = new Float32Array((n + 1) * C), D = new Uint8Array((n + 1) * C);
     for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
@@ -139,16 +158,39 @@
     for (let i = n, j = m; i > 0 && j > 0;) { const d = D[i * C + j]; if (d === 3) { const x = L[i - 1]; T[x.li][x.k] = H[j - 1].s; E[x.li][x.k] = H[j - 1].e; i--; j--; } else if (d === 1) i--; else j--; }
     const rows = plan.rows.slice(), fmt = v => { v = Math.max(0, v); const mm = Math.floor(v / 60); return '<' + pad2(mm) + ':' + (v - mm * 60).toFixed(2).padStart(5, '0') + '>'; };
     let timed = 0;
-    plan.lines.forEach((l, li) => {
-      const t = T[li], K = t.length, idx = []; t.forEach((v, k) => { if (v != null) idx.push(k); });
-      if (idx.length < Math.max(1, Math.ceil(K * 0.4))) return;
+    // Fills in the words that were not heard, along seq (word indexes in order): before the first heard one, between heard ones, and
+    // after the last one (up to the next line). Returns when the last word of seq ends.
+    const fill = (l, t, e, seq) => {
+      const P = seq.length, idx = [], at = p => t[seq[p]]; seq.forEach((k, p) => { if (t[k] != null) idx.push(p); });
       const f = idx[0], z = idx[idx.length - 1];
-      for (let k = 0; k < f; k++) { const lo = Math.min(l.s, t[f] - 0.25 * f); t[k] = lo + (t[f] - lo) * k / f; }
-      for (let a = 0; a + 1 < idx.length; a++) { const p = idx[a], q = idx[a + 1]; for (let k = p + 1; k < q; k++) t[k] = t[p] + (t[q] - t[p]) * (k - p) / (q - p); }
-      const ez = E[li][z] != null ? E[li][z] : t[z] + 0.3;
-      if (z < K - 1) { const hi = Math.max(t[z], Math.min(l.next - 0.05, ez + 0.35 * (K - 1 - z))); for (let k = z + 1; k < K; k++) t[k] = t[z] + (hi - t[z]) * (k - z) / (K - z); }
+      for (let p = 0; p < f; p++) { const lo = Math.min(l.s, at(f) - 0.25 * f); t[seq[p]] = lo + (at(f) - lo) * p / f; }
+      for (let a = 0; a + 1 < idx.length; a++) { const p = idx[a], q = idx[a + 1]; for (let r = p + 1; r < q; r++) t[seq[r]] = at(p) + (at(q) - at(p)) * (r - p) / (q - p); }
+      const ez = e[seq[z]] != null ? e[seq[z]] : at(z) + 0.3;
+      if (z < P - 1) { const hi = Math.max(at(z), Math.min(l.next - 0.05, ez + 0.35 * (P - 1 - z))); for (let r = z + 1; r < P; r++) t[seq[r]] = at(z) + (hi - at(z)) * (r - z) / (P - z); }
+      for (let r = 1; r < P; r++) if (at(r) < at(r - 1)) t[seq[r]] = at(r - 1);
+      return ez;
+    };
+    plan.lines.forEach((l, li) => {
+      // The lead words are timed on their own, so backing words (heard or not) never push them back. Backing words then go
+      // between the lead words around them; the lyrics view plays them along with the lead (stFill).
+      const t = T[li], e = E[li], K = t.length, bv = l.bv, lead = [], heard = t.map(v => v != null);
+      for (let k = 0; k < K; k++) if (!bv[k]) lead.push(k);
+      const hl = lead.filter(k => heard[k]).length;
+      if (hl < Math.max(1, Math.ceil(lead.length * 0.4))) return;
+      const ez = fill(l, t, e, lead);
+      for (let a = 0; a < K;) {
+        if (!bv[a]) { a++; continue; }
+        let b = a; while (b + 1 < K && bv[b + 1]) b++;
+        const pl = a > 0 ? a - 1 : -1, nl = b + 1 < K ? b + 1 : -1, n = b - a + 1;          // the lead words before and after
+        const lo = pl >= 0 ? t[pl] : Math.min(l.s, t[nl] - 0.25 * n), hi = nl >= 0 ? t[nl] : Math.max(ez, Math.min(l.next - 0.05, ez + 0.35 * n));
+        const seg = []; for (let k = a; k <= b; k++) { seg.push(k); if (t[k] != null) t[k] = Math.max(lo, Math.min(hi, t[k])); }
+        if (seg.some(k => t[k] != null)) fill(l, t, e, seg);
+        else seg.forEach((k, r) => { t[k] = lo + (hi - lo) * (r + 1) / (n + 1); });
+        for (const k of seg) t[k] = Math.max(lo, Math.min(hi, t[k]));
+        a = b + 1;
+      }
       for (let k = 1; k < K; k++) if (t[k] < t[k - 1]) t[k] = t[k - 1];
-      const end = z === K - 1 ? Math.min(ez, l.next) : null, lrc = v => v - sync + l.off;   // back into the file's own time
+      const end = heard[K - 1] ? Math.min(e[K - 1] != null ? e[K - 1] : t[K - 1] + 0.3, l.next) : null, lrc = v => v - sync + l.off;   // back into the file's own time
       rows[l.ri] = l.head + l.words.map((w, k) => fmt(lrc(t[k])) + w).join(' ') + (end != null && end > t[K - 1] ? ' ' + fmt(lrc(end)) : '');
       timed++;
     });
@@ -228,18 +270,21 @@
   function rpAlign(src, lines) {
     const A = [], B = [];
     src.forEach(r => { const w = rpNorm(r.text).split(' ').filter(Boolean), tot = w.reduce((a, x) => a + x.length + 1, 0) || 1; let acc = 0; w.forEach(x => { A.push({ w: x, t: r.s + (r.e - r.s) * acc / tot }); acc += x.length + 1; }); });
-    lines.forEach((l, li) => rpNorm(l).split(' ').filter(Boolean).forEach(w => B.push({ w, li })));
-    const n = A.length, m = B.length, W = m + 1, H = new Int16Array((n + 1) * W), TR = new Uint8Array((n + 1) * W);
+    // Backing words (in brackets) count a little less, so a line sung once is matched to the lead and not to its backing echo.
+    lines.forEach((l, li) => { const tk = String(l).split(/\s+/).filter(Boolean), bv = bvMark(tk);
+      tk.forEach((x, k) => rpNorm(x.replace(BV_RE, ' ')).split(' ').filter(Boolean).forEach(w => B.push({ w, li, bv: bv[k] }))); });
+    const n = A.length, m = B.length, W = m + 1, H = new Int32Array((n + 1) * W), TR = new Uint8Array((n + 1) * W);
     if (!n || !m) return { starts: lines.map(() => 0), anchored: lines.map(() => false), ratio: 0 };
-    const ms = (a, b) => a === b ? 2 : (a.length >= 4 && b.length >= 4 && Math.abs(a.length - b.length) <= 2 && rpLev(a, b) <= (a.length >= 7 ? 2 : 1)) ? 1 : -1;
-    for (let i = 1; i <= n; i++) { H[i * W] = -i; TR[i * W] = 1; }
-    for (let j = 1; j <= m; j++) { H[j] = -j; TR[j] = 2; }
+    const ms = (a, b, bv) => a === b ? (bv ? 3 : 4) : (a.length >= 4 && b.length >= 4 && Math.abs(a.length - b.length) <= 2 && rpLev(a, b) <= (a.length >= 7 ? 2 : 1)) ? (bv ? 1 : 2) : -2;
+    for (let i = 1; i <= n; i++) { H[i * W] = -2 * i; TR[i * W] = 1; }
+    for (let j = 1; j <= m; j++) { H[j] = -2 * j; TR[j] = 2; }
     for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
-      const d = H[(i - 1) * W + j - 1] + ms(A[i - 1].w, B[j - 1].w), u = H[(i - 1) * W + j] - 1, l = H[i * W + j - 1] - 1; let v = d, t = 0;
-      if (u > v) { v = u; t = 1; } if (l > v) { v = l; t = 2; } H[i * W + j] = v; TR[i * W + j] = t;
+      const d = H[(i - 1) * W + j - 1] + ms(A[i - 1].w, B[j - 1].w, B[j - 1].bv), u = H[(i - 1) * W + j] - 2, l = H[i * W + j - 1] - 2; let v = d, t = 0;
+      // on a tie a heard word goes to the earlier of two same lyric words: the lead comes first, an echo or repeat after it
+      if (u > v) { v = u; t = 1; } if (l >= v) { v = l; t = 2; } H[i * W + j] = v; TR[i * W + j] = t;
     }
-    const T = new Array(m).fill(null); let i = n, j = m, hit = 0;
-    while (i > 0 || j > 0) { const t = TR[i * W + j]; if (i > 0 && j > 0 && t === 0) { if (ms(A[i - 1].w, B[j - 1].w) > 0) { T[j - 1] = A[i - 1].t; hit++; } i--; j--; } else if (i > 0 && (t === 1 || j === 0)) i--; else j--; }
+    const T = new Array(m).fill(null); let i = n, j = m, hit = 0, hitB = 0;
+    while (i > 0 || j > 0) { const t = TR[i * W + j]; if (i > 0 && j > 0 && t === 0) { if (ms(A[i - 1].w, B[j - 1].w, B[j - 1].bv) > 0) { T[j - 1] = A[i - 1].t; hit++; if (B[j - 1].bv) hitB++; } i--; j--; } else if (i > 0 && (t === 1 || j === 0)) i--; else j--; }
     const nl = lines.length, first = new Array(nl).fill(-1), cnt = new Array(nl).fill(0); B.forEach((b, k) => { if (first[b.li] < 0) first[b.li] = k; cnt[b.li]++; });
     const starts = new Array(nl).fill(null), anchored = new Array(nl).fill(false);
     for (let li = 0; li < nl; li++) { for (let k = 0; k < cnt[li]; k++) { const t = T[first[li] + k]; if (t != null) { starts[li] = Math.max(0, t - k * 0.3); anchored[li] = true; break; } } }
@@ -254,7 +299,8 @@
       else { let dn = 0; for (let z = k; z < q; z++) dn += wc(z); starts[k] = Math.max(0, starts[q] - dn * 0.4); }
     }
     for (let k = 1; k < nl; k++) if (starts[k] < starts[k - 1] + 0.2) starts[k] = starts[k - 1] + 0.2;
-    return { starts, anchored, ratio: hit / m };
+    const den = B.filter(b => !b.bv).length + hitB;                 // backing words that were not heard do not lower the match
+    return { starts, anchored, ratio: hit / (den || m) };
   }
   const rpAltsLoad = id => { try { return (JSON.parse(localStorage.getItem('ppvAlts') || '{}')[id]) || []; } catch (e) { return []; } };
   const rpAltsSave = (id, items) => {
