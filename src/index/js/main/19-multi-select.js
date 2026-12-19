@@ -5,7 +5,12 @@
   let selectMode = false;
   const selectedTracks = new Set();
   let selectContextIndices = [];   // absolute indices of the current list (playlist order, before search)
-  let selectSuppressClickUntil = 0;
+  // Lifting the finger after the long-press that starts selecting can be followed by a click on that row, which must not
+  // toggle it straight back off. Only that one click is swallowed, and any new press clears the flag. (This used to be a
+  // 400 ms window, and on Android, where the lift sends no click, it swallowed a quick tap on the second song instead.)
+  let selectSwallowClick = false;
+  document.addEventListener('pointerdown', () => { selectSwallowClick = false; }, true);
+  function selectTakeReleaseClick(){ if (!selectSwallowClick) return false; selectSwallowClick = false; return true; }
   let selectMenuMode = null;       // 'add' | 'move' while the playlist menu is open
   let selectCtxPl = null;          // playlist id when selecting from a Home-screen playlist page
   function selFromPl(){ return selectCtxPl || activePlaylistView; }
@@ -118,12 +123,14 @@
     });
     row.addEventListener('pointerup', () => {
       // The click that follows releasing a long-press must not toggle the row straight back off.
-      if (fired){ selectSuppressClickUntil = performance.now() + 400; fired = false; }
+      if (fired){ selectSwallowClick = true; fired = false; }
       cancel();
     });
     row.addEventListener('pointercancel', cancel);
     row.addEventListener('pointerleave', cancel);
-    row.addEventListener('contextmenu', (e) => { if (selectMode) e.preventDefault(); });
+    // Also while the hold is still counting: Android's own long-press (400 ms) can come before ours (450 ms), and left
+    // alone it starts the browser's long-press handling, which can eat the next tap.
+    row.addEventListener('contextmenu', (e) => { if (selectMode || timer) e.preventDefault(); });
   }
 
   function selectAllVisible(){
