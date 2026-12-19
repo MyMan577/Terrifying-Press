@@ -229,8 +229,19 @@
     return res;
   }
 
-  // Runs the chosen model; returns {outputName: [L, R]} for just the wanted outputs.
+  // Clean-up models (MODELS[id].out): the engines below still call the two outputs Vocals and Instrumental. run() takes and returns the
+  // models' own names (No noise, Noise...), so those are what the split screen shows and the saved files are called. The removed sound is
+  // not a voice, so the vocal-only steps (mute vocal gaps, the vocal check, the subtitle mask) are left out for these models.
+  const outName = (id, n) => { const o = MODELS[id] && MODELS[id].out; return (o && o[n]) || n; };
+  const engName = (id, n) => { const o = MODELS[id] && MODELS[id].out; if (o) for (const k in o) if (o[k] === n) return k; return n; };
   async function run(id, pcm, wanted, opts, status, onProgress) {
+    if (!(MODELS[id] && MODELS[id].out)) return runEngine(id, pcm, wanted, opts, status, onProgress);
+    const res = await runEngine(id, pcm, [...new Set(wanted.map(n => engName(id, n)))], Object.assign({}, opts, { judge: null, gate: 0, mask: null, nmask: null }), status, onProgress);
+    const out = {}; for (const k in res) out[outName(id, k)] = res[k];
+    return out;
+  }
+  // Runs the chosen model; returns {outputName: [L, R]} for just the wanted outputs (engine names: Vocals, Instrumental, Drums...).
+  async function runEngine(id, pcm, wanted, opts, status, onProgress) {
     const m = MODELS[id]; await loadOrt();
     const mkGate = n => n === 'Vocals' ? makeGate(opts.gate) : null;
     const mask = opts.mask || null;                                   // subtitle mask (JS engines only)
@@ -289,7 +300,7 @@
       return Object.fromEntries(outs.map((o, k) => [o.name, enc[k].finish()]).filter(q => q[1]));   // already {blob, ext}
     } finally { sess.release && sess.release(); }                       // free RAM right away
   }
-  const stemNames = id => MODELS[id].stems ? MODELS[id].stems.slice() : MODELS[id].kind === 'spleeter' ? ['Vocals', 'Instrumental'] : ['Vocals', 'Instrumental'].concat(MODELS[id].sources.filter(s => s !== 'vocals').map(cap));
+  const stemNames = id => MODELS[id].out ? [MODELS[id].out.Instrumental, MODELS[id].out.Vocals] : MODELS[id].stems ? MODELS[id].stems.slice() : MODELS[id].kind === 'spleeter' ? ['Vocals', 'Instrumental'] : ['Vocals', 'Instrumental'].concat(MODELS[id].sources.filter(s => s !== 'vocals').map(cap));
 
   // ---------- Auto-tagging ----------
   // 1) Essentia Discogs-EffNet (16 MB) + small heads: instruments, voice or instrumental, Discogs styles. CC BY-NC-SA 4.0 (non-commercial).
