@@ -33,8 +33,10 @@ Press Play has a lot of settings, and most of them are things other players leav
 
 **Sound**
 - A full equalizer with presets (bass, treble, vocal, v-shape, acoustic, pop, rock, jazz, classical, electronic, hip hop, loudness, podcast, late night and flat) as well as manual bands.
-- A 31-band graphic equalizer (Settings, Playback & audio): a slider for every third of an octave from 20 Hz to 20 kHz, up to 12 dB each way, playing together with the 10-band one.
-- A parametric EQ on top (Settings, Playback & audio): up to 16 filters, each a peak or a low or high shelf with its own frequency, gain and Q, a preamp, and a live response curve. Import a headphone correction profile from AutoEq (its ParametricEQ.txt, or any EqualizerAPO parametric file) from a file or by pasting it. The phone player and the page use the same filter maths, so it sounds the same in both.
+- The Equalizer (the EQ pill, or Menu, Equalizer) has three pages: swipe sideways on the page, or tap their names, to move between them. A swipe that starts on a slider or the curve only works that control.
+  - 10 bands, with presets, as before.
+  - 31 bands: a slider for every third of an octave from 20 Hz to 20 kHz, up to 12 dB each way, in one row that scrolls sideways (a swipe on the row scrolls it; the page names, or a swipe elsewhere on the page, change the page).
+  - Parametric: up to 16 filters (peak, low shelf or high shelf) on a curve you edit by touch. Drag a point to set its frequency and gain, pinch to make it wider or narrower, double-tap to add one; the chosen filter's numbers sit underneath. Import a headphone correction profile from AutoEq (its ParametricEQ.txt, or any EqualizerAPO parametric file) from a file or by pasting it. The phone player and the page use the same filter maths, so it sounds the same in both.
 - Bass and reverb controls, and playback speed.
 - Choose how songs join: normal, gapless with no pause between tracks, or crossfade with a length you set. Crossfade really overlaps the two songs, with your EQ and effects on both, and can leave albums gapless so live albums and mixes flow as recorded. Neither one ever overrides repeat one, the end of the queue or the sleep timer.
 - ReplayGain keeps songs at a similar loudness so you are not reaching for the volume between tracks.
