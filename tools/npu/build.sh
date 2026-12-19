@@ -51,7 +51,7 @@ quant() {  # quant <short name>
   if [ ! -d "$a" ]; then
     git init -q "$W/librosa-data" && git -C "$W/librosa-data" fetch -q --depth 1 https://github.com/librosa/data "$LIBROSA_DATA" && git -C "$W/librosa-data" checkout -q FETCH_HEAD
   fi
-  $P "$here/calib.py" "$n.calib.npz" 2 $QCAL -- "$a/Kevin_MacLeod_-_Vibe_Ace.hq.ogg" "$a/admiralbob77_-_Choice_-_Drum-bass.hq.ogg" \
+  $P "$here/calib.py" "$n.calib.npz" "${QCLIPS:-2}" $QCAL -- "$a/Kevin_MacLeod_-_Vibe_Ace.hq.ogg" "$a/admiralbob77_-_Choice_-_Drum-bass.hq.ogg" \
     "$a/Hungarian_Dance_number_5_-_Allegro_in_F_sharp_minor_(string_orchestra).hq.ogg" "$a/Kevin_MacLeod_-_P_I_Tchaikovsky_Dance_of_the_Sugar_Plum_Fairy.hq.ogg" \
     "$a/442789__lena-orsa__happy-music-pistachio-ice-cream-ragtime.hq.ogg" "$a/sorohanro_-_solo-trumpet-06.hq.ogg" "$a/198-209-0000.hq.ogg"
   $P "$here/calib.py" "$n.eval.npz" 3 $QCAL -- "$a/Karissa_Hobbs_-_Lets_Go_Fishin.hq.ogg"
@@ -223,8 +223,8 @@ case "${1:-all}" in
   demucs6_w8)  QUANT=edges QCAL="wave 343980" demucs hd6 $HF/htdemucs_6s.onnx 258159781 htdemucs_6s.w8.v75.qnn.onnx ;;
   dft_vocals_w8|dft_drums_w8|dft_bass_w8|dft_other_w8)
                st=${1#dft_}; st=${st%_w8}; QUANT=edges QCAL="wave 343980" demucs "ft$st" https://huggingface.co/StemSplitio/htdemucs-ft-onnx/resolve/8616370ed541bc183dbe15fb0d54d5f49918f47e/htdemucs_ft_$st.onnx 316446953 htdemucs_ft_$st.w8.v75.qnn.onnx ;;
-  rofo6_w8)    QUANT=edges QCAL="rofo 256 512" EVAL_MASK=1 rofo rf6 https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors 698840448 bsrofo_sw.w8.v75.qnn.onnx - sw 8 256 ;;
-  rofo_kim_w8) QUANT=edges QCAL="rofo 512 441" EVAL_MASK=1 rofo rkm https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt 913106900 melrofo_vocals_kim.w8.v75.qnn.onnx - melvoc 8 ;;
+  rofo6_w8)    QUANT=edges QCAL="rofo 256 512" QCLIPS=1 EVAL_MASK=1 rofo rf6 https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors 698840448 bsrofo_sw.w8.v75.qnn.onnx - sw 8 256 ;;
+  rofo_kim_w8) QUANT=edges QCAL="rofo 512 441" QCLIPS=1 EVAL_MASK=1 rofo rkm https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt 913106900 melrofo_vocals_kim.w8.v75.qnn.onnx - melvoc 8 ;;
   rofo_viperx_w8) QUANT=edges QCAL="rofo 256 441" EVAL_MASK=1 rofo rvx https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt 639331213 bsrofo_vocals_viperx.w8.v75.qnn.onnx - viperx 8 256 ;;
   all)         for m in scnet scnet_l demucs4 demucs6 rofo6; do "$0" "$m"; done ;;
   *)           echo "usage: $0 [scnet|scnet_l|demucs4|demucs6|all]"; exit 2 ;;
