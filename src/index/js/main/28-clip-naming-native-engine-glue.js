@@ -730,13 +730,13 @@
       abSyncNative();   // a new song, its own A-B loop (or none) goes to the player; also runs while the app is hidden
       ppCatalogCheck();
     };
-    PPNative.setFxProvider(() => ({
+    PPNative.setFxProvider(() => Object.assign({
       eqOn: !!eqEnabled,
       eq: Array.from({ length: 10 }, (_, i) => +eqGains[i] || 0),
       gain: (trackBoostOverrideActive ? trackBoost : masterBoost) * ((typeof rgFactor === 'function' && +rgFactor()) || 1),
       bass: bassBoost, reverb: reverbMix, filter: filterAmount, distortion: distortionAmount,
       bitcrush: bitcrushAmount, echo: echoMix, tremolo: tremoloAmount
-    }));
+    }, window.PPPeq ? window.PPPeq.nativeParams() : null));
     PPNative.hooks.mediaChanged = () => ppAutoScanSoon(6000);   // the phone's media library changed (a download, a transfer)
     libP.then(() => { PPNative.boot(); return ppAutoScan(); }).then(ppBackfillDetails, ppBackfillDetails).then(ppRefreshArt, ppRefreshArt);
     { const b = document.getElementById('add-device-btn'); if (b && PPNative.enabled) b.style.display = 'block'; }
