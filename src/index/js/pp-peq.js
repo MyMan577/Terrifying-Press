@@ -360,7 +360,7 @@
     var p0 = el('div', 'eqp-page no-swipe');
     [].slice.call(dd.children).forEach(function(c){ if (c !== head) p0.appendChild(c); });
     var p1 = el('div', 'eqp-page no-swipe'), p2 = el('div', 'eqp-page no-swipe');
-    if (head && head.nextSibling) dd.insertBefore(strip, head.nextSibling); else dd.insertBefore(strip, dd.firstChild);
+    dd.insertBefore(strip, head ? head.nextSibling : dd.firstChild);   // right under the title (appended when nothing follows it)
     dd.appendChild(p0); dd.appendChild(p1); dd.appendChild(p2);
     pages = [p0, p1, p2];
     build31(p1); buildPeq(p2);
