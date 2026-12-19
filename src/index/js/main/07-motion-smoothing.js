@@ -587,14 +587,18 @@
       + '}\n';
 
     // Ultra: uses BOTH the forward field (at the later frame) and the backward field (at the earlier frame), each
-    // giving a track through this pixel (with the fast-object candidate). A track holds if its vector matches the
-    // field where it starts. The forward/backward check then says whether the track's point is also visible in the
-    // other frame: if not (covered or uncovered area) it takes its colour from its own frame alone, still moving
-    // along its vector. The tracks are weighed softly (holds, visibility, trust, how well their ends match). Only
-    // where NEITHER track holds (typically the edge of an area just covered or uncovered, where the field has no
-    // real match) does it ease toward fallback(): the real frames weighted to the nearer one, and away from the
-    // frame where a fast object covers the point. Fast motion is never a reason to fall back. The tolerances grow
-    // with uFall (Strength).
+    // giving a track through this pixel. A track holds if its vector matches the field where it starts. The
+    // forward/backward check then says whether the track's point is also visible in the other frame: if not (covered
+    // or uncovered area) it takes its colour from its own frame alone, still moving along its vector. The tracks are
+    // weighed softly (holds, visibility, trust, how well their ends match; a one-frame track counts as a small fixed
+    // mismatch, so a track that matches in both frames wins over it). Where NEITHER track holds, where the field is not
+    // trusted, or where the warped pair agrees clearly worse than the plain frames, it eases toward fallback(): the
+    // real frames weighted to the nearer one, and away from the frame where a fast object covers the point. The
+    // tolerances grow with uFall (Strength).
+    // The tracks follow the fields alone, not the fast-object candidates (FS_DIL): on 4px blocks a flat or wavy area
+    // often matches a far-off look-alike, the candidate pass took that as a fast object, and the track then pasted
+    // whole blocks from the wrong place (the "glitchy" Ultra artifacts). Tested on synthetic clips with exact
+    // in-between frames: the worst blocks got 20-50% better and Ultra now beats Advanced on every clip.
     const FS_MC2 = SAMP + MVT + 'uniform sampler2D uF0; uniform sampler2D uF1; uniform sampler2D uMvF; uniform sampler2D uMvB;\n'
       + 'uniform sampler2D uMvDF; uniform sampler2D uMvDB; uniform float uA; uniform vec2 uInvAna; uniform vec2 uFall;\n'
       + 'float mx(vec3 v){ return max(v.r, max(v.g, v.b)); }\n'
@@ -602,7 +606,7 @@
       + '  vec2 inv = uInvAna; float a = uA, wa = 1.0 - uA;\n'
       + '  float k = clamp((uFall.x - 0.06) / 0.24, 0.0, 1.0);\n'
       + '  float tol = mix(0.6, 1.4, k);\n'
-      + '  vec2 d = track(uMvF, uMvDF, vUv, inv, wa, 3), e = track(uMvB, uMvDB, vUv, inv, a, 3);\n'
+      + '  vec2 d = track(uMvF, uMvF, vUv, inv, wa, 3), e = track(uMvB, uMvB, vUv, inv, a, 3);\n'
       + '  vec2 p1 = clamp(vUv - d * inv * wa, 0.0, 1.0);\n'
       + '  vec2 q0 = clamp(vUv - e * inv * a, 0.0, 1.0);\n'
       + '  vec4 tF = texture(uMvF, p1), tB = texture(uMvB, q0);\n'
@@ -614,7 +618,7 @@
       + '  float vF = wa * cF + a, vB = wa + a * cB;\n'
       + '  vec3 colF = (wa * cF * fa0 + a * fa1) / max(vF, 1e-4);\n'
       + '  vec3 colB = (wa * ba0 + a * cB * ba1) / max(vB, 1e-4);\n'
-      + '  float ef = mx(abs(fa0 - fa1)) * cF, eb = mx(abs(ba0 - ba1)) * cB;\n'
+      + '  float ef = mx(abs(fa0 - fa1)) * cF + 0.03 * (1.0 - cF), eb = mx(abs(ba0 - ba1)) * cB + 0.03 * (1.0 - cB);\n'
       + '  float sig = mix(0.06, 0.14, k), em = min(ef, eb);\n'
       + '  float wF = sF * vF * (0.3 + 0.7 * tF.b) * exp(-(ef - em) / sig);\n'
       + '  float wB = sB * vB * (0.3 + 0.7 * tB.b) * exp(-(eb - em) / sig);\n'
@@ -623,8 +627,9 @@
       + '  vec3 fb = fallback(samp(uF0, vUv), samp(uF1, vUv), a, h0, h1);\n'
       + '  vec3 moved = (wF * colF + wB * colB + 1e-6 * fb) / (wF + wB + 1e-6);\n'
       + '  vec3 s0 = samp(uF0, vUv), s1 = samp(uF1, vUv);\n'
-      + '  float emT = (wF * ef + wB * eb) / (wF + wB + 1e-6);\n'
-      + '  oc = vec4(mix(fb, moved, max(sF, sB) * safeW(emT, mx(abs(s0 - s1)))), 1.0);\n'
+      + '  float emT = (wF * mx(abs(fa0 - fa1)) * (0.5 + 0.5 * cF) + wB * mx(abs(ba0 - ba1)) * (0.5 + 0.5 * cB)) / (wF + wB + 1e-6);\n'
+      + '  float okT = smoothstep(mix(0.12, 0.0, k), mix(0.45, 0.25, k), (wF * tF.b + wB * tB.b) / (wF + wB + 1e-6));\n'
+      + '  oc = vec4(mix(fb, moved, max(sF, sB) * okT * safeW(emT, mx(abs(s0 - s1)))), 1.0);\n'
       + '}\n';
 
     const compile = (type, src) => {

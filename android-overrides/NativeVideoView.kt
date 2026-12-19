@@ -2004,7 +2004,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             "  vec2 inv = uInvAna; float a = uA, wa = 1.0 - uA;\n" +
             "  float k = clamp((uFall.x - 0.06) / 0.24, 0.0, 1.0);\n" +
             "  float tol = mix(0.6, 1.4, k);\n" +
-            "  vec2 d = track(uMvF, uMvDF, vUv, inv, wa, 3), e = track(uMvB, uMvDB, vUv, inv, a, 3);\n" +
+            "  vec2 d = track(uMvF, uMvF, vUv, inv, wa, 3), e = track(uMvB, uMvB, vUv, inv, a, 3);\n" +
             "  vec2 p1 = clamp(vUv - d * inv * wa, 0.0, 1.0);\n" +
             "  vec2 q0 = clamp(vUv - e * inv * a, 0.0, 1.0);\n" +
             "  vec4 tF = texture(uMvF, p1), tB = texture(uMvB, q0);\n" +
@@ -2016,7 +2016,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             "  float vF = wa * cF + a, vB = wa + a * cB;\n" +
             "  vec3 colF = (wa * cF * fa0 + a * fa1) / max(vF, 1e-4);\n" +
             "  vec3 colB = (wa * ba0 + a * cB * ba1) / max(vB, 1e-4);\n" +
-            "  float ef = mx(abs(fa0 - fa1)) * cF, eb = mx(abs(ba0 - ba1)) * cB;\n" +
+            "  float ef = mx(abs(fa0 - fa1)) * cF + 0.03 * (1.0 - cF), eb = mx(abs(ba0 - ba1)) * cB + 0.03 * (1.0 - cB);\n" +
             "  float sig = mix(0.06, 0.14, k), em = min(ef, eb);\n" +
             "  float wF = sF * vF * (0.3 + 0.7 * tF.b) * exp(-(ef - em) / sig);\n" +
             "  float wB = sB * vB * (0.3 + 0.7 * tB.b) * exp(-(eb - em) / sig);\n" +
@@ -2025,8 +2025,9 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             "  vec3 fb = fallback(samp(uF0, vUv), samp(uF1, vUv), a, h0, h1);\n" +
             "  vec3 moved = (wF * colF + wB * colB + 1e-6 * fb) / (wF + wB + 1e-6);\n" +
             "  vec3 s0 = samp(uF0, vUv), s1 = samp(uF1, vUv);\n" +
-            "  float emT = (wF * ef + wB * eb) / (wF + wB + 1e-6);\n" +
-            "  oc = vec4(mix(fb, moved, max(sF, sB) * safeW(emT, mx(abs(s0 - s1)))), 1.0);\n" +
+            "  float emT = (wF * mx(abs(fa0 - fa1)) * (0.5 + 0.5 * cF) + wB * mx(abs(ba0 - ba1)) * (0.5 + 0.5 * cB)) / (wF + wB + 1e-6);\n" +
+            "  float okT = smoothstep(mix(0.12, 0.0, k), mix(0.45, 0.25, k), (wF * tF.b + wB * tB.b) / (wF + wB + 1e-6));\n" +
+            "  oc = vec4(mix(fb, moved, max(sF, sB) * okT * safeW(emT, mx(abs(s0 - s1)))), 1.0);\n" +
             "}\n"
     }
 }
