@@ -134,63 +134,83 @@
   // Lines the lyric words up with the heard words, in order (like a diff). A heard word only counts for a lyric word if it is
   // the same word (or nearly) and was sung near that line's time. Words in between are spread out; a line where too few
   // words were heard is left alone. Returns the lyrics with a <mm:ss.xx> tag before each word.
+  // The lead and the backing vocals are tracked each on their own, so every word keeps the time it was really sung, even where a
+  // backing part overlaps the lead: first the lead words (all words not in brackets), then the backing words and any lead word still
+  // unmatched (an echo with no brackets often overlaps the next lead words), against the heard words that are left. The tags can then
+  // go back in time inside a line; the lyrics view lights each word at its own time. heard.env (optional): where singing was heard,
+  // { hop, act } with act[i] = 1 for every hop seconds that has singing (from a backing vocals track when the song has one).
   function wtApply(raw, plan, heard, sync) {
     const L = [], H = heard.map(w => ({ s: w.s, e: w.e, n: wtNorm(w.text) })).filter(w => w.n && isFinite(w.s));
     plan.lines.forEach((l, li) => { l.bv = bvMark(l.words); if (l.bv.every(Boolean)) l.bv.fill(false);   // a line that is all backing is timed like any line
       l.words.forEach((w, k) => L.push({ li, k, n: wtNorm(w), bv: l.bv[k] })); });
-    const n = L.length, m = H.length, W = 4, C = m + 1;
-    if (!n || !m || n * m > 6e6) return { text: raw, timed: 0 };
-    const sim = (i, j) => {
-      const a = L[i].n, b = H[j].n, l = plan.lines[L[i].li];
-      if (!a || H[j].s < l.s - W || H[j].s > l.next + W) return 0;
-      const g = L[i].bv ? 0.75 : 1;                                   // a word heard once goes to the lead, not to its backing echo
-      if (a === b) return g;
-      const mx = Math.max(a.length, b.length); if (mx < 3) return 0;
-      const r = 1 - rpLev(a, b) / mx; return r >= 0.6 ? r * 0.8 * g : 0;
+    const m = H.length, C = m + 1;
+    if (!L.length || !m || L.length * m > 6e6) return { text: raw, timed: 0 };
+    const T = plan.lines.map(l => l.words.map(() => null)), E = plan.lines.map(l => l.words.map(() => null)), used = new Uint8Array(m), lj = new Map();
+    const pass = (Ls, lo, hi) => {                                   // lo/hi: how far before the line's time and after the next line's a word may be heard
+      const n = Ls.length; if (!n) return;
+      const sim = (i, j) => {
+        if (used[j]) return 0;
+        const a = Ls[i].n, b = H[j].n, l = plan.lines[Ls[i].li];
+        if (!a || H[j].s < l.s - lo || H[j].s > l.next + hi) return 0;
+        if (a === b) return 1;
+        const mx = Math.max(a.length, b.length); if (mx < 3) return 0;
+        const r = 1 - rpLev(a, b) / mx; return r >= 0.6 ? r * 0.8 : 0;
+      };
+      const S = new Float32Array((n + 1) * C), D = new Uint8Array((n + 1) * C);
+      for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
+        let best = S[(i - 1) * C + j], d = 1; const lf = S[i * C + j - 1]; if (lf > best) { best = lf; d = 2; }
+        const q = sim(i - 1, j - 1); if (q > 0 && S[(i - 1) * C + j - 1] + q > best) { best = S[(i - 1) * C + j - 1] + q; d = 3; }
+        S[i * C + j] = best; D[i * C + j] = d;
+      }
+      for (let i = n, j = m; i > 0 && j > 0;) { const d = D[i * C + j]; if (d === 3) { const x = Ls[i - 1]; T[x.li][x.k] = H[j - 1].s; E[x.li][x.k] = H[j - 1].e; used[j - 1] = 1; lj.set(j - 1, x); i--; j--; } else if (d === 1) i--; else j--; }
     };
-    const S = new Float32Array((n + 1) * C), D = new Uint8Array((n + 1) * C);
-    for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
-      let best = S[(i - 1) * C + j], d = 1; const lf = S[i * C + j - 1]; if (lf > best) { best = lf; d = 2; }
-      const q = sim(i - 1, j - 1); if (q > 0 && S[(i - 1) * C + j - 1] + q > best) { best = S[(i - 1) * C + j - 1] + q; d = 3; }
-      S[i * C + j] = best; D[i * C + j] = d;
-    }
-    const T = plan.lines.map(l => l.words.map(() => null)), E = plan.lines.map(l => l.words.map(() => null));
-    for (let i = n, j = m; i > 0 && j > 0;) { const d = D[i * C + j]; if (d === 3) { const x = L[i - 1]; T[x.li][x.k] = H[j - 1].s; E[x.li][x.k] = H[j - 1].e; i--; j--; } else if (d === 1) i--; else j--; }
+    pass(L.filter(x => !x.bv), 4, 4);
+    pass(L.filter(x => x.bv || T[x.li][x.k] == null), 1, 4);
+    // Where singing was heard that no lead word covers: the backing parts nobody could make out go there.
+    const env = heard.env && heard.env.act && heard.env.hop > 0 ? heard.env : null, free = env ? env.act.slice() : null;
+    if (free && !env.own) H.forEach((h, j) => { const x = lj.get(j); if (x && !x.bv) for (let f = Math.max(0, Math.floor((h.s - 0.05) / env.hop)), z = Math.min(free.length, Math.ceil((h.e + 0.05) / env.hop)); f < z; f++) free[f] = 0; });
+    const sung = (a, b, n) => {                                       // first stretch of singing (>= 0.15 s) starting in [a, b]: [start, end] or null
+      if (!free) return null;
+      for (let f = Math.max(0, Math.ceil(a / env.hop)); f * env.hop <= b && f < free.length; f++) {
+        if (!free[f] || (f > 0 && free[f - 1] && f * env.hop > a + env.hop)) continue;
+        let z = f; while (z + 1 < free.length && free[z + 1] && (z + 1 - f) * env.hop < n * 0.6) z++;
+        if ((z - f + 1) * env.hop >= 0.15) return [f * env.hop, (z + 1) * env.hop];
+      }
+      return null;
+    };
     const rows = plan.rows.slice(), fmt = v => { v = Math.max(0, v); const mm = Math.floor(v / 60); return '<' + pad2(mm) + ':' + (v - mm * 60).toFixed(2).padStart(5, '0') + '>'; };
     let timed = 0;
     // Fills in the words that were not heard, along seq (word indexes in order): before the first heard one, between heard ones, and
-    // after the last one (up to the next line). Returns when the last word of seq ends.
+    // after the last one (up to the next line). Heard words keep their own time. Returns when the last word of seq ends.
     const fill = (l, t, e, seq) => {
-      const P = seq.length, idx = [], at = p => t[seq[p]]; seq.forEach((k, p) => { if (t[k] != null) idx.push(p); });
+      const P = seq.length, idx = [], at = p => t[seq[p]], hd = seq.map(k => t[k] != null); seq.forEach((k, p) => { if (t[k] != null) idx.push(p); });
       const f = idx[0], z = idx[idx.length - 1];
       for (let p = 0; p < f; p++) { const lo = Math.min(l.s, at(f) - 0.25 * f); t[seq[p]] = lo + (at(f) - lo) * p / f; }
       for (let a = 0; a + 1 < idx.length; a++) { const p = idx[a], q = idx[a + 1]; for (let r = p + 1; r < q; r++) t[seq[r]] = at(p) + (at(q) - at(p)) * (r - p) / (q - p); }
       const ez = e[seq[z]] != null ? e[seq[z]] : at(z) + 0.3;
       if (z < P - 1) { const hi = Math.max(at(z), Math.min(l.next - 0.05, ez + 0.35 * (P - 1 - z))); for (let r = z + 1; r < P; r++) t[seq[r]] = at(z) + (hi - at(z)) * (r - z) / (P - z); }
-      for (let r = 1; r < P; r++) if (at(r) < at(r - 1)) t[seq[r]] = at(r - 1);
+      for (let r = 1; r < P; r++) if (!hd[r] && at(r) < at(r - 1)) t[seq[r]] = at(r - 1);
       return ez;
     };
     plan.lines.forEach((l, li) => {
-      // The lead words are timed on their own, so backing words (heard or not) never push them back. Backing words then go
-      // between the lead words around them; the lyrics view plays them along with the lead (stFill).
       const t = T[li], e = E[li], K = t.length, bv = l.bv, lead = [], heard = t.map(v => v != null);
       for (let k = 0; k < K; k++) if (!bv[k]) lead.push(k);
-      const hl = lead.filter(k => heard[k]).length;
-      if (hl < Math.max(1, Math.ceil(lead.length * 0.4))) return;
+      if (lead.filter(k => heard[k]).length < Math.max(1, Math.ceil(lead.length * 0.4))) return;
       const ez = fill(l, t, e, lead);
-      for (let a = 0; a < K;) {
+      for (let a = 0; a < K;) {                                      // each backing part
         if (!bv[a]) { a++; continue; }
         let b = a; while (b + 1 < K && bv[b + 1]) b++;
-        const pl = a > 0 ? a - 1 : -1, nl = b + 1 < K ? b + 1 : -1, n = b - a + 1;          // the lead words before and after
-        const lo = pl >= 0 ? t[pl] : Math.min(l.s, t[nl] - 0.25 * n), hi = nl >= 0 ? t[nl] : Math.max(ez, Math.min(l.next - 0.05, ez + 0.35 * n));
-        const seg = []; for (let k = a; k <= b; k++) { seg.push(k); if (t[k] != null) t[k] = Math.max(lo, Math.min(hi, t[k])); }
-        if (seg.some(k => t[k] != null)) fill(l, t, e, seg);
-        else seg.forEach((k, r) => { t[k] = lo + (hi - lo) * (r + 1) / (n + 1); });
-        for (const k of seg) t[k] = Math.max(lo, Math.min(hi, t[k]));
+        const seg = []; for (let k = a; k <= b; k++) seg.push(k);
+        const n = seg.length, t0 = a > 0 ? t[a - 1] : (b + 1 < K ? t[b + 1] : l.s);
+        if (seg.some(k => heard[k])) fill(l, t, e, seg);              // heard: its own times
+        else {
+          const run = sung(t0 - (env && env.own ? 0.3 : 0), Math.max(t0, Math.min(l.next + 1.5, (b + 1 < K ? t[b + 1] : ez) + 2)), n);
+          if (run) { const d = Math.max(n * 0.2, run[1] - run[0]); seg.forEach((k, r) => { t[k] = run[0] + d * r / n; }); if (b === K - 1) e[b] = run[0] + d; }
+          else seg.forEach((k, r) => { t[k] = t0 + 0.3 * r; });      // not heard anywhere: it plays along with the lead word before it
+        }
         a = b + 1;
       }
-      for (let k = 1; k < K; k++) if (t[k] < t[k - 1]) t[k] = t[k - 1];
-      const end = heard[K - 1] ? Math.min(e[K - 1] != null ? e[K - 1] : t[K - 1] + 0.3, l.next) : null, lrc = v => v - sync + l.off;   // back into the file's own time
+      const end = heard[K - 1] || e[K - 1] != null ? Math.min(e[K - 1] != null ? e[K - 1] : t[K - 1] + 0.3, l.next) : null, lrc = v => v - sync + l.off;   // back into the file's own time
       rows[l.ri] = l.head + l.words.map((w, k) => fmt(lrc(t[k])) + w).join(' ') + (end != null && end > t[K - 1] ? ' ' + fmt(lrc(end)) : '');
       timed++;
     });
@@ -338,6 +358,20 @@
     if (!t || t.stem) return null; const id = String(t.dbId), title = String(t.title || '');
     return (list || []).find(x => isVocalsStem(x) && x.dbId !== t.dbId && ((x.stemOf != null && String(x.stemOf) === id) || (!x.stemOf && x.stemSrc && x.stemSrc === title))) || null;
   };
+  // A lead / backing split of this song (UVR BVE on its vocals, or Mega's backing vocals), if one was made: its backing track says
+  // when the backing singers sing, for timing the backing words nobody could make out.
+  const findBackingStem = (list, t) => {
+    if (!t || t.stem) return null; const vs = findVocalsStem(list, t), ids = [String(t.dbId)].concat(vs ? [String(vs.dbId)] : []), names = [String(t.title || '')].concat(vs ? [String(vs.title || '')] : []);
+    return (list || []).find(x => !!x && !!x.stem && /\(\s*backing(\s+vocals?)?\s*\)\s*$/i.test(x.title || '') && ((x.stemOf != null && ids.includes(String(x.stemOf))) || (!x.stemOf && x.stemSrc && names.includes(x.stemSrc)))) || null;
+  };
+  // Where there is singing, every hop seconds: { hop, act } (1 = singing), or null if the clip is too quiet to tell.
+  const singEnv = (x, hop) => {
+    const F = Math.round(16000 * hop), n = Math.floor(x.length / F); if (n < 8) return null;
+    const r = new Float32Array(n); for (let i = 0; i < n; i++) { let q = 0; const a = i * F; for (let j = 0; j < F; j++) { const v = x[a + j]; q += v * v; } r[i] = Math.sqrt(q / F); }
+    const ref = Array.from(r).sort((u, v) => u - v)[Math.floor(n * 0.9)]; if (!(ref > 0.002)) return null;
+    const act = new Uint8Array(n); for (let i = 0; i < n; i++) act[i] = r[i] > ref * 0.15 ? 1 : 0;
+    return { hop, act };
+  };
   let heavyJob = false;                                               // stem split or Whisper running: two at once runs out of memory
   async function transcribe(t, o, status) {
     if (heavyJob) throw new Error('Another split or transcription is still running. Wait for it to finish.');
@@ -398,15 +432,25 @@
     try {
       if (o.lv && o.lv.wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
       const x = await whAudio(t, o, status), regs = speechRegions(x, 16000);
+      // when the singing is: from the song's backing vocals track if it has one, otherwise from the vocals heard here
+      const withEnv = async words => {
+        if (!o.env) return words;                                     // only "Time the words" asks for it
+        try {
+          const A0 = window.__ppApi, bs = findBackingStem(A0 && A0.tracks(), t); let env = null;
+          if (bs) { try { status('Reading the backing vocals track…'); env = singEnv(await decodeMono(bs.url, 16000), 0.05); if (env) env.own = true; } catch (e) { console.warn('Could not read the backing vocals track', e); } }
+          words.env = env || (o.clean || isVocalsStem(t) ? singEnv(x, 0.05) : null);   // the whole mix says nothing about the singing
+        } catch (e) { console.warn('singing envelope', e); }
+        return words;
+      };
       if (whPk(o.size) && NATIVE) {
-        try { return await parakeetWords(x, regs, o, status); }
+        try { return await withEnv(await parakeetWords(x, regs, o, status)); }
         catch (e) { console.warn('Parakeet failed', e); status('Parakeet failed: ' + errText(e) + ' Using Whisper instead…'); }
         finally { NP.parakeetUnload().catch(() => {}); }
       }
       const ids = [whPk(o.size) || !WH[o.size] ? WH.base_en[0] : WH[o.size][0], 'onnx-community/whisper-base_timestamped'];
       let err = null;
       for (const id of ids) {
-        try { return await whWordsWith(id, x, regs, o, status); }
+        try { return await withEnv(await whWordsWith(id, x, regs, o, status)); }
         catch (e) { console.warn('Word timings failed with ' + id, e); err = e; if (id !== ids[ids.length - 1]) status('This model cannot time single words. Trying Whisper Base for word timings…'); }
       }
       throw err;

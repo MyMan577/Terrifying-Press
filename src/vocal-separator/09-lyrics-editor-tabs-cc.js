@@ -356,32 +356,38 @@
             });
             let tot = 0; const len = ws.map(x => { const n = x.textContent.length + 1.5; tot += n; return n; });
             el.__stW = ws;
-            // Backing vocals (words in brackets) play along with the lead: the lead words are timed on their own, and each backing
-            // part lights up from the lead word just before it, at the same pace, so it never holds the lead back.
+            // Backing vocals (words in brackets) play along with the lead. With word times from the file ("Time the words"), every word
+            // lights at its own time, so a backing part (or an echo with no brackets) that overlaps the lead lights with it. Without
+            // them the lead words are timed on their own, and each backing part lights up from the lead word just before it, at the
+            // same pace, so it never holds the lead back.
             const bv = bvMark(ws.map(x => x.textContent)); if (bv.every(Boolean)) bv.fill(false);
             const lead = [], at = new Array(ws.length); bv.forEach((b, i) => { if (!b) lead.push(i); });
-            let leadEnd;
+            // nx: when a word stops being the one sung now (the next word of the same voice to start); fe: when its fill is full
+            const nx = new Array(ws.length), fe = new Array(ws.length), tail = i => at[i] + 0.25 + len[i] * (pace || 0.07);
+            const after = (set, i) => { let v = Infinity; for (const j of set) if (at[j] > at[i] && at[j] < v) v = at[j]; return v; };
+            const segs = []; for (let a = 0; a < ws.length;) { if (!bv[a]) { a++; continue; } let b = a; while (b + 1 < ws.length && bv[b + 1]) b++; const g = []; for (let i = a; i <= b; i++) g.push(i); segs.push(g); a = b + 1; }
             if (wt && wt.at && wt.at.length === ws.length && ws.length) {   // the file says when each word starts
-              const L = wt.at[ws.length - 1], WE = wt.end > L ? wt.end : Math.min(e > L ? e : L + 1, L + 0.25 + len[ws.length - 1] * (pace || 0.07));
-              lead.forEach(i => { at[i] = wt.at[i]; }); const zl = lead[lead.length - 1]; leadEnd = zl === ws.length - 1 ? WE : wt.at[zl + 1];
+              const Z = ws.length - 1, WE = wt.end > wt.at[Z] ? wt.end : Math.min(e > wt.at[Z] ? e : wt.at[Z] + 1, tail(Z));
+              ws.forEach((x, i) => { at[i] = wt.at[i]; });
+              // A word that starts before the word written ahead of it was sung over it (an echo with no brackets): from there on it is
+              // a second voice, so both light up together.
+              const vo = []; let cur = [], top = -1; lead.forEach(i => { if (cur.length && at[i] < at[cur[cur.length - 1]] - 0.05) { vo.push(cur); cur = []; } cur.push(i); if (top < 0 || at[i] >= at[top]) top = i; }); if (cur.length) vo.push(cur);
+              vo.forEach(g => g.forEach(i => { const v = after(g, i); nx[i] = v < Infinity ? v : i === top ? e : Math.min(e, tail(i)); fe[i] = v < Infinity ? v : Math.min(e, i === Z ? WE : tail(i)); }));
+              segs.forEach(g => g.forEach(i => { const v = after(g, i); nx[i] = fe[i] = v < Infinity ? v : (i === Z ? WE : tail(i)); }));
             } else {
               // No word timings, so each word gets a share of the line by its length, at the song's own pace. Long gaps after a line are not sung.
               let lt = 0; lead.forEach(i => { lt += len[i]; });
               const dur = Math.max(0.3, Math.min(e > s ? e - s : 3, pace > 0 ? 0.15 + lt * pace : 0.5 + lead.length * 0.42 + lt * 0.03)); let acc = 0;
-              lead.forEach(i => { at[i] = s + dur * acc / lt; acc += len[i]; }); leadEnd = s + dur;
-            }
-            // nx: when a word stops being the one sung now; fe: when its fill is full
-            const nx = new Array(ws.length), fe = new Array(ws.length);
-            lead.forEach((i, q) => { const z = q + 1 < lead.length; nx[i] = z ? at[lead[q + 1]] : e; fe[i] = z ? nx[i] : Math.min(e, leadEnd); });
-            for (let a = 0; a < ws.length;) {
-              if (!bv[a]) { a++; continue; }
-              let b = a, st = 0; while (b + 1 < ws.length && bv[b + 1]) b++;
-              for (let i = a; i <= b; i++) st += len[i];
-              const t0 = a > 0 ? at[a - 1] : at[b + 1], lim = Math.max(leadEnd, e > s ? e : leadEnd);
-              let sd = pace > 0 ? 0.1 + st * pace : (b - a + 1) * 0.42 + st * 0.03; if (t0 + sd > lim) sd = Math.max(0.3, lim - t0);
-              let acc = 0; for (let i = a; i <= b; i++) { at[i] = t0 + sd * acc / st; acc += len[i]; }
-              for (let i = a; i <= b; i++) { nx[i] = i < b ? at[i + 1] : t0 + sd; fe[i] = nx[i]; }
-              a = b + 1;
+              lead.forEach(i => { at[i] = s + dur * acc / lt; acc += len[i]; });
+              const leadEnd = s + dur;
+              lead.forEach((i, q) => { const z = q + 1 < lead.length; nx[i] = z ? at[lead[q + 1]] : e; fe[i] = z ? nx[i] : Math.min(e, leadEnd); });
+              segs.forEach(g => {
+                const a = g[0], b = g[g.length - 1]; let st = 0; g.forEach(i => { st += len[i]; });
+                const t0 = a > 0 ? at[a - 1] : at[b + 1], lim = Math.max(leadEnd, e > s ? e : leadEnd);
+                let sd = pace > 0 ? 0.1 + st * pace : g.length * 0.42 + st * 0.03; if (t0 + sd > lim) sd = Math.max(0.3, lim - t0);
+                let acc = 0; g.forEach(i => { at[i] = t0 + sd * acc / st; acc += len[i]; });
+                g.forEach(i => { nx[i] = i < b ? at[i + 1] : t0 + sd; fe[i] = nx[i]; });
+              });
             }
             el.__stAt = at; el.__stNx = nx; el.__stFe = fe;
             el.classList.remove('st-in'); void el.offsetWidth; if (text) el.classList.add('st-in');
