@@ -952,7 +952,7 @@
       if (memcMvRaw){ gl.deleteFramebuffer(memcMvRaw.fbo); gl.deleteTexture(memcMvRaw.tex); }
       if (memcMvRef){ gl.deleteFramebuffer(memcMvRef.fbo); gl.deleteTexture(memcMvRef.tex); }
       if (memcPix){ gl.deleteFramebuffer(memcPix.fbo); gl.deleteTexture(memcPix.tex); }
-      if (memcPixRaw){ gl.deleteFramebuffer(memcPixRaw.fbo); gl.deleteTexture(memcPixRaw.tex); }
+      if (memcPixRaw){ gl.deleteFramebuffer(memcPixRaw.fbo); gl.deleteTexture(memcPixRaw.tex); gl.deleteFramebuffer(memcPixRaw.fbo2); gl.deleteTexture(memcPixRaw.tex2); }
       for (const k in memcEnh){ const t = memcEnh[k]; if (t){ gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); } }
       srFreeAll(srLiveCtx);
     }
@@ -1073,8 +1073,8 @@
         const pt = memcMakeTex(wa, ha, gl.LINEAR, gl.RGBA16F, lv);   // mips: the cost of an area, and of the whole picture
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
         memcPix = { tex: pt, fbo: memcMakeFbo(pt), levels: lv };
-        const rt = memcMakeTex(wa, ha, gl.NEAREST, gl.RGBA16F);
-        memcPixRaw = { tex: rt, fbo: memcMakeFbo(rt) };
+        const rt = memcMakeTex(wa, ha, gl.NEAREST, gl.RGBA16F), rt2 = memcMakeTex(wa, ha, gl.NEAREST, gl.RGBA16F);
+        memcPixRaw = { tex: rt, fbo: memcMakeFbo(rt), tex2: rt2, fbo2: memcMakeFbo(rt2) };   // two, for the repeated vector median
       }
     }
     for (let i = 0; i < N; i++) memcRing.push(memcMakeSlot(motion));
@@ -1336,7 +1336,7 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, mid ? mid.fbo : null);
     gl.viewport(0, 0, mid ? mid.w : memcCanvas.width, mid ? mid.h : memcCanvas.height);
     if (f1 && a > 0 && memcIsMotion() && memcAna && f1.hasMv && f1.prevSeq === f0.seq && memcPix && f1.mvTexB && f0.luTex && f1.luTex){
-      // Per-pixel motion: choose each pixel's vector (FS_PIX), drop stray picks (FS_VMF, then mips of the cost),
+      // Per-pixel motion: choose each pixel's vector (FS_PIX), drop stray picks (FS_VMF x4, then mips of the cost),
       // then warp with it (FS_MC3, always bicubic).
       const X = memcProgs.pix, V = memcProgs.vmf, M = memcProgs.mc3;
       gl.bindFramebuffer(gl.FRAMEBUFFER, memcPixRaw.fbo);
@@ -1347,9 +1347,15 @@
       gl.uniform1f(X.u.uA, a);
       gl.uniform2f(X.u.uInvAna, 1 / memcAna.w, 1 / memcAna.h);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // the vector median four times over: each pass drops stray picks a little further from the rest
+      gl.useProgram(V.p); gl.uniform1i(V.u.uPix, 0);
+      let src = { tex: memcPixRaw.tex, fbo: memcPixRaw.fbo }, tmp = { tex: memcPixRaw.tex2, fbo: memcPixRaw.fbo2 };
+      for (let i = 0; i < 3; i++){
+        gl.bindFramebuffer(gl.FRAMEBUFFER, tmp.fbo); memcBind(0, src.tex); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        const t = src; src = tmp; tmp = t;
+      }
       gl.bindFramebuffer(gl.FRAMEBUFFER, memcPix.fbo);
-      gl.useProgram(V.p);
-      memcBind(0, memcPixRaw.tex); gl.uniform1i(V.u.uPix, 0);
+      memcBind(0, src.tex);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       memcBind(2, memcPix.tex); gl.generateMipmap(gl.TEXTURE_2D);
       gl.bindFramebuffer(gl.FRAMEBUFFER, mid ? mid.fbo : null);

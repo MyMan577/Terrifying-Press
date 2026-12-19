@@ -682,6 +682,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         private var mvRef: Tex? = null
         private var pixTex: Tex? = null               // per-pixel motion of the in-between picture being drawn (with mips: area cost)
         private var pixRaw: Tex? = null               // the same before the vector median
+        private var pixRaw2: Tex? = null              // its partner for the repeated median
         private var pixLevels = 1
         private var anaW = 0; private var anaH = 0; private var gw = 0; private var gh = 0; private var fw = 0; private var fh = 0
         private var ringW = 0; private var ringH = 0
@@ -784,12 +785,12 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         fun free() {
             ring.forEach { s -> del(s.img); s.mv?.let { del(it) }; s.mvB?.let { del(it) }; s.mvD?.let { del(it) }; s.mvDB?.let { del(it) }; s.lu?.let { del(it) } }
             luma.forEach { del(it) }
-            mvRaw?.let { del(it) }; mvRef?.let { del(it) }; pixTex?.let { del(it) }; pixRaw?.let { del(it) }; out?.let { del(it) }
+            mvRaw?.let { del(it) }; mvRef?.let { del(it) }; pixTex?.let { del(it) }; pixRaw?.let { del(it) }; pixRaw2?.let { del(it) }; out?.let { del(it) }
             enhMid?.let { del(it) }; enhPre?.let { del(it) }; enhUp?.let { del(it) }
             srNets.values.forEach { it.free(false) }
             enhMid = null; enhPre = null; enhUp = null
             srFreeCache()
-            ring = ArrayList(); luma = ArrayList(); mvRaw = null; mvRef = null; pixTex = null; pixRaw = null; out = null
+            ring = ArrayList(); luma = ArrayList(); mvRaw = null; mvRef = null; pixTex = null; pixRaw = null; pixRaw2 = null; out = null
             resKey = ""; write = 0; prevSeq = 0; prevLumaValid = false; lumaIdx = 0
             prevSlot = null; uniqSlot = null; lastKey = ""; outValid = false
             finSrc = null; finMid = null
@@ -893,6 +894,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 if (floatOk) {
                     pixLevels = 32 - Integer.numberOfLeadingZeros(max(anaW, anaH))
                     pixRaw = makeTex(anaW, anaH, GLES20.GL_NEAREST, GLES30.GL_RGBA16F)
+                    pixRaw2 = makeTex(anaW, anaH, GLES20.GL_NEAREST, GLES30.GL_RGBA16F)
                     pixTex = makeTex(anaW, anaH, GLES20.GL_LINEAR, GLES30.GL_RGBA16F, pixLevels).also {
                         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, it.tex)
                         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_NEAREST)
@@ -1185,10 +1187,10 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         private fun interp(dst: Tex, f0: Slot, f1: Slot?, a: Float, t0: Int, t1: Int, up: Float) {
             val P = progs!!
             val c = cfg
-            val px = pixTex; val pr = pixRaw
-            if (px != null && pr != null && f1 != null && a > 0f && motion(c) && anaW > 0 && f1.hasMv && f1.prevSeq == f0.seq &&
+            val px = pixTex; val pr = pixRaw; val pr2 = pixRaw2
+            if (px != null && pr != null && pr2 != null && f1 != null && a > 0f && motion(c) && anaW > 0 && f1.hasMv && f1.prevSeq == f0.seq &&
                 f1.mv != null && f1.mvB != null && f0.lu != null && f1.lu != null) {
-                // Per-pixel motion: choose each pixel's vector (FS_PIX), drop stray picks (FS_VMF, then mips of the cost),
+                // Per-pixel motion: choose each pixel's vector (FS_PIX), drop stray picks (FS_VMF x4, then mips of the cost),
                 // then warp with it (FS_MC3, always bicubic).
                 target(pr)
                 val X = P.getValue("pix"); X.use()
@@ -1196,9 +1198,11 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 X.i("uL0", 0); X.i("uL1", 1); X.i("uMvF", 2); X.i("uMvB", 3)
                 X.f("uA", a); X.f2("uInvAna", 1f / anaW, 1f / anaH)
                 tri()
-                target(px)
-                val V = P.getValue("vmf"); V.use()
-                bind(0, pr.tex); V.i("uPix", 0)
+                // the vector median four times over: each pass drops stray picks a little further from the rest
+                val V = P.getValue("vmf"); V.use(); V.i("uPix", 0)
+                var src: Tex = pr; var tmp: Tex = pr2
+                for (i in 0 until 3) { target(tmp); bind(0, src.tex); tri(); val t = src; src = tmp; tmp = t }
+                target(px); bind(0, src.tex)
                 tri()
                 bind(2, px.tex); GLES30.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
                 target(dst)
