@@ -628,7 +628,7 @@ public class OnnxSeparatorPlugin extends Plugin {
         final int cThreads = call.getInt("threads", 0);        // custom level: 0 = automatic
         final boolean cSpin = call.getBoolean("spin", false), cLean = call.getBoolean("lean", false);
         final boolean retry = call.getBoolean("retry", false);   // "Retry the NPU every time": remembered CPU choices and crash guards are ignored
-        final boolean w8 = call.getBoolean("w8", false);   // "8-bit NPU file for MDX23C" (opt-in; Accel.PREBUILT_W8)
+        final boolean w8 = call.getBoolean("w8", false);   // "8-bit NPU models" (opt-in; Accel.PREBUILT_W8)
         final boolean fast = call.getBoolean("fast", false);   // no optimization level picked: full speed, rest only at critical heat
         // Custom level speed-ups: less = less overlap between pieces (RoFormer, SCNet, Demucs), burst = NPU at its top clock,
         // pipe = the next piece is prepared on the CPU while the NPU runs (RoFormer, MDX)
