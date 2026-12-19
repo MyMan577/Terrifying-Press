@@ -750,7 +750,12 @@
       var shown = box.checkVisibility ? box.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
         : (bs.visibility !== 'hidden' && +bs.opacity > 0 && bs.display !== 'none');
       var onScreen = b.right > 2 && b.bottom > 2 && b.left < window.innerWidth - 2 && b.top < window.innerHeight - 2;   // a player slid away counts as closed
-      var vis = b.width > 2 && b.height > 2 && onScreen && getComputedStyle(S.raw).display !== 'none' && shown && !document.hidden
+      // Media player layout: the video box belongs to the full-screen player page. Once that page is closed (Back, the
+      // back arrow), the box drops into the closed page's small centred layout, and that page stays on screen for a moment
+      // while it sinks away. A look taken then put the native picture in the middle of the screen and made the page
+      // see-through around it: a frozen frame on a black screen over the Library. A closed player never shows video.
+      var bd = document.body, playerClosed = !!bd && bd.classList.contains('player-layout') && !bd.hasAttribute('data-pl-player');
+      var vis = b.width > 2 && b.height > 2 && onScreen && getComputedStyle(S.raw).display !== 'none' && shown && !document.hidden && !playerClosed
         && !document.body.classList.contains('bb-open');   // the Beat Bubble is open: keep the page solid, no see-through video box
       var cs = getComputedStyle(S.raw), vf = (getComputedStyle(wrapBox).getPropertyValue('--vfit') || cs.objectFit || '').trim();
       var m = /matrix\(([^)]+)\)/.exec(cs.transform || ''), mv = m ? m[1].split(',').map(parseFloat) : [1, 0, 0, 1, 0, 0];
@@ -799,6 +804,12 @@
     viewObs.observe(el, { attributes: true, attributeFilter: ['style'] });
     if (el.parentElement) viewObs.observe(el.parentElement, { attributes: true, attributeFilter: ['style', 'data-vfit', 'data-vzoomed'] });
   }
+  // The player page opening or closing: look again at once, so the native picture goes the moment the page closes.
+  function watchPlayerPage() {
+    if (!document.body || !window.MutationObserver) return;
+    new MutationObserver(scheduleRect).observe(document.body, { attributes: true, attributeFilter: ['data-pl-player'] });
+  }
+  if (document.body) watchPlayerPage(); else document.addEventListener('DOMContentLoaded', watchPlayerPage);
   window.addEventListener('resize', scheduleRect);
   window.addEventListener('orientationchange', scheduleRect);
   document.addEventListener('transitionend', scheduleRect, true);
