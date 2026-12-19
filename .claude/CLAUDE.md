@@ -35,12 +35,11 @@ Android-only features (ExoPlayer, VLC, the NPU, notifications, alarms) switch th
 
 ## Project layout
 
-- `www/index.html` (almost the whole app) and `www/vocal-separator.js` (stems, tagging, Whisper, Bloopy) are **built files, not stored in git**. Edit their parts in `src/`, then run `python3 tools/assemble.py` to build them into `www/`.
+- `www/index.html` (almost the whole app), `www/vocal-separator.js` (stems, tagging, Whisper, Bloopy) and `www/alarm.html` (the alarm page) are **built files, not stored in git** (`.gitignore` keeps them out). Edit their parts in `src/`, then run `python3 tools/assemble.py` to build them into `www/`.
   - `src/index.html` is the page shell. Each `@@include path@@` line is replaced by that file (`src/index/css`, `src/index/html`, `src/index/js`).
   - `src/vocal-separator/*.js` are joined in name order.
   - The parts are plain cuts of one long file, so most are not complete scripts by themselves. Search across `src/` to find code, and check the built files, not the parts.
   - A new part under `src/index/` must be added to `src/index.html`; `assemble.py` fails on a part nothing includes.
-- `backup/unsplit/` holds the full files as they were at the split. It is a snapshot: do not edit it or build from it.
 - `android-overrides/native-bridge.js` is the copy that ships: the workflow overwrites `www/native-bridge.js` with it. Edit that one, and keep `www/native-bridge.js` identical to it.
 - `android-overrides/` holds the native Android code. The workflow copies it into the generated Capacitor project.
 - `www/CREDITS.txt` is Settings > Credits (shown at the very bottom): every library, model, font, service and tool the app uses, who made it, why it is used, and the licence texts. Add an entry whenever something new is used, and the licence text in Part 2 if that licence is not there yet.
