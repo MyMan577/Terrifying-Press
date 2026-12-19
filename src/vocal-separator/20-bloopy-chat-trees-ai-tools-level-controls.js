@@ -469,7 +469,7 @@
       '<label id="ppv-rt" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-rtc"> Retry the NPU every time (ignore remembered CPU choices, for Demucs, SCNet and the rest)</label>' +
       '<label id="ppv-w8" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-w8c"> 8-bit NPU file for MDX23C (test: 146 MB instead of 209, maybe faster, maybe a faint hiss in quiet parts; switching downloads the other file once)</label>' +
       '<label id=\"ppv-vidl\" class=\"ppv-c\" style=\"display:block;margin-top:8px\"><input type=\"checkbox\" id=\"ppv-vid\"> Keep the original video (videos, and songs converted from video)</label><div class=\"ppv-note\">Saves each stem as a video with its sound replaced. Takes the video\u2019s full length per stem, keep the screen on.</div>' +
-      '<label class="ppv-c" style="display:block;margin-top:8px"><input type="checkbox" id="ppv-small"> Smaller split tracks (Opus, about half the size of MP3)</label>' +
+      '<label class="ppv-c" style="display:block;margin-top:8px"><input type="checkbox" id="ppv-small"> Smaller split tracks (Opus, about half the size of MP3; off keeps MP3)</label>' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-skipsil"> Don\u2019t save stems that come out silent</label><div class="ppv-note">For instruments the song doesn\u2019t have. If every stem is silent, they are all kept.</div>' +
       '<details><summary>Where split tracks go</summary><div class="ppv-note">Split tracks never count as new library tracks. They are all kept together under \u201cSplit tracks\u201d in the library\u2019s view selector.</div>' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-mkpl"> Also make a playlist for each split song</label>' +
@@ -656,7 +656,7 @@
     mkpl.onchange = () => { ls('ppvMkPl', mkpl.checked ? '1' : '0'); syncPl(); };
     pltab.onchange = () => ls('ppvPlTab', pltab.checked ? '1' : '0');
     const vid = $('#ppv-vid'); vid.checked = ls('ppvVid') === '1'; vid.onchange = () => ls('ppvVid', vid.checked ? '1' : '0');
-    const small = $('#ppv-small'); small.checked = ls('ppvSmall') !== '0'; small.onchange = () => ls('ppvSmall', small.checked ? '1' : '0');
+    const small = $('#ppv-small'); small.checked = ls('ppvSmall') === '1'; small.onchange = () => ls('ppvSmall', small.checked ? '1' : '0');
     const skipSil = $('#ppv-skipsil'); skipSil.checked = ls('ppvSkipSil') !== '0'; skipSil.onchange = () => ls('ppvSkipSil', skipSil.checked ? '1' : '0');
     const sect = $('#ppv-sect'); sect.checked = ls('ppvSect') === '1';
     sect.onchange = () => { ls('ppvSect', sect.checked ? '1' : '0'); const A = window.__ppApi; A && A.setStemSections && A.setStemSections(sect.checked); };
@@ -876,7 +876,7 @@
           if (silent.length < keepN.length) { keepN = keepN.filter(n => !silent.includes(n)); silent.forEach(n => delete enc0[n]); }
           else silent.length = 0;
         }
-        // WAV from the Android engines: Opus (Smaller split tracks, about half the size) or 192 kbps MP3, which is also the fallback.
+        // WAV from the Android engines: 192 kbps MP3 (the default), or Opus when Smaller split tracks is on (about half the size; MP3 if it fails).
         const toMp3 = (n, e) => wavToMp3(e.blob, f => { frac[n] = f; encStatus(); }).then(mp => mp ? { blob: mp, ext: 'mp3' } : e, err => { console.warn('WAV to MP3 failed, keeping the WAV:', err); return e; });
         for (const n of keepN) {
           const e = enc0[n]; delete enc0[n];
