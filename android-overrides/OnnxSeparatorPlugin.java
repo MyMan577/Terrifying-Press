@@ -832,17 +832,23 @@ public class OnnxSeparatorPlugin extends Plugin {
                     final int G = 8, nG = (want.length + G - 1) / G;
                     for (int g = 0; g < nG; g++) {
                         final int a0 = g * G, a1 = Math.min(want.length, a0 + G), gg = g;
-                        Accel.Sess[] hs = new Accel.Sess[a1 - a0];
+                        // Instrumental is the mix minus the All vocals head, so it shares that head with All vocals when both are wanted
+                        List<String> keys = new ArrayList<>();
+                        for (int i = a0; i < a1; i++) if (!keys.contains(srcJ.getString(i))) keys.add(srcJ.getString(i));
+                        Accel.Sess[] hs = new Accel.Sess[keys.size()];
                         int[][] rows = new int[a1 - a0][];
                         File[] files = new File[a1 - a0];
                         try {
-                            for (int i = a0; i < a1; i++) {
-                                String hk = srcJ.getString(i);
+                            for (int k = 0; k < keys.size(); k++) {
+                                String hk = keys.get(k);
                                 File hf = modelFile(hk);
-                                if (!hf.exists()) throw new IOException("Instrument not downloaded: " + want[i]);
-                                try { hs[i - a0] = Accel.open(env(), hk, hf, nnapi, new long[] {1, 62, 256, 256}, tune); }
+                                if (!hf.exists()) throw new IOException("Instrument not downloaded: " + hk.replaceFirst("^mega_", ""));
+                                try { hs[k] = Accel.open(env(), hk, hf, nnapi, new long[] {1, 62, 256, 256}, tune); }
                                 catch (Throwable e) { throw new IOException("Could not load model " + hk + ": " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
-                                rows[i - a0] = new int[] {i - a0};
+                            }
+                            for (int i = a0; i < a1; i++) {
+                                int k = keys.indexOf(srcJ.getString(i));
+                                rows[i - a0] = "Instrumental".equals(want[i]) ? new int[] {StemNative.MIX, ~k} : new int[] {k};
                                 files[i - a0] = outs.get(want[i]);
                             }
                             SpleeterNative.Progress gp = fr -> prog.onProgress((gg + fr) / nG);
