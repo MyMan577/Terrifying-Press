@@ -327,9 +327,10 @@ class ActionsWidget : AppWidgetProvider() {
 }
 
 /**
- * Runs one of the app's actions for a widget button.
- * If the app is already running in the background with its page awake, a playback action runs there and nothing
- * opens: this screen is see-through and closes at once. Otherwise the app opens and runs it (MainActivity.handleIntent).
+ * Runs one of the app's actions for a widget button. This screen is see-through and closes at once.
+ * With the app on screen, the page runs it. Otherwise the phone's player does it straight away ([WidgetActions]):
+ * Android holds the page while the app is off-screen, so a tap handed to it used to wait until the app was opened.
+ * Only what needs the app (Library, an empty library) opens it, and the page runs it there (MainActivity.handleIntent).
  */
 @UnstableApi
 class WidgetActionActivity : Activity() {
@@ -366,11 +367,14 @@ class WidgetActionActivity : Activity() {
         val page = page(act)
         if (page != null) {
             val lib = LibraryPlugin.instance
-            val awake = lib != null && NativePlayerPlugin.instance != null && PlaybackService.instance?.onCommand != null && PageAwake.active()
-            // Everything but opening the library can run without bringing the app up, when the page is running.
-            if (page != "library" && awake) lib!!.pushAction(page)
-            else startActivity(Intent(this, MainActivity::class.java).setAction(ACTION).putExtra("act", page)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            val onScreen = MainActivity.instance != null && MainActivity.visible
+            val pageUp = lib != null && NativePlayerPlugin.instance != null && PlaybackService.instance?.onCommand != null
+            when {
+                page != "library" && onScreen && pageUp -> lib!!.pushAction(page)   // the page is running: it does it its own way
+                WidgetActions.run(this, page) -> {}
+                else -> startActivity(Intent(this, MainActivity::class.java).setAction(ACTION).putExtra("act", page)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            }
         }
         finish()
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)

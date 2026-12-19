@@ -97,7 +97,7 @@ class NativePlayerPlugin : Plugin() {
         if (instance === this) instance = null
     }
     private val onCmd: (String) -> Unit = { c ->
-        val done = when (c) { "next" -> navStep(1) || skipToQueued(); "prev" -> navStep(-1); else -> false }
+        val done = when (c) { "next" -> navStep(1) || skipToQueued(); "prev" -> navStep(-1) || (navIdx < 0 && restartInBackground()); else -> false }
         if (!done) notifyListeners("cmd", JSObject().put("name", c))
     }
 
@@ -177,18 +177,37 @@ class NativePlayerPlugin : Plugin() {
      * is shown again, so the press waited there and every held press ran at once when the app was opened.
      * The page has already queued the song it would pick (shuffle, repeat and queues included), so move to it here,
      * exactly as when a song ends by itself: the page hears "advanced" and follows whenever it runs again.
+     * A queue started from outside the page (a home screen widget, a car) is moved along the same way.
      * Main thread. False when nothing is queued (repeat one, end of the list, sleep after this song): the page decides.
      */
     private fun skipToQueued(): Boolean {
-        if (!inBackground || AlarmRing.owns || nextUri == null) return false
+        if (!inBackground || AlarmRing.owns) return false
         val s = svc ?: return false
+        if (s.sessionPlayer() is WebMirrorPlayer) return false
         val p = s.player
-        if (p.mediaItemCount < 2 || p.currentMediaItemIndex != 0) return false
+        if (!p.hasNextMediaItem()) return false
         s.xfAdvancing = true; skipping = true    // reported to the page as an automatic advance, not a seek
         try { p.seekToNextMediaItem() } finally { s.xfAdvancing = false; skipping = false }
         p.playWhenReady = true               // the app's Next button always plays the song it moves to
         return true
     }
+
+    /**
+     * Previous while the app is off-screen and the page has no list for this song (it was started from a widget or a
+     * car, and the page has not run since): start the song again rather than wait for the page, which Android may be
+     * holding. Main thread.
+     */
+    private fun restartInBackground(): Boolean {
+        if (!inBackground || AlarmRing.owns) return false
+        val s = svc ?: return false
+        if (s.sessionPlayer() is WebMirrorPlayer) return false
+        val p = s.player
+        if (p.mediaItemCount == 0) return false
+        p.seekTo(0L)
+        p.playWhenReady = true
+        return true
+    }
+
     /** Run off the main thread; never throws, even while the plugin is being torn down. */
     private fun runBg(task: () -> Unit) {
         try { bg.execute(task) } catch (_: java.util.concurrent.RejectedExecutionException) { Thread(task, "pp-player-bg").start() }

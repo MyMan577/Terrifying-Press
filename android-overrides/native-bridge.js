@@ -34,6 +34,7 @@
     N.boot = function () { return Promise.resolve(); };
     N.pushCatalog = N.migrateAll = function () {};
     N.widgetData = function () { return Promise.resolve({ want: false }); };
+    N.takeHandoff = function () {};
     N.snapshot = function () { return Promise.reject(new Error('not native')); };
     N.sameUri = function () { return false; };
     N.canNative = function () { return false; };
@@ -560,9 +561,10 @@
       Lib.addListener('voiceSearch', function (e) { if (N.hooks.voiceSearch) N.hooks.voiceSearch(e.query || ''); });
       Lib.addListener('appAction', function (e) { if (e && e.name && N.hooks.appAction) N.hooks.appAction(e.name); });
       Lib.addListener('widgetWant', function () { if (N.hooks.widgetWant) N.hooks.widgetWant(); });
+      Lib.addListener('widgetHandoff', function () { N.takeHandoff(); });
       Lib.addListener('openUris', function (e) { if (N.hooks.entries) N.hooks.entries(e.entries || [], 'open'); });
     }
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) N.resync(); syncViz(); syncFxTimer(); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { N.resync(); N.takeHandoff(); } syncViz(); syncFxTimer(); });
   }
   wireEvents();
 
@@ -957,8 +959,31 @@
     });
   };
 
+  // ---------- home screen widget buttons pressed while Android held this page (WidgetActions.kt) ----------
+  // The phone's player already did them: a queue started, a sleep timer set. Take those over (hooks.widgetHandoff) and
+  // follow the song that is playing, without restarting it. Asked when told ('widgetHandoff'), at start and on return.
+  var handoffBusy = false, handoffAgain = false;
+  N.takeHandoff = async function () {
+    if (!Lib || !Lib.takeWidgetHandoff) return;
+    if (handoffBusy) { handoffAgain = true; return; }
+    handoffBusy = true;
+    try {
+      do {
+        handoffAgain = false;
+        var r = await Lib.takeWidgetHandoff(), h = {};
+        try { h = JSON.parse((r && r.json) || '{}') || {}; } catch (e) { h = {}; }
+        if (!h.queue && !h.sleep && !h.follow) continue;
+        var s = null; try { s = await Player.getState(); } catch (e) {}
+        var uri = s && !s.alarm && s.uri ? s.uri : null;
+        try { if (N.hooks.widgetHandoff) N.hooks.widgetHandoff(h, uri); } catch (e) {}
+        if (uri && N.hooks.syncTo) N.hooks.syncTo(uri);
+      } while (handoffAgain);
+    } catch (e) {} finally { handoffBusy = false; }
+  };
+
   // ---------- boot ----------
   N.boot = async function () {
+    N.takeHandoff();
     try {
       var p = await Lib.getPendingOpen();
       if (p.entries && p.entries.length && N.hooks.entries) N.hooks.entries(p.entries, 'open');

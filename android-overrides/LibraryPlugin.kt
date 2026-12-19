@@ -526,6 +526,15 @@ class LibraryPlugin : Plugin() {
     /** A widget that shows that data was just placed: the page sends it now. */
     fun wantWidgetData() { try { notifyListeners("widgetWant", JSObject()) } catch (_: Exception) {} }
 
+    /** A widget button just did something on the phone's player (WidgetActions): the page takes it when it runs. */
+    fun pushHandoff() { try { notifyListeners("widgetHandoff", JSObject()) } catch (_: Exception) {} }
+
+    /** What widget buttons set while the page was held (queue, sleep timer), once. Resolves {json}. See WidgetActions. */
+    @PluginMethod
+    fun takeWidgetHandoff(call: PluginCall) {
+        call.resolve(JSObject().put("json", WidgetActions.take(context)))
+    }
+
     // ---------- file helpers ----------
     @PluginMethod
     fun readText(call: PluginCall) {

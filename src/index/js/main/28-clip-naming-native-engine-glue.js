@@ -680,12 +680,29 @@
       };
       go();
     };
+    // Home screen widget buttons pressed while Android held this page: the phone's player already started a queue or set a
+    // sleep timer (WidgetActions.kt). Take them as ours; native-bridge.js then follows the song that is playing (syncTo).
+    PPNative.hooks.widgetHandoff = (h, uri) => {
+      const q = h.queue;
+      if (q && Array.isArray(q.ids)){
+        const byId = new Map(tracks.map((t, i) => [String(t.dbId), i]));
+        const idx = q.ids.map(id => byId.get(String(id))).filter(i => i != null && tracks[i] && !tracks[i].stem);
+        const at = uri ? tracks.findIndex(t => PPNative.sameUri(t.nativeUri || t.remoteUrl, uri)) : -1;
+        // An old hand-off counts only while its queue is still what plays (a car or the page may have changed it since).
+        const fresh = Date.now() - (+q.at || 0) < 60000;
+        if (idx.length && (fresh || idx.indexOf(at) >= 0)){ playQueue = idx; shuffleOrder = []; queueVer++; }
+      }
+      const sl = h.sleep;
+      if (sl && sl.mode === 'duration'){ if (+sl.end > Date.now() + 1000) startSleep('duration', +sl.end); }
+      else if (sl && sl.mode === 'track'){ if (currentIndex !== -1 || uri) startSleepAtEndOfTrack(); }
+      else if (sl && sl.mode === 'off'){ if (sleepTimer.mode !== 'off') clearSleepTimer(); }
+    };
     // Mirror the library to Android (Auto, Assistant, Bluetooth car kits browse it without the UI)
     let ppCatSig = '', ppCatTimer = 0;
     const ppPushCatalog = () => PPNative.pushCatalog(
       tracks.filter(t => t.nativeUri || t.remoteUrl).map(t => ({
         id: String(t.dbId), uri: t.nativeUri || t.remoteUrl, kind: t.kind, title: t.title || '', artist: t.artist || '',
-        album: t.album || '', durMs: t.duration > 0 ? Math.round(t.duration * 1000) : 0, art: t.nativeArt || '', pl: t.playlistIds || [], track: t.trackNo || 0
+        album: t.album || '', durMs: t.duration > 0 ? Math.round(t.duration * 1000) : 0, art: t.nativeArt || '', pl: t.playlistIds || [], track: t.trackNo || 0, stem: !!t.stem
       })),
       playlists.map(p => ({ id: p.id, name: p.name })));
     const ppCatalogCheck = () => {

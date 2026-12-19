@@ -555,7 +555,7 @@ class PlaybackService : MediaLibraryService() {
             .putString("title", md.title?.toString()).putString("artist", md.artist?.toString())
             .putLong("pos", player.currentPosition.coerceAtLeast(0)).apply()
     }
-    private fun lastPlayed(): Pair<MediaItem, Long>? {
+    internal fun lastPlayed(): Pair<MediaItem, Long>? {
         val p = prefs(); val uri = p.getString("uri", null) ?: return null
         val id = p.getString("id", null) ?: uri
         val item = Catalog.findByUri(uri) ?: MediaItem.Builder().setMediaId(id).setUri(Uri.parse(uri))
