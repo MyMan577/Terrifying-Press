@@ -11,12 +11,12 @@
     ['video','Video & subtitles','film','Video player, frame drops, subtitle styling'],
     ['gest','Gestures & controls','hand','Taps, holds and swipes on the player'],
     ['lib','Library & playlists','list','New files, playlists, loudness'],
-    ['look','Appearance & layout','brush','Theme, layout, tab bar, add-ons'],
+    ['look','Appearance & layout','brush','Theme, layout, tab bar'],
     ['ai','Smart features','spark','AI tagging, lyrics, summaries, Bloopy'],
     ['priv','Privacy & internet','shield','Offline mode and everything that goes online'],
     ['notif','Notifications','bell','Reminders, rewards and streaks'],
     ['data','Backup & storage','box','Storage, backups, your progress'],
-    ['dl','Downloads','down','AI models and add-ons'],
+    ['dl','Downloads','down','Add-ons, AI models, language packs'],
     ['fun','Rewards & games','star','Level, shop, quizzes and games'],
     ['about','Updates & about','info','App updates, error log, credits']];
   var ICON={
@@ -87,7 +87,7 @@
     if(id==='playback-position-section'||id==='audio-quality-section'||id==='leave-section'||sec.querySelector('#xf-mode'))return 'play';
     if(id==='extras-settings-section'||id==='playlists-manager-section'||id==='auto-scan-section'||sec.querySelector('#detailed-mode-toggle')||/^Keep MP3 conversions/.test(ft))return 'lib';
     if(id==='downloads-section')return 'dl';
-    if(id==='pp-extras-section')return 'look';
+    if(id==='pp-extras-section')return 'dl';
     if(id==='peq-section'||id==='geq31-section')return 'play';
     if(id==='storage-section'||id==='progress-section')return 'data';
     if(id==='thumbs-section'||id==='tab-headers-section'||id==='ppb-section'||id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section'||/^Tab bar/.test(lab)||/^Sharper artwork/.test(ft))return 'look';
@@ -114,6 +114,8 @@
       var sm2=document.createElement('summary'); sm2.textContent='Backup speed'; d2.appendChild(sm2);
       bs.parentNode.insertBefore(d2,bs); d2.appendChild(bs);
     }
+    var ax=document.getElementById('pp-extras-section');   // Add-ons lead the Downloads card
+    if(ax&&ax.parentNode===cards.dl&&cards.dl.firstElementChild!==ax&&!((A0.order||{}).dl||[]).length)cards.dl.insertBefore(ax,cards.dl.firstElementChild);
     var cz=document.getElementById('pw-customize-section');   // Customize leads the Appearance card
     if(cz&&cz.parentNode===cards.look&&cards.look.firstElementChild!==cz&&!((A0.order||{}).look||[]).length)cards.look.insertBefore(cz,cards.look.firstElementChild);
     // the user's order inside each group: only moved when it differs, so this never sets off another pass

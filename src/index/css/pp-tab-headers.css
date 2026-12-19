@@ -14,8 +14,3 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
 #tab-headers-section .th-row .settings-row-text{ min-width:0; }
 #tab-headers-section .th-opt{ display:flex; align-items:center; gap:6px; font-size:13px; white-space:nowrap; flex-shrink:0; }
 #tab-headers-section .th-none{ visibility:hidden; }
-#downloads-section .dl-row{ margin-top:8px; }
-#downloads-section .dl-btn{ flex-shrink:0; padding:8px 12px; }
-#downloads-section .dl-btn.danger{ color:#ff6b6b; }
-#downloads-section .dl-all{ display:flex; justify-content:flex-end; margin-top:10px; }
-#downloads-section .dl-msg{ margin-top:4px; }

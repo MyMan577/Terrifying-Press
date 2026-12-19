@@ -1,0 +1,38 @@
+/* Settings > Downloads: the Add-ons tiles (pp-extras.js, pp-parallax.js) and the downloads list (downloadsManager in the
+   AI script). Each add-on and each download is a card with a coloured picture, its name, what it is and its size. */
+#pp-extras-section .ppx-intro{ margin-bottom:12px; }
+#pp-extras-section .ppx-tile{ align-items:center; gap:12px; padding:12px; margin-top:8px; border-radius:calc(14px*var(--ui-round,1));
+  background:color-mix(in srgb, var(--text) 5%, transparent); border:1px solid color-mix(in srgb, var(--text) 8%, transparent); }
+#pp-extras-section .ppx-tile .settings-row-text{ min-width:0; }
+.ppx-ico, .dl-ico{ flex:0 0 40px; width:40px; height:40px; border-radius:calc(12px*var(--ui-round,1)); display:grid; place-items:center; color:#fff;
+  background:linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #7c5cff)); box-shadow:0 4px 14px color-mix(in srgb, var(--accent) 25%, transparent); }
+.ppx-ico-levels{ background:linear-gradient(135deg,#f6c453,#f08a3c); box-shadow:0 4px 14px rgba(240,138,60,.25); }
+.ppx-ico-games{ background:linear-gradient(135deg,#8b5cff,#ff5fd8); box-shadow:0 4px 14px rgba(139,92,255,.25); }
+.ppx-ico-clicker{ background:linear-gradient(135deg,#39d5ff,#3a7bff); box-shadow:0 4px 14px rgba(58,123,255,.25); }
+.ppx-ico-parallax{ background:linear-gradient(135deg,#6ee7d0,#2bb38f); box-shadow:0 4px 14px rgba(43,179,143,.25); }
+
+#downloads-section .dl-h{ margin:18px 0 4px; font-size:11px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase; color:var(--text-dim); }
+#downloads-section .dl-bar{ height:6px; margin:10px 0 2px; border-radius:3px; background:color-mix(in srgb, var(--text) 10%, transparent); overflow:hidden; }
+#downloads-section .dl-bar i{ display:block; height:100%; border-radius:3px; background:linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 50%, #7c5cff)); }
+#downloads-section .dl-card{ align-items:center; gap:12px; padding:10px 12px; margin-top:8px; border-radius:calc(14px*var(--ui-round,1));
+  background:color-mix(in srgb, var(--text) 5%, transparent); border:1px solid color-mix(in srgb, var(--text) 8%, transparent); }
+#downloads-section .dl-t{ min-width:0; }
+#downloads-section .dl-t small{ display:block; font-size:11px; color:var(--text-dim); }
+#downloads-section .dl-t b{ display:block; font-weight:650; overflow:hidden; text-overflow:ellipsis; }
+#downloads-section .dl-size{ font-variant-numeric:tabular-nums; }
+#downloads-section .dl-ico-stem{ background:linear-gradient(135deg,#ff6a3d,#ff5fd8); box-shadow:none; }
+#downloads-section .dl-ico-words{ background:linear-gradient(135deg,#39d5ff,#3a7bff); box-shadow:none; }
+#downloads-section .dl-ico-tag{ background:linear-gradient(135deg,#f6c453,#f08a3c); box-shadow:none; }
+#downloads-section .dl-ico-chat{ background:linear-gradient(135deg,#8b5cff,#b58cff); box-shadow:none; }
+#downloads-section .dl-ico-lang{ background:linear-gradient(135deg,#6ee7d0,#2bb38f); box-shadow:none; }
+#downloads-section .dl-ico-print{ background:linear-gradient(135deg,#9aa3b2,#5d6573); box-shadow:none; }
+#downloads-section .dl-ico-file{ background:color-mix(in srgb, var(--text) 18%, transparent); box-shadow:none; }
+#downloads-section .dl-btn{ flex-shrink:0; padding:8px 12px; border-radius:999px; }
+#downloads-section .dl-btn.danger{ color:#ff6b6b; border-color:color-mix(in srgb, #ff6b6b 35%, transparent); }
+#downloads-section .dl-btn.quiet{ border-color:var(--line); }
+#downloads-section .dl-btn.go{ background:var(--accent); color:var(--on-accent, #000); border-color:transparent; }
+#downloads-section .dl-all{ display:flex; justify-content:flex-end; margin-top:10px; }
+#downloads-section .dl-msg{ margin-top:4px; }
+#downloads-section .dl-none, #downloads-section .dl-foot{ margin-top:8px; }
+/* the text takes the room between the picture and the switch or button */
+#pp-extras-section .ppx-tile .settings-row-text, #downloads-section .dl-card .dl-t{ flex:1 1 auto; }
