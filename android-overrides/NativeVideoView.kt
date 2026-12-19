@@ -180,11 +180,21 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
     fun setMemc(c: MemcConfig) {
         if (c == cfg) return
-        val enhOnly = c.sameBut(cfg) && c.enhOn() == cfg.enhOn()
+        val old = cfg
+        // Only the Compare line moved (or Compare was switched): while it is dragged this comes many times a second,
+        // and running the whole enhance chain (an AI upscaler can take tens of ms) for each one backed the GL thread up
+        // and froze the picture and the app. Redo just the last pass, at most once per queued job.
+        val splitOnly = c.copy(split = old.split, compare = old.compare) == old
+        val enhOnly = c.sameBut(old) && c.enhOn() == old.enhOn()
         cfg = c
+        if (splitOnly) {
+            if (!splitQueued) { splitQueued = true; gl.post { splitQueued = false; if (!E.splitChanged()) { E.enhanceChanged(); requestRenderGl() } } }
+            return
+        }
         gl.post { if (enhOnly) E.enhanceChanged() else E.configChanged(); kickLoop(); requestRenderGl() }
-        applyFrameRate()
+        if (c.mode != old.mode || c.outFps != old.outFps) applyFrameRate()
     }
+    @Volatile private var splitQueued = false
 
     /**
      * A 32x18 grid of the current frame's luma (0..255), for the page's auto-levels. The page can't read native
@@ -725,6 +735,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             ring = ArrayList(); luma = ArrayList(); mvRaw = null; mvRef = null; out = null
             resKey = ""; write = 0; prevSeq = 0; prevLumaValid = false; lumaIdx = 0
             prevSlot = null; uniqSlot = null; lastKey = ""; outValid = false
+            finSrc = null; finMid = null
         }
 
         private fun invalidate() {
@@ -740,14 +751,14 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             period = 1.0 / 30; periodN = 0; dts.clear(); udts.clear(); dupMs = 0.0; dupN = 0; dupOff = false; leads.clear()
             status(force = true)
         }
-        fun boxChanged() { out?.let { del(it) }; out = null; enhUp?.let { del(it) }; enhUp = null; lastKey = "" }
+        fun boxChanged() { out?.let { del(it) }; out = null; enhUp?.let { del(it) }; enhUp = null; lastKey = ""; finSrc = null; finMid = null }
         /** Only picture-enhance settings changed: keep the ring, redraw with the new passes. */
-        fun enhanceChanged() { lastKey = ""; enhStale = true; srCacheKey = "" }
+        fun enhanceChanged() { lastKey = ""; enhStale = true; finSrc = null; finMid = null; srCacheKey = "" }
         private fun srFreeCache() {
             for (i in 0..1) { srCache[i]?.let { del(it) }; srCache[i] = null; srCacheSeq[i] = 0 }
             srMid2?.let { del(it) }; srMid2 = null
             enhPreF?.let { del(it) }; enhPreF = null
-            srCacheKey = ""
+            srCacheKey = ""; finSrc = null; finMid = null
         }
         fun setSr(id: String, spec: SrSpec) {
             if (srSpecs[id] === spec) return
@@ -755,7 +766,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             srNets.remove(id)?.let { try { it.free(true) } catch (e: Throwable) {} }
             srBroken.remove(id)
             srTooSlow.removeAll { it.startsWith("$id:") }
-            lastKey = ""; enhStale = true; srCacheKey = ""
+            lastKey = ""; enhStale = true; finSrc = null; finMid = null; srCacheKey = ""
         }
 
         // ---- resources ----
@@ -1235,11 +1246,30 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 tri()
                 src = upT
             }
+            finSrc = src; finMid = mid
+            enhFinal(src, mid, o)
+        }
+        /** The last enhance pass: adaptive sharpening and the Compare split (left of it: the picture before enhance). */
+        private fun enhFinal(src: Tex, mid: Tex, o: Tex) {
+            val c = cfg
             target(o)
-            val F = P.getValue("enhFin"); F.use()
+            val F = progs!!.getValue("enhFin"); F.use()
             bind(0, src.tex); bind(1, mid.tex); F.i("uTex", 0); F.i("uBefore", 1)
             F.f("uCon", c.sharp.coerceIn(0f, 1f)); F.f("uSplit", if (c.compare) c.split.coerceIn(0f, 1f) else -1f)
             tri()
+        }
+        // The last picture's final-pass inputs, kept so a Compare move only redoes that pass. Cleared whenever the
+        // textures they point at may be freed or hold something else.
+        private var finSrc: Tex? = null
+        private var finMid: Tex? = null
+        /** The Compare line moved: redraw the last picture with the split in its new place. False: draw it the long way. */
+        fun splitChanged(): Boolean {
+            val o = out ?: return false; val s = finSrc ?: return false; val m = finMid ?: return false
+            if (!outValid || enhStale || progs == null || !cfg.enhOn()) return false
+            if (!beginWindow()) return false
+            enhFinal(s, m, o)
+            drawEngineOut(o.tex, o.w, o.h)
+            return true
         }
 
         /** One AI upscaler on this GL context: its programs, its feature textures (half floats) and the 2x picture. */

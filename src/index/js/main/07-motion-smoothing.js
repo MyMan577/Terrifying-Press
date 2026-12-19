@@ -1600,11 +1600,14 @@
     PPNative.setMemc(nativeMemcConfig());
     // The AI upscaler's shader passes, built here once and handed to the native engine (8 outputs per pass, frames
     // stored bottom row first there too).
-    if (enhMaster && enhAI !== 'off' && PPNative.setSrModel){
-      if (window.PP_SR_MODELS){ try { const sp = srSpec(enhAI, 8, true); if (sp) PPNative.setSrModel(enhAI, sp); } catch (e){ console.warn('[ai upscale]', e); } }
+    // Built once per model: the bridge sends each model only once anyway, and building the shader source is heavy
+    // (it ran on every Compare drag move and every 700 ms poll below).
+    if (enhMaster && enhAI !== 'off' && PPNative.setSrModel && !nativeSrBuilt[enhAI]){
+      if (window.PP_SR_MODELS){ try { const sp = srSpec(enhAI, 8, true); if (sp){ PPNative.setSrModel(enhAI, sp); nativeSrBuilt[enhAI] = true; } } catch (e){ console.warn('[ai upscale]', e); } }
       else srEnsureLoaded();
     }
   }
+  var nativeSrBuilt = {};   // var: nativeMemcPush can run before this line is reached
   setInterval(nativeMemcPush, 700);   // sliders change these without calling memcSync; the bridge only sends changes
   if (window.PPNative) PPNative.hooks.memcStatus = (st) => {
     memcExtraSec = Math.max(0, (st && st.extraMs) || 0) / 1000;    // subtitles follow the extra picture lag, as on the web

@@ -712,6 +712,18 @@
       ppCatSig = sig; clearTimeout(ppCatTimer); ppCatTimer = setTimeout(ppPushCatalog, 1500);
     };
     window.ppMigrateLibrary = () => PPNative.migrateAll(tracks);   // run once from the console, or hook to a button
+    // Split tracks still kept in the app's database: their first play had to copy the whole file to device storage first,
+    // which is why a split track opened slowly the first time. Copy them quietly in the background a little after start,
+    // one at a time; a song you tap always goes first (the copy waits for it), and each one is only ever copied once.
+    if (PPNative.enabled && PPNative.ensureLocal) setTimeout(async () => {
+      const todo = tracks.filter(t => t && t.stem && !t.nativeUri && !t.remoteUrl);
+      for (const t of todo){
+        if (!tracks.includes(t) || t.nativeUri) continue;
+        while (document.hidden) await new Promise(r => setTimeout(r, 5000));
+        try { await PPNative.ensureLocal(t, true); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+        await new Promise(r => setTimeout(r, 400));
+      }
+    }, 12000);
     PPNative.hooks.tick = () => {
       const sig = [currentIndex, shuffleOn, repeatMode, sleepTimer && sleepTimer.mode, tracks.length, queueVer].join('|');
       if (sig !== ppNextSig){ ppNextSig = sig; syncAudioLoop(); ppQueueNext(); ppQueueNav(); }
