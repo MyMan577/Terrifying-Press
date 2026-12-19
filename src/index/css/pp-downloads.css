@@ -4,7 +4,7 @@
 #pp-extras-section .ppx-tile{ align-items:center; gap:12px; padding:12px; margin-top:8px; border-radius:calc(14px*var(--ui-round,1));
   background:color-mix(in srgb, var(--text) 5%, transparent); border:1px solid color-mix(in srgb, var(--text) 8%, transparent); }
 #pp-extras-section .ppx-tile .settings-row-text{ min-width:0; }
-.ppx-ico, .dl-ico{ flex:0 0 40px; width:40px; height:40px; border-radius:calc(12px*var(--ui-round,1)); display:grid; place-items:center; color:#fff;
+.ppx-ico, .dl-ico{ position:relative; overflow:hidden; flex:0 0 40px; width:40px; height:40px; border-radius:calc(12px*var(--ui-round,1)); display:grid; place-items:center; color:#fff;
   background:linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #7c5cff)); box-shadow:0 4px 14px color-mix(in srgb, var(--accent) 25%, transparent); }
 .ppx-ico-levels{ background:linear-gradient(135deg,#f6c453,#f08a3c); box-shadow:0 4px 14px rgba(240,138,60,.25); }
 .ppx-ico-games{ background:linear-gradient(135deg,#8b5cff,#ff5fd8); box-shadow:0 4px 14px rgba(139,92,255,.25); }
