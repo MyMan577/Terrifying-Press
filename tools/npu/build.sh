@@ -23,7 +23,38 @@ compile() {  # compile <context name> <graph> ... : all graphs in one HTP v75 co
   qnn-context-binary-generator --backend libQnnHtp.so --model libQnnModelDlc.so --dlc_path "${dl%,}" --binary_file "$out" --output_dir . --config_file "$out.be.json" --log_level error
   echo "$out: compiled in $(( $(date +%s) - s )) s"
 }
-convert() { $CONV -i "$1.onnx" -o "$1.dlc" --float_bitwidth 16 --preserve_io_datatype > "$1.conv.log" 2>&1 || { tail -20 "$1.conv.log"; exit 1; }; }
+convert() {  # a piece quantize.py made 8-bit (listed in <name>_quantized.txt) goes through the quantizer, which takes its QDQ encodings
+  local b=${1%_r[0-9]*}
+  if [ -f "${b}_quantized.txt" ] && grep -qx "$1" "${b}_quantized.txt"; then convq "$1"; return; fi
+  $CONV -i "$1.onnx" -o "$1.dlc" --float_bitwidth 16 --preserve_io_datatype > "$1.conv.log" 2>&1 || { tail -20 "$1.conv.log"; exit 1; }
+}
+convq() {
+  local QZ="$P $QNN_SDK_ROOT/bin/x86_64-linux-clang/qairt-quantizer" help fb io=""
+  help=$($QZ --help 2>&1 || true)
+  fb=$(grep -o -- '--enable_float_fallback\|--float_fallback' <<<"$help" | head -1)
+  [ -n "$fb" ] || { echo "$help" | head -80; echo "qairt-quantizer has no float fallback option"; exit 1; }
+  grep -q -- '--preserve_io_datatype' <<<"$help" && io=--preserve_io_datatype
+  $CONV -i "$1.onnx" -o "$1.f.dlc" --preserve_io_datatype > "$1.conv.log" 2>&1 || { tail -30 "$1.conv.log"; exit 1; }
+  $QZ --input_dlc "$1.f.dlc" --output_dlc "$1.dlc" $fb --float_bitwidth 16 $io >> "$1.conv.log" 2>&1 || { tail -30 "$1.conv.log"; exit 1; }
+  echo "$1: 8-bit weights ($fb $io)"; grep -i -E 'warn|error' "$1.conv.log" | sort | uniq -c | sort -rn | head -5 || true
+}
+# 8-bit weights (QUANT = activation bits per piece, 0 = that piece stays 16-bit float): quantize.py calibrates every piece on
+# music clips made the way the app makes them (calib_spec.py), from librosa's example recordings (pinned), and stops the build
+# if the result drifts too far from the float model on a recording it did not calibrate on.
+LIBROSA_DATA=d151e0470d92f6bd3c8822e0f255e4376bdf6184
+quant() {  # quant <short name> <NF> <DF> <DT>
+  local n=$1 a="$W/librosa-data/audio"
+  rm -f "$n.onnx" "$n.basic.onnx" "$n.b.onnx" "$n.c.onnx" "$n.npu.onnx"   # cut into pieces already; the calibration needs the disk
+  if [ ! -d "$a" ]; then
+    git init -q "$W/librosa-data" && git -C "$W/librosa-data" fetch -q --depth 1 https://github.com/librosa/data "$LIBROSA_DATA" && git -C "$W/librosa-data" checkout -q FETCH_HEAD
+  fi
+  $P "$here/calib_spec.py" "$n.calib.npz" "$2" "$3" "$4" 2 "$a/Kevin_MacLeod_-_Vibe_Ace.hq.ogg" "$a/admiralbob77_-_Choice_-_Drum-bass.hq.ogg" \
+    "$a/Hungarian_Dance_number_5_-_Allegro_in_F_sharp_minor_(string_orchestra).hq.ogg" "$a/Kevin_MacLeod_-_P_I_Tchaikovsky_Dance_of_the_Sugar_Plum_Fairy.hq.ogg" \
+    "$a/442789__lena-orsa__happy-music-pistachio-ice-cream-ragtime.hq.ogg" "$a/sorohanro_-_solo-trumpet-06.hq.ogg" "$a/198-209-0000.hq.ogg"
+  $P "$here/calib_spec.py" "$n.eval.npz" "$2" "$3" "$4" 3 "$a/Karissa_Hobbs_-_Lets_Go_Fishin.hq.ogg"
+  $P "$here/quantize.py" "$n" "$n.calib.npz" "$n.eval.npz" "$QUANT"
+  rm -rf "${n}_q" "$n.calib.npz" "$n.eval.npz"
+}
 
 demucs() {  # demucs <short name> <url> <size> <output file>
   if later; then pieces "$1" "$4" x; return; fi
@@ -76,6 +107,7 @@ later() { [ "${STAGE:-}" = piece ] || [ "${STAGE:-}" = pack ]; }
 pieces() {  # pieces <short name> <output file> <N>: cut, convert and compile into one context, pack
   local n=$1 runs=() k f
   later || $P "$here/split_runs.py" "$n.npu.onnx" "$n" "$3"
+  if [ -n "${QUANT:-}" ] && ! later; then quant "$n" ${QSPEC:?QUANT needs QSPEC: NF DF DT}; fi
   case "${STAGE:-}" in
     prep) return 0 ;;
     piece) k=${n}_r$PIECE; [ -f "$k.onnx" ] || { echo "$n has no piece $PIECE"; return 0; }; convert "$k"; compile "$k.v75" "$k"; return 0 ;;
@@ -146,6 +178,9 @@ case "${1:-all}" in
   rofo_mf)     rofo rmf https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer/resolve/main/model_chorus_bs_roformer_ep_267_sdr_24.1275.ckpt 527121477 bsrofo_male_female.v75.qnn.onnx - malefemale 8 ;;
   rofo_viperx) rofo rvx https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt 639331213 bsrofo_vocals_viperx.v75.qnn.onnx - viperx 8 256 ;;
   mdx23c)      mdx23c m23 https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/MDX23C-8KFFT-InstVoc_HQ.ckpt 448101203 mdx23c_instvoc_hq.v75.qnn.onnx ;;
+  # 8-bit weights and 16-bit activations for the four middle pieces (most of the weights, about half the work); the first and last
+  # pieces, which take and give the raw spectrogram, stay 16-bit float: 8-bit there put audible noise into quiet passages.
+  mdx23c_w8)   QUANT=0,16,16,16,16,0 QSPEC="8192 4096 256" mdx23c m23 https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/MDX23C-8KFFT-InstVoc_HQ.ckpt 448101203 mdx23c_instvoc_hq.w8.v75.qnn.onnx ;;
   # Demucs FT (StemSplitio's export, pinned): the same network as htdemucs with other weights, so the same rewrite; the app runs
   # the half-precision-weight copies, which get these (built from the full-precision files, as demucs4s gets htdemucs's)
   dft_vocals|dft_drums|dft_bass|dft_other)
