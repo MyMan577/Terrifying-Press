@@ -42,11 +42,13 @@
     mdx_kiminst:{ label: 'Clean instrumental · Kim Inst (~67 MB, app only)', kind: 'mdx', file: UVR + 'Kim_Inst.onnx', nativeOnly: true, sources: [], nfft: 7680, dimF: 3072, comp: 1.02, swap: true },
     // Karaoke 2: outputs the instrumental with the backing vocals kept, so the lead vocal is what is left.
     mdx_kara2: { label: 'Karaoke 2 · lead vocal only, keeps backing vocals (~53 MB, app only)', kind: 'mdx', file: UVR + 'UVR_MDXNET_KARA_2.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2048, comp: 1.065, swap: true },
-    // Reverb HQ (FoxJoy): outputs the reverb. Vocals = the reverb that was removed, Instrumental = the song without it (as Crowd HQ 1).
+    // Clean-up models (reverb, echo, noise, crowd): the engines still call their two outputs Vocals and Instrumental, so out gives the names
+    // the app shows and saves instead (engine name -> name). The cleaned sound is first; the removed sound is never taken for a voice or a band part.
+    // Reverb HQ (FoxJoy): outputs the reverb. Reverb (engine: Vocals) = the reverb that was removed, No reverb (engine: Instrumental) = the song without it.
     // It hears reverb as what differs between left and right, so reverb that is the same in both channels (mono) stays.
-    mdx_reverb:{ label: 'Remove reverb · Reverb HQ (~67 MB, app only)', kind: 'mdx', file: UVR + 'Reverb_HQ_By_FoxJoy.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 3072, dimT: 512, comp: 1.035 },
-    // Crowd HQ 1: Instrumental = the recording with the crowd taken out, Vocals = the crowd that was removed.
-    mdx_crowd: { label: 'Remove crowd noise · Crowd HQ 1 (~59 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET_Crowd_HQ_1.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2560, comp: 1.0, swap: true },
+    mdx_reverb:{ label: 'Remove reverb · Reverb HQ (~67 MB, app only)', out: { Instrumental: 'No reverb', Vocals: 'Reverb' }, kind: 'mdx', file: UVR + 'Reverb_HQ_By_FoxJoy.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 3072, dimT: 512, comp: 1.035 },
+    // Crowd HQ 1: No crowd = the recording with the crowd taken out, Crowd = the crowd that was removed.
+    mdx_crowd: { label: 'Remove crowd noise · Crowd HQ 1 (~59 MB, app only)', out: { Instrumental: 'No crowd', Vocals: 'Crowd' }, kind: 'mdx', file: UVR + 'UVR-MDX-NET_Crowd_HQ_1.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2560, comp: 1.0, swap: true },
     demucs4:   { label: 'Best · 4 stems (316 MB)', kind: 'demucs', file: 'htdemucs.onnx',    sources: ['drums', 'bass', 'other', 'vocals'] },
     // Same network and same speed as demucs4, weights stored in half precision: half the download (output within 43-70 dB of the full file).
     demucs4s:  { label: 'Best · 4 stems, smaller download (166 MB)', kind: 'demucs', file: 'https://huggingface.co/adowu/htdemucs-onnx/resolve/main/htdemucs_fp16weights.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
@@ -58,25 +60,25 @@
     // StemNative.rofo with hop (Mel-Band: 441) and Instrumental = the song minus the model's stem (swap: the stem is the Instrumental).
     rofo_kim:  { label: 'Cleanest vocals · Mel-Band RoFormer Kim (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['vocals'], file: RF + 'melrofo_vocals_kim.onnx' },
     rofo_kara: { label: 'Karaoke · BS-RoFormer, lead vocal only (~116 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 512, sources: ['vocals'], file: RF + 'bsrofo_karaoke.onnx' },
-    // dereverb: the model gives the voice without reverb; with swap that is the Instrumental and the reverb is Vocals (as Reverb HQ)
-    rofo_derev:{ label: 'Remove reverb · Mel-Band RoFormer dereverb (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_dereverb.onnx' },
+    // dereverb: the model gives the voice without reverb; with swap that is the engine's Instrumental (No reverb) and the reverb is its Vocals (Reverb)
+    rofo_derev:{ label: 'Remove reverb · Mel-Band RoFormer dereverb (~470 MB, slow, app only)', out: { Instrumental: 'No reverb', Vocals: 'Reverb' }, kind: 'rofo', nativeOnly: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_dereverb.onnx' },
     // MDX23C InstVoc HQ (UVR, TFC-TDF-Net v3): rewritten as spectrogram in, Vocals spectrogram out (tools/npu/mdx23c_export.py), so it runs
     // on the MDX-Net path (8192-point FFT, 4096 bins, 256 frames); NPU file in npu-prebuilt-6. On the CPU: about as clean as Kim's RoFormer and nearly 3x faster.
     mdx23c:    { label: 'Clean vocals · MDX23C InstVoc HQ (~225 MB, app only)', kind: 'mdx', nativeOnly: true, sources: [], file: RF + 'mdx23c_instvoc_hq.onnx', nfft: 8192, dimF: 4096, dimT: 256, comp: 1.0 },
     // ViperX 1297: the BS-RoFormer that started the RoFormer line in UVR (vocals SDR 12.97 against Kim's 11.4 on its test set).
     rofo_viperx:{ label: 'Vocals · BS-RoFormer ViperX 1297 (~350 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['vocals'], file: RF + 'bsrofo_vocals_viperx.onnx' },
-    // denoise (aufr33): the model gives the sound without noise; with swap that is the Instrumental and the noise is Vocals (as Reverb HQ)
-    rofo_denoise:{ label: 'Remove noise · Mel-Band RoFormer denoise (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_denoise.onnx' },
-    // crowd (aufr33, viperx): the model gives the crowd, so Vocals = the crowd and Instrumental = the recording without it (as Crowd HQ 1)
-    rofo_crowd:{ label: 'Remove crowd noise · Mel-Band RoFormer crowd (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['vocals'], file: RF + 'melrofo_crowd.onnx' },
+    // denoise (aufr33): the model gives the sound without noise; with swap that is the engine's Instrumental (No noise) and the noise its Vocals (Noise)
+    rofo_denoise:{ label: 'Remove noise · Mel-Band RoFormer denoise (~470 MB, slow, app only)', out: { Instrumental: 'No noise', Vocals: 'Noise' }, kind: 'rofo', nativeOnly: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_denoise.onnx' },
+    // crowd (aufr33, viperx): the model gives the crowd, so Crowd (engine: Vocals) = the crowd and No crowd (engine: Instrumental) = the recording without it
+    rofo_crowd:{ label: 'Remove crowd noise · Mel-Band RoFormer crowd (~470 MB, slow, app only)', out: { Instrumental: 'No crowd', Vocals: 'Crowd' }, kind: 'rofo', nativeOnly: true, hop: 441, sources: ['vocals'], file: RF + 'melrofo_crowd.onnx' },
     // Male/female (Sucial, CC BY-NC-SA 4.0): splits a vocal (best a Vocals stem) into the male and the female voices. stems replaces
     // the usual Vocals/Instrumental pair: Java finds each stem by its lower-case name in sources.
     rofo_mf:   { label: 'Male / female voices · BS-RoFormer (~270 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['male', 'female'], stems: ['Male', 'Female'], file: RF + 'bsrofo_male_female.onnx' },
     // UVR VR models, run by StemNative.vr (UVR's band pipeline in Java); the network on the NPU with npu-prebuilt-6's files, else CPU. invert: the file written from the model is the
-    // removed part (echo, reverb) and the other stem the input minus it, so the top end above the models' 17.5 kHz stays in the cleaned stem.
-    vr_deecho: { label: 'Remove echo · UVR De-Echo Normal (~127 MB, app only)', kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-De-Echo-Normal.onnx', vr: VRB(''), invert: true },
-    vr_deecho_a:{ label: 'Remove echo, stronger · UVR De-Echo Aggressive (~127 MB, app only)', kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-De-Echo-Aggressive.onnx', vr: VRB(''), invert: true },
-    vr_dereverb:{ label: 'Remove echo and reverb · UVR DeEcho-DeReverb (~223 MB, app only)', kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-DeEcho-DeReverb.onnx', vr: VRB(''), invert: true },
+    // removed part (echo, reverb; engine: Vocals) and the other stem the input minus it (engine: Instrumental), so the top end above the models' 17.5 kHz stays in the cleaned stem.
+    vr_deecho: { label: 'Remove echo · UVR De-Echo Normal (~127 MB, app only)', out: { Instrumental: 'No echo', Vocals: 'Echo' }, kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-De-Echo-Normal.onnx', vr: VRB(''), invert: true },
+    vr_deecho_a:{ label: 'Remove echo, stronger · UVR De-Echo Aggressive (~127 MB, app only)', out: { Instrumental: 'No echo', Vocals: 'Echo' }, kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-De-Echo-Aggressive.onnx', vr: VRB(''), invert: true },
+    vr_dereverb:{ label: 'Remove echo and reverb · UVR DeEcho-DeReverb (~223 MB, app only)', out: { Instrumental: 'No echo or reverb', Vocals: 'Echo and reverb' }, kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-DeEcho-DeReverb.onnx', vr: VRB(''), invert: true },
     // BVE: the model's own stem is the backing vocals; Lead = the input minus them (and keeps the top end).
     vr_bve:    { label: 'Lead / backing vocals · UVR BVE (~223 MB, app only)', kind: 'vr', nativeOnly: true, sources: [], stems: ['Lead', 'Backing'], file: VRF + 'UVR-BVE-4B_SN-44100-1.onnx', vr: VRB('stereo_n'), sstem: 'Backing', ostem: 'Lead' },
     // SCNet (starrytong/SCNet, MIT; int8 ONNX by audiojs): a small 4-stem model; the STFT runs in Java, the network on the NPU. (SCNet Large was removed: not worth keeping.)
