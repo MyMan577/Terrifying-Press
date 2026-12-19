@@ -33,6 +33,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.SeekParameters
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -348,7 +349,7 @@ class NativePlayerPlugin : Plugin() {
         override fun onEvents(player: Player, events: Player.Events) { syncAwake(player) }
         override fun onPlaybackStateChanged(state: Int) { if (AlarmRing.owns) return; notifyListeners("state", snapshot("state")); updateTicker() }
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (AlarmRing.owns) return
+            if (AlarmRing.owns || stepping) return                       // a frame step's moment of play is not the user's
             videoPlaying = isPlaying && kind == "video"
             MainActivity.instance?.keepScreenOn(videoPlaying)
             notifyListeners("state", snapshot("playing")); updateTicker()
@@ -395,7 +396,7 @@ class NativePlayerPlugin : Plugin() {
                 notifyListeners("advanced", snapshot(if (skipping) "skip" else "advanced"))
             }
         }
-        override fun onPlaybackParametersChanged(pp: PlaybackParameters) { if (AlarmRing.owns) return; notifyListeners("state", snapshot("rate")) }
+        override fun onPlaybackParametersChanged(pp: PlaybackParameters) { if (AlarmRing.owns || stepping) return; notifyListeners("state", snapshot("rate")) }
         override fun onVideoSizeChanged(v: VideoSize) {
             if (AlarmRing.owns) return
             if (v.width > 0 && v.height > 0) videoAspect = v.width * v.pixelWidthHeightRatio / v.height
@@ -664,11 +665,80 @@ class NativePlayerPlugin : Plugin() {
     @PluginMethod fun pause(call: PluginCall) = withSvc(call) { endAbGap(it.player, false); it.player.pause(); call.resolve() }
     @PluginMethod fun seek(call: PluginCall) {
         val ms = call.data.optLong("ms", 0L).coerceAtLeast(0)         // see loadMedia: getLong("ms") was always null here, so every seek went to 0
+        // A time skip (+10 s...) may land on a key frame up to tolMs from the target: playback goes on at once instead of first
+        // decoding every frame from the key frame before up to the exact spot. Every other seek stays exact.
+        val tolUs = call.data.optLong("tolMs", 0L).coerceIn(0L, 5000L) * 1000L
         withSvc(call) { s ->
             val p = s.player
             if (ms > 1500 && p.playbackState == Player.STATE_READY && !p.isCurrentMediaItemSeekable) recoverSeek(s, ms)
+            else if (tolUs > 0) {
+                // The three run in order on the player's own thread: only this seek uses the looser rule.
+                p.setSeekParameters(SeekParameters(tolUs, tolUs))
+                p.seekTo(ms)
+                p.setSeekParameters(SeekParameters.EXACT)
+            }
             else p.seekTo(ms)
             call.resolve()
+        }
+    }
+
+    // ---------- frame step ----------
+    @Volatile private var stepping = false
+    /**
+     * One frame forward without a seek. A seek has to decode every frame from the key frame before it (often a second or
+     * more of video) only to show one frame, which is why each step took so long. Instead the paused player runs for a
+     * moment, slowly and with the sound off, until the next frame is drawn, then pauses on it. The decoder simply carries
+     * on, so a step takes about one frame. If no frame comes (end of the video, still loading) it falls back to the exact
+     * seek it used before. Resolves { ok, posMs }; ok false with busy true while a step is still running.
+     */
+    @PluginMethod fun stepFrame(call: PluginCall) = withSvc(call) { s ->
+        val p = s.player
+        if (stepping) { call.resolve(JSObject().put("ok", false).put("busy", true)); return@withSvc }
+        val fmt = p.videoFormat
+        if (fmt == null || p.playbackState != Player.STATE_READY || p.isPlaying) { call.resolve(JSObject().put("ok", false)); return@withSvc }
+        val fps = if (fmt.frameRate > 1f) fmt.frameRate else 30f
+        val fdUs = (1_000_000.0 / fps).toLong()
+        val startUs = p.currentPosition * 1000L
+        val oldPar = p.playbackParameters
+        val oldVol = s.currentUserVolume
+        // Slow enough that the frame after the next one is far off (about 120 ms away), so the pause lands before it is drawn.
+        val speed = (1.5 * fdUs / 120_000.0).coerceIn(0.05, 1.0).toFloat()
+        val fired = java.util.concurrent.atomic.AtomicBoolean(false)
+        var done = false
+        var frameListener: androidx.media3.exoplayer.video.VideoFrameMetadataListener? = null
+        var timeout: Runnable? = null
+        fun finish(ptsUs: Long) {
+            if (done) return
+            done = true
+            timeout?.let { main.removeCallbacks(it) }
+            frameListener?.let { try { p.clearVideoFrameMetadataListener(it) } catch (_: Exception) {} }
+            p.pause()
+            p.playbackParameters = oldPar
+            s.setUserVolume(oldVol)
+            stepping = false
+            val ok = ptsUs >= 0 && Math.abs(ptsUs - startUs) < 5_000_000L
+            if (!ok) p.seekTo((startUs + fdUs + fdUs / 2) / 1000L)        // no frame came: the old exact step
+            val pos = if (ok) ptsUs / 1000L else p.currentPosition
+            notifyListeners("state", snapshot("step").put("posMs", pos))
+            call.resolve(JSObject().put("ok", ok).put("posMs", pos))
+        }
+        val l = androidx.media3.exoplayer.video.VideoFrameMetadataListener { ptsUs, releaseNs, _, _ ->
+            if (fired.compareAndSet(false, true)) {
+                // Pause just after it is on screen, so the player's clock has reached that frame too.
+                val waitMs = ((releaseNs - System.nanoTime()) / 1_000_000L).coerceIn(0L, 150L) + 3L
+                main.postDelayed({ finish(ptsUs) }, waitMs)
+            }
+        }
+        frameListener = l
+        stepping = true
+        try {
+            p.setVideoFrameMetadataListener(l)
+            s.setUserVolume(0f)
+            p.playbackParameters = PlaybackParameters(speed, oldPar.pitch)
+            timeout = Runnable { finish(-1L) }.also { main.postDelayed(it, 800L) }
+            p.play()
+        } catch (e: Exception) {
+            finish(-1L)
         }
     }
 

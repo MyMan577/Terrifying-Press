@@ -109,16 +109,28 @@
   // Holding the screen has settings of its own (see "Holding the screen"). Actions are looked up from
   // GESTURE_MAP, which presets fill in and "Custom" lets the user edit
   // per-slot via the settings dropdowns.
+  // A time skip (+10 s, -30 s...). Quick taps add up from where the last skip is heading, and in the app the native player
+  // may land on the nearest key frame within a second of the target, which starts at once instead of decoding up to the
+  // exact spot first (that decode was the pause after every skip). Dragging the seek bar and frame steps stay exact.
+  function ppSkipBy(sec){
+    const m = media(); if (!m) return;
+    const d = m.duration, cur = m.currentTime || 0;
+    let t = cur + sec;
+    if (isFinite(d) && d > 0) t = Math.min(d, t);
+    t = Math.max(0, t);
+    if (window.PPNative && PPNative.fastSeekNext) PPNative.fastSeekNext();
+    m.currentTime = t;
+  }
   const GESTURE_ACTIONS = {
     none:          { label: 'Nothing', run: () => {} },
     playPause:     { label: 'Play / Pause', run: () => togglePlay() },
     next:          { label: 'Next track', run: () => { if (currentIndex !== -1) loadTrack(nextTrackIndex(), true); } },
     prev:          { label: 'Previous track', run: () => { if (currentIndex !== -1) loadTrack(prevTrackIndex(), true); } },
     queue:         { label: 'Open the queue', run: () => { if (window.ppOpenQueue) window.ppOpenQueue(); } },
-    seekFwd10:     { label: 'Seek +10s', run: () => { media().currentTime = (isFinite(media().duration) && media().duration > 0) ? Math.min(media().duration, media().currentTime + 10) : media().currentTime + 10; } },
-    seekBack10:    { label: 'Seek -10s', run: () => { media().currentTime = Math.max(0, media().currentTime - 10); } },
-    seekFwd30:     { label: 'Seek +30s', run: () => { media().currentTime = (isFinite(media().duration) && media().duration > 0) ? Math.min(media().duration, media().currentTime + 30) : media().currentTime + 30; } },
-    seekBack30:    { label: 'Seek -30s', run: () => { media().currentTime = Math.max(0, media().currentTime - 30); } },
+    seekFwd10:     { label: 'Seek +10s', run: () => ppSkipBy(10) },
+    seekBack10:    { label: 'Seek -10s', run: () => ppSkipBy(-10) },
+    seekFwd30:     { label: 'Seek +30s', run: () => ppSkipBy(30) },
+    seekBack30:    { label: 'Seek -30s', run: () => ppSkipBy(-30) },
     volUp:         { label: 'Volume +10%', run: () => { volume.value = Math.min(100, parseFloat(volume.value) + 10); volume.dispatchEvent(new Event('input')); saveSettings(); } },
     volDown:       { label: 'Volume -10%', run: () => { volume.value = Math.max(0, parseFloat(volume.value) - 10); volume.dispatchEvent(new Event('input')); saveSettings(); } },
     mute:          { label: 'Mute / unmute', run: () => { const m = media(); m.muted = !m.muted; updateVolIcon(); } },
@@ -160,8 +172,8 @@
     speedDown:     { label: 'Speed -0.25x', run: () => stepSpeed(-0.25) },
     speedReset:    { label: 'Reset speed to 1x', run: () => setSpeedTo(1) },
     restart:       { label: 'Restart track', run: () => { const m = media(); if (m) m.currentTime = 0; } },
-    seekFwd60:     { label: 'Seek +60s', run: () => { media().currentTime = (isFinite(media().duration) && media().duration > 0) ? Math.min(media().duration, media().currentTime + 60) : media().currentTime + 60; } },
-    seekBack60:    { label: 'Seek -60s', run: () => { media().currentTime = Math.max(0, media().currentTime - 60); } }
+    seekFwd60:     { label: 'Seek +60s', run: () => ppSkipBy(60) },
+    seekBack60:    { label: 'Seek -60s', run: () => ppSkipBy(-60) }
   };
 
   // Slots: which zone/gesture combos are configurable. "zone" is left/
@@ -647,15 +659,25 @@
       return ((window.__ppGestureMap && window.__ppGestureMap()) || gestureMap)[id] || 'none';
     }
 
+    // A double-tap that skips (+10 s...) runs the moment the second tap lifts, not after the wait for a possible third tap
+    // (that wait made every skip feel slow). If a third tap does come, the skip is taken back first and the triple-tap runs.
+    let skipDone = null;           // { at } where the media was before an early double-tap skip in this sequence
+    const isSkip = a => /^seek(Fwd|Back)\d+$/.test(a || '');
     function cancelTapSequence(){
       clearTimeout(tapTimer); tapTimer = null;
       tapCount = 0;
       lastTapZone = null;
+      skipDone = null;
     }
 
     function fireTaps(n, zone){
       clearTimeout(tapTimer); tapTimer = null;
-      tapCount = 0; lastTapZone = null;
+      const undo = skipDone;
+      tapCount = 0; lastTapZone = null; skipDone = null;
+      if (undo){
+        if (n < 3) return;                                   // the double-tap already ran
+        try { const m = media(); if (m && undo.at != null && isFinite(undo.at)) m.currentTime = undo.at; } catch(e){}
+      }
       const zoneCap = zone.charAt(0).toUpperCase() + zone.slice(1);
       const id = (n >= 3 ? 'triple' : n === 2 ? 'double' : 'tap') + zoneCap;
       runGesture(wrapEl, id, zone);
@@ -728,6 +750,11 @@
       if (tapCount >= 3 || (tapCount === 2 && !hasTriple) || (tapCount === 1 && !hasDouble && !hasTriple)){
         // Nothing longer is bound in this zone, so don't wait for more taps.
         fireTaps(tapCount, zone);
+      } else if (tapCount === 2 && isSkip(slotAction('double' + zoneCap)) && gesturesEnabled){
+        let at = null; try { at = media().currentTime; } catch(e){}
+        runGesture(wrapEl, 'double' + zoneCap, zone);
+        skipDone = { at };
+        tapTimer = setTimeout(cancelTapSequence, MULTI_MS);
       } else {
         tapTimer = setTimeout(() => fireTaps(tapCount, zone), MULTI_MS);
       }
