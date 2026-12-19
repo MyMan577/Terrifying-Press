@@ -265,7 +265,7 @@
     } };
   T.tagline = { name:'Edition tagline', icon:'text', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.tagline || ''; } };
   T.tabs = { name:'All / Videos / Audio tabs', icon:'tabs', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.tabs || ''; } };
-  T.hero = { name:'Featured video', icon:'star', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.hero || ''; } };
+  T.hero = { name:'Continue', icon:'star', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.hero || ''; } };
   T.chips = { name:'Shuffle & Resume chips', icon:'shuffle', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.chips || ''; } };
   T.playground = { name:'Playground strip', icon:'sparkle', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.playground || ''; } };
   var ROW_FIELDS = [['title','Heading','text',''],['style','Look','seg',ROW_STYLES],['max','Show at most','range',[0, 40, 1, 'all']]];
