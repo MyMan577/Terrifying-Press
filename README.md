@@ -33,6 +33,7 @@ Press Play has a lot of settings, and most of them are things other players leav
 
 **Sound**
 - A full equalizer with presets (bass, treble, vocal, v-shape, acoustic, pop, rock, jazz, classical, electronic, hip hop, loudness, podcast, late night and flat) as well as manual bands.
+- A 31-band graphic equalizer (Settings, Playback & audio): a slider for every third of an octave from 20 Hz to 20 kHz, up to 12 dB each way, playing together with the 10-band one.
 - A parametric EQ on top (Settings, Playback & audio): up to 16 filters, each a peak or a low or high shelf with its own frequency, gain and Q, a preamp, and a live response curve. Import a headphone correction profile from AutoEq (its ParametricEQ.txt, or any EqualizerAPO parametric file) from a file or by pasting it. The phone player and the page use the same filter maths, so it sounds the same in both.
 - Bass and reverb controls, and playback speed.
 - Choose how songs join: normal, gapless with no pause between tracks, or crossfade with a length you set. Crossfade really overlaps the two songs, with your EQ and effects on both, and can leave albums gapless so live albums and mixes flow as recorded. Neither one ever overrides repeat one, the end of the queue or the sleep timer.

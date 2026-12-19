@@ -7,9 +7,30 @@
 //   - the page's Web Audio graph (16-booster-...: rewireFilterChain), as IIRFilterNodes with these exact coefficients,
 //     because Web Audio's own shelf filters ignore Q.
 // State: localStorage ppPeqV1 = { on, pre (dB), name, bands: [{ t: 'pk'|'ls'|'hs', f (Hz), q, g (dB) }] }.
+//
+// The 31-band graphic EQ (Settings > Playback & audio > 31-band equalizer) runs on the same engine: 31 peak filters at the
+// ISO third-octave frequencies, Q 4.32 (one third of an octave wide), ahead of the parametric filters.
+// State: localStorage ppGeq31V1 = { on, g: [31 gains in dB] }.
 (function(){
   var KEY = 'ppPeqV1', MAX = 16, TYPES = { pk: 0, ls: 1, hs: 2 };
   var st = load();
+  var G31_F = [20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000];
+  var G31_Q = 4.32, G31_KEY = 'ppGeq31V1';
+  var g31 = (function(){
+    var o = null; try { o = JSON.parse(localStorage.getItem(G31_KEY) || 'null'); } catch(e){}
+    var g = (o && Array.isArray(o.g) ? o.g : []).slice(0, 31).map(function(v){ return num(v, 0, -12, 12); });
+    while (g.length < 31) g.push(0);
+    return { on: !!(o && o.on), g: g };
+  })();
+  function saveG31(){ try { localStorage.setItem(G31_KEY, JSON.stringify(g31)); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); } changed(); }
+  // Every filter that plays: the 31 bands (when on) and then the parametric ones (when on)
+  function allBands(){
+    var out = [];
+    if (g31.on) g31.g.forEach(function(v, i){ if (Math.abs(v) >= 0.05) out.push({ t: 'pk', f: G31_F[i], q: G31_Q, g: v }); });
+    if (st.on) st.bands.forEach(function(b){ if (Math.abs(b.g) >= 0.05) out.push(b); });
+    return out;
+  }
+  function preDb(){ return st.on ? st.pre : 0; }
   function load(){
     var o = null; try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch(e){}
     if (!o || typeof o !== 'object') o = {};
@@ -23,7 +44,7 @@
     try { localStorage.setItem(KEY, JSON.stringify(st)); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }
     changed();
   }
-  function active(){ return st.on && (Math.abs(st.pre) >= 0.05 || st.bands.some(function(b){ return Math.abs(b.g) >= 0.05; })); }
+  function active(){ return Math.abs(preDb()) >= 0.05 || allBands().length > 0; }
 
   // ---------- coefficients (normalised: a0 = 1) ----------
   function coefs(b, sr){
@@ -39,8 +60,8 @@
   }
   // Magnitude in dB of the whole parametric EQ at f (for the curve)
   function responseDb(f, sr){
-    var db = st.pre, w = 2 * Math.PI * f / sr;
-    st.bands.forEach(function(b){
+    var db = preDb(), w = 2 * Math.PI * f / sr;
+    allBands().forEach(function(b){
       if (Math.abs(b.g) < 0.05) return;
       var k = coefs(b, sr), cr = Math.cos(w), ci = -Math.sin(w), c2r = Math.cos(2 * w), c2i = -Math.sin(2 * w);
       var nr = k.b[0] + k.b[1] * cr + k.b[2] * c2r, ni = k.b[1] * ci + k.b[2] * c2i;
@@ -66,12 +87,12 @@
   }
 
   // ---------- Web Audio ----------
-  function sig(){ return active() ? JSON.stringify([st.pre, st.bands]) : ''; }
+  function sig(){ return active() ? JSON.stringify([preDb(), allBands()]) : ''; }
   function nodes(ctx){
     var out = [];
     if (!active()) return out;
-    if (Math.abs(st.pre) >= 0.05){ var g = ctx.createGain(); g.gain.value = Math.pow(10, st.pre / 20); out.push(g); }
-    st.bands.forEach(function(b){
+    if (Math.abs(preDb()) >= 0.05){ var g = ctx.createGain(); g.gain.value = Math.pow(10, preDb() / 20); out.push(g); }
+    allBands().forEach(function(b){
       if (Math.abs(b.g) < 0.05) return;
       var k = coefs(b, ctx.sampleRate);
       try { out.push(ctx.createIIRFilter(k.b, k.a)); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }
@@ -82,15 +103,15 @@
   function nativeParams(){
     if (!active()) return { peq: [], peqPre: 0 };
     var a = [];
-    st.bands.forEach(function(b){ a.push(TYPES[b.t], b.f, b.q, b.g); });
-    return { peq: a, peqPre: st.pre };
+    allBands().forEach(function(b){ a.push(TYPES[b.t], b.f, b.q, b.g); });
+    return { peq: a, peqPre: preDb() };
   }
   function changed(){
     try { if (typeof window.__ppRewireEq === 'function') window.__ppRewireEq(); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }
     draw();
   }
 
-  window.PPPeq = { active: active, sig: sig, nodes: nodes, nativeParams: nativeParams, parse: parse, coefs: coefs, state: function(){ return st; } };
+  window.PPPeq = { g31: function(){ return g31; }, active: active, sig: sig, nodes: nodes, nativeParams: nativeParams, parse: parse, coefs: coefs, state: function(){ return st; } };
 
   // ---------- UI ----------
   var sec = null, canvas = null, list = null, onCb = null, preIn = null, nameEl = null;
@@ -145,6 +166,44 @@
     toast('Imported ' + p.bands.length + ' filters' + (p.pre ? ', preamp ' + p.pre + ' dB' : ''));
   }
   function toast(m){ try { if (window.ppToast) window.ppToast(m); else if (typeof showToast === 'function') showToast(m); } catch(e){} }
+  function buildG31(){
+    var pane = document.getElementById('sidebar-pane-settings'); if (!pane || document.getElementById('geq31-section')) return;
+    var css = el('style'); css.textContent =
+      '#geq31-section .g31-row{display:flex;gap:2px;overflow-x:auto;padding:6px 2px 4px;-webkit-overflow-scrolling:touch}' +
+      '#geq31-section .g31-b{flex:0 0 30px;display:flex;flex-direction:column;align-items:center;font-size:10px;color:var(--text-dim)}' +
+      '#geq31-section .g31-b input{writing-mode:vertical-lr;direction:rtl;-webkit-appearance:slider-vertical;appearance:slider-vertical;width:22px;height:150px;margin:4px 0;accent-color:var(--accent)}' +
+      '#geq31-section .g31-v{font-variant-numeric:tabular-nums;min-height:13px}' +
+      '#geq31-section .peq-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}';
+    document.head.appendChild(css);
+    var s = el('div', 'settings-section'); s.id = 'geq31-section';
+    s.innerHTML = '<div class="settings-section-label">31-band equalizer</div>' +
+      '<div class="settings-row"><div class="settings-row-text"><div class="settings-row-title">31-band equalizer</div>' +
+      '<div class="settings-row-sub">A slider for every third of an octave, from 20 Hz to 20 kHz, up to 12 dB each way. It plays together with the 10-band equalizer and the parametric EQ; the curve under Parametric EQ shows the two together.</div></div>' +
+      '<label class="settings-switch"><input type="checkbox" id="g31-on"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label></div>' +
+      '<div class="g31-row" role="group" aria-label="31 band sliders"></div>' +
+      '<div class="peq-btns"><button type="button" class="g31-flat">Flat</button></div>';
+    var on = s.querySelector('#g31-on'), row = s.querySelector('.g31-row');
+    on.checked = g31.on;
+    on.addEventListener('change', function(){ g31.on = on.checked; saveG31(); });
+    var vals = [], t31 = 0;
+    G31_F.forEach(function(f, i){
+      var b = el('div', 'g31-b'), v = el('span', 'g31-v'), r = el('input');
+      r.type = 'range'; r.min = -12; r.max = 12; r.step = 0.5; r.value = g31.g[i];
+      var name = f >= 1000 ? (f / 1000) + 'k' : String(f);
+      r.setAttribute('aria-label', name + ' hertz'); r.setAttribute('orient', 'vertical');
+      var show = function(){ var x = +r.value; v.textContent = x ? (x > 0 ? '+' : '') + x : '0'; };
+      show(); vals.push([r, show]);
+      // While dragging, the sound follows a moment later (rebuilding the page's filters on every step would click)
+      r.addEventListener('input', function(){ g31.g[i] = +r.value; show(); if (!g31.on){ g31.on = true; on.checked = true; } clearTimeout(t31); t31 = setTimeout(saveG31, 120); });
+      r.addEventListener('change', function(){ clearTimeout(t31); saveG31(); });
+      b.appendChild(v); b.appendChild(r); b.appendChild(el('span', null, name));
+      row.appendChild(b);
+    });
+    s.querySelector('.g31-flat').addEventListener('click', function(){
+      g31.g = g31.g.map(function(){ return 0; }); vals.forEach(function(x){ x[0].value = 0; x[1](); }); saveG31();
+    });
+    pane.appendChild(s);
+  }
   function build(){
     var pane = document.getElementById('sidebar-pane-settings'); if (!pane || document.getElementById('peq-section')) return;
     var css = el('style'); css.textContent =
@@ -197,5 +256,6 @@
     if (window.ResizeObserver) new ResizeObserver(function(){ draw(); }).observe(canvas);
   }
   build();
+  buildG31();
   changed();   // a saved profile goes into a graph that was built before this script ran
 })();
