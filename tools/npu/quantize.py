@@ -23,6 +23,57 @@ runs = sorted(plan["runs"], key=lambda r: r["run"])
 ACTS = [0] + [16] * (len(runs) - 2) + [0] if SPEC == "edges" else [int(a) for a in SPEC.split(",")]
 assert len(runs) > 2 or SPEC != "edges", "edges needs at least 3 pieces"
 so = ort.SessionOptions(); so.enable_cpu_mem_arena = False; so.log_severity_level = 3
+
+# Calibration without ONNX Runtime's augmented graph: that graph keeps every activation of a piece alive at once (a RoFormer piece
+# needed well over 24 GB and the runner was shut down). Here the float piece is run with a few of its tensors as outputs at a
+# time, up to CHUNK_MB of them, and each tensor's min and max are kept. Same ranges, more runs.
+import importlib
+from onnxruntime.quantization import calibrate as _cal
+CHUNK_MB = int(os.environ.get("CHUNK_MB", "3000"))
+PIECE = [None]   # the float piece being calibrated (set before each quantize call)
+def _aug(self):
+    self._tensors, _ = self.select_tensors_to_calibrate(self.model); self._ranges = {}
+def _no_session(self): self.infer_session = None
+def _collect(self, reader):
+    feeds = []
+    while True:
+        d = reader.get_next()
+        if not d: break
+        feeds.append(d)
+    m = onnx.load(PIECE[0]); inferred = onnx.shape_inference.infer_shapes(m, data_prop=True).graph
+    shp = {v.name: [d.dim_value for d in v.type.tensor_type.shape.dim] for v in list(inferred.value_info) + list(inferred.output)}
+    gin_names = {i.name for i in m.graph.input}
+    def upd(t, a):
+        a = np.asarray(a); mn, mx = float(np.nanmin(a)), float(np.nanmax(a)); o = self._ranges.get(t)
+        self._ranges[t] = (min(mn, o[0]), max(mx, o[1])) if o else (mn, mx)
+    todo = []
+    for t in sorted(self._tensors):
+        if t in gin_names:
+            for d in feeds: upd(t, d[t])
+        else: todo.append(t)
+    chunks, cur, size = [], [], 0
+    for t in todo:
+        b = 4 * int(np.prod(shp[t])) if shp.get(t) and all(shp[t]) else 64 << 20
+        if cur and size + b > CHUNK_MB << 20: chunks.append(cur); cur, size = [], 0
+        cur.append(t); size += b
+    if cur: chunks.append(cur)
+    for c in chunks:
+        g = m.graph; del g.output[:]; g.output.extend(onnx.helper.make_empty_tensor_value_info(t) for t in c)
+        s = ort.InferenceSession(m.SerializeToString(), so, providers=["CPUExecutionProvider"])
+        for d in feeds:
+            for t, a in zip(c, s.run(c, d)): upd(t, a)
+        del s; gc.collect()
+    print(f"  calibrated {len(self._ranges)} tensors in {len(chunks)} passes over {len(feeds)} clips", flush=True)
+def _compute(self):
+    r = {}
+    for t, (mn, mx) in self._ranges.items():
+        if self.symmetric: mx = max(abs(mn), abs(mx)); mn = -mx
+        r[t] = (np.array([mn], np.float32), np.array([mx], np.float32))
+    self.calibrate_tensors_range = _cal.TensorsData(_cal.CalibrationMethod.MinMax, r); return self.calibrate_tensors_range
+_cal.MinMaxCalibrater.augment_graph = _aug
+_cal.MinMaxCalibrater.create_inference_session = _no_session
+_cal.MinMaxCalibrater.collect_data = _collect
+_cal.MinMaxCalibrater.compute_data = _compute
 def sess(f): return ort.InferenceSession(f, so, providers=["CPUExecutionProvider"])
 gin = onnx.load(f"{base}_r{runs[0]['run']}.onnx", load_external_data=False).graph.input[0].name
 
@@ -69,7 +120,7 @@ for k, r in enumerate(runs):
           or (n.op_type == "Conv" and len(n.input) < 3 and any(a.name == "group" and a.i > 1 for a in n.attribute))]   # chan_conv.py's bias-less depthwise scales
     del pm
     cfg = get_qnn_qdq_config(fl, Reader(r["ins"], NC), activation_type=w, weight_type=QuantType.QInt8, weight_symmetric=True, per_channel=True, nodes_to_exclude=ex or None)
-    cfg.extra_options["CalibMaxIntermediateOutputs"] = 1   # fold each clip's ranges in at once instead of keeping every run's outputs
+    PIECE[0] = fl
     try: print(f"{f}: calibrating, {int(open('/proc/meminfo').read().split('MemAvailable:')[1].split()[0]) // 1024} MB free", flush=True)
     except Exception: pass
     quantize(fl, f, cfg)
