@@ -1,6 +1,7 @@
     // ---------- Smart features: one place to switch every smart menu and automation on or off ----------
     // Menus only get hidden (nothing is deleted); automations stop. Tags, playlists and history stay as they are.
-    // It lives in the app's Settings tab when there is one, otherwise at the bottom of the Stems panel.
+    // It lives in the app's Settings tab when there is one, otherwise at the bottom of the Stems panel. With Settings, Bloopy's
+    // own settings move here from the Stems panel too.
     {
       const FEATS = [
         { g: 'Menus', id: 'tagmenu', label: 'Tagging menu (Library tab)', key: 'ppvShowTag', def: 1, ui: 1 },
@@ -54,6 +55,34 @@
       // keep these in step when the same switch is changed in its own panel
       document.addEventListener('change', e => { if (e.target && /^ppv-(live|lmix|surp|bg|aeq|askip|mas|bub|hdr|chat-on|mini-on|voice-on|mic-on|wake-on)$/.test(e.target.id)) syncBoxes(); });
       (document.getElementById('sidebar-pane-settings') || p).appendChild(box);
+      // Bloopy's own settings (mascot, assistant, chat brain, replies, voice) used to fill the bottom of the Stems panel. They live
+      // here now, under Bloopy, so the Stems panel is only about splitting. The rows are moved, not rebuilt: same ids, saved values
+      // and handlers. Their own switches stand in for the short Bloopy rows above, which stay in the page, hidden, so
+      // "All smart features" still turns them all off and back on.
+      if (box.parentNode !== p) {
+        const blocks = [...p.querySelectorAll(':scope > .ppv-bl-set')];
+        if (blocks.length) {
+          const css = document.createElement('style'); css.textContent = '#ppv-smartset .ppv-fs-dup{display:none!important}'; document.head.appendChild(css);
+          const wrap = document.createElement('div'); wrap.id = 'ppv-blset';
+          blocks.forEach(x => wrap.appendChild(x));
+          box.querySelector(':scope > details').appendChild(wrap);
+          BL_FEATS.forEach(id => { const f = F(id), el = box.querySelector('#ppv-fs-' + id); if (el && f.box && wrap.querySelector('#' + f.box)) el.closest('label').classList.add('ppv-fs-dup'); });
+          // Messages from these rows (a download removed, a model switched) went to the Stems panel's status line. Here they
+          // show for a few seconds under the row that was used.
+          const sst = document.getElementById('ppv-sst'), msg = document.createElement('div');
+          msg.className = 'ppv-note'; msg.id = 'ppv-blmsg'; msg.style.display = 'none';
+          let until = 0, hideT = 0;
+          const arm = e => { const c = e.target.closest('label') || e.target.closest('button, select'); if (!c || !wrap.contains(c)) return; until = Date.now() + 20000; c.after(msg); };
+          wrap.addEventListener('click', e => { if (e.target.closest('button')) arm(e); });
+          wrap.addEventListener('change', arm);
+          if (sst) new MutationObserver(() => {
+            if (Date.now() > until) return;
+            const t = ((sst.querySelector('.ppv-stt') || sst).textContent || '').trim();
+            if (!t || t === 'Ready') return;
+            msg.textContent = t; msg.style.display = ''; clearTimeout(hideT); hideT = setTimeout(() => { msg.style.display = 'none'; }, 6000);
+          }).observe(sst, { childList: true, characterData: true, subtree: true });
+        }
+      }
       if (sb) sb.addEventListener('click', () => setTimeout(applyShow, 0));
       if (eb) eb.addEventListener('click', () => setTimeout(applyShow, 0));
       syncBoxes(); applyShow(); lyStart(() => window.ppNet ? ppNet.ok('lyrics') && ppNet.ok('lyauto') : ls('ppvLyAuto') === '1');   // switch: Settings, Privacy & internet
@@ -62,7 +91,7 @@
 
   // ---------- UI ----------
   // ---------- Bloopy, the little ball mascot ----------
-  // Lives in the Stem separator panel (all the AI features). Reacts to the panel's own status messages, so every
+  // Sits at the top of the Stem separator panel (its settings are in Smart features). Reacts to the panel's own status messages, so every
   // feature (splitting, tagging, playlists, Whisper) gets it for free. Pops up as a small floating bubble when a
   // task finishes while the panel is closed. Can be switched off with the "Show Bloopy" checkbox.
   function mascot(panel) {
