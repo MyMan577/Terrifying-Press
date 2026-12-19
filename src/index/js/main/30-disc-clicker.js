@@ -396,6 +396,7 @@
     const BACKGROUND_EARN_KEY = 'discClickerBackgroundEarnV1';
     const backgroundEarnToggle = document.getElementById('dc-background-earn-toggle');
     function isBackgroundEarnOn(){
+      if (window.ppExtra && !window.ppExtra('clicker')) return false;   // Add-ons: switched off, so it rests
       try { return localStorage.getItem(BACKGROUND_EARN_KEY) === '1'; } catch(e){ return false; }
     }
     function setBackgroundEarn(on){

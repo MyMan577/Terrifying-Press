@@ -30,7 +30,7 @@
         bonus = Math.round(XP_PER_MINUTE * Math.min(STREAK_DAILY_MAX_MIN, 10 * Math.pow(STREAK_DAILY_GROWTH, st.count - 1)) * (st.count % 7 === 0 ? 2 : 1));
       }
       markDirty();
-      if (typeof showToast === 'function'){
+      if (typeof showToast === 'function' && (!window.ppExtra || window.ppExtra('levels'))){
         showToast('🔥 ' + st.count + '-day streak! +' + Math.round((streakMultiplier() - 1) * 100) + '% XP' +
           (bonus ? ' and a +' + bonus + ' XP daily bonus' : '') +
           (saved ? ' 🛡️ ' + saved + ' protected day' + (saved === 1 ? '' : 's') + ' used, ' + st.shield + ' left' : ''));
@@ -107,7 +107,7 @@
     function handleLevelUp(before, after){
       const beforeRank = rankForLevel(before), afterRank = rankForLevel(after);
       const newRewards = REWARDS.filter(r => r.level > before && r.level <= after);
-      if (typeof showToast === 'function'){
+      if (typeof showToast === 'function' && (!window.ppExtra || window.ppExtra('levels'))){
         if (afterRank.name !== beforeRank.name){
           showToast('🎉 Rank up! New rank: "' + afterRank.name + '" (Lv ' + after + ')' +
             (newRewards.length ? ' — ' + newRewards.map(r => r.desc).join(' ') : ''));

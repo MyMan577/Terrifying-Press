@@ -32,7 +32,7 @@
     var lastAt = hist.length ? hist[0].at : 0, last = hist.length ? byId[hist[0].id] : null;
     var add = function(o){ if (o.at > now + 60e3) out.push(o); };
 
-    if (p.rewards && window.__ppProgress && tracks.length){
+    if (p.rewards && window.__ppProgress && tracks.length && (!window.ppExtra || window.ppExtra('levels'))){
       var g = window.__ppProgress(), n = g.streak;
       // the daily bonus, the morning after you last listened (or later today if not yet)
       var bDay = g.listenedToday ? 1 : 0;
