@@ -1151,7 +1151,7 @@
 
   // ---------- AI upscalers (Picture enhance and the enhanced copy) ----------
   // Small neural upscalers (2x) from www/pp-sr-models.js (built by tools/build_sr_models.py), run as shader passes:
-  // QuickSRNet small/medium, XLSR, SESR-M5 (trained on photos) and Anime4K S/M (anime). Each layer becomes one pass
+  // QuickSRNet small/medium, XLSR, SESR-M5 (trained on photos), Anime4K S/M/L/VL and ArtCNN C4F16/C4F32/C4F32 sharp (anime). Each layer becomes one pass
   // writing up to 8 textures at once (multiple render targets), so every input pixel is read once per tap for all of
   // its outputs. Features are half floats. A context C = {gl, floatOk, flipY, nets} lets the same code run on the
   // player's engine and on the enhanced-copy job's own canvas. flipY: the frames are stored bottom row first (as the
