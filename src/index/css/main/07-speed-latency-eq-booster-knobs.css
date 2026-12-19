@@ -112,11 +112,11 @@
     background:none; color:var(--accent); font:inherit; font-size:13.5px; font-weight:650; cursor:pointer; }
   .enh-apply.on{ background:var(--accent); border-color:var(--accent); color:#0b0c0e; }
   /* Compare: the before | after line over the video, dragged by its grip (see 08-quality) */
-  #enh-split{ position:absolute; z-index:6; width:44px; margin-left:-22px; display:none; touch-action:none; cursor:ew-resize; }
+  #enh-split{ position:absolute; z-index:6; width:52px; margin-left:-26px; display:none; touch-action:none; cursor:ew-resize; }
   #enh-split.on{ display:block; }
-  #enh-split .es-line{ position:absolute; left:50%; top:0; bottom:0; width:2px; margin-left:-1px; background:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.35); pointer-events:none; }
-  #enh-split .es-grip{ position:absolute; left:50%; top:50%; width:40px; height:40px; margin:-20px 0 0 -20px; border-radius:50%; background:#fff; color:#111; display:grid; place-items:center; box-shadow:0 2px 10px rgba(0,0,0,.45); transition:transform .12s; }
-  #enh-split .es-grip svg{ width:20px; height:20px; }
+  #enh-split .es-line{ position:absolute; left:50%; top:0; bottom:0; width:3px; margin-left:-1.5px; background:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.45), 0 0 6px rgba(0,0,0,.35); pointer-events:none; }
+  #enh-split .es-grip{ position:absolute; left:50%; top:50%; width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%; background:#fff; color:#111; display:grid; place-items:center; box-shadow:0 2px 10px rgba(0,0,0,.45); transition:transform .12s; }
+  #enh-split .es-grip svg{ width:22px; height:22px; }
   #enh-split.drag .es-grip{ transform:scale(1.12); }
   #enh-split.out .es-line{ opacity:.35; }
   #enh-split.out .es-tag{ display:none; }
