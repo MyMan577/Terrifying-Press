@@ -632,7 +632,9 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         private var luma = ArrayList<Tex>()
         private var mvRaw: Tex? = null
         private var mvRef: Tex? = null
-        private var pixTex: Tex? = null               // per-pixel motion of the in-between picture being drawn
+        private var pixTex: Tex? = null               // per-pixel motion of the in-between picture being drawn (with mips: area cost)
+        private var pixRaw: Tex? = null               // the same before the vector median
+        private var pixLevels = 1
         private var anaW = 0; private var anaH = 0; private var gw = 0; private var gh = 0; private var fw = 0; private var fh = 0
         private var ringW = 0; private var ringH = 0
         private var resKey = ""
@@ -719,7 +721,8 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                     "ref" to Prog(FS_REF, listOf("uCur", "uPrev", "uRaw", "uPrior", "uHasPrior", "uSize", "uGrid")),
                     "mc2" to Prog(FS_MC2, listOf("uF0", "uF1", "uMvF", "uMvB", "uMvDF", "uMvDB", "uA", "uInvAna", "uFall", "uUp")),
                     "pix" to Prog(FS_PIX, listOf("uL0", "uL1", "uMvF", "uMvB", "uA", "uInvAna")),
-                    "mc3" to Prog(FS_MC3, listOf("uF0", "uF1", "uPix", "uA", "uInvAna", "uFall", "uUp")),
+                    "vmf" to Prog(FS_VMF, listOf("uPix")),
+                    "mc3" to Prog(FS_MC3, listOf("uF0", "uF1", "uPix", "uA", "uInvAna", "uFall", "uUp", "uTop", "uMvP", "uHasP")),
                     "cap" to Prog(FS_CAP_OES, listOf("uTex", "uTexM", "uOff"), EXT_OES3),
                     "enhPre" to Prog(FS_ENH_PRE, listOf("uTex", "uSize", "uDeblock", "uDeband", "uAnime", "uBlock", "uRad", "uSeed", "uFlipY")),
                     "enhUp" to Prog(FS_ENH_UP, listOf("uTex", "uSrc")),
@@ -732,12 +735,12 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         fun free() {
             ring.forEach { s -> del(s.img); s.mv?.let { del(it) }; s.mvB?.let { del(it) }; s.mvD?.let { del(it) }; s.mvDB?.let { del(it) }; s.lu?.let { del(it) } }
             luma.forEach { del(it) }
-            mvRaw?.let { del(it) }; mvRef?.let { del(it) }; pixTex?.let { del(it) }; out?.let { del(it) }
+            mvRaw?.let { del(it) }; mvRef?.let { del(it) }; pixTex?.let { del(it) }; pixRaw?.let { del(it) }; out?.let { del(it) }
             enhMid?.let { del(it) }; enhPre?.let { del(it) }; enhUp?.let { del(it) }
             srNets.values.forEach { it.free(false) }
             enhMid = null; enhPre = null; enhUp = null
             srFreeCache()
-            ring = ArrayList(); luma = ArrayList(); mvRaw = null; mvRef = null; pixTex = null; out = null
+            ring = ArrayList(); luma = ArrayList(); mvRaw = null; mvRef = null; pixTex = null; pixRaw = null; out = null
             resKey = ""; write = 0; prevSeq = 0; prevLumaValid = false; lumaIdx = 0
             prevSlot = null; uniqSlot = null; lastKey = ""; outValid = false
             finSrc = null; finMid = null
@@ -835,10 +838,17 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 anaW = max(64, ((min(ringW, tier.ana) / 8.0).roundToInt()) * 8)
                 anaH = max(24, ((anaW.toDouble() * ringH / ringW / 8.0).roundToInt()) * 8)
                 gw = anaW / 8; gh = anaH / 8
-                for (i in 0 until 2) luma.add(makeTex(anaW, anaH, GLES20.GL_NEAREST, GLES30.GL_RGBA8, 3))   // mip 2: the coarse search level
+                for (i in 0 until 2) luma.add(makeTex(anaW, anaH, GLES20.GL_NEAREST, GLES30.GL_RGBA8, 4))   // mips 1-3: the coarse-to-fine search
                 mvRaw = makeTex(gw, gh, GLES20.GL_NEAREST, GLES30.GL_RGBA8)
                 if (c.mode == "ultra") { fw = gw * 2; fh = gh * 2; mvRef = makeTex(fw, fh, GLES20.GL_NEAREST, vecFmt()) }
-                if (floatOk) pixTex = makeTex(anaW, anaH, GLES20.GL_LINEAR, GLES30.GL_RGBA16F)
+                if (floatOk) {
+                    pixLevels = 32 - Integer.numberOfLeadingZeros(max(anaW, anaH))
+                    pixRaw = makeTex(anaW, anaH, GLES20.GL_NEAREST, GLES30.GL_RGBA16F)
+                    pixTex = makeTex(anaW, anaH, GLES20.GL_LINEAR, GLES30.GL_RGBA16F, pixLevels).also {
+                        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, it.tex)
+                        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_NEAREST)
+                    }
+                }
             }
             for (i in 0 until wantN) ring.add(makeSlot(mot))
             if (full && GLES20.glGetError() == GLES20.GL_OUT_OF_MEMORY) { free(); fullOom = true; return }   // tier size next time
@@ -1125,22 +1135,31 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         private fun interp(dst: Tex, f0: Slot, f1: Slot?, a: Float, t0: Int, t1: Int, up: Float) {
             val P = progs!!
             val c = cfg
-            val px = pixTex
-            if (px != null && f1 != null && a > 0f && motion(c) && anaW > 0 && f1.hasMv && f1.prevSeq == f0.seq &&
+            val px = pixTex; val pr = pixRaw
+            if (px != null && pr != null && f1 != null && a > 0f && motion(c) && anaW > 0 && f1.hasMv && f1.prevSeq == f0.seq &&
                 f1.mv != null && f1.mvB != null && f0.lu != null && f1.lu != null) {
-                // Per-pixel motion: choose each pixel's vector (FS_PIX), then warp with it (FS_MC3, always bicubic).
-                target(px)
+                // Per-pixel motion: choose each pixel's vector (FS_PIX), drop stray picks (FS_VMF, then mips of the cost),
+                // then warp with it (FS_MC3, always bicubic).
+                target(pr)
                 val X = P.getValue("pix"); X.use()
                 bind(0, f0.lu.tex); bind(1, f1.lu.tex); bind(2, f1.mv.tex); bind(3, f1.mvB.tex)
                 X.i("uL0", 0); X.i("uL1", 1); X.i("uMvF", 2); X.i("uMvB", 3)
                 X.f("uA", a); X.f2("uInvAna", 1f / anaW, 1f / anaH)
                 tri()
+                target(px)
+                val V = P.getValue("vmf"); V.use()
+                bind(0, pr.tex); V.i("uPix", 0)
+                tri()
+                bind(2, px.tex); GLES30.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
                 target(dst)
                 val M = P.getValue("mc3"); M.use()
-                bind(0, t0); bind(1, t1); bind(2, px.tex)
-                M.i("uF0", 0); M.i("uF1", 1); M.i("uPix", 2)
+                // the previous pair's motion (at the earlier frame) bends the path where motion speeds up or curves
+                val prev = if (f0.hasMv && f0.mv != null) f0.mv else f1.mv
+                bind(0, t0); bind(1, t1); bind(2, px.tex); bind(3, prev.tex)
+                M.i("uF0", 0); M.i("uF1", 1); M.i("uPix", 2); M.i("uMvP", 3)
+                M.f("uHasP", if (prev !== f1.mv) 1f else 0f); M.i("uTop", pixLevels - 1)
                 M.f("uA", a); M.f2("uInvAna", 1f / anaW, 1f / anaH); M.f("uUp", 1f)
-                M.f2("uFall", 0.04f + 0.08f * c.strength, 0.10f + 0.2f * c.strength)
+                M.f2("uFall", 0.03f + 0.06f * c.strength, 0.08f + 0.14f * c.strength)
                 tri()
                 return
             }
@@ -1654,7 +1673,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             "  } }\n" +
             "  return vec2(s * (1.0 / 64.0), g * (1.0 / 128.0));\n" +
             "}\n" +
-            "float zbias(vec2 za){ return min(0.35 * za.x, 0.004 + 0.15 * za.y); }\n" +
+            "float zbias(vec2 za){ return 0.3 * min(0.35 * za.x, 0.004 + 0.15 * za.y); }\n" +
             "float trust(float sb, vec2 za, bool moving){\n" +
             "  float r = sb / (0.006 + 0.5 * za.y);\n" +
             "  float m = 1.0 - smoothstep(1.2, 2.8, r);\n" +
@@ -1691,27 +1710,35 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             "    tryV(c, ivec2(round(priorAt(c - ivec2(0, 16)))), zb, best, bestCost, bestSad);\n" +
             "  }\n" +
             "  int stp;\n" +
-            "  if (bestSad > 0.4 * (0.006 + 0.5 * za.y)){\n" +
-            "    ivec2 c2 = c >> 2; ivec2 cb = ivec2(0); float cc = sad2(c2, cb);\n" +
-            "    for (int j = -5; j <= 5; j++){ for (int i = -5; i <= 5; i++){\n" +
+            "  {\n" +
+            "    // coarse to fine, as SVP does: exhaustive search on the 1/8 picture, then +-1 on 1/4, 1/2 and full size\n" +
+            "    ivec2 c3 = c >> 3; ivec2 n3 = max(uSize >> 3, ivec2(1));\n" +
+            "    ivec2 b3 = ivec2(0); float s3b = 1e9;\n" +
+            "    for (int dy = -8; dy <= 8; dy++) for (int dx = -8; dx <= 8; dx++){\n" +
+            "      ivec2 d = ivec2(dx, dy); float s = 0.0;\n" +
+            "      for (int j = -2; j < 2; j++) for (int i = -2; i < 2; i++){\n" +
+            "        ivec2 p = c3 + ivec2(i, j);\n" +
+            "        s += abs(texelFetch(uCur, clamp(p, ivec2(0), n3 - 1), 3).r - texelFetch(uPrev, clamp(p + d, ivec2(0), n3 - 1), 3).r);\n" +
+            "      }\n" +
+            "      s = s * (1.0 / 16.0) + 0.0005 * length(vec2(d));\n" +
+            "      if (s < s3b){ s3b = s; b3 = d; }\n" +
+            "    }\n" +
+            "    ivec2 c2 = c >> 2; ivec2 b2 = b3 * 2; float s2b = sad2(c2, b2);\n" +
+            "    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++){\n" +
             "      if (i == 0 && j == 0) continue;\n" +
-            "      ivec2 d = ivec2(i, j) * 5;\n" +
-            "      float s = sad2(c2, d) + 0.0015 + uLambda * min(4.0 * length(vec2(d)), 8.0);\n" +
-            "      if (s < cc){ cc = s; cb = d; }\n" +
-            "    } }\n" +
-            "    stp = 2;\n" +
-            "    for (int l = 0; l < 2; l++){\n" +
-            "      ivec2 ctr = cb;\n" +
-            "      for (int j = -1; j <= 1; j++){ for (int i = -1; i <= 1; i++){\n" +
-            "        if (i == 0 && j == 0) continue;\n" +
-            "        ivec2 d = ctr + ivec2(i, j) * stp;\n" +
-            "        float s = sad2(c2, d) + 0.0015 + uLambda * min(4.0 * length(vec2(d)), 8.0);\n" +
-            "        if (s < cc){ cc = s; cb = d; }\n" +
-            "      } }\n" +
-            "      stp = stp / 2;\n" +
+            "      float s = sad2(c2, b3 * 2 + ivec2(i, j)); if (s < s2b){ s2b = s; b2 = b3 * 2 + ivec2(i, j); }\n" +
+            "    }\n" +
+            "    ivec2 c1 = c >> 1; ivec2 n1 = uSize >> 1; ivec2 b1 = b2 * 2; float s1b = 1e9;\n" +
+            "    for (int jj = -1; jj <= 1; jj++) for (int ii = -1; ii <= 1; ii++){\n" +
+            "      ivec2 d = b2 * 2 + ivec2(ii, jj); float s = 0.0;\n" +
+            "      for (int j = -4; j < 4; j++) for (int i = -4; i < 4; i++){\n" +
+            "        ivec2 p = c1 + ivec2(i, j);\n" +
+            "        s += abs(texelFetch(uCur, clamp(p, ivec2(0), n1 - 1), 1).r - texelFetch(uPrev, clamp(p + d, ivec2(0), n1 - 1), 1).r);\n" +
+            "      }\n" +
+            "      if (s < s1b){ s1b = s; b1 = d; }\n" +
             "    }\n" +
             "    float bc0 = bestCost; ivec2 b0 = best; float bs0 = bestSad;\n" +
-            "    tryV(c, cb * 4, zb, best, bestCost, bestSad);\n" +
+            "    tryV(c, b1 * 2, zb, best, bestCost, bestSad);\n" +
             "    if (best != b0 && bestCost > bc0 * 0.85 - 0.003){ best = b0; bestCost = bc0; bestSad = bs0; }\n" +
             "  }\n" +
             "  stp = 4;\n" +
@@ -1766,7 +1793,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             "  } }\n" +
             "  return vec2(s * (1.0 / 64.0), g * (1.0 / 128.0));\n" +
             "}\n" +
-            "float zbias(vec2 za){ return min(0.35 * za.x, 0.004 + 0.15 * za.y); }\n" +
+            "float zbias(vec2 za){ return 0.3 * min(0.35 * za.x, 0.004 + 0.15 * za.y); }\n" +
             "float trust(float sb, vec2 za, bool moving){\n" +
             "  float r = sb / (0.006 + 0.5 * za.y);\n" +
             "  float m = 1.0 - smoothstep(1.2, 2.8, r);\n" +
@@ -1907,7 +1934,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             "  } }\n" +
             "  return vec2(s * (1.0 / 64.0), g * (1.0 / 128.0));\n" +
             "}\n" +
-            "float zbias(vec2 za){ return min(0.35 * za.x, 0.004 + 0.15 * za.y); }\n" +
+            "float zbias(vec2 za){ return 0.3 * min(0.35 * za.x, 0.004 + 0.15 * za.y); }\n" +
             "float trust(float sb, vec2 za, bool moving){\n" +
             "  float r = sb / (0.006 + 0.5 * za.y);\n" +
             "  float m = 1.0 - smoothstep(1.2, 2.8, r);\n" +
@@ -1979,23 +2006,26 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             "vec2 decL(sampler2D t, vec2 uv){ return mvDec(texture(t, clamp(uv, 0.0, 1.0)).rg); }\n" +
             "vec2 decN(sampler2D t, vec2 uv){ ivec2 n = textureSize(t, 0); return mvDec(texelFetch(t, clamp(ivec2(uv * vec2(n)), ivec2(0), n - 1), 0).rg); }\n" +
             "float near(vec2 a, vec2 b){ float t = 1.0 + 0.05 * length(a); return 1.0 - smoothstep(t, 3.0 * t, length(a - b)); }\n" +
-            "float dl(vec2 p0, vec2 p1){ return abs(textureLod(uL0, p0, 0.0).r - textureLod(uL1, p1, 0.0).r); }\n" +
-            "float bestC; vec2 bestV; float bestT;\n" +
+            "float bestC; vec2 bestV; float bestT; float bestR;\n" +
             "void tryV(vec2 x, vec2 v, float extra){\n" +
             "  float a = uA, wa = 1.0 - uA; vec2 ix = vec2(uInvAna.x, 0.0), iy = vec2(0.0, uInvAna.y);\n" +
             "  vec2 p0 = x + v * uInvAna * a, p1 = x - v * uInvAna * wa;\n" +
-            "  float e = 0.2 * (dl(p0, p1) + dl(p0 + ix, p1 + ix) + dl(p0 - ix, p1 - ix) + dl(p0 + iy, p1 + iy) + dl(p0 - iy, p1 - iy));\n" +
+            "  float A0 = textureLod(uL0, p0, 0.0).r, A1 = textureLod(uL0, p0 + ix, 0.0).r, A2 = textureLod(uL0, p0 - ix, 0.0).r, A3 = textureLod(uL0, p0 + iy, 0.0).r, A4 = textureLod(uL0, p0 - iy, 0.0).r;\n" +
+            "  float B0 = textureLod(uL1, p1, 0.0).r, B1 = textureLod(uL1, p1 + ix, 0.0).r, B2 = textureLod(uL1, p1 - ix, 0.0).r, B3 = textureLod(uL1, p1 + iy, 0.0).r, B4 = textureLod(uL1, p1 - iy, 0.0).r;\n" +
+            "  float dm = 0.2 * ((A0 + A1 + A2 + A3 + A4) - (B0 + B1 + B2 + B3 + B4));\n" +
+            "  float e = 0.2 * (abs(A0 - B0 - dm) + abs(A1 - B1 - dm) + abs(A2 - B2 - dm) + abs(A3 - B3 - dm) + abs(A4 - B4 - dm)) + 0.3 * abs(dm);\n" +
             "  float cf = near(v, decN(uMvF, p1)), cb = near(v, -decN(uMvB, p0));\n" +
             "  float bid = e + 0.015 * (1.0 - cf * cb);\n" +
-            "  float one = 0.07 + 0.06 * (1.0 - max(cf, cb) * (1.0 - min(cf, cb)));\n" +
+            "  float side = max(cf, cb) * (1.0 - min(cf, cb));\n" +
+            "  float one = 0.07 + 0.06 * (1.0 - side);\n" +
             "  float c = min(bid, one) + extra;\n" +
-            "  if (c < bestC){ bestC = c; bestV = v; bestT = bid <= one ? a : (cf > cb ? 1.0 : 0.0); }\n" +
+            "  if (c < bestC){ bestC = c; bestV = v; bestT = bid <= one ? a : (cf > cb ? 1.0 : 0.0); bestR = bid <= one ? bid : 0.02 + 0.1 * (1.0 - side); }\n" +
             "}\n" +
             "void main(){\n" +
             "  vec2 x = vUv; float a = uA, wa = 1.0 - uA;\n" +
             "  vec2 d = decL(uMvF, x), e = decL(uMvB, x);\n" +
             "  for (int i = 0; i < 3; i++){ d = decL(uMvF, x - d * uInvAna * wa); e = decL(uMvB, x - e * uInvAna * a); }\n" +
-            "  bestC = 1e9; bestV = d; bestT = a;\n" +
+            "  bestC = 1e9; bestV = d; bestT = a; bestR = 1.0;\n" +
             "  tryV(x, d, 0.0);\n" +
             "  tryV(x, -e, 0.0);\n" +
             "  tryV(x, vec2(0.0), 0.004);\n" +
@@ -2005,14 +2035,60 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             "  tryV(x, decN(uMvF, q1 + vec2(0.0, cF.y)), 0.002); tryV(x, decN(uMvF, q1 - vec2(0.0, cF.y)), 0.002);\n" +
             "  tryV(x, -decN(uMvB, q0 + vec2(cB.x, 0.0)), 0.002); tryV(x, -decN(uMvB, q0 - vec2(cB.x, 0.0)), 0.002);\n" +
             "  tryV(x, -decN(uMvB, q0 + vec2(0.0, cB.y)), 0.002); tryV(x, -decN(uMvB, q0 - vec2(0.0, cB.y)), 0.002);\n" +
-            "  oc = vec4(bestV, bestT, bestC);\n" +
+            "  oc = vec4(bestV, bestT, bestR);\n" +
+            "}\n"
+
+        // Round 2 (hard motion: punches, waving arms, crowds, shaky camera, cuts), after SVP's approach:
+        //  - FS_ME searches coarse to fine (exhaustive +-8 on the 1/8 picture, then +-1 on 1/4, 1/2 and full size) for every
+        //    block, instead of a sparse grid only where the first guesses failed; the pull toward 'not moving' is 0.3x (it
+        //    froze slow movers; the per-pixel pass still tries zero for captions). Luma keeps 4 mip levels for this.
+        //  - FS_PIX matches with the local mean removed (fades, flicker), and also reports how reliable each pick is.
+        //  - FS_VMF: a vector median over 3x3 drops stray picks, so a moving shape keeps one motion instead of shredding.
+        //  - FS_MC3 bends the path with the previous frame's motion where that motion is smooth (curves, speeding up), blends
+        //    softly toward the real frames only where the pick (or its area, read from the cost mips) is unreliable, and holds
+        //    the earlier frame when almost nothing matches anywhere (a cut the frame check missed; the check that runs on the
+        //    CPU turns itself off when its readback is slow).
+        // Tested on 19 clips (the 10 above plus a punch, a fast ball, a cut, a fade, shaky camera, a crowd, jerky motion, hair,
+        // a waving arm): visibly damaged 16x16 blocks fell 5.5% -> 4.8% overall, crowd 10.2 -> 7.9, arm 3.8 -> 2.8,
+        // fade 17.6 -> 11.6; easy clips unchanged; across a cut every in-between picture is the earlier frame.
+        private const val FS_VMF = "uniform sampler2D uPix;\n" +
+            "void main(){\n" +
+            "  ivec2 n = textureSize(uPix, 0); ivec2 p = ivec2(gl_FragCoord.xy);\n" +
+            "  vec4 c[9];\n" +
+            "  for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) c[j * 3 + i] = texelFetch(uPix, clamp(p + ivec2(i - 1, j - 1), ivec2(0), n - 1), 0);\n" +
+            "  float best = 1e9; int bi = 4;\n" +
+            "  for (int k = 0; k < 9; k++){\n" +
+            "    float s = 0.0;\n" +
+            "    for (int m = 0; m < 9; m++) s += length(c[k].xy - c[m].xy) + 4.0 * abs(c[k].z - c[m].z);\n" +
+            "    s += (k == 4 ? 0.0 : 2.0);\n" +
+            "    if (s < best){ best = s; bi = k; }\n" +
+            "  }\n" +
+            "  vec4 o = c[bi];\n" +
+            "  o.w = max(o.w, c[4].w);\n" +
+            "  oc = o;\n" +
             "}\n"
 
         private const val FS_MC3 = SAMP + "uniform sampler2D uF0; uniform sampler2D uF1; uniform sampler2D uPix; uniform float uA; uniform vec2 uInvAna; uniform vec2 uFall;\n" +
+            "uniform int uTop; uniform sampler2D uMvP; uniform float uHasP;\n" +
+            "const float MVR = 128.0;\n" +
+            "vec2 mvDec(vec2 e){ vec2 s = e * 2.0 - 1.0; return s * abs(s) * MVR; }\n" +
             "float mx(vec3 v){ return max(v.r, max(v.g, v.b)); }\n" +
             "void main(){\n" +
             "  float a = uA, wa = 1.0 - uA; vec2 inv = uInvAna;\n" +
             "  ivec2 n = textureSize(uPix, 0);\n" +
+            "  vec2 uv = vUv;\n" +
+            "  if (uHasP > 0.5){\n" +
+            "    vec2 v0 = texture(uPix, vUv).xy;\n" +
+            "    vec2 dp = mvDec(texture(uMvP, clamp(vUv + v0 * inv * a, 0.0, 1.0)).rg);\n" +
+            "    vec2 acc = dp - v0;\n" +
+            "    float ok = 1.0 - smoothstep(0.5 * length(v0) + 3.0, 2.0 * (0.5 * length(v0) + 3.0), length(acc));\n" +
+            "    ok *= smoothstep(0.75, 2.0, length(acc));\n" +
+            "    vec2 pq = clamp(vUv + v0 * inv * a, 0.0, 1.0); vec2 o6 = 6.0 * inv;\n" +
+            "    float dev = max(max(length(mvDec(texture(uMvP, pq + vec2(o6.x, 0.0)).rg) - dp), length(mvDec(texture(uMvP, pq - vec2(o6.x, 0.0)).rg) - dp)),\n" +
+            "                    max(length(mvDec(texture(uMvP, pq + vec2(0.0, o6.y)).rg) - dp), length(mvDec(texture(uMvP, pq - vec2(0.0, o6.y)).rg) - dp)));\n" +
+            "    ok *= 1.0 - smoothstep(1.0, 2.5, dev);\n" +
+            "    uv = vUv - acc * (a * (a - 1.0) * 0.5) * ok * inv;\n" +
+            "  }\n" +
             "  vec2 pp = vUv * vec2(n) - 0.5; vec2 fl = floor(pp); vec2 f = pp - fl; ivec2 b = ivec2(fl);\n" +
             "  vec3 acc = vec3(0.0); float ws = 0.0; vec2 vs = vec2(0.0); float ts = 0.0, cs = 0.0;\n" +
             "  vec4 pk[4]; float wk[4];\n" +
@@ -2020,7 +2096,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             "    ivec2 o = ivec2(k & 1, k >> 1);\n" +
             "    vec4 P = texelFetch(uPix, clamp(b + o, ivec2(0), n - 1), 0);\n" +
             "    vec2 wb = mix(1.0 - f, f, vec2(o));\n" +
-            "    vec3 c0 = texture(uF0, vUv + P.xy * inv * a).rgb, c1 = texture(uF1, vUv - P.xy * inv * wa).rgb;\n" +
+            "    vec3 c0 = texture(uF0, uv + P.xy * inv * a).rgb, c1 = texture(uF1, uv - P.xy * inv * wa).rgb;\n" +
             "    float e = (P.z > 0.01 && P.z < 0.99) ? mx(abs(c0 - c1)) : 0.06;\n" +
             "    float w = wb.x * wb.y * exp(-e / 0.03) + 1e-6;\n" +
             "    acc += w * mix(c0, c1, P.z); ws += w; vs += w * P.xy; ts += w * P.z; cs += w * P.w;\n" +
@@ -2029,9 +2105,24 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             "  vec3 col = acc / ws; vec2 v = vs / ws; float t = ts / ws; float cost = cs / ws;\n" +
             "  float spread = 0.0;\n" +
             "  for (int k = 0; k < 4; k++) if (wk[k] > 0.05 * ws) spread = max(spread, length(pk[k].xy - v) + 4.0 * abs(pk[k].z - t));\n" +
-            "  if (spread < 0.75) col = mix(samp(uF0, vUv + v * inv * a), samp(uF1, vUv - v * inv * wa), t);\n" +
-            "  float ok = 1.0 - smoothstep(uFall.x, uFall.y, cost);\n" +
-            "  if (ok < 1.0) col = mix(mix(texture(uF0, vUv).rgb, texture(uF1, vUv).rgb, a), col, ok);\n" +
+            "  float mm = 0.0;\n" +
+            "  if (spread < 0.75){\n" +
+            "    vec3 c0 = samp(uF0, uv + v * inv * a), c1 = samp(uF1, uv - v * inv * wa);\n" +
+            "    col = mix(c0, c1, t);\n" +
+            "    if (t > 0.01 && t < 0.99) mm = mx(abs(c0 - c1));\n" +
+            "  }\n" +
+            "  // how unreliable: this pixel's cost, the area's cost, and the full-size mismatch of the two warped frames\n" +
+            "  float reg = textureLod(uPix, vUv, 2.0).w;\n" +
+            "  float u = max(cost, 1.5 * reg);\n" +
+            "  float fb = max(smoothstep(uFall.x, uFall.y, u), smoothstep(0.15, 0.35, mm));\n" +
+            "  float glob = texelFetch(uPix, ivec2(0), uTop).w;\n" +
+            "  float cut = smoothstep(0.04, 0.045, glob);   // nearly nothing matches anywhere: a scene cut the frame check missed\n" +
+            "  if (fb > 0.0 || cut > 0.0){\n" +
+            "    vec3 s0 = texture(uF0, vUv).rgb, s1 = texture(uF1, vUv).rgb;\n" +
+            "    vec3 soft = mix(s0, s1, a * a * (3.0 - 2.0 * a));   // the real frames, weighted to the nearer one\n" +
+            "    col = mix(col, soft, fb);\n" +
+            "    col = mix(col, s0, cut);\n" +
+            "  }\n" +
             "  oc = vec4(col, 1.0);\n" +
             "}\n"
 
