@@ -16,7 +16,9 @@
 (function(){
   'use strict';
   var CONFIG = {
-    apiKey: 'AIzaSyCpivObCfE4wcb_0RjvZyHn8bZz0aIWakk',
+    // The web API key is not kept in the repo. Builds write it to lib/firebase-key.js from the FIREBASE_API_KEY
+    // secret (tools/write_firebase_key.py); for local testing, run that script with FIREBASE_API_KEY set.
+    apiKey: '',
     authDomain: 'pressplay-c2468.firebaseapp.com',
     projectId: 'pressplay-c2468',
     storageBucket: 'pressplay-c2468.firebasestorage.app',
@@ -29,6 +31,15 @@
   var F = null, app = null, auth = null, fs = null, U = null, readyP = null, subs = [], PARTS = {};
   function settle(p){ return Promise.race([p.then(function(){ return 'saved'; }), new Promise(function(ok){ setTimeout(function(){ ok('queued'); }, 2000); })]); }
 
+  // lib/firebase-key.js sets window.CT_FIREBASE_API_KEY. Without it the cloud stays off and campaigns save on the device.
+  function loadKey(){
+    if (window.CT_FIREBASE_API_KEY) return Promise.resolve(window.CT_FIREBASE_API_KEY);
+    return new Promise(function(ok){
+      var s = document.createElement('script'); s.src = BASE + 'firebase-key.js';
+      s.onload = s.onerror = function(){ ok(window.CT_FIREBASE_API_KEY || ''); };
+      document.head.appendChild(s);
+    });
+  }
   function load(){
     if (window.CTFB) return Promise.resolve(window.CTFB);
     return new Promise(function(ok, no){
@@ -42,7 +53,11 @@
   function setUser(u){ U = toUser(u); subs.forEach(function(fn){ try { fn(U); } catch(e){} }); }
 
   function init(){
-    return load().then(function(lib){
+    return loadKey().then(function(key){
+      if (!key) throw new Error('no firebase key');
+      CONFIG.apiKey = key;
+      return load();
+    }).then(function(lib){
       F = lib;
       app = F.initializeApp(CONFIG);
       // keep the sign-in across restarts (IndexedDB, then localStorage where IndexedDB is not allowed)
