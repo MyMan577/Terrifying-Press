@@ -74,7 +74,7 @@
     // BS Conformer (Medium; ZFTurbo, Music-Source-Separation-Training v1.0.18, MIT): BS-RoFormer's band split and mask estimators around
     // Conformer blocks, 4 stems in the model's order. MUSDB18 test SDR 9.18 avg, Multisong 8.84. Exported by tools/npu/rofo_export.py (conf),
     // app file and NPU file (256-frame pieces) on rofo-cpu-1. STFT hop 512, so hop is given (that also sends sources: Instrumental = all but vocals).
-    rofo_conf: { label: '4 stems, clean and small · BS Conformer (~160 MB, app only)', kind: 'rofo', nativeOnly: true, hop: 512, sources: ['drums', 'bass', 'other', 'vocals'], file: RF + 'bsconf_4stem.onnx' },
+    rofo_conf: { label: '4 stems, clean and small · BS Conformer (~160 MB + 250 MB NPU version, app only)', kind: 'rofo', nativeOnly: true, hop: 512, sources: ['drums', 'bass', 'other', 'vocals'], file: RF + 'bsconf_4stem.onnx' },
     // 1-stem RoFormers: Snapdragon 8 Gen 3 NPU via ready-made files (npu-prebuilt-6), else CPU. Exported by tools/npu/rofo_export.py, published by .github/workflows/rofo-models.yml.
     // StemNative.rofo with hop (Mel-Band: 441) and Instrumental = the song minus the model's stem (swap: the stem is the Instrumental).
     rofo_kim:  { label: 'Cleanest vocals · Mel-Band RoFormer Kim (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['vocals'], file: RF + 'melrofo_vocals_kim.onnx' },
