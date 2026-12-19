@@ -333,6 +333,13 @@ AI on your phone: the models
     Licence: MIT
     https://github.com/lars76/swift-f0
 
+* Basic Pitch (note transcription)
+    By: Spotify's Audio Intelligence Lab
+    Why: Writes down the notes of a split stem: "Also save the notes as MIDI", and the piano and bass parts of Stem Jam.
+    Changed for the app: none. The ONNX file is the project's own; its note maker is rewritten in JavaScript.
+    Licence: Apache 2.0
+    https://github.com/spotify/basic-pitch
+
 * all-MiniLM-L6-v2
     By: The sentence-transformers project (Nils Reimers and others), on MiniLM by Microsoft
     Why: Understands song descriptions and requests: similar songs, smart playlists, the assistant.

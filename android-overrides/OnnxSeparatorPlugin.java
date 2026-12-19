@@ -515,6 +515,7 @@ public class OnnxSeparatorPlugin extends Plugin {
         final String id = call.getString("id");
         final String b64 = call.getString("data");
         final JSONArray dimsJson = call.getArray("dims");
+        final boolean all = Boolean.TRUE.equals(call.getBoolean("all", false));   // every output (Basic Pitch: onsets, notes, contours), not just the first
         new Thread(() -> {
             Accel.Sess x;
             synchronized (sessions) { x = sessions.get(id); }
@@ -528,14 +529,14 @@ public class OnnxSeparatorPlugin extends Plugin {
                 long[] dims = new long[dimsJson.length()];
                 for (int i = 0; i < dims.length; i++) dims[i] = dimsJson.getLong(i);
 
-                JSObject r = runOnce(x, in, dims);
+                JSObject r = runOnce(x, in, dims, all);
                 if (r == null && !"CPU".equals(x.accel())) {
                     // NNAPI (fp16) produced NaN/Inf: reopen this model on the plain CPU, keep it there, and redo the call
                     Accel.Sess cpu = Accel.open(env(), id, modelFile(id), false, null);
                     synchronized (sessions) { Accel.Sess old = sessions.put(id, cpu); if (old != null) Accel.close(old); }
                     x = cpu;
                     in.rewind();
-                    r = runOnce(x, in, dims);
+                    r = runOnce(x, in, dims, all);
                 }
                 if (r == null) { call.reject("Model " + id + " returned NaN/Inf"); return; }
                 call.resolve(r);
@@ -545,23 +546,34 @@ public class OnnxSeparatorPlugin extends Plugin {
         }).start();
     }
 
-    /** Runs one session; returns null when the output holds NaN/Inf. */
-    private JSObject runOnce(Accel.Sess x, FloatBuffer in, long[] dims) throws Exception {
+    /** Runs one session; returns null when an output holds NaN/Inf. With all, the outputs after the first go in "more" as {data, dims}. */
+    private JSObject runOnce(Accel.Sess x, FloatBuffer in, long[] dims, boolean all) throws Exception {
         try (OrtSession.Result res = Accel.run(env(), x, in, dims)) {
-            OnnxTensor out = (OnnxTensor) res.get(0);
-            FloatBuffer ob = out.getFloatBuffer();
-            int n = ob.remaining();
-            for (int i = 0; i < n; i++) { float v = ob.get(ob.position() + i); if (Float.isNaN(v) || Float.isInfinite(v)) return null; }
-            byte[] ba = new byte[n * 4];
-            ByteBuffer.wrap(ba).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().put(ob);   // one copy out
-            JSONArray od = new JSONArray();
-            for (long dd : out.getInfo().getShape()) od.put(dd);
-            JSObject r = new JSObject();
-            r.put("data", Base64.encodeToString(ba, Base64.NO_WRAP));
-            r.put("dims", od);
+            JSObject r = outJson((OnnxTensor) res.get(0));
+            if (r == null) return null;
             r.put("outputName", x.outName);
+            if (all && res.size() > 1) {
+                JSONArray more = new JSONArray();
+                for (int k = 1; k < res.size(); k++) { JSObject o = outJson((OnnxTensor) res.get(k)); if (o == null) return null; more.put(o); }
+                r.put("more", more);
+            }
             return r;
         }
+    }
+
+    /** One float output as base64 little-endian data and its dims; null when it holds NaN/Inf. */
+    private static JSObject outJson(OnnxTensor out) throws Exception {
+        FloatBuffer ob = out.getFloatBuffer();
+        int n = ob.remaining();
+        for (int i = 0; i < n; i++) { float v = ob.get(ob.position() + i); if (Float.isNaN(v) || Float.isInfinite(v)) return null; }
+        byte[] ba = new byte[n * 4];
+        ByteBuffer.wrap(ba).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().put(ob);   // one copy out
+        JSONArray od = new JSONArray();
+        for (long dd : out.getInfo().getShape()) od.put(dd);
+        JSObject r = new JSObject();
+        r.put("data", Base64.encodeToString(ba, Base64.NO_WRAP));
+        r.put("dims", od);
+        return r;
     }
 
     /** Tells the page when the ready-made NPU graph is downloaded (first time only, instead of compiling it on the phone). */

@@ -471,6 +471,7 @@
       '<label id="ppv-rt" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-rtc"> Retry the NPU every time (ignore remembered CPU choices, for Demucs, SCNet and the rest)</label>' +
       '<label id=\"ppv-vidl\" class=\"ppv-c\" style=\"display:block;margin-top:8px\"><input type=\"checkbox\" id=\"ppv-vid\"> Keep the original video (videos, and songs converted from video)</label><div class=\"ppv-note\">Each stem is saved as a copy of the video with that stem as its sound. The picture is copied as it is, so this takes a second or two per stem. Only if that fails is the video re-recorded in real time (the video\u2019s full length per stem, keep the screen on). If that fails too, the stem is saved as audio only. The video tool loads from the internet, so this may need a connection.</div>' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-skipsil"> Don\u2019t save stems that come out silent</label><div class="ppv-note">For instruments the song doesn\u2019t have. If every stem is silent, they are all kept.</div>' +
+      '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-midi"> Also save the notes as MIDI</label><div class="ppv-note">Basic Pitch writes down the notes of each pitched stem (not drums or effects) into one MIDI file, with a track for each stem. It adds a few seconds per stem.</div>' +
       '<details><summary>Where split tracks go</summary><div class="ppv-note">Split tracks never count as new library tracks. They are all kept together under \u201cSplit tracks\u201d in the library\u2019s view selector.</div>' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-mkpl"> Also make a playlist for each split song</label>' +
       '<label id="ppv-tabl" class="ppv-c" style="display:block"><input type="checkbox" id="ppv-pltab"> Show those playlists in the Playlists tab</label>' +
@@ -658,6 +659,7 @@
     const vid = $('#ppv-vid'); vid.checked = ls('ppvVid') === '1'; vid.onchange = () => ls('ppvVid', vid.checked ? '1' : '0');
     const small = $('#ppv-small'); small.checked = ls('ppvSmall') === '1'; small.onchange = () => ls('ppvSmall', small.checked ? '1' : '0');
     const skipSil = $('#ppv-skipsil'); skipSil.checked = ls('ppvSkipSil') !== '0'; skipSil.onchange = () => ls('ppvSkipSil', skipSil.checked ? '1' : '0');
+    const midiSw = $('#ppv-midi'); midiSw.checked = ls('ppvMidi') === '1'; midiSw.onchange = () => ls('ppvMidi', midiSw.checked ? '1' : '0');
     const sect = $('#ppv-sect'); sect.checked = ls('ppvSect') === '1';
     sect.onchange = () => { ls('ppvSect', sect.checked ? '1' : '0'); const A = window.__ppApi; A && A.setStemSections && A.setStemSections(sect.checked); };
     { const A = window.__ppApi; A && A.setStemSections && A.setStemSections(sect.checked); }
@@ -928,8 +930,27 @@
           files.push(new File([blob], t.title + ' (' + n + ').' + ext, { type: blob.type }));
         }
         videoBlobCache = null; videoBlobFor = null;
+        // Notes as MIDI: Basic Pitch on each pitched stem, one file with a track per stem (a failure never stops the split)
+        let midiNote = '';
+        if (midiSw.checked) {
+          const unp = /\b(drums?|drum kit|kick|snare|toms?|hi-?hat|cymbals?|ride|crash|percussion|claps?|crowd|noise|reverb|echo|breath|room|applause|effects?|sfx)\b/i;
+          const parts = [];
+          for (let k = 0; k < keepN.length; k++) {
+            if (unp.test(keepN[k])) continue;
+            const u = URL.createObjectURL(files[k]);
+            try { const r = await basicPitch(u, status, 'Finding the notes in ' + keepN[k]); if (r.notes.length) parts.push({ name: keepN[k], notes: r.notes }); }
+            catch (e) { console.warn('Basic Pitch failed on', keepN[k], e); }
+            finally { URL.revokeObjectURL(u); }
+          }
+          if (parts.length) {
+            const nm = t.title.replace(/[\\/:*?"<>|]+/g, '_') + ' (notes).mid', mb = midiFile(parts);
+            try { if (window.ppSaveBlob) await window.ppSaveBlob(mb, nm); else { const a = document.createElement('a'); a.href = URL.createObjectURL(mb); a.download = nm; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+              midiNote = ' Notes saved as ' + nm + '.'; }
+            catch (e) { console.warn('saving the MIDI failed', e); midiNote = ' Saving the MIDI failed (' + errText(e) + ').'; }
+          } else midiNote = ' No notes found for MIDI.';
+        }
         addSplit(files, { srcId: t.dbId, srcTitle: t.title, makePlaylist: mkpl.checked, showInTab: mkpl.checked && pltab.checked });
-        status('Done. Added ' + files.length + ' split track' + (files.length > 1 ? 's' : '') + ' to Split tracks' + (mkpl.checked ? ' + a playlist.' : '.') + (window.__ppLastSep || '') + maskNote + (silent.length ? ' Not saved, silent: ' + silent.join(', ') + '.' : '') + (vidFail ? ' ' + vidFail + ' stem' + (vidFail > 1 ? 's' : '') + ' saved as audio only (video failed).' : ''));
+        status('Done. Added ' + files.length + ' split track' + (files.length > 1 ? 's' : '') + ' to Split tracks' + (mkpl.checked ? ' + a playlist.' : '.') + (window.__ppLastSep || '') + maskNote + midiNote + (silent.length ? ' Not saved, silent: ' + silent.join(', ') + '.' : '') + (vidFail ? ' ' + vidFail + ' stem' + (vidFail > 1 ? 's' : '') + ' saved as audio only (video failed).' : ''));
       } catch (e) { console.error(e); status('Error: ' + errText(e)); if (window.ppToast) window.ppToast('Splitting failed: ' + errText(e)); }
       if (NATIVE) NP.keepAlive({ on: false }).catch(() => {});
       wl && wl.release().catch(() => {});
@@ -1310,6 +1331,123 @@
     }
     return notes;
   }
+  // ---------- Basic Pitch (Spotify, Apache 2.0, 230 KB): the notes of any pitched stem, chords included ----------
+  // The model hears 2 s windows of mono 22050 Hz sound and gives, every 256 samples, an onset and a note score for each of the
+  // 88 piano keys. bpNotes turns those into notes exactly as basic-pitch's own note maker does with its defaults
+  // (onsets 0.5, frames 0.3, notes at least 11 frames, extra onsets from jumps in the frames, and the "melodia" pass).
+  // x: mono Float32Array at 22050 Hz. Returns [{ t, end, p, v }]: seconds, MIDI number, velocity 1..127.
+  const BP_N = 43844, BP_HOP = 256, BP_OL = 30, BP_F = 172, BP_B = 8;
+  async function bpRun(x, status, label) {
+    await ensureTagFile('tg_bpitch', status, false);
+    const olap = BP_OL * BP_HOP, hop = BP_N - olap, pad = olap / 2, keep = BP_F - BP_OL, h = BP_OL / 2;
+    const nWin = Math.ceil((x.length + pad) / hop), nT = Math.min(nWin * keep, Math.floor(x.length / hop * keep));
+    const note = new Float32Array(nWin * keep * 88), onset = new Float32Array(nWin * keep * 88);
+    let run, done;
+    if (NATIVE) {
+      await NP.load({ id: 'tg_bpitch', nnapi: false, tune: false });
+      run = async (buf, b) => { const r = await NP.run({ id: 'tg_bpitch', data: await toB64(buf), dims: [b, BP_N, 1], all: true });
+        return [await fromB64(r.data), await fromB64(r.more[0].data)]; };            // the graph's outputs: onsets, notes, contours
+      done = () => NP.unload({ id: 'tg_bpitch' }).catch(() => {});
+    } else {
+      await loadOrt();
+      const s = await makeSession('tg_bpitch', false, null);
+      run = async (buf, b) => { const o = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', buf, [b, BP_N, 1]) });
+        return [o['StatefulPartitionedCall:2'].data, o['StatefulPartitionedCall:1'].data]; };
+      done = () => { s.release && s.release(); };
+    }
+    try {
+      for (let w0 = 0; w0 < nWin; w0 += BP_B) {
+        const b = Math.min(BP_B, nWin - w0), buf = new Float32Array(b * BP_N);
+        for (let k = 0; k < b; k++) {                                   // window w starts at w * hop in the signal padded with 'pad' zeros in front
+          const a = (w0 + k) * hop - pad;
+          for (let j = 0; j < BP_N; j++) { const i = a + j; if (i >= 0 && i < x.length) buf[k * BP_N + j] = x[i]; }
+        }
+        if (status) status(label + ' ' + Math.round(100 * w0 / nWin) + '%');
+        const [on, nt] = await run(buf, b);
+        for (let k = 0; k < b; k++) {                                   // drop half the overlap at each end of each window
+          const src = (k * BP_F + h) * 88, dst = (w0 + k) * keep * 88;
+          note.set(nt.subarray(src, src + keep * 88), dst); onset.set(on.subarray(src, src + keep * 88), dst);
+        }
+        await tick();
+      }
+    } finally { done(); }
+    return { note, onset, n: nT };
+  }
+  function bpNotes(o, minP, maxP) {
+    const n = o.n, F = 88, fr = o.note.slice(0, n * F), on0 = o.onset.slice(0, n * F), TH_ON = 0.5, TH_FR = 0.3, MINL = 11, TOL = 11;
+    const lo = minP != null ? Math.max(0, minP - 21) : 0, hi = maxP != null ? Math.min(F, maxP - 21) : F;
+    for (let t = 0; t < n; t++) for (let f = 0; f < F; f++) if (f < lo || f >= hi) { fr[t * F + f] = 0; on0[t * F + f] = 0; }
+    // extra onsets where the frame score jumps (the smaller of the 1- and 2-frame rises), scaled to the onsets' peak
+    let mOn = 0, mD = 0; const dif = new Float32Array(n * F);
+    for (let i = 0; i < n * F; i++) if (on0[i] > mOn) mOn = on0[i];
+    for (let t = 2; t < n; t++) for (let f = 0; f < F; f++) {
+      const i = t * F + f, d = Math.max(0, Math.min(fr[i] - fr[i - F], fr[i] - fr[i - 2 * F]));
+      dif[i] = d; if (d > mD) mD = d;
+    }
+    const ons = new Float32Array(n * F);
+    for (let i = 0; i < n * F; i++) ons[i] = Math.max(on0[i], mD > 0 ? dif[i] * mOn / mD : 0);
+    const rem = fr.slice(), out = [], zero = (t, f) => { rem[t * F + f] = 0; if (f < F - 1) rem[t * F + f + 1] = 0; if (f > 0) rem[t * F + f - 1] = 0; };
+    const amp = (a, b, f) => { let s = 0; for (let t = a; t < b; t++) s += fr[t * F + f]; return b > a ? s / (b - a) : 0; };
+    // onset peaks (higher than the frame before and after), latest first
+    for (let t = n - 2; t >= 1; t--) for (let f = F - 1; f >= 0; f--) {
+      const v = ons[t * F + f]; if (v < TH_ON || !(v > ons[(t - 1) * F + f] && v > ons[(t + 1) * F + f])) continue;
+      let i = t + 1, k = 0;
+      while (i < n - 1 && k < TOL) { k = rem[i * F + f] < TH_FR ? k + 1 : 0; i++; }
+      i -= k;
+      if (i - t <= MINL) continue;
+      for (let j = t; j < i; j++) zero(j, f);
+      out.push([t, i, f, amp(t, i, f)]);
+    }
+    // melodia: notes with no onset, grown from the strongest frame left (highest first)
+    const cand = [];
+    for (let i = 0; i < n * F; i++) if (rem[i] > TH_FR) cand.push(i);
+    cand.sort((a, b) => rem[b] - rem[a]);
+    for (const c of cand) {
+      if (rem[c] <= TH_FR) continue;                                    // cleared by an earlier note
+      const tm = (c / F) | 0, f = c % F; rem[c] = 0;
+      let i = tm + 1, k = 0;
+      while (i < n - 1 && k < TOL) { k = rem[i * F + f] < TH_FR ? k + 1 : 0; zero(i, f); i++; }
+      const e = i - 1 - k;
+      i = tm - 1; k = 0;
+      while (i > 0 && k < TOL) { k = rem[i * F + f] < TH_FR ? k + 1 : 0; zero(i, f); i--; }
+      const s = i + 1 + k;
+      if (e - s <= MINL) continue;
+      out.push([s, e, f, amp(s, e, f)]);
+    }
+    // frame -> seconds as basic-pitch does (each 2 s window shifts a little)
+    const woff = (BP_HOP / 22050) * (BP_F - BP_N / BP_HOP) + 0.0018, sec = q => q * BP_HOP / 22050 - woff * Math.floor(q / BP_F);
+    return out.map(([a, b, f, m]) => ({ t: Math.max(0, sec(a)), end: sec(b), p: f + 21, v: Math.max(1, Math.min(127, Math.round(127 * m))) }))
+      .sort((p, q) => p.t - q.t || p.p - q.p);
+  }
+  // Notes of a stem or a song: { notes, dur }. minP/maxP: MIDI range to keep (null: all 88 keys).
+  async function basicPitch(url, status, label, minP, maxP) {
+    let x = await decodeMono(url, 22050); const dur = x.length / 22050;
+    const o = await bpRun(x, status, label || 'Finding the notes'); x = null;
+    return { notes: bpNotes(o, minP, maxP), dur };
+  }
+  // A Standard MIDI File (type 1, 120 BPM, 480 ticks a beat) with one track per part: [{ name, notes }].
+  function midiFile(parts) {
+    const bytes = [], u32 = v => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];
+    const vlq = v => { const o = [v & 127]; while ((v >>>= 7)) o.unshift((v & 127) | 128); return o; };
+    const prog = nm => /bass/i.test(nm) ? 33 : /guitar/i.test(nm) ? 25 : /string|violin|viola|cello|bowed/i.test(nm) ? 48 : /vocal|voice|choir|sing/i.test(nm) ? 52
+      : /flute|wind|clarinet|oboe|sax|bassoon/i.test(nm) ? 73 : /brass|trumpet|trombone|horn|tuba/i.test(nm) ? 61 : /organ/i.test(nm) ? 19 : /synth/i.test(nm) ? 80 : 0;
+    const trk = ev => { const b = [0x4D, 0x54, 0x72, 0x6B]; const body = ev.concat([0, 0xFF, 0x2F, 0]); return b.concat(u32(body.length), body); };
+    const tempo = trk([0, 0xFF, 0x51, 3, 0x07, 0xA1, 0x20]);           // 500000 us a beat
+    const tracks = [tempo];
+    parts.forEach((pt, k) => {
+      const ch = k >= 9 ? (k + 1) % 16 : k % 16, nm = Array.from(new TextEncoder().encode(pt.name || 'Notes')).slice(0, 120);
+      const ev = [], list = [];
+      for (const q of pt.notes) { const a = Math.round(q.t * 960), b = Math.max(a + 1, Math.round(q.end * 960)); list.push([a, 1, q.p, q.v], [b, 0, q.p, 0]); }
+      list.sort((p, q) => p[0] - q[0] || p[1] - q[1]);                // note-offs before note-ons at the same tick
+      ev.push(0, 0xFF, 0x03, ...vlq(nm.length), ...nm, 0, 0xC0 | ch, prog(pt.name || ''));
+      let last = 0;
+      for (const [tk, isOn, p, v] of list) { ev.push(...vlq(tk - last), (isOn ? 0x90 : 0x80) | ch, p & 127, isOn ? v : 0); last = tk; }
+      tracks.push(trk(ev));
+    });
+    bytes.push(0x4D, 0x54, 0x68, 0x64, ...u32(6), 0, 1, (tracks.length >> 8) & 255, tracks.length & 255, 0x01, 0xE0);
+    for (const t of tracks) for (let i = 0; i < t.length; i++) bytes.push(t[i]);
+    return new Blob([new Uint8Array(bytes)], { type: 'audio/midi' });
+  }
   window.__ppRhythmAI = {
     // drum hits: [{ t: seconds, k: 0 kick, 1 snare, 2 toms, 3 hi-hat, 4 cymbals }]
     drums: async (url, status) => {
@@ -1386,7 +1524,12 @@
       status = status || (() => {});
       status('Reading the ' + kind + '…'); let x = await decodeMono(url, 22050);
       const dur = x.length / 22050;
-      status('Finding the ' + kind + ' notes…'); const notes = await pitchedNotes(x, kind);
+      status('Finding the ' + kind + ' notes…');
+      try {                                                             // Basic Pitch first (bass: E1 to G4); the signal maths if it fails
+        const o = await bpRun(x, status, 'Finding the ' + kind + ' notes'), notes = bpNotes(o, kind === 'bass' ? 28 : null, kind === 'bass' ? 68 : null);
+        if (notes.length) { x = null; return { notes, dur }; }
+      } catch (e) { console.warn('Basic Pitch failed, using the signal maths', e); }
+      const notes = await pitchedNotes(x, kind);
       x = null;
       return { notes, dur };
     },
@@ -1402,7 +1545,7 @@
     }
   };
 
-  window.PPVocals = { muxVideo, wavToMp3, subtitleSpans, makeMask, alignLines, separate, separateDemucs, fft, _N: N, tagTrack, transcribe, similarTo, loadTags, vibes };
+  window.PPVocals = { basicPitch, midiFile, muxVideo, wavToMp3, subtitleSpans, makeMask, alignLines, separate, separateDemucs, fft, _N: N, tagTrack, transcribe, similarTo, loadTags, vibes };
   const boot = () => { try { ui(); } catch (e) { console.error(e); } };
   if (typeof document !== 'undefined' && document.body) boot();
   else if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', boot);
