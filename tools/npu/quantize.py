@@ -69,6 +69,9 @@ for k, r in enumerate(runs):
           or (n.op_type == "Conv" and len(n.input) < 3 and any(a.name == "group" and a.i > 1 for a in n.attribute))]   # chan_conv.py's bias-less depthwise scales
     del pm
     cfg = get_qnn_qdq_config(fl, Reader(r["ins"], NC), activation_type=w, weight_type=QuantType.QInt8, weight_symmetric=True, per_channel=True, nodes_to_exclude=ex or None)
+    cfg.extra_options["CalibMaxIntermediateOutputs"] = 1   # fold each clip's ranges in at once instead of keeping every run's outputs
+    try: print(f"{f}: calibrating, {int(open('/proc/meminfo').read().split('MemAvailable:')[1].split()[0]) // 1024} MB free", flush=True)
+    except Exception: pass
     quantize(fl, f, cfg)
     print(f"{f}: quantized (activations {ACT}-bit, weights 8-bit per channel, {len(ex)} nodes left in float), {os.path.getsize(f) / 1e6:.0f} MB", flush=True)
     drop("c", NC, need_later(k)); gc.collect()
