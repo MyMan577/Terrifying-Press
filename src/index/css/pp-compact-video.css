@@ -189,7 +189,16 @@
     body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #transport #play-btn{ width:52px; height:52px; flex-basis:52px; }
     body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #transport #play-btn svg{ width:36px !important; height:36px !important; }
     /* last row: speed / marks / A-B / cut / sleep | volume, pin */
-    body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport{ order:3; height:var(--cv-row); justify-content:flex-start; flex:0 1 auto; min-width:0; }
+    body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport{ order:3; height:var(--cv-row); justify-content:flex-start; flex:0 1 auto; min-width:0; --qb-slot:38px; }
+    /* Every tool button gets the same slot, whether it sits alone (Stems, Headphone space, Marks, Cut) or inside a wrapper
+       with its dropdown (Speed, A-B, Sleep, EQ...). Before, only the lone buttons could shrink, so on a crowded row they
+       took all of the squeeze and came out half size next to full-size neighbours. Now, when the row is short of room,
+       every slot shrinks by the same amount. Cast keeps its own two-button group. */
+    body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport > :not([data-item-wrapper="cast"]),
+    body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport > :is([data-item-wrapper="framestep"], [data-item-wrapper="viewmode"]) > .pill-btn{
+      flex:0 1 var(--qb-slot); width:var(--qb-slot); min-width:0;
+    }
+    body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport > div:not([data-item-wrapper="cast"], [data-item-wrapper="framestep"], [data-item-wrapper="viewmode"]) > .pill-btn{ width:100%; }
     /* Too many tools to share a line with the volume: the row gets its own line, and its buttons spread over it edge to edge,
        lined up with the play controls above (same 6px inset), instead of bunching on the left (pp-quickbar-fit in player-layout.js). */
     body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport.qb-full{
