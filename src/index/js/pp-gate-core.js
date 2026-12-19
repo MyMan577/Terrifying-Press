@@ -39,6 +39,7 @@
     unlocked:function(m){
       if(m==='playground')return !!st.playground;   // bought in the Points shop, so saves with old data do not get it for free
       if(!m||m==='lite'||st.legacy)return true;
+      if((m==='plus'||m==='focus')&&window.ppExtra&&!window.ppExtra('levels'))return true;   // Add-ons: Levels off, nothing left to earn
       if(!st[m]&&earned(m)){st[m]=true;save()}
       return !!st[m];
     },

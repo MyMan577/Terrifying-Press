@@ -24,6 +24,7 @@ Press Play has a lot of settings, and most of them are things other players leav
 - Turn on Simple playlist mode if you just want a plain track list, with no thumbnails, file sizes or multiple playlists.
 - Shape the thumbnails: rounded, square, circle, squircle, leaf, arch or hexagon, separately for the music player cover, Library rows, playlist covers and the song and video cards (Customize, Layout studio).
 - Hide the extras you do not want: the mascot, its speech bubbles, the assistant button and the game tab can each be switched off.
+- Add-ons (Customize under Settings, Appearance & layout, Add-ons): levels and rewards, the games and Points, and the disc clicker are optional extras. A new install starts with them off, as just the player; a phone that already used Press Play keeps them on. Switching one off only hides it: progress is kept, and with levels off every level reward is unlocked.
 
 **Controls**
 - Assign your own actions to taps, swipes, pinches and other gestures on the video or the disc.

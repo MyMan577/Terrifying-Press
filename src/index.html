@@ -7,6 +7,9 @@
    (it had saved data). The tutorial only offers itself to new installs. Runs first, before anything saves. */
 try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstalledAt', localStorage.length ? '0' : String(Date.now())); } catch (e) {}
 </script>
+<script id="pp-extras-boot">
+@@include index/js/pp-extras-boot.js@@
+</script>
 <script id="pp-errlog">
 @@include index/js/pp-errlog.js@@
 </script>
@@ -183,6 +186,9 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
 </script>
 <script id="pp-premium">
 @@include index/js/pp-premium.js@@
+</script>
+<script id="pp-extras">
+@@include index/js/pp-extras.js@@
 </script>
 <script id="pp-marathon">
 @@include index/js/pp-marathon.js@@

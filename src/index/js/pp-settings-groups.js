@@ -11,7 +11,7 @@
     ['video','Video & subtitles','film','Video player, frame drops, subtitle styling'],
     ['gest','Gestures & controls','hand','Taps, holds and swipes on the player'],
     ['lib','Library & playlists','list','New files, playlists, loudness'],
-    ['look','Appearance & layout','brush','Theme, layout, tab bar, progress bars'],
+    ['look','Appearance & layout','brush','Theme, layout, tab bar, add-ons'],
     ['ai','Smart features','spark','AI tagging, lyrics, summaries, Bloopy'],
     ['priv','Privacy & internet','shield','Offline mode and everything that goes online'],
     ['notif','Notifications','bell','Reminders, rewards and streaks'],
@@ -87,6 +87,7 @@
     if(id==='playback-position-section'||id==='audio-quality-section'||id==='leave-section'||sec.querySelector('#xf-mode'))return 'play';
     if(id==='extras-settings-section'||id==='playlists-manager-section'||id==='auto-scan-section'||sec.querySelector('#detailed-mode-toggle')||/^Keep MP3 conversions/.test(ft))return 'lib';
     if(id==='downloads-section')return 'dl';
+    if(id==='pp-extras-section')return 'look';
     if(id==='storage-section'||id==='progress-section')return 'data';
     if(id==='thumbs-section'||id==='tab-headers-section'||id==='ppb-section'||id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section'||/^Tab bar/.test(lab)||/^Sharper artwork/.test(ft))return 'look';
     return 'fun';

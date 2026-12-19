@@ -293,7 +293,7 @@
         localStorage.setItem(STREAK_RECOVERY_FLAG, '1');
         saveState();
         if (st.count && (st.count > before || bridge)) setTimeout(() => {
-          if (typeof showToast === 'function') showToast('🔥 Your ' + st.count + '-day streak is back! The next 3 days you miss won’t break it.');
+          if (typeof showToast === 'function' && (!window.ppExtra || window.ppExtra('levels'))) showToast('🔥 Your ' + st.count + '-day streak is back! The next 3 days you miss won’t break it.');
         }, 4000);
       } catch(e){ /* ignore */ }
     }
