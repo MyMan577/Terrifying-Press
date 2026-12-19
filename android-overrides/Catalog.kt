@@ -19,7 +19,9 @@ import java.io.File
 object Catalog {
     class Item(
         val id: String, val uri: String, val kind: String, val title: String, val artist: String,
-        val album: String, val durMs: Long, val art: String, val playlistIds: List<String>, val track: Int = 0
+        val album: String, val durMs: Long, val art: String, val playlistIds: List<String>, val track: Int = 0,
+        /** A split stem (vocals, drums...), not a song of its own: left out of what the widgets play. */
+        val stem: Boolean = false
     )
     class Playlist(val id: String, val name: String)
 
@@ -54,7 +56,7 @@ object Catalog {
             val pl = ArrayList<String>(); j.optJSONArray("pl")?.let { a -> for (x in 0 until a.length()) pl.add(a.optString(x)) }
             val uri = j.optString("uri", ""); if (uri.isEmpty()) continue
             list.add(Item(j.optString("id"), uri, j.optString("kind", "audio"), j.optString("title"), j.optString("artist"),
-                j.optString("album"), j.optLong("durMs", 0), j.optString("art"), pl, j.optInt("track", 0)))
+                j.optString("album"), j.optLong("durMs", 0), j.optString("art"), pl, j.optInt("track", 0), j.optBoolean("stem", false)))
         }
         val pa = o.optJSONArray("playlists") ?: JSONArray()
         val pls = ArrayList<Playlist>()
@@ -64,8 +66,11 @@ object Catalog {
 
     // ---------- MediaItem builders ----------
     private fun playable(i: Item): MediaItem {
+        // "orig" and "kind" as the app's own items carry them (NativePlayerPlugin.buildItem), so the player code and the
+        // resume point treat an item started from outside the app (a car, a home screen widget) the same way.
+        val ex = android.os.Bundle().apply { putString("orig", i.uri); putString("kind", if (i.kind == "video") "video" else "audio") }
         val md = MediaMetadata.Builder().setTitle(i.title).setArtist(i.artist).setAlbumTitle(i.album)
-            .setIsBrowsable(false).setIsPlayable(true)
+            .setIsBrowsable(false).setIsPlayable(true).setExtras(ex)
             .setMediaType(if (i.kind == "video") MediaMetadata.MEDIA_TYPE_VIDEO else MediaMetadata.MEDIA_TYPE_MUSIC)
         if (i.durMs > 0) md.setDurationMs(i.durMs)
         if (i.art.isNotEmpty()) md.setArtworkUri(Uri.fromFile(File(i.art.removePrefix("file://"))))
@@ -79,8 +84,14 @@ object Catalog {
 
     fun root(): MediaItem = folder(ROOT, "Press Play")
 
-    /** The songs (not videos) in the library, for the Rediscover widget. */
-    fun songs(ctx: Context): List<Item> { ensureLoaded(ctx); return items.filter { it.kind != "video" } }
+    /** The songs (not videos or stems) in the library, for the Rediscover widget. */
+    fun songs(ctx: Context): List<Item> { ensureLoaded(ctx); return items.filter { it.kind != "video" && !it.stem } }
+
+    /** Everything the app's own Shuffle and Random pick from (songs and videos, no stems), in the library's order. */
+    fun playables(ctx: Context): List<Item> { ensureLoaded(ctx); return items.filter { !it.stem } }
+
+    /** The playable item for [i], as the player takes it. */
+    fun mediaItem(i: Item): MediaItem = playable(i)
 
     fun children(parent: String): List<MediaItem> = when {
         parent == ROOT -> listOf(

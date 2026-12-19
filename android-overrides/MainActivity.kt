@@ -44,6 +44,8 @@ class MainActivity : BridgeActivity() {
          * The page asks for it through PPPlayer.setNativeVideo, which also saves it here for the next start.
          */
         @Volatile var nativeVideo = false
+        /** Between onStart and onStop: the app is on screen (or in picture-in-picture), so the page is running. */
+        @Volatile var visible = false
         private const val PREFS = "pp_video"
         private const val PAGE_BG = 0xFF0C0D10.toInt()   // until the page reports its own colour
     }
@@ -335,9 +337,10 @@ class MainActivity : BridgeActivity() {
     }
 
     // ---------- lifecycle: don't decode video nobody can see ----------
-    override fun onStart() { super.onStart(); NativePlayerPlugin.instance?.setBackground(false) }
+    override fun onStart() { super.onStart(); visible = true; NativePlayerPlugin.instance?.setBackground(false) }
     override fun onStop() {
         super.onStop()
+        visible = false
         if (!inPip) NativePlayerPlugin.instance?.setBackground(true)
     }
 
