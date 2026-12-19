@@ -57,9 +57,10 @@
   function ppHoist(d){
     if (ppHoisted.has(d) || !d.classList.contains('open')) return;
     if (getComputedStyle(d).position !== 'absolute') return; // skip static ones in the settings menu
+    const t0 = d.style.transition;
     d.style.transition = 'none';   // Refined look eases popovers in: measure where it ends up, not where the ease starts
     const r = d.getBoundingClientRect();
-    d.style.transition = '';
+    d.style.transition = t0;
     const ph = document.createComment('dropdown');
     d.parentNode.replaceChild(ph, d);
     ppHoisted.set(d, ph);
@@ -83,10 +84,16 @@
       if (ae && ae !== d && d.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !(e && e.type === 'fullscreenchange')){
         ppKeepFocusVisible(d, ae); return;
       }
-      const st = d.scrollTop;
+      // Moving it out of the page and back counts as a fresh insert, which would play the Refined look's fade-in again
+      // (the menu vanished for a moment on every resize, scroll and return to the app). Move it with transitions off
+      // and settle its style before turning them back on, so an open menu just stays open.
+      const st = d.scrollTop, t0 = d.style.transition;
+      d.style.transition = 'none';
       ppUnhoist(d);
       clampDropdownToViewport(d);
       ppHoist(d);
+      void d.offsetWidth;
+      d.style.transition = t0;
       d.scrollTop = st;
     });
   }

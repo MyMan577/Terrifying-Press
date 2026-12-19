@@ -403,7 +403,10 @@
     function isOpen(){ return !!(card && card.style.display !== 'none'); }
     // a tap anywhere else (the game frame takes focus, so the app window blurs) closes it
     document.addEventListener('pointerdown', function(e){ if (isOpen() && !card.contains(e.target) && !mini.contains(e.target)) close(); }, true);
-    window.addEventListener('blur', function(){ if (isOpen()) close(); });
+    // Only when the focus went into the game: leaving the app and coming back keeps the card open.
+    window.addEventListener('blur', function(){
+      setTimeout(function(){ var a = document.activeElement; if (isOpen() && !document.hidden && a && a.tagName === 'IFRAME') close(); }, 0);
+    });
     return {
       attach: function(bar, view){
         endPeek(); host = view; card = null; sub = null; openPill = null; clearInterval(timer);
