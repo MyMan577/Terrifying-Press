@@ -570,6 +570,18 @@
                 const tags = tag.tags;
                 if (tags.title) track.title = tags.title;
                 if (tags.artist) track.artist = tags.artist;
+                // Album details. jsmediatags names them per format: ID3 frames (TPE2 album artist, TPOS disc, TCOM composer),
+                // MP4 atoms (aART, disk, ©wrt), FLAC/Vorbis comments (ALBUMARTIST, DISCNUMBER, COMPOSER).
+                const raw = k => { const v = tags[k]; const d = v && typeof v === 'object' && 'data' in v ? v.data : v; return d == null ? '' : String(typeof d === 'object' ? (d.track || d.disk || '') : d).trim(); };
+                const first = (...ks) => { for (const k of ks){ const v = raw(k); if (v) return v; } return ''; };
+                const no = v => { const x = parseInt(String(v).split('/')[0], 10); return x > 0 ? x : null; };
+                if (tags.album) track.album = String(tags.album).trim();
+                if (tags.genre) track.genre = String(tags.genre).trim();
+                if (no(tags.year)) track.year = no(tags.year);
+                if (no(tags.track)) track.trackNo = no(tags.track);
+                const disc = no(first('TPOS', 'disk', 'DISCNUMBER', 'discnumber')); if (disc) track.disc = disc;
+                const aa = first('TPE2', 'aART', 'ALBUMARTIST', 'albumartist', 'ALBUM ARTIST'); if (aa) track.albumArtist = aa;
+                const comp = first('TCOM', '\u00a9wrt', 'COMPOSER', 'composer'); if (comp) track.composer = comp;
                 ppOnEmbeddedLyrics(track, tags.lyrics);
                 if (tags.picture){
                   const { data, format } = tags.picture;

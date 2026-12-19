@@ -18,7 +18,7 @@
     const editBtn = ov.querySelector('#song-info-edit');
     let idx = -1, editing = false, native = null;
 
-    const EDIT = [['title', 'Title'], ['artist', 'Artist'], ['album', 'Album'], ['genre', 'Genre'], ['year', 'Year'], ['trackNo', 'Track number'], ['disc', 'Disc']];
+    const EDIT = [['title', 'Title'], ['artist', 'Artist'], ['album', 'Album'], ['albumArtist', 'Album artist'], ['composer', 'Composer'], ['genre', 'Genre'], ['year', 'Year'], ['trackNo', 'Track number'], ['disc', 'Disc']];
     const CODEC = { 'audio/flac': 'FLAC', 'audio/mpeg': 'MP3', 'audio/mp4a-latm': 'AAC', 'audio/opus': 'Opus', 'audio/vorbis': 'Vorbis', 'audio/raw': 'PCM',
       'audio/alac': 'ALAC', 'audio/ac3': 'Dolby Digital', 'audio/eac3': 'Dolby Digital Plus', 'audio/vnd.dts': 'DTS', 'audio/true-hd': 'Dolby TrueHD' };
     const khz = r => (r % 1000 === 0 ? r / 1000 : (r / 1000).toFixed(1)) + ' kHz';
@@ -80,7 +80,7 @@
       const lists = (t.playlistIds || []).map(id => (playlists.find(p => p.id === id) || {}).name).filter(Boolean);
       const libN = tracks.filter(x => !x.stem).length, libPos = tracks.filter((x, i) => !x.stem && i <= idx).length;
       bodyEl.innerHTML =
-        section('Song', [row('Title', t.title), row('Artist', t.artist && t.artist !== 'Unknown artist' && t.artist !== 'Video' ? t.artist : ''), row('Album', t.album),
+        section('Song', [row('Title', t.title), row('Artist', t.artist && t.artist !== 'Unknown artist' && t.artist !== 'Video' ? t.artist : ''), row('Album', t.album), row('Album artist', t.albumArtist), row('Composer', t.composer),
           row('Genre', t.genre), row('Year', t.year), row('Track', t.trackNo ? t.trackNo + (t.disc ? ' (disc ' + t.disc + ')' : '') : ''),
           row('Split from', t.stem ? (t.stemSrc || 'a song') : '')]) +
         section('Sound & picture', [row('Type', t.kind === 'video' ? 'Video' : 'Audio'), row('Length', d > 0 ? long(d) : ''),

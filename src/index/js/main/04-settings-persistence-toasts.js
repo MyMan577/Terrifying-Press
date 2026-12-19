@@ -466,7 +466,7 @@
           title: t.title, artist: t.artist, duration: t.duration, size: t.size != null ? t.size : null,
           width: t.width || null, height: t.height || null, playlistIds: t.playlistIds || [],
           stem: t.stem || undefined, stemOf: t.stemOf || undefined, stemSrc: t.stemSrc || undefined,
-          album: t.album || undefined, genre: t.genre || undefined, trackNo: t.trackNo || undefined, disc: t.disc || undefined,
+          album: t.album || undefined, genre: t.genre || undefined, trackNo: t.trackNo || undefined, disc: t.disc || undefined, albumArtist: t.albumArtist || undefined, composer: t.composer || undefined,
           year: t.year || undefined, folder: t.folder || undefined, fileName: t.fileName || undefined, remoteUrl: t.remoteUrl || undefined,
           convertedFromVideo: t.convertedFromVideo || undefined,
           origExt: t.convertedFromVideo ? (t._origExt || 'mp4') : undefined,
@@ -598,7 +598,7 @@
         if (!mediaBlob && m.remoteUrl && !m.mediaFile){                // a web stream: the link is all there is
           tracks.push({ dbId: m.dbId, artDbId: null, url: m.remoteUrl, artUrl: null, kind: m.kind, ext: m.ext, title: m.title, artist: m.artist,
             duration: m.duration, size: m.size, width: m.width, height: m.height, playlistIds: m.playlistIds || [], album: m.album || '',
-            genre: m.genre || '', trackNo: m.trackNo || null, disc: m.disc || null, year: m.year || null, folder: m.folder || '',
+            genre: m.genre || '', trackNo: m.trackNo || null, disc: m.disc || null, albumArtist: m.albumArtist || '', composer: m.composer || '', year: m.year || null, folder: m.folder || '',
             fileName: m.fileName || null, remoteUrl: m.remoteUrl });
           restored++; continue;
         }
@@ -620,7 +620,7 @@
           kind: m.kind, ext: m.ext, title: m.title, artist: m.artist, duration: m.duration,
           size: m.size, width: m.width, height: m.height, playlistIds: m.playlistIds || [],
           stem: m.stem || undefined, stemOf: m.stemOf || null, stemSrc: m.stemSrc || null,
-          album: m.album || '', genre: m.genre || '', trackNo: m.trackNo || null, disc: m.disc || null, year: m.year || null,
+          album: m.album || '', genre: m.genre || '', trackNo: m.trackNo || null, disc: m.disc || null, albumArtist: m.albumArtist || '', composer: m.composer || '', year: m.year || null,
           folder: m.folder || '', fileName: m.fileName || null, remoteUrl: m.remoteUrl || null,
           convertedFromVideo: !!m.convertedFromVideo,
           _origExt: m.convertedFromVideo ? (m.origExt || 'mp4') : undefined, _origArtist: m.convertedFromVideo ? (m.origArtist != null ? m.origArtist : 'Video') : undefined,
