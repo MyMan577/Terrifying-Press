@@ -413,7 +413,7 @@ final class Accel {
         {"vr_dereverb.onnx", "223250504", "SM8650", "npu-prebuilt-6/uvr_deecho_dereverb.v75.qnn.onnx"},
         {"vr_bve.onnx", "223250504", "SM8650", "npu-prebuilt-6/uvr_bve.v75.qnn.onnx"},
     };
-    /** Opt-in 8-bit files (stem settings: "8-bit NPU file for MDX23C"), used instead of the entry above while w8 is on.
+    /** Opt-in 8-bit files (stem settings: "8-bit NPU models"), used instead of the entry above while w8 is on.
      *  npu-prebuilt-12: MDX23C with 8-bit weights in its four middle pieces (tools/npu/quantize.py, build.sh mdx23c_w8; 26 dB worst,
      *  37 dB average from the float model on a held-out song; 146 MB instead of 209). Switching re-downloads the other file. */
     private static final String[][] PREBUILT_W8 = {
