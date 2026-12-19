@@ -17,6 +17,8 @@
 #            trunk: spectrogram in, the shared band features out: X [1, T, 4100] -> feats [1, 62, T, 256] (band split, the 24 transformers, final norm)
 #            head:  feats [1, 62, T, 256] -> masks [1, 1, T, 4100] (that instrument's mask estimator; same layout as the other RoFormers)
 #          The trunk then one head gives what the whole model gives for that instrument (checked below against the uncut model).
+#          conf: BS Conformer (Medium; ZFTurbo, MIT): BS-RoFormer's band split and mask estimators around Conformer blocks, 4 stems
+#            (drums, bass, other, vocals). Checked below against conf_ref, a plain transcription of the original model.
 import sys, math, torch, torch.nn as nn, numpy as np, onnx
 from onnx import helper, numpy_helper, TensorProto
 
@@ -31,6 +33,7 @@ CFGS = {
     'malefemale': dict(dim=384, depth=8, heads=8, dim_head=64, num_stems=2, freqs_per_bands=SW),  # config_chorus_male_female_bs_roformer.yaml (Sucial)
     'viperx':   dict(dim=512, depth=12, heads=8, dim_head=64, num_stems=1, freqs_per_bands=SW),   # model_bs_roformer_ep_317_sdr_12.9755.yaml
     'mega':     dict(dim=256, depth=12, heads=8, dim_head=64, num_stems=53, freqs_per_bands=SW),  # mvsep_mega_model_bs_roformer_53_stems.yaml (mlp_expansion 2: read from the weights)
+    'conf':     dict(dim=256, depth=6, heads=8, dim_head=64, num_stems=4, freqs_per_bands=SW, conformer=True),   # BS Conformer (Medium), ZFTurbo v1.0.18: drums, bass, other, vocals
 }
 # MVSep Mega's instruments, in its mask estimators' order (training.instruments of mvsep_mega_model_bs_roformer_53_stems.yaml)
 MEGA = ['accordion', 'acoustic-guitar', 'back-vocal', 'banjo', 'bass', 'bassoon', 'bells', 'bowed_strings', 'brass', 'cello', 'clarinet',
@@ -118,23 +121,29 @@ class Rofo(nn.Module):
         Rb = torch.block_diag(*[R] * self.H)
         self.blocks = nn.ModuleList()
         self.onorm = []   # MelBandRoformer: the RMSNorm that ends each transformer (gain * sqrt(dim)), or None
+        self.conf = bool(c.get('conformer'))   # BS Conformer: each transformer layer is a Conformer block (see conf_block)
         for l in range(self.depth):
             for t in (0, 1):   # 0 time, 1 freq
                 p = f'layers.{l}.{t}.layers.0.'
+                a = p + ('attn.' if self.conf else '0.')   # the attention's weights
                 m = nn.Module()
-                qkv = W[p + '0.to_qkv.weight']  # [3 * inner, dim] rows: (qkv h d)
+                qkv = W[a + 'to_qkv.weight']  # [3 * inner, dim] rows: (qkv h d)
                 inner = self.H * self.dh
-                g = W[p + '0.norm.gamma'] * sd
+                g = W[a + 'norm.gamma'] * sd
                 wq, wk, wv = (qkv[i * inner:(i + 1) * inner].t() * g[:, None] for i in range(3))   # [dim, inner], norm gamma folded in
                 wq = wq * self.dh ** -0.5
                 m.wq, m.wqr, m.wk, m.wkr, m.wv = P(wq), P(wq @ Rb), P(wk), P(wk @ Rb), P(wv)
-                m.wg, m.bg = P(W[p + '0.to_gates.weight'].t() * g[:, None]), P(W[p + '0.to_gates.bias'])
-                m.wo = P(W[p + '0.to_out.0.weight'].t().reshape(self.H, self.dh, self.dim))   # [H, dh, dim]: per head, rows (h d)
-                g2 = W[p + '1.net.0.gamma'] * sd
-                m.w1, m.b1 = P(W[p + '1.net.1.weight'].t() * g2[:, None]), P(W[p + '1.net.1.bias'])
-                m.w2, m.b2 = P(W[p + '1.net.4.weight'].t()), P(W[p + '1.net.4.bias'])
+                m.wg, m.bg = P(W[a + 'to_gates.weight'].t() * g[:, None]), P(W[a + 'to_gates.bias'])
+                m.wo = P(W[a + 'to_out.0.weight'].t().reshape(self.H, self.dh, self.dim))   # [H, dh, dim]: per head, rows (h d)
+                if self.conf:
+                    self.conf_weights(m, W, p, P, sd)
+                else:
+                    g2 = W[p + '1.net.0.gamma'] * sd
+                    m.w1, m.b1 = P(W[p + '1.net.1.weight'].t() * g2[:, None]), P(W[p + '1.net.1.bias'])
+                    m.w2, m.b2 = P(W[p + '1.net.4.weight'].t()), P(W[p + '1.net.4.bias'])
                 N = T if t == 0 else self.nb
-                fr = W[p + '0.rotary_embed.freqs']
+                fr = W.get(a + 'rotary_embed.freqs')
+                if fr is None: fr = 1.0 / (10000 ** (torch.arange(0, self.dh, 2).float() / self.dh))   # RotaryEmbedding's default
                 ang = torch.arange(N).float()[:, None] * fr[None, :]
                 ang = ang.repeat_interleave(2, -1)   # [N, dh]
                 m.cos, m.sin = P(ang.cos().repeat(1, self.H)), P(ang.sin().repeat(1, self.H))   # [N, inner]
@@ -175,7 +184,8 @@ class Rofo(nn.Module):
             self.oidx = [torch.tensor([o[L] if L < len(o) else zero for o in owner], dtype=torch.long) for L in range(nl)]
             self.ocnt = P(1.0 / torch.tensor([max(1, len(o)) for o in owner], dtype=torch.float32))
 
-    def attn_ff(self, m, x):
+    def attn(self, m, x):
+        """the attention's contribution (to be added to x)"""
         B, N, _ = x.shape
         H, dh = self.H, self.dh
         y = safe_norm(x, 1.0)
@@ -187,12 +197,60 @@ class Rofo(nn.Module):
         gate = torch.sigmoid(y @ m.wg + m.bg).transpose(1, 2)[..., None]  # [B, H, N, 1]
         # heads merged by a per-head MatMul and a sum, not transpose + reshape + MatMul: the HTP compiler cannot tile that
         # for 512 frames into the 8 MB of VTCM ("not sufficiently tiled to fit in TCM")
-        x = x + ((a * gate) @ m.wo).sum(1)
-        y = safe_norm(x, 1.0)
-        h = torch.nn.functional.gelu(y @ m.w1 + m.b1)
-        x = x + h @ m.w2 + m.b2
+        return ((a * gate) @ m.wo).sum(1)
+
+    @staticmethod
+    def ff(x, w1, b1, w2, b2):
+        """RMSNorm (gain in w1), Linear, GELU, Linear: the feed-forward's contribution"""
+        return torch.nn.functional.gelu(safe_norm(x, 1.0) @ w1 + b1) @ w2 + b2
+
+    def attn_ff(self, m, x):
+        x = x + self.attn(m, x)
+        x = x + self.ff(x, m.w1, m.b1, m.w2, m.b2)
         if hasattr(m, 'og'): x = safe_norm(x, m.og)                      # MelBandRoformer: the transformer's output norm
         return x
+
+    # BS Conformer (ZFTurbo, Music-Source-Separation-Training models/bs_roformer/bs_conformer.py): each transformer layer is one
+    # ConformerBlock: x += FF1(x) / 2; x += attention; x += conv module; x += FF2(x) / 2; then RMSNorm. The conv module is
+    # RMSNorm, pointwise conv to 2 x inner, GLU, depthwise conv (kernel 31, zero padding) along the sequence, BatchNorm, SiLU,
+    # pointwise conv back. Here: the halves of the macaron FFs folded into their last Linear, the pointwise convs as MatMuls (the GLU's
+    # two halves as two MatMuls), BatchNorm (eval) folded into the depthwise conv, which runs as one Conv2d over a single image
+    # [1, inner, batch, sequence] with a 1 x 31 kernel (no batch axis for the NPU to walk one item at a time).
+    def conf_weights(self, m, W, p, P, sd):
+        for f in ('ff1', 'ff2'):
+            q = p + f + '.ff.net.'
+            g = W[q + '0.gamma'] * sd
+            setattr(m, f + '_w1', P(W[q + '1.weight'].t() * g[:, None])); setattr(m, f + '_b1', P(W[q + '1.bias']))
+            setattr(m, f + '_w2', P(W[q + '4.weight'].t() * 0.5)); setattr(m, f + '_b2', P(W[q + '4.bias'] * 0.5))
+        q = p + 'conv.net.'
+        g = W[q + '0.gamma'] * sd
+        w = W[q + '2.weight'][:, :, 0].t() * g[:, None]                 # [dim, 2 * inner]
+        b = W[q + '2.bias']
+        inner = w.shape[1] // 2
+        m.cw_a, m.cb_a, m.cw_g, m.cb_g = P(w[:, :inner]), P(b[:inner]), P(w[:, inner:]), P(b[inner:])   # GLU: a * sigmoid(gate)
+        dw, db = W[q + '4.weight'].float(), W[q + '4.bias'].float()      # [inner, 1, k]
+        if q + '5.running_var' in W:                                    # BatchNorm1d (eval, eps 1e-5) folded into the depthwise conv
+            s = W[q + '5.weight'] / torch.sqrt(W[q + '5.running_var'] + 1e-5)
+            dw = dw * s[:, None, None]; db = (db - W[q + '5.running_mean']) * s + W[q + '5.bias']
+        m.dw, m.db = P(dw[:, :, None, :]), P(db)                        # [inner, 1, 1, k]
+        m.cw_o, m.cb_o = P(W[q + '7.weight'][:, :, 0].t()), P(W[q + '7.bias'])   # [inner, dim]
+        m.og = P(W[p + 'out_norm.gamma'] * sd)
+
+    def conf_block(self, m, x):                                          # x [B, N, dim], the sequence along N
+        x = x + self.ff(x, m.ff1_w1, m.ff1_b1, m.ff1_w2, m.ff1_b2)
+        x = x + self.attn(m, x)
+        y = safe_norm(x, 1.0)
+        h = (y @ m.cw_a + m.cb_a) * torch.sigmoid(y @ m.cw_g + m.cb_g)     # [B, N, inner]
+        h = h.permute(2, 0, 1)[None]                                       # [1, inner, B, N]
+        k = m.dw.shape[-1]
+        h = torch.nn.functional.conv2d(h, m.dw, m.db, padding=(0, k // 2), groups=h.shape[1])
+        h = h * torch.sigmoid(h)                                           # SiLU
+        x = x + h.reshape(h.shape[1:]).permute(1, 2, 0) @ m.cw_o + m.cb_o
+        x = x + self.ff(x, m.ff2_w1, m.ff2_b1, m.ff2_w2, m.ff2_b2)
+        return safe_norm(x, m.og)
+
+    def layer(self, m, x):
+        return self.conf_block(m, x) if self.conf else self.attn_ff(m, x)
 
     def forward(self, X):
         if self.part == 'head': return self.heads(X[0])
@@ -211,8 +269,8 @@ class Rofo(nn.Module):
             feats.append(safe_norm(xs, self.bs_g[gi]) @ self.bs_w[gi] + self.bs_b[gi])
         x = torch.cat(feats, 0)                                                # [bands, T, dim]  (band, time)
         for l in range(self.depth):
-            x = self.attn_ff(self.blocks[2 * l], x)                            # attention over time
-            x = self.attn_ff(self.blocks[2 * l + 1], x.transpose(0, 1))        # attention over bands
+            x = self.layer(self.blocks[2 * l], x)                              # attention over time
+            x = self.layer(self.blocks[2 * l + 1], x.transpose(0, 1))          # attention over bands
             x = x.transpose(0, 1)
         return safe_norm(x, 1.0) if self.has_final else x                      # final norm (gamma in the first mask layer)
 
@@ -253,6 +311,60 @@ class Rofo(nn.Module):
             o = torch.cat([o, torch.zeros_like(o[..., :1])], -1)
             o = sum(o[..., ix] for ix in self.oidx) * self.ocnt
         return o[None]                                                         # [1, S, T, 4100]
+
+
+def conf_ref(W, c, X):
+    """BS Conformer written plainly from the original (bs_conformer.py: RMSNorm as F.normalize * sqrt(d) * gamma, rotary as
+    rotary_embedding_torch's interleaved pairs, nn.Conv1d and BatchNorm1d in eval), from spectrogram X [1, T, 4100] to the complex
+    masks [1, S, T, 4100]. Only to check the rewrite above; slow."""
+    F = torch.nn.functional
+    W = {k: v.float() for k, v in W.items()}
+    T = X.shape[1]; dim, H, dh = c['dim'], c['heads'], c['dim_head']
+    rms = lambda x, g: F.normalize(x, dim=-1) * x.shape[-1] ** 0.5 * g
+    def lin(x, q): return F.linear(x, W[q + '.weight'], W.get(q + '.bias'))
+    def ff(x, q): return lin(F.gelu(lin(rms(x, W[q + '.0.gamma']), q + '.1')), q + '.4')
+    def rot(x, fr):                                       # x [B, H, N, dh]
+        ang = (torch.arange(x.shape[2]).float()[:, None] * fr[None, :]).repeat_interleave(2, -1)
+        x2 = x.reshape(*x.shape[:-1], dh // 2, 2); xr = torch.stack((-x2[..., 1], x2[..., 0]), -1).reshape(x.shape)
+        return x * ang.cos() + xr * ang.sin()
+    def attn(x, q):
+        B, N, _ = x.shape; y = rms(x, W[q + 'norm.gamma'])
+        qkv = F.linear(y, W[q + 'to_qkv.weight']).reshape(B, N, 3, H, dh).permute(2, 0, 3, 1, 4)
+        fr = W.get(q + 'rotary_embed.freqs', 1.0 / (10000 ** (torch.arange(0, dh, 2).float() / dh)))
+        qq, kk, vv = rot(qkv[0], fr), rot(qkv[1], fr), qkv[2]
+        o = torch.softmax(qq @ kk.transpose(-1, -2) * dh ** -0.5, -1) @ vv
+        o = o * torch.sigmoid(lin(y, q + 'to_gates')).transpose(1, 2)[..., None]
+        return F.linear(o.transpose(1, 2).reshape(B, N, H * dh), W[q + 'to_out.0.weight'])
+    def conv(x, q):
+        h = rms(x, W[q + '0.gamma']).transpose(1, 2)
+        h = F.glu(F.conv1d(h, W[q + '2.weight'], W[q + '2.bias']), dim=1)
+        k = W[q + '4.weight'].shape[-1]
+        h = F.conv1d(h, W[q + '4.weight'], W[q + '4.bias'], padding=(k - 1) // 2, groups=h.shape[1])
+        if q + '5.running_var' in W:
+            h = F.batch_norm(h, W[q + '5.running_mean'], W[q + '5.running_var'], W[q + '5.weight'], W[q + '5.bias'], False, 0.0, 1e-5)
+        h = F.silu(h)
+        return F.conv1d(h, W[q + '7.weight'], W[q + '7.bias']).transpose(1, 2)
+    def block(x, p):
+        x = x + 0.5 * ff(x, p + 'ff1.ff.net'); x = x + attn(x, p + 'attn.'); x = x + conv(x, p + 'conv.net.')
+        x = x + 0.5 * ff(x, p + 'ff2.ff.net'); return rms(x, W[p + 'out_norm.gamma'])
+    fpb = c['freqs_per_bands']; x = X.reshape(T, 4100); feats, s = [], 0
+    for b, f in enumerate(fpb):
+        xi = x[:, s:s + f * 4]; s += f * 4
+        feats.append(lin(rms(xi, W[f'band_split.to_features.{b}.0.gamma']), f'band_split.to_features.{b}.1'))
+    x = torch.stack(feats, 1)                             # [T, bands, dim]
+    for l in range(c['depth']):
+        x = block(x.transpose(0, 1), f'layers.{l}.0.layers.0.').transpose(0, 1)   # over time
+        x = block(x, f'layers.{l}.1.layers.0.')                                   # over bands
+    x = rms(x, W['final_norm.gamma'])
+    outs = []
+    for si in range(c['num_stems']):
+        o = []
+        for b in range(len(fpb)):
+            q = f'mask_estimators.{si}.to_freqs.{b}.0.'; h = x[:, b]; k = 0
+            while q + f'{2 * (k + 1)}.weight' in W: h = torch.tanh(lin(h, q + f'{2 * k}')); k += 1
+            o.append(F.glu(lin(h, q + f'{2 * k}'), dim=-1))
+        outs.append(torch.cat(o, -1))
+    return torch.stack(outs)[None]
 
 
 def half_weights(src, dst):
@@ -309,8 +421,13 @@ if __name__ == '__main__':
             e = np.sqrt(np.mean((e - ref_full) ** 2) / np.mean(ref_full ** 2)); print('trunk + head vs the uncut model: rel rms err %.2e' % e); assert e < 1e-5
     else:
         CFG = CFGS[arg]
+        if CFG.get('conformer'): W = {k: v.float() if v.is_floating_point() else v for k, v in W.items()}   # its checkpoint may hold half-precision weights
         m = Rofo(T, W, CFG).eval()
         X = torch.randn(1, T, 4100) * 10
+        if CFG.get('conformer'):   # the rewrite against a plain transcription of the original BS Conformer
+            with torch.no_grad(): r0, r1 = conf_ref(W, CFG, X).numpy(), m(X).numpy()
+            e = np.sqrt(np.mean((r1 - r0) ** 2) / np.mean(r0 ** 2)); print('BS Conformer rewrite vs the original: rel rms err %.2e' % e); assert e < 1e-4
+            del r0, r1
     del W; gc.collect()   # the checkpoint's own tensors: the model holds its reshaped copies (ViperX: 6.6 GB peak with both, the runner has 7)
     with torch.no_grad():
         torch.onnx.export(m, (X,), out_npu, input_names=[names[0]], output_names=[names[1]], opset_version=17, do_constant_folding=True, dynamo=False)
