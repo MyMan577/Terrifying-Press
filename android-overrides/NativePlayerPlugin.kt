@@ -912,7 +912,9 @@ class NativePlayerPlugin : Plugin() {
             gain = d.optDouble("gain", 1.0).toFloat(), bass = d.optDouble("bass", 0.0).toFloat(),
             reverb = d.optDouble("reverb", 0.0).toFloat(), filter = d.optDouble("filter", 0.0).toFloat(),
             distortion = d.optDouble("distortion", 0.0).toFloat(), bitcrush = d.optDouble("bitcrush", 0.0).toFloat(),
-            echo = d.optDouble("echo", 0.0).toFloat(), tremolo = d.optDouble("tremolo", 0.0).toFloat()
+            echo = d.optDouble("echo", 0.0).toFloat(), tremolo = d.optDouble("tremolo", 0.0).toFloat(),
+            peq = d.optJSONArray("peq")?.let { a -> DoubleArray(a.length()) { a.optDouble(it, 0.0) } } ?: DoubleArray(0),
+            peqPre = d.optDouble("peqPre", 0.0).toFloat()
         )
         withSvc(call) { it.fx.params = params; call.resolve() }
     }

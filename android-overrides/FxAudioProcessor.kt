@@ -24,10 +24,15 @@ class FxParams(
     val distortion: Float = 0f,            // 0..1
     val bitcrush: Float = 0f,              // 0..1
     val echo: Float = 0f,                  // 0..1
-    val tremolo: Float = 0f                // 0..1
+    val tremolo: Float = 0f,               // 0..1
+    // Parametric EQ (pp-peq.js): up to PEQ_MAX filters as [type, Hz, Q, dB] each (type 0 peak, 1 low shelf,
+    // 2 high shelf), and a preamp in dB, usually negative so the boosts don't clip (AutoEq profiles give one).
+    val peq: DoubleArray = DoubleArray(0),
+    val peqPre: Float = 0f
 ) {
+    val peqOn: Boolean get() = peq.size >= 4 && (abs(peqPre) >= 0.05f || (peq.indices step 4).any { abs(peq.getOrElse(it + 3) { 0.0 }) >= 0.05 })
     val neutral: Boolean
-        get() = (!eqOn || eq.all { abs(it) < 0.05f }) && abs(gain - 1f) < 0.001f &&
+        get() = (!eqOn || eq.all { abs(it) < 0.05f }) && !peqOn && abs(gain - 1f) < 0.001f &&
                 bass < 0.01f && reverb < 0.01f && abs(filter) < 0.01f && distortion < 0.01f &&
                 bitcrush < 0.01f && echo < 0.01f && tremolo < 0.01f
 }
@@ -60,6 +65,14 @@ private class Biquad {
         val c = cos(w); val al = sin(w) / 2 * sqrt(2.0); val sa = 2 * sqrt(a) * al
         set(a * ((a + 1) - (a - 1) * c + sa), 2 * a * ((a - 1) - (a + 1) * c), a * ((a + 1) - (a - 1) * c - sa),
             (a + 1) + (a - 1) * c + sa, -2 * ((a - 1) + (a + 1) * c), (a + 1) + (a - 1) * c - sa)
+    }
+    /** Low or high shelf with a Q (RBJ cookbook, as EqualizerAPO and AutoEq use them; Q 0.707 is the usual slope). */
+    fun shelfQ(sr: Double, f: Double, q: Double, db: Double, high: Boolean) {
+        val a = 10.0.pow(db / 40.0); val w = w(sr, f)
+        val c = cos(w); val al = sin(w) / (2 * max(q, 0.05)); val sa = 2 * sqrt(a) * al
+        val s = if (high) -1.0 else 1.0
+        set(a * ((a + 1) - s * (a - 1) * c + sa), s * 2 * a * ((a - 1) - s * (a + 1) * c), a * ((a + 1) - s * (a - 1) * c - sa),
+            (a + 1) + s * (a - 1) * c + sa, -s * 2 * ((a - 1) + s * (a + 1) * c), (a + 1) + s * (a - 1) * c - sa)
     }
     /** [qDb] is the resonance in dB, as Web Audio defines Q for lowpass and highpass. */
     fun lowpass(sr: Double, f: Double, qDb: Double) {
@@ -100,6 +113,7 @@ private class Allpass(size: Int) {
 /** Everything one channel needs. Sizes depend on the sample rate. */
 private class Chan(sr: Double, index: Int) {
     val eq = Array(10) { Biquad() }
+    val peq = Array(FxAudioProcessor.PEQ_MAX) { Biquad() }
     val sub = Biquad(); val shelf = Biquad(); val peak = Biquad()
     val exLp = Biquad(); val exHp = Biquad()
     val lp = Biquad(); val hp = Biquad()
@@ -114,6 +128,7 @@ private class Chan(sr: Double, index: Int) {
     val aps = Array(4) { Allpass(((intArrayOf(556, 441, 341, 225)[it] + spread) * k).toInt()) }
     fun clear() {
         eq.forEach { it.reset() }
+        peq.forEach { it.reset() }
         sub.reset(); shelf.reset(); peak.reset(); exLp.reset(); exHp.reset(); lp.reset(); hp.reset(); wetHp.reset(); wetLp.reset()
         crushHold = 0.0; crushCount = 0; echo.fill(0f); pre.fill(0f); preIdx = 0; dark = 0.0
         combs.forEach { it.clear() }; aps.forEach { it.clear() }
@@ -133,6 +148,7 @@ private class Chan(sr: Double, index: Int) {
 @UnstableApi
 class FxAudioProcessor : BaseAudioProcessor() {
     companion object {
+        const val PEQ_MAX = 16                    // parametric EQ filters (AutoEq profiles use 10)
         private val EQ_FREQS = doubleArrayOf(31.0, 60.0, 170.0, 350.0, 500.0, 1000.0, 3500.0, 6000.0, 10000.0, 16000.0)
         private const val FFT_N = 1024
         private const val RING = 1 shl 17               // about 2.7 s at 48 kHz
@@ -164,6 +180,7 @@ class FxAudioProcessor : BaseAudioProcessor() {
 
     // cached per-refresh
     private var eqOn = false; private val eqActive = BooleanArray(10)
+    private var peqN = 0; private var peqPreLin = 1.0
     private var bassOn = false; private var exK = 0.0; private var exGain = 0.0
     private var lpOn = false; private var hpOn = false
     private var distOn = false; private var distK = 0.0
@@ -219,6 +236,7 @@ class FxAudioProcessor : BaseAudioProcessor() {
 
     private fun refresh(p: FxParams) {
         eqOn = p.eqOn
+        peqPreLin = if (p.peqOn) 10.0.pow(p.peqPre.coerceIn(-30f, 12f) / 20.0) else 1.0
         val bassT = easeOut(p.bass.toDouble().coerceIn(0.0, 1.0), 2.0)
         val filterT = easeIn(p.filter.toDouble().coerceIn(-1.0, 1.0), 1.5)
         for (c in chans) {
@@ -226,6 +244,18 @@ class FxAudioProcessor : BaseAudioProcessor() {
                 val g = if (p.eqOn) p.eq.getOrElse(b) { 0f }.toDouble() else 0.0
                 eqActive[b] = abs(g) >= 0.05
                 if (eqActive[b]) c.eq[b].peaking(sr, EQ_FREQS[b], 1.0, g) else c.eq[b].identity()
+            }
+            peqN = 0
+            if (p.peqOn) {
+                var k = 0
+                while (k + 3 < p.peq.size && peqN < PEQ_MAX) {
+                    val t = p.peq[k].toInt(); val f = p.peq[k + 1].coerceIn(10.0, 24000.0)
+                    val q = p.peq[k + 2].coerceIn(0.05, 30.0); val g = p.peq[k + 3].coerceIn(-30.0, 30.0)
+                    k += 4
+                    if (abs(g) < 0.05) continue
+                    val b = c.peq[peqN++]
+                    when (t) { 1 -> b.shelfQ(sr, f, q, g, false); 2 -> b.shelfQ(sr, f, q, g, true); else -> b.peaking(sr, f, q, g) }
+                }
             }
             c.sub.highpass(sr, 28.0, 0.5)
             c.shelf.lowShelf(sr, 110.0, bassT * 9.0)
@@ -355,6 +385,8 @@ class FxAudioProcessor : BaseAudioProcessor() {
                     val st = chans[c]
                     var x = read()
                     if (eqOn) for (b in 0 until 10) if (eqActive[b]) x = st.eq[b].process(x)
+                    if (peqPreLin != 1.0) x *= peqPreLin
+                    for (b in 0 until peqN) x = st.peq[b].process(x)
                     x *= gainNow
                     var side = 0.0                                  // echo repeats and bass harmonics join after the reverb
                     if (bassOn) {

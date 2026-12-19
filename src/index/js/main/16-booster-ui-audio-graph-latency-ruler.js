@@ -717,20 +717,24 @@
   // on the audio thread to explain audible crackle even while sitting
   // still at a fixed, only-slightly-off speed like 0.95x. Skipping the
   // filter chain entirely when the EQ is off removes that extra load.
+  // The parametric EQ (pp-peq.js), when on, follows the 10 bands: its preamp and one IIR filter per band, rebuilt
+  // whenever its settings change (window.__ppRewireEq).
   function rewireFilterChain(g){
     const useFilters = eqEnabled;
-    if (g.filtersConnected === useFilters) return; // already wired this way
+    const peqSig = window.PPPeq ? window.PPPeq.sig() : '';
+    const want = (useFilters ? 'eq' : '-') + '|' + peqSig;
+    if (g.filtersConnected === want) return; // already wired this way
     g.source.disconnect();
     g.filters.forEach(f => f.disconnect());
-    if (useFilters){
-      let node = g.source;
-      g.filters.forEach(f => { node.connect(f); node = f; });
-      node.connect(g.trackGain);
-    } else {
-      g.source.connect(g.trackGain);
-    }
-    g.filtersConnected = useFilters;
+    (g.peqNodes || []).forEach(n => { try { n.disconnect(); } catch(e){} });
+    g.peqNodes = peqSig ? window.PPPeq.nodes(g.source.context) : [];
+    let node = g.source;
+    if (useFilters) g.filters.forEach(f => { node.connect(f); node = f; });
+    g.peqNodes.forEach(n => { node.connect(n); node = n; });
+    node.connect(g.trackGain);
+    g.filtersConnected = want;
   }
+  window.__ppRewireEq = () => { Object.keys(graphs).forEach(k => { try { rewireFilterChain(graphs[k]); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }); };
 
   // Every stage from masterGain to outGain used to be permanently wired in,
   // running full audio-rate DSP (six biquads' worth of bass/filter shaping,
