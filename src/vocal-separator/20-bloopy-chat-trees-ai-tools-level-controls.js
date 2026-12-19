@@ -550,7 +550,7 @@
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-wake-on"> Wake word (listens while this page is open)</label>' +
       '<div class="ppv-note">Say the wake phrase and he listens. It uses the mic continuously, which costs some battery, and loud music can hide the voice or cause false wakes. The phrase is Hey Jarvis.</div>' +
       '<button id="ppv-voicefree" class="ppv-sec" type="button">Free up voice downloads</button></div>');
-    { const V = mas.voice, g = id => p.querySelector('#' + id);
+    { const V = mas.voice, g = id => p.querySelector('#' + id) || document.getElementById(id);   // these rows move to Smart features in Settings
       const boxes = [['ppv-mini-on', 'ppvMini'], ['ppv-voice-on', 'ppvVoice'], ['ppv-mic-on', 'ppvMic'], ['ppv-wake-on', 'ppvWake'], ['ppv-voice-nat', 'ppvVoiceNat'], ['ppv-mic-nat', 'ppvEarsNat']];
       if (NATIVE) { g('ppv-mic-natl').style.display = 'block'; if (window.Capacitor.Plugins.PPSpeech) g('ppv-voice-natl').style.display = 'block'; }
       const sync = () => boxes.forEach(([id, k]) => { g(id).checked = V.get(k); });
@@ -566,6 +566,9 @@
       who.onchange = () => V.setWho(who.value); when.onchange = () => V.setWhen(when.value);
       g('ppv-voicefree').onclick = async () => { try { await V.free(); sync(); status('Voice downloads removed.'); } catch (e) { status('Error: ' + errText(e)); } };
       sync(); }
+    // Smaller split tracks (Opus) is an output setting for every Optimization level: it sits with the other output switches,
+    // not inside the Custom box, where it only showed with Custom picked.
+    { const sm = p.querySelector('#ppv-small'), at = p.querySelector('#ppv-vidl'); if (sm && at) at.before(sm.closest('label')); }
     // Keep the pill attached: if it's ever detached (or was never in the page), put it back in the quick bar
     // when the user has it enabled there, otherwise in its menu slot. Never moves it while it's attached.
     const place = () => {
