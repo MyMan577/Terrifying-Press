@@ -58,8 +58,12 @@ for k, r in enumerate(runs):
         drop("c", NC, need_later(k)); gc.collect(); continue
     QUANTIZED.append(os.path.basename(f)[:-5])
     w = QuantType.QUInt16 if ACT == 16 else QuantType.QUInt8
-    # LayerNormalization stays float: ONNX Runtime's QNN settings refuse it with per-channel weights (Demucs, RoFormers)
-    ex = [n.name for n in onnx.load(fl, load_external_data=False).graph.node if (KEEP and KEEP.search(n.name)) or n.op_type == "LayerNormalization"]
+    # Stay float: LayerNormalization (ONNX Runtime's QNN settings refuse it with per-channel weights) and Mul by a constant vector
+    # (the converter turns it into a bias-less depthwise conv, which qairt-quantizer cannot quantize per channel: Demucs' layer scales)
+    pm = onnx.load(fl, load_external_data=False); big = {t.name for t in pm.graph.initializer if int(np.prod(t.dims)) > 1}
+    ex = [n.name for n in pm.graph.node if (KEEP and KEEP.search(n.name)) or n.op_type == "LayerNormalization"
+          or (n.op_type == "Mul" and any(i in big for i in n.input))]
+    del pm
     cfg = get_qnn_qdq_config(fl, Reader(r["ins"], NC), activation_type=w, weight_type=QuantType.QInt8, weight_symmetric=True, per_channel=True, nodes_to_exclude=ex or None)
     quantize(fl, f, cfg)
     print(f"{f}: quantized (activations {ACT}-bit, weights 8-bit per channel, {len(ex)} nodes left in float), {os.path.getsize(f) / 1e6:.0f} MB", flush=True)
