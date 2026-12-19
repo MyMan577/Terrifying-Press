@@ -1,6 +1,6 @@
 # 8-bit weights for the NPU pieces of a model cut by split_runs.py (MDX-Net path models: spectrogram in, spectrogram out).
 # Each piece is calibrated on music (the spectrograms the app feeds the model: tools/npu/calib_spec.py), quantized to QDQ ONNX with
-# ONNX Runtime's settings for the Qualcomm NPU (8-bit weights per channel, activations 8 or 16 bits), and written over the piece
+# ONNX Runtime's settings for the Qualcomm NPU (8-bit symmetric weights per channel, as the converter requires, activations 8 or 16 bits), and written over the piece
 # file; build.sh converts the pieces listed in <base>_quantized.txt with qairt-quantizer, which takes those encodings. A piece given
 # 0 bits stays float (16-bit on the NPU). Then the whole model is run on the CPU, float pieces against these, on music the
 # calibration did not see, and the build stops when the output drifts too far (MIN_SNR dB, signal to difference, worst clip).
@@ -57,7 +57,7 @@ for k, r in enumerate(runs):
     QUANTIZED.append(os.path.basename(f)[:-5])
     w = QuantType.QUInt16 if ACT == 16 else QuantType.QUInt8
     ex = [n.name for n in onnx.load(fl, load_external_data=False).graph.node if KEEP and KEEP.search(n.name)]
-    cfg = get_qnn_qdq_config(fl, Reader(r["ins"], NC), activation_type=w, weight_type=QuantType.QUInt8, per_channel=True, nodes_to_exclude=ex or None)
+    cfg = get_qnn_qdq_config(fl, Reader(r["ins"], NC), activation_type=w, weight_type=QuantType.QInt8, weight_symmetric=True, per_channel=True, nodes_to_exclude=ex or None)
     quantize(fl, f, cfg)
     print(f"{f}: quantized (activations {ACT}-bit, weights 8-bit per channel, {len(ex)} nodes left in float), {os.path.getsize(f) / 1e6:.0f} MB", flush=True)
     drop("c", NC, need_later(k)); gc.collect()
