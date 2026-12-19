@@ -230,6 +230,7 @@
     trackEqOverrideActive = savedEq != null;
     eqGains = trackEqOverrideActive ? window.__ppEqNorm(savedEq.gains) : globalEqGains.slice();
     eqEnabled = trackEqOverrideActive ? !!savedEq.enabled : globalEqEnabled;
+    eqSongEntry = { gains: globalEqGains.slice(), enabled: globalEqEnabled };
 
     const savedVizSens = getSavedTrackVizSens(t.dbId);
     trackVizSensOverrideActive = savedVizSens != null;

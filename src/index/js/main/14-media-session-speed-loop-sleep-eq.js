@@ -627,6 +627,7 @@
   let trackEqOverrideActive = false; // when true, eqGains/eqEnabled above are this track's own, not the universal ones
   let globalEqGains = EQ_PRESETS.flat.slice(); // universal ("all songs") EQ, kept aside while an override is active
   let globalEqEnabled = false;
+  let eqSongEntry = null;   // the universal EQ when the current song started (set in loadTrack), so "Override for this song" can leave it as it was
   const TRACK_EQ_KEY = 'playerTrackEq';
 
   function loadTrackEqOverrides(){

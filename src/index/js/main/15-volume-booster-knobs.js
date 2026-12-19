@@ -448,6 +448,13 @@
 
   eqOverrideToggle.addEventListener('change', () => {
     trackEqOverrideActive = eqOverrideToggle.checked;
+    // Ticked after the EQ was changed on this song: that change is the song's own, so the universal EQ goes back to
+    // what it was when the song started (the live EQ, now the song's, stays as it is).
+    if (trackEqOverrideActive && eqSongEntry && (eqSongEntry.enabled !== globalEqEnabled || eqSongEntry.gains.some((v, i) => Math.abs(v - globalEqGains[i]) > 0.001))){
+      globalEqGains = eqSongEntry.gains.slice();
+      globalEqEnabled = eqSongEntry.enabled;
+      saveSettings();
+    }
     if (!trackEqOverrideActive){
       // Revert to whatever the universal settings currently are.
       eqGains = globalEqGains.slice();
