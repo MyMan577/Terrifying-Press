@@ -180,7 +180,7 @@
       } else if (m.kind === 'demucs') out = await NP.separate(Object.assign({ kind: 'demucs', model: id, sources: m.sources }, base));
       else if (m.kind === 'scnet') out = await NP.separate(Object.assign({ kind: 'scnet', model: id }, base));
       else if (m.kind === 'rofo') out = await NP.separate(Object.assign({ kind: 'rofo', model: id }, m.hop ? { hop: m.hop, sources: m.sources, swap: !!m.swap } : {}, base));
-      else if (m.kind === 'mega') out = await NP.separate(Object.assign({ kind: 'mega', model: id, sources: W.map(n => 'mega_' + MEGA_INST.find(k => megaName(k) === n)) }, base));   // one head per wanted track
+      else if (m.kind === 'mega') out = await NP.separate(Object.assign({ kind: 'mega', model: id, sources: W.map(n => n === 'Instrumental' ? 'mega_vocal' : 'mega_' + MEGA_INST.find(k => megaName(k) === n)) }, base));   // one head per wanted track
       else if (m.kind === 'vr') out = await NP.separate(Object.assign({ kind: 'vr', model: id, vr: m.vr, invert: !!m.invert, sstem: m.sstem || (m.invert ? 'Vocals' : 'Instrumental'), ostem: m.ostem || (m.invert ? 'Instrumental' : 'Vocals') }, base));
       else if (m.kind === 'multi') out = await NP.separate(Object.assign({ kind: 'multi', passes: m.passes.map(p => p.kind === 'drumsep'
           ? { kind: 'drumsep', model: p.key, stems: p.stems }
@@ -301,7 +301,7 @@
       return Object.fromEntries(outs.map((o, k) => [o.name, enc[k].finish()]).filter(q => q[1]));   // already {blob, ext}
     } finally { sess.release && sess.release(); }                       // free RAM right away
   }
-  const stemNames = id => MODELS[id].kind === 'mega' ? megaPicked().map(megaName) : MODELS[id].out ? [MODELS[id].out.Instrumental, MODELS[id].out.Vocals] : MODELS[id].stems ? MODELS[id].stems.slice() : MODELS[id].kind === 'spleeter' ? ['Vocals', 'Instrumental'] : ['Vocals', 'Instrumental'].concat(MODELS[id].sources.filter(s => s !== 'vocals').map(cap));
+  const stemNames = id => MODELS[id].kind === 'mega' ? megaPicked().map(megaName).concat(megaPicked().includes('vocal') ? ['Instrumental'] : []) : MODELS[id].out ? [MODELS[id].out.Instrumental, MODELS[id].out.Vocals] : MODELS[id].stems ? MODELS[id].stems.slice() : MODELS[id].kind === 'spleeter' ? ['Vocals', 'Instrumental'] : ['Vocals', 'Instrumental'].concat(MODELS[id].sources.filter(s => s !== 'vocals').map(cap));
 
   // ---------- Auto-tagging ----------
   // 1) Essentia Discogs-EffNet (16 MB) + small heads: instruments, voice or instrumental, Discogs styles. CC BY-NC-SA 4.0 (non-commercial).

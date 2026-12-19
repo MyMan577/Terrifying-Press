@@ -696,7 +696,7 @@
       box.style.display = on ? 'block' : 'none'; if (!on) return;
       const have = megaPicked();
       box.innerHTML = '<div style="margin-top:8px">Mega instruments (' + have.length + ' of ' + MEGA_INST.length + ' downloaded)</div>' +
-        '<div class="ppv-note">Download only the ones you want, one at a time: about 25 MB each, plus a 66 MB part they all share that comes with the first. The ones you have show up as tracks to tick below. “All” tracks overlap the others (All guitars holds both guitars).</div>' +
+        '<div class="ppv-note">Download only the ones you want, one at a time: about 25 MB each, plus a 66 MB part they all share that comes with the first. The ones you have show up as tracks to tick below. “All” tracks overlap the others (All guitars holds both guitars). With All vocals downloaded you also get an Instrumental track: the song without its vocals.</div>' +
         '<div style="max-height:40vh;overflow:auto;margin-top:6px">' + MEGA_INST.map(k => '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0"><span>' + megaName(k) + '</span>' +
           '<button class="ppv-sec" data-k="' + k + '" style="width:auto;margin:0;padding:4px 12px">' + (have.includes(k) ? 'Delete' : 'Download') + '</button></div>').join('') + '</div>';
       box.querySelectorAll('button[data-k]').forEach(b => b.onclick = async () => {
