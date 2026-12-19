@@ -24,7 +24,9 @@ Press Play has a lot of settings, and most of them are things other players leav
 - Turn on Simple playlist mode if you just want a plain track list, with no thumbnails, file sizes or multiple playlists.
 - Shape the thumbnails: rounded, square, circle, squircle, leaf, arch or hexagon, separately for the music player cover, Library rows, playlist covers and the song and video cards (Customize, Layout studio).
 - Hide the extras you do not want: the mascot, its speech bubbles, the assistant button and the game tab can each be switched off.
-- Add-ons (Customize under Settings, Appearance & layout, Add-ons): levels and rewards, the games and Points, and the disc clicker are optional extras. A new install starts with them off, as just the player; a phone that already used Press Play keeps them on. Switching one off only hides it: progress is kept, and with levels off every level reward is unlocked.
+- Add-ons (Settings, Downloads, at the top): levels and rewards, the games and Points, and the disc clicker are optional extras. A new install starts with them off, as just the player; a phone that already used Press Play keeps them on. Switching one off only hides it: progress is kept, and with levels off every level reward is unlocked.
+- Tilt parallax (an add-on, off to start with): tilting the phone moves the screen in layers. The background stays, text and rows float a little above it, pictures a bit more and the player's cover the most, about 10 px at most. It recentres by itself, holds still while a finger is down, follows the system's reduce-motion setting and only reads the motion sensor while it is on and the app is open. iPhone and iPad browsers ask for motion access the first time it is switched on.
+- Downloads (Settings, Downloads): each AI model and language pack as a card with its size, a bar for the space they use, and what can still be installed. The per-song sound fingerprints that auto-tagging keeps for Similar songs are one row under Song data, kept out of "Remove all downloads".
 
 **Controls**
 - Assign your own actions to taps, swipes, pinches and other gestures on the video or the disc.
