@@ -477,7 +477,7 @@
         title: e.title || (e.name || 'Untitled').replace(/\.[^/.]+$/, ''),
         artist: e.artist || (kind === 'video' ? 'Video' : 'Unknown artist'),
         album: e.album || '', duration: e.durationSec || null,
-        genre: e.genre || '', trackNo: e.track || null, disc: e.disc || null, year: e.year || null, folder: e.folder || '', mdv: 1,
+        genre: e.genre || '', trackNo: e.track || null, disc: e.disc || null, albumArtist: e.albumArtist || '', composer: e.composer || '', year: e.year || null, folder: e.folder || '', mdv: 2,
         artUrl: e.artPath ? PPNative.lib.fileSrc(e.artPath) : null, artDbId: null,
         size: e.size >= 0 ? e.size : null, width: e.width || null, height: e.height || null,
         fileName: e.name || null, playlistIds: targetPlaylistId ? [targetPlaylistId] : []

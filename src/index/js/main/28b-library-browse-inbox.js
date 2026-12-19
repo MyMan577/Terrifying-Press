@@ -39,6 +39,12 @@
     const vid = t.kind === 'video';
     if (mode === 'albums'){
       const a = (t.album || '').trim();
+      // Two albums with one name ("Greatest Hits") stay apart: by album artist, or by folder when the files have none.
+      // A compilation keeps its songs together, since they share the album artist ("Various Artists") or the folder.
+      if (a && !vid){
+        const by = (t.albumArtist || '').trim().toLowerCase() || ('\u0002' + ppTrackFolder(t).toLowerCase());
+        return [[a.toLowerCase() + '\u0003' + by, a]];
+      }
       if (a || !vid) return [[a.toLowerCase(), a || 'Unknown album']];
       // A video with no album tag: the folder it sits in is its album (a season, a trip, a download folder).
       const f = ppTrackFolder(t), n = f ? f.split('/').filter(Boolean).pop() : '';
@@ -77,6 +83,7 @@
         if (t.kind === 'video') g.videos++;
         if (!g.art && t.artUrl) g.art = t.artUrl;
         if (t.artist && !(t.kind === 'video' && t.artist === 'Video')) g.artists.add(t.artist);
+        if (t.albumArtist) g.albumArtist = g.albumArtist || t.albumArtist;
         if (t.album) g.albums.add(t.album.toLowerCase());
         if (mode === 'folders' && !g.path) g.path = ppTrackFolder(t);
       });
@@ -85,7 +92,7 @@
     const out = [...map.values()];
     out.forEach(g => {
       const what = n(g.count, g.videos === g.count ? 'video' : g.videos ? 'item' : 'song');
-      g.sub = mode === 'albums' ? ((g.artists.size === 1 ? [...g.artists][0] + ' · ' : g.artists.size ? 'Various artists · ' : '') + what)
+      g.sub = mode === 'albums' ? ((g.albumArtist ? g.albumArtist + ' · ' : g.artists.size === 1 ? [...g.artists][0] + ' · ' : g.artists.size ? 'Various artists · ' : '') + what)
         : mode === 'artists' ? (what + (g.albums.size ? ' · ' + n(g.albums.size, 'album') : ''))
         : mode === 'folders' ? (n(g.count, 'file') + (g.path && g.path !== g.name ? ' · ' + g.path : ''))
         : what;
@@ -501,7 +508,7 @@
   // Tracks added before folders, genres and track numbers were read: fetch those once, in the background.
   async function ppBackfillDetails(){
     if (!(window.PPNative && PPNative.enabled && PPNative.lib && PPNative.lib.mediaDetails)) return;
-    const todo = tracks.filter(t => t.nativeUri && !t.mdv && /^content:/.test(t.nativeUri));
+    const todo = tracks.filter(t => t.nativeUri && (t.mdv || 0) < 2 && /^content:/.test(t.nativeUri));   // 2: album artist and composer too
     for (let i = 0; i < todo.length; i += 150){
       const chunk = todo.slice(i, i + 150);
       let r; try { r = await PPNative.lib.mediaDetails(chunk.map(t => t.nativeUri)); } catch(e){ break; }   // keep what earlier chunks found: saved below
@@ -509,8 +516,10 @@
       chunk.forEach(t => {
         // Marked as done even when the phone had nothing on it (a moved or deleted file): asking again on every start
         // gets the same nothing, and used to rerun this whole pass, and its saves, each time the app opened.
-        t.mdv = 1;
+        t.mdv = 2;
         const o = by.get(t.nativeUri); if (!o) return;
+        if (!t.albumArtist && o.albumArtist) t.albumArtist = o.albumArtist;
+        if (!t.composer && o.composer) t.composer = o.composer;
         if (!t.album && o.album) t.album = o.album;
         if (o.genre) t.genre = o.genre;
         if (o.track) t.trackNo = o.track;

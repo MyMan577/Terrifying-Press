@@ -322,6 +322,8 @@ class LibraryPlugin : Plugin() {
         num(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)?.let { o.put("track", it) }
         num(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)?.let { o.put("disc", it) }
         num(MediaMetadataRetriever.METADATA_KEY_YEAR)?.let { o.put("year", it) }
+        md(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)?.trim()?.takeIf { it.isNotEmpty() }?.let { o.put("albumArtist", it) }
+        md(MediaMetadataRetriever.METADATA_KEY_COMPOSER)?.trim()?.takeIf { it.isNotEmpty() }?.let { o.put("composer", it) }
     }
 
     /** The folder a file sits in, as a readable path such as "Music/Album". Null when it cannot be told. */
