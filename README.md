@@ -227,9 +227,8 @@ Press Play is a web app wrapped with Capacitor, with native Android code for pla
 
 ```
 src/                  the two big app files, cut into parts (index.html and vocal-separator.js)
-tools/assemble.py     joins the parts into www/index.html and www/vocal-separator.js
+tools/assemble.py     joins the parts into www/index.html, www/vocal-separator.js and www/alarm.html (built, not stored in git)
 www/                  the rest of the app (scripts, games, fonts) and where the built files go
-backup/unsplit/       the full, uncut files as they were when they were split
 android-overrides/    native Android code, manifest additions, shortcuts
 resources/icon.png    app icon source (1024x1024)
 .github/workflows/    builds and publishes the APK
