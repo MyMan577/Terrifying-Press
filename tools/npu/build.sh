@@ -200,6 +200,9 @@ case "${1:-all}" in
   rofo_denoise) rofo rdn https://huggingface.co/poiqazwsx/melband-roformer-denoise/resolve/main/denoise_mel_band_roformer_aufr33_sdr_27.9959.ckpt 913097300 melrofo_denoise.v75.qnn.onnx - meldenoise 8 ;;
   rofo_mf)     rofo rmf https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer/resolve/main/model_chorus_bs_roformer_ep_267_sdr_24.1275.ckpt 527121477 bsrofo_male_female.v75.qnn.onnx - malefemale 8 ;;
   rofo_viperx) rofo rvx https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt 639331213 bsrofo_vocals_viperx.v75.qnn.onnx - viperx 8 256 ;;
+  # MVSep Mega in parts (named rofo_* so npu-models.yml installs torch for them): the trunk, and six jobs of up to 9 heads (53 instruments)
+  rofo_mega_trunk) mega trunk ;;
+  rofo_mega_h[0-5]) mega "${1#rofo_mega_}" ;;
   mdx23c)      mdx23c m23 https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/MDX23C-8KFFT-InstVoc_HQ.ckpt 448101203 mdx23c_instvoc_hq.v75.qnn.onnx ;;
   # 8-bit weights and 16-bit activations for the four middle pieces (most of the weights, about half the work); the first and last
   # pieces, which take and give the raw spectrogram, stay 16-bit float: 8-bit there put audible noise into quiet passages.
@@ -214,8 +217,6 @@ case "${1:-all}" in
   vr_deecho_a) graph vda  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-De-Echo-Aggressive.onnx 126805755 uvr_deecho_aggressive.v75.qnn.onnx 1,2,673,512 2 ;;
   vr_dereverb) graph vdr  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-DeEcho-DeReverb.onnx 223250504 uvr_deecho_dereverb.v75.qnn.onnx 1,2,673,512 2 ;;
   vr_bve)      graph vbv  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-BVE-4B_SN-44100-1.onnx 223250504 uvr_bve.v75.qnn.onnx 1,2,673,512 2 ;;
-  mega_trunk)  mega trunk ;;
-  mega_h[0-5]) mega "${1#mega_}" ;;   # six jobs of up to 9 heads: 53 instruments
   all)         for m in scnet scnet_l demucs4 demucs6 rofo6; do "$0" "$m"; done ;;
   *)           echo "usage: $0 [scnet|scnet_l|demucs4|demucs6|all]"; exit 2 ;;
 esac

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'Models to build (JSON list): scnet, scnet_l, demucs4, demucs6, rofo6, rofo_kara, rofo_kim, rofo_derev, rofo_crowd, rofo_denoise, rofo_mf, rofo_viperx, mega_trunk, mega_h0 .. mega_h5, mdx23c, mdx23c_w8, dft_vocals, dft_drums, dft_bass, dft_other, drumsep, vr_deecho, vr_deecho_a, vr_dereverb, vr_bve'
+        description: 'Models to build (JSON list): scnet, scnet_l, demucs4, demucs6, rofo6, rofo_kara, rofo_kim, rofo_derev, rofo_crowd, rofo_denoise, rofo_mf, rofo_viperx, mdx23c, mdx23c_w8, dft_vocals, dft_drums, dft_bass, dft_other, drumsep, vr_deecho, vr_deecho_a, vr_dereverb, vr_bve'
         default: '["scnet","scnet_l","demucs4","demucs6"]'
       release:
         description: 'Pre-release to publish to (must match the entries in Accel.PREBUILT)'
@@ -40,7 +40,7 @@ jobs:
             typing-extensions absl-py attrs decorator invoke joblib jsonschema lxml psutil
           if [[ "${{ matrix.model }}" == drumsep || "${{ matrix.model }}" == vr_* ]]; then pip install -q onnxsim==0.4.36; fi
           if [[ "${{ matrix.model }}" == *_w8 ]]; then sudo apt-get install -y -q ffmpeg; fi   # calibration clips (tools/npu/calib_spec.py)
-          if [[ "${{ matrix.model }}" == rofo* || "${{ matrix.model }}" == mdx23c* || "${{ matrix.model }}" == mega* ]]; then pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu && pip install -q safetensors==0.4.5; fi
+          if [[ "${{ matrix.model }}" == rofo* || "${{ matrix.model }}" == mdx23c* ]]; then pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu && pip install -q safetensors==0.4.5; fi
       - name: Qualcomm AI Runtime SDK
         run: |
           curl -fsSL --retry 4 -o qairt.zip "https://apigwx-aws.qualcomm.com/qsc/public/v1/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/${QAIRT_VERSION}/v${QAIRT_VERSION}.zip"

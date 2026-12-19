@@ -480,7 +480,7 @@ final class Accel {
         if (mega != null) return mega;
         return null;
     }
-    /** MVSep Mega (npu-mega-1, build.sh mega_trunk and mega_h0 .. mega_h5): the shared trunk (mega.onnx, from mega-cpu-1's
+    /** MVSep Mega (npu-mega-1, build.sh rofo_mega_trunk and rofo_mega_h0 .. h5): the shared trunk (mega.onnx, from mega-cpu-1's
      *  mega_trunk.onnx) and one small head per instrument (mega_<instrument>.onnx), each with its own ready-made NPU file. */
     private static String megaPrebuilt(File f, String soc) {
         String n = f.getName();
