@@ -153,6 +153,7 @@
       : '';
     viewTargets.forEach(el => { if (el && el.style.transform !== t) el.style.transform = t; });
     if ((prev && prev.sx) !== (rs && rs.sx) || (prev && prev.sy) !== (rs && rs.sy)) window.dispatchEvent(new Event('pp-viewscale'));
+    window.dispatchEvent(new Event('pp-viewmove'));   // the Compare line follows the picture
   }
   function viewFrame(now){
     viewRaf = 0;
@@ -237,6 +238,7 @@
     if (isDefault) videoWrap.removeAttribute('data-vfit'); else videoWrap.setAttribute('data-vfit', VIEW_FITS[viewFitIdx][0]);
     videoWrap.style.setProperty('--vfit', VIEW_FITS[viewFitIdx][2] ? 'fill' : VIEW_FITS[viewFitIdx][0]);   // a forced ratio draws stretched, then scales (see viewRatioScale)
     videoWrap.style.setProperty('--vzoom', VIEW_ZOOMS[viewZoomIdx]);
+    window.dispatchEvent(new Event('pp-viewmove'));   // the fit (object-fit) is set just above, after the transform
     const fl = document.getElementById('view-fit-label'), zl = document.getElementById('view-zoom-label');
     if (fl) fl.textContent = VIEW_FITS[viewFitIdx][2] ? 'Ratio ' + VIEW_FITS[viewFitIdx][1] : VIEW_FITS[viewFitIdx][1];
     if (zl) zl.textContent = VIEW_ZOOMS[viewZoomIdx] + 'x';
