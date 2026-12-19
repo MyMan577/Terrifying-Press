@@ -34,6 +34,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -620,6 +621,53 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
     private class Tier(val motionW: Int, val simpleW: Int, val mb: Int, val ana: Int)
 
+    /**
+     * Even frame times. The decoder hands frames over at times rounded to the screen's refresh, so 25 fps on a 120 Hz
+     * screen arrives 5, 5, 5, 5, 4 refreshes apart and 23.976 fps slips a refresh every few seconds: up to half a
+     * refresh of wobble in where each in-between frame lands. A straight line through the last 720 frames gives back
+     * the even spacing the video was made with. Phone recordings whose frame rate really varies stay on their own
+     * times (the line doesn't fit them closely), and anything that doesn't fit (a gap, a seek, a rate change) restarts it.
+     */
+    private class FrameClock {
+        private val cap = 720
+        private val ks = LongArray(cap); private val ts = DoubleArray(cap)
+        private var n = 0; private var head = 0; private var k = 0L; private var sm = Double.NaN
+        private var sl = 0.0; private var km = 0.0; private var tm = 0.0; private var k0 = 0L; private var t0 = 0.0; private var rms = 0.0
+        fun reset() { n = 0; head = 0; k = 0L; sm = Double.NaN }
+        private fun add(kk: Long, t: Double) {
+            if (n < cap) { val i = (head + n) % cap; ks[i] = kk; ts[i] = t; n++ } else { ks[head] = kk; ts[head] = t; head = (head + 1) % cap }
+        }
+        private fun fit() {
+            k0 = ks[head]; t0 = ts[head]
+            var sk = 0.0; var st = 0.0
+            for (j in 0 until n) { val i = (head + j) % cap; sk += (ks[i] - k0).toDouble(); st += ts[i] - t0 }
+            km = sk / n; tm = st / n
+            var a = 0.0; var b = 0.0
+            for (j in 0 until n) { val i = (head + j) % cap; val dk = (ks[i] - k0) - km; a += dk * (ts[i] - t0 - tm); b += dk * dk }
+            sl = if (b > 1e-9) a / b else 0.0
+            var r = 0.0
+            for (j in 0 until n) { val i = (head + j) % cap; val e = ts[i] - t0 - tm - sl * ((ks[i] - k0) - km); r += e * e }
+            rms = sqrt(r / n)
+        }
+        private fun restart(t: Double): Double { reset(); add(0L, t); sm = t; return t }
+        /** The even time for a frame that arrived stamped [t] (seconds), on a screen refreshing every [vs] seconds. */
+        fun push(t: Double, vs: Double): Double {
+            if (sm.isNaN()) return restart(t)
+            if (n < 8) {
+                val dt = t - sm
+                if (dt <= 0.004 || dt >= 0.25) return restart(t)
+                k++; add(k, t); sm = t; return t
+            }
+            fit(); if (sl <= 0.002) return restart(t)
+            val x = (t - sm) / sl; val steps = floor(x + 0.3).toInt()
+            if (steps < 1 || steps > 4 || x < 0.6 || x - steps > 0.7) return restart(t)
+            k += steps; add(k, t); fit()
+            val f = t0 + tm + sl * ((k - k0) - km)
+            if (rms > 0.4 * vs || abs(t - f) > min(0.45 * sl, 0.75 * vs)) { sm = t; return t }
+            sm = f; return f
+        }
+    }
+
     private inner class Engine {
         private val TIERS = arrayOf(Tier(960, 1280, 96, 384), Tier(1600, 1920, 256, 448), Tier(2560, 2560, 512, 576), Tier(3840, 3840, 1024, 704))
         private val UP_CAPS = intArrayOf(0, 1080, 1440, 2160)
@@ -673,6 +721,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         private val srTimes = ArrayList<Double>()
         private var srRuns = 0
         private var lastT: Double? = null
+        private val clock = FrameClock()
         private var period = 1.0 / 30; private var periodN = 0
         private val dts = ArrayList<Double>()
         private val udts = ArrayList<Double>()
@@ -751,7 +800,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             prevSeq = 0; prevLumaValid = false; lastKey = ""; prevSlot = null; uniqSlot = null
         }
         /** Seek / pause / mode change: forget timing history. */
-        fun resetStream() { invalidate(); lastT = null; lastTT = Double.NEGATIVE_INFINITY; lastUniqT = null; lEff = null }
+        fun resetStream() { invalidate(); clock.reset(); lastT = null; lastTT = Double.NEGATIVE_INFINITY; lastUniqT = null; lEff = null }
         fun resetTiming() { lastTT = Double.NEGATIVE_INFINITY; lEff = null }
         fun configChanged() {
             bypass = false; failed = false; qualityDrop = 0
@@ -934,15 +983,16 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 if (r.second) disc = true                  // hard cut: never blend across it
             }
             prevSlot = slot
-            slot.t = t; slot.valid = true; slot.disc = disc; slot.dup = dup; slot.hasMv = false
+            val et = clock.push(t, vsyncNs / 1e9)        // the even time for this frame (see FrameClock)
+            slot.t = et; slot.valid = true; slot.disc = disc; slot.dup = dup; slot.hasMv = false
             slot.seq = ++seq; slot.prevSeq = prevSeq
             val pu = uniqSlot
             if (!dup) {
                 uniqSlot = slot
                 prevSeq = slot.seq
                 val lu = lastUniqT
-                if (!disc && lu != null) { val ug = t - lu; if (ug > 0.004 && ug < 0.5) { udts.add(ug); if (udts.size > 24) udts.removeAt(0) } }
-                lastUniqT = t
+                if (!disc && lu != null) { val ug = et - lu; if (ug > 0.004 && ug < 0.5) { udts.add(ug); if (udts.size > 24) udts.removeAt(0) } }
+                lastUniqT = et
             }
 
             if (motion() && anaW > 0 && !dup) {
