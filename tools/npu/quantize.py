@@ -59,10 +59,14 @@ for k, r in enumerate(runs):
     QUANTIZED.append(os.path.basename(f)[:-5])
     w = QuantType.QUInt16 if ACT == 16 else QuantType.QUInt8
     # Stay float: LayerNormalization (ONNX Runtime's QNN settings refuse it with per-channel weights) and Mul by a constant vector
-    # (the converter turns it into a bias-less depthwise conv, which qairt-quantizer cannot quantize per channel: Demucs' layer scales)
-    pm = onnx.load(fl, load_external_data=False); big = {t.name for t in pm.graph.initializer if int(np.prod(t.dims)) > 1}
+    # and bias-less depthwise convs (qairt-quantizer cannot quantize them per channel: "no bias info"; Demucs' scales, chan_conv.py)
+    pm = onnx.load(fl, load_external_data=False)
+    const = {t.name for t in pm.graph.initializer if int(np.prod(t.dims)) > 1}   # constants, also when made by nodes (Constant, Unsqueeze...)
+    for n in pm.graph.node:
+        if n.op_type == "Constant" or (n.input and all(i in const or not i for i in n.input)): const.update(n.output)
     ex = [n.name for n in pm.graph.node if (KEEP and KEEP.search(n.name)) or n.op_type == "LayerNormalization"
-          or (n.op_type == "Mul" and any(i in big for i in n.input))]
+          or (n.op_type == "Mul" and any(i in const for i in n.input))
+          or (n.op_type == "Conv" and len(n.input) < 3 and any(a.name == "group" and a.i > 1 for a in n.attribute))]   # chan_conv.py's bias-less depthwise scales
     del pm
     cfg = get_qnn_qdq_config(fl, Reader(r["ins"], NC), activation_type=w, weight_type=QuantType.QInt8, weight_symmetric=True, per_channel=True, nodes_to_exclude=ex or None)
     quantize(fl, f, cfg)
