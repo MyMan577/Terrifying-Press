@@ -38,6 +38,7 @@ Press Play has a lot of settings, and most of them are things other players leav
 - Choose how songs join: normal, gapless with no pause between tracks, or crossfade with a length you set. Crossfade really overlaps the two songs, with your EQ and effects on both, and can leave albums gapless so live albums and mixes flow as recorded. Neither one ever overrides repeat one, the end of the queue or the sleep timer.
 - ReplayGain keeps songs at a similar loudness so you are not reaching for the volume between tracks.
 - Hi-res output (on to start with) plays 24-bit and 32-bit files at full depth, with the equalizer, effects, boost, ReplayGain, speed and visualizer all still working on them, and the player shows each track's format, bit depth and sample rate. You can also force software-only or hardware-only decoding, for audio and for video, like VLC's hardware acceleration setting; Auto picks the best decoder for each file.
+- Bit-perfect USB DAC (Settings, Audio quality and decoding): on Android 14 and newer, music goes to a USB DAC exactly as it is in the file, with no mixing, resampling or volume change, and the player says so while it is in use. The equalizer and effects are skipped then. Phone makers can leave this out of Android; when it can't be used, music plays the normal way and Settings says why.
 
 **Playback**
 - Remembers where you stopped in each track, and lets you choose how often progress is saved. You can also turn it off so tracks always start from the beginning.

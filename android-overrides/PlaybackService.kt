@@ -132,6 +132,7 @@ class PlaybackService : MediaLibraryService() {
         val opts = getSharedPreferences("pp_audio", MODE_PRIVATE)
         hiRes = opts.getBoolean("hiRes", true)   // on unless turned off: 24-bit and 32-bit files keep their full depth
         up16 = opts.getBoolean("up16", false)
+        BitPerfect.enabled = opts.getBoolean("bitPerfect", false)
         val audioDec = opts.getString("adec", "auto") ?: "auto"
         audioDecoderMode = audioDec
         val videoDec = opts.getString("vdec", "auto") ?: "auto"
@@ -153,7 +154,7 @@ class PlaybackService : MediaLibraryService() {
                 // with Hi-res on. HiResBufferSize sizes it for the speed actually in use instead (see there).
                 .setAudioTrackBufferSizeProvider(HiResBufferSize)
                 .setAudioProcessors(arrayOf(fx))
-                .build(), fx, up16).also { hiSink = it }, fx).also { vizClock = it }
+                .build().let { BitPerfectSink(this@PlaybackService, it, fx, floatOut) }, fx, up16).also { hiSink = it }, fx).also { vizClock = it }
 
             /**
              * The phone's own audio decoders, then the FFmpeg ones (Media3's FFmpeg extension) for what the phone has
@@ -532,6 +533,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         instance = null
+        BitPerfect.clear(this)
         cancelCrossfade()
         main.removeCallbacks(sleepTick)
         main.removeCallbacks(focusTick)
@@ -695,4 +697,84 @@ private class SharedSinkListener(private val sink: AudioSink) : AudioSink.Listen
 @UnstableApi
 private class ListenerSlot(sink: AudioSink, private val share: SharedSinkListener, private val slot: Int) : ForwardingAudioSink(sink) {
     override fun setListener(listener: AudioSink.Listener) { share.set(slot, listener) }
+}
+
+/**
+ * Bit-perfect USB output (Settings, Audio quality and decoding, Bit-perfect USB DAC). On Android 14 and newer an app may
+ * ask a USB DAC to take its stream exactly as sent: no mixing with other sounds, no resampling, no volume scaling.
+ * Before each track's output is set up, [BitPerfectSink] looks for a bit-perfect format the DAC lists that matches what
+ * the output will send (sample rate, channels, 16-bit or float) and asks for it. While that holds, the effect chain is
+ * bypassed ([FxAudioProcessor.bitPerfect]) so the samples arrive untouched. With no USB DAC, an older Android, or no
+ * matching format, playback goes the normal way and [status] says why. Phone makers may leave the feature out.
+ */
+@UnstableApi
+object BitPerfect {
+    @Volatile var enabled = false
+    @Volatile var active = false
+    @Volatile var status = "off"
+
+    private fun media() = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()
+    private fun usb(am: AudioManager): android.media.AudioDeviceInfo? = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
+        it.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET || it.type == android.media.AudioDeviceInfo.TYPE_USB_DEVICE
+    }
+    private var asked: android.media.AudioDeviceInfo? = null
+
+    /** Asks for bit-perfect output for this format; true when the DAC took it. [encoding] is an AudioFormat.ENCODING_PCM_*. */
+    fun prepare(ctx: Context, rate: Int, channels: Int, encoding: Int): Boolean {
+        active = false
+        if (!enabled) { status = "off"; return false }
+        if (Build.VERSION.SDK_INT < 34) { status = "needs Android 14 or newer"; return false }
+        val am = ctx.getSystemService(AudioManager::class.java) ?: return false
+        val dev = usb(am)
+        if (dev == null) { status = "no USB DAC connected"; clear(ctx); return false }
+        val ok = try { Api34.ask(am, media(), dev, rate, channels, encoding) } catch (e: Exception) { null }
+        when (ok) {
+            null -> { status = "this DAC has no bit-perfect mode for " + (rate / 1000.0) + " kHz " + (if (encoding == android.media.AudioFormat.ENCODING_PCM_FLOAT) "float" else "16-bit"); clear(ctx) }
+            false -> status = "Android refused bit-perfect output"
+            true -> { status = "on"; active = true; asked = dev }
+        }
+        return active
+    }
+
+    fun clear(ctx: Context) {
+        val dev = asked ?: return
+        asked = null; active = false
+        if (Build.VERSION.SDK_INT < 34) return
+        val am = ctx.getSystemService(AudioManager::class.java) ?: return
+        try { Api34.clear(am, media(), dev) } catch (_: Exception) {}
+    }
+
+    @androidx.annotation.RequiresApi(34)
+    private object Api34 {
+        /** null: no matching bit-perfect format; false: Android said no; true: set. */
+        fun ask(am: AudioManager, aa: android.media.AudioAttributes, dev: android.media.AudioDeviceInfo, rate: Int, ch: Int, enc: Int): Boolean? {
+            val pick = am.getSupportedMixerAttributes(dev).firstOrNull {
+                it.mixerBehavior == android.media.AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT &&
+                    it.format.sampleRate == rate && it.format.encoding == enc && it.format.channelCount == ch
+            } ?: return null
+            return am.setPreferredMixerAttributes(aa, dev, pick)
+        }
+        fun clear(am: AudioManager, aa: android.media.AudioAttributes, dev: android.media.AudioDeviceInfo) {
+            am.clearPreferredMixerAttributes(aa, dev)
+        }
+    }
+}
+
+/** Innermost sink: asks for bit-perfect output (see [BitPerfect]) just before the real output is set up for a format. */
+@UnstableApi
+private class BitPerfectSink(private val ctx: Context, sink: AudioSink, private val fx: FxAudioProcessor, private val floatOut: Boolean) : ForwardingAudioSink(sink) {
+    override fun configure(inputFormat: androidx.media3.common.Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
+        if (BitPerfect.enabled && inputFormat.sampleMimeType == MimeTypes.AUDIO_RAW) {
+            // What the AudioTrack will get: 16-bit stays 16-bit; float, and 24/32-bit with Hi-res on, go out as float.
+            val enc = when (inputFormat.pcmEncoding) {
+                C.ENCODING_PCM_16BIT -> android.media.AudioFormat.ENCODING_PCM_16BIT
+                C.ENCODING_PCM_FLOAT -> android.media.AudioFormat.ENCODING_PCM_FLOAT
+                else -> if (floatOut) android.media.AudioFormat.ENCODING_PCM_FLOAT else android.media.AudioFormat.ENCODING_PCM_16BIT
+            }
+            val ch = outputChannels?.size ?: inputFormat.channelCount
+            fx.bitPerfect = BitPerfect.prepare(ctx, inputFormat.sampleRate, ch, enc)
+        } else fx.bitPerfect = false
+        super.configure(inputFormat, specifiedBufferSize, outputChannels)
+    }
 }
