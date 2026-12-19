@@ -4,3 +4,6 @@ __pycache__/
 /www/index.html
 /www/vocal-separator.js
 /www/alarm.html
+
+# Written at build time from the FIREBASE_API_KEY secret by tools/write_firebase_key.py
+/www/games/campaign/lib/firebase-key.js
