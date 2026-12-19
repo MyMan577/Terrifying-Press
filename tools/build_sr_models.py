@@ -12,7 +12,9 @@ Every model becomes the same simple description, which the app turns into shader
 Sources (see tools/sr-models/README.md for licences):
   tools/sr-models/aimet-weights.json  QuickSRNet small/medium, XLSR, SESR-M5 (2x, float32), from Qualcomm's AIMET model
                                       zoo; SESR's linear blocks already collapsed.
-  tools/sr-models/anime4k/*.glsl      Anime4K v3.2 Upscale CNN x2 S/M (mpv shaders), MIT.
+  tools/sr-models/anime4k/*.glsl      Anime4K v3.2 Upscale CNN x2 S/M/L/VL (mpv shaders), MIT.
+  tools/sr-models/artcnn/weights.json ArtCNN C4F16, C4F32, C4F32_DS (2x luma), MIT, read from the ONNX releases by
+                                      tools/sr-models/artcnn/extract.py.
 Run: python3 tools/build_sr_models.py
 """
 import base64, json, os, re
@@ -81,6 +83,19 @@ def aimet():
     models['xlsr'] = {'kind': 'rgb', 'pad': 'zero', 'layers': L, 'final': 'o'}
     return models
 
+def bilinear_x2(coef):
+    # 2x bilinear enlargement (pixel centres, edges clamped) as a 3x3 convolution of the input picture 'x' into the
+    # 4 sub-pixels (row, column) of each output 2x2, per colour: out[4 * c + 2 * dy + dx] += coef[c][i] * x[i].
+    # coef: 3 rows (output colour) of 4 (input channel); one row for a single output colour.
+    t = [np.array([0.25, 0.75, 0.0], np.float32), np.array([0.0, 0.75, 0.25], np.float32)]
+    w = np.zeros((4 * len(coef), 4, 3, 3), np.float32)
+    for c, row in enumerate(coef):
+        for dy in range(2):
+            for dx in range(2):
+                k = np.outer(t[dy], t[dx])
+                for i in range(4): w[4 * c + 2 * dy + dx, i] = row[i] * k
+    return w
+
 NUM = r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
 
 def anime4k(path):
@@ -90,7 +105,8 @@ def anime4k(path):
     for blk in blocks:
         save = re.search(r'//!SAVE (\S+)', blk).group(1)
         if 'Depth-to-Space' in blk:
-            final = re.search(r'//!BIND (conv2d\S*)', blk).group(1); continue
+            fins = re.findall(r'//!BIND (conv2d\S*)', blk)
+            final = fins[0] if len(fins) == 1 else fins; continue
         defs = {}
         for m in re.finditer(r'#define go_(\d+)\(x_off, y_off\) \((.*)\)\s*$', blk, re.M):
             body = m.group(2); name = re.search(r'(\w+)_texOff', body).group(1)
@@ -117,23 +133,68 @@ def anime4k(path):
             gi = order.index(g); w[:, gi * 4:gi * 4 + 4, dy + r, dx + r] = m4
         ins = [{'t': defs[g][0], 'f': defs[g][1], 'c': 4} for g in order]
         L.append(layer(ins, save, w, bias))
+    if isinstance(final, list):
+        # L, VL, UL: three final maps, the 2x2 detail of red, green and blue, each added to the bilinear-enlarged
+        # picture. One 12-channel layer that also adds that enlargement itself, so the app's 'rgb' kind shows it.
+        last = [next(l for l in L if l['out'] == n) for n in final]
+        assert all(l['ins'] == last[0]['ins'] for l in last)
+        def arr(v, shape): return np.frombuffer(base64.b64decode(v), np.float16).astype(np.float32).reshape(shape)
+        k = max(3, last[0]['k']); ctot = sum(i['c'] for i in last[0]['ins'])
+        w = np.concatenate([to_k(arr(l['w'], (4, ctot, l['k'], l['k'])), k) for l in last], 0)
+        b = np.concatenate([arr(l['b'], (4,)) for l in last])
+        eye = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]
+        w = np.concatenate([w, to_k(bilinear_x2(eye), k)], 1)
+        L = [l for l in L if l['out'] not in final]
+        L.append(layer(last[0]['ins'] + [{'t': 'x', 'f': 0, 'c': 4}], 'o', w, b))
+        return {'kind': 'rgb', 'pad': 'clamp', 'layers': L, 'final': 'o'}
     return {'kind': 'luma', 'pad': 'clamp', 'layers': L, 'final': final}
+
+LUMA709 = [0.2126, 0.7152, 0.0722, 0.0]
+
+def artcnn(convs):
+    # ArtCNN C4: luma 2x. conv0 (no activation), conv1-4 (ReLU), conv5 + conv0, conv6 -> 4 sub-pixels, clipped to 0..1.
+    # The app works on RGB: the first layer reads luma (BT.709) from the picture, and a last layer turns the doubled
+    # luma into the detail added to the bilinear-enlarged picture (new luma minus the enlargement's own luma), which
+    # is the 'luma' kind: the colours stay as the bilinear enlargement has them.
+    W = [np.frombuffer(base64.b64decode(c['w']), np.float32).reshape(c['shape']) for c in convs]
+    B = [np.frombuffer(base64.b64decode(c['b']), np.float32) for c in convs]
+    F = W[0].shape[0]
+    w0 = W[0][:, 0:1] * np.array(LUMA709, np.float32).reshape(1, 4, 1, 1)
+    L = [layer([{'t': 'x', 'f': 0, 'c': 4}], 'c0', w0, B[0])]
+    prev = 'c0'
+    for i in range(1, 6):
+        L.append(layer([{'t': prev, 'f': 0, 'c': F}], 'c%d' % i, W[i], B[i], 'relu' if i < 5 else 'none', 'c0' if i == 5 else None))
+        prev = 'c%d' % i
+    L.append(layer([{'t': prev, 'f': 0, 'c': F}], 'y', W[6], B[6], 'clip'))
+    eye = np.zeros((4, 4, 3, 3), np.float32)
+    for j in range(4): eye[j, j, 1, 1] = 1.0
+    L.append(layer([{'t': 'y', 'f': 0, 'c': 4}, {'t': 'x', 'f': 0, 'c': 4}], 'o', np.concatenate([eye, -bilinear_x2([LUMA709])], 1), np.zeros(4, np.float32)))
+    return {'kind': 'luma', 'pad': 'clamp', 'layers': L, 'final': 'o'}
 
 def main():
     models = aimet()
     models['anime4k_s'] = anime4k(os.path.join(SRC, 'anime4k', 'Anime4K_Upscale_CNN_x2_S.glsl'))
     models['anime4k_m'] = anime4k(os.path.join(SRC, 'anime4k', 'Anime4K_Upscale_CNN_x2_M.glsl'))
+    for z in ('L', 'VL'):   # UL: a heavier pass chain than XLSR for a small gain, left out
+        models['anime4k_' + z.lower()] = anime4k(os.path.join(SRC, 'anime4k', 'Anime4K_Upscale_CNN_x2_%s.glsl' % z))
+    art = json.load(open(os.path.join(SRC, 'artcnn', 'weights.json')))
+    for key, n in (('artcnn_c4f16', 'ArtCNN_C4F16'), ('artcnn_c4f32', 'ArtCNN_C4F32'), ('artcnn_c4f32_ds', 'ArtCNN_C4F32_DS')):
+        models[key] = artcnn(art[n])
     names = {'sesr_m5': 'SESR-M5', 'quicksrnet_small': 'QuickSRNet small', 'quicksrnet_medium': 'QuickSRNet medium',
-             'xlsr': 'XLSR', 'anime4k_s': 'Anime4K S', 'anime4k_m': 'Anime4K M'}
+             'xlsr': 'XLSR', 'anime4k_s': 'Anime4K S', 'anime4k_m': 'Anime4K M', 'anime4k_l': 'Anime4K L',
+             'anime4k_vl': 'Anime4K VL', 'artcnn_c4f16': 'ArtCNN C4F16',
+             'artcnn_c4f32': 'ArtCNN C4F32', 'artcnn_c4f32_ds': 'ArtCNN C4F32 sharp'}
     for k, m in models.items(): m['name'] = names[k]
     body = json.dumps(models, separators=(',', ':'))
     with open(OUT, 'w') as f:
         f.write('/* Press Play AI upscalers, generated by tools/build_sr_models.py. Do not edit by hand.\n'
                 '   QuickSRNet, XLSR, SESR-M5 weights: Qualcomm AIMET model zoo (BSD-3-Clause). SESR design: ARM (Apache-2.0).\n'
-                '   Anime4K: Copyright (c) 2019-2021 bloc97 (MIT). Full notices: CREDITS.txt */\n'
+                '   Anime4K: Copyright (c) 2019-2021 bloc97 (MIT). ArtCNN: Copyright (c) 2024 Joao Chrisostomo (MIT).\n'
+                '   Full notices: CREDITS.txt */\n'
                 'window.PP_SR_MODELS=' + body + ';\n')
     for k, m in models.items():
-        print(k, len(m['layers']), 'layers', [(l['out'], l['o'], l['k'], len(l['ins'])) for l in m['layers']])
+        macs = sum(l['o'] * sum(i['c'] for i in l['ins']) * l['k'] ** 2 for l in m['layers'])
+        print(k, len(m['layers']), 'layers,', macs, 'multiply-adds per input pixel (padded channels counted)')
     print('wrote', OUT, os.path.getsize(OUT), 'bytes')
 
 if __name__ == '__main__':

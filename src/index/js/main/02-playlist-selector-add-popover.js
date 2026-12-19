@@ -407,7 +407,8 @@
   // (deblock), banding smoothing (deband), anime line mode, and a before/after split. Runs on the motion-smoothing
   // GPU engine, which starts for these even with smoothing and the picture delay off.
   const ENH_KEY = 'playerEnhance';
-  const ENH_AI_IDS = ['sesr_m5', 'quicksrnet_small', 'quicksrnet_medium', 'xlsr', 'anime4k_s', 'anime4k_m'];
+  const ENH_AI_IDS = ['sesr_m5', 'quicksrnet_small', 'quicksrnet_medium', 'xlsr', 'anime4k_s', 'anime4k_m', 'anime4k_l', 'anime4k_vl',
+    'artcnn_c4f16', 'artcnn_c4f32', 'artcnn_c4f32_ds'];
   let enhSharp = 0, enhDeband = false, enhDeblock = false, enhAnime = false, enhCompare = false, enhSharpSet = false, enhAI = 'off';
   let enhMaster = null;      // the Apply button at the bottom of the menu: off keeps the settings but applies none
   let enhCompareX = 0.5;   // where the Compare line is, 0 (left edge) .. 1 (right edge) of the picture; dragged on the video
