@@ -503,12 +503,32 @@
       const ks = await caches.keys();
       for (const k of ks) if (/transformers/i.test(k)) { const c = await caches.open(k); for (const r of await c.keys()) if (/SmolLM2|Qwen2\.5-0\.5B|Llama-3\.2-1B/i.test(r.url)) await c.delete(r); }
     }
-    // Switch the chat model: drop the loaded one, and ask for the new download the next time Bloopy chats.
+    // Is chat model k already on this phone? In the app: its model file. In a browser: its ONNX file in the transformers.js cache
+    // (the app-only models run as Qwen2.5 0.5B there, see webId).
+    async function chatOnDevice(k) {
+      const m = CHAT_MODELS[k]; if (!m) return false;
+      try {
+        if (NATIVE && m.lid) return !!(await NP.exists({ id: m.lid })).ready;
+        if (!window.caches || !(await caches.has('transformers-cache'))) return false;
+        const want = 'huggingface.co/' + webId(k) + '/resolve/', c = await caches.open('transformers-cache');
+        return (await c.keys()).some(r => r.url.includes(want) && /\.onnx(\?|$)/.test(r.url));
+      } catch (e) { return false; }
+    }
+    // ppvChatDl says "the chosen chat model is downloaded". Song Talk, translation, Lyric Fix and the warm start go by it, so keep it
+    // true to what is really on the phone (a model can also be installed or removed from Settings, Downloads).
+    async function syncChatDl() {
+      const k = chatKey(), on = await chatOnDevice(k);
+      if (!gen && chatKey() === k) lsSet('ppvChatDl', on ? '1' : '0');   // skip if the model was switched again meanwhile, or is loaded (then it is surely there)
+    }
+    // Switch the chat model: drop the loaded one. If the new one is already downloaded it is ready at once; otherwise Bloopy
+    // asks before downloading it, the next time he needs it.
     async function setChatModel(k) {
       if (!CHAT_MODELS[k]) return;
+      if (lsGet('ppvBrain') == null && brainOn()) lsSet('ppvBrain', '1');   // the brain was on only because a model was downloaded: picking another keeps it on
       try { localStorage.setItem('ppvChatModel', k); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
       CHAT_MODEL = webId(k); llmNativeFailed = false; dlOk = false;
       await unloadModel();
       lsSet('ppvChatDl', '0');
+      await syncChatDl();
     }
     // AGENT START
