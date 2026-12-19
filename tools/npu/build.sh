@@ -164,6 +164,27 @@ mdx23c() {  # mdx23c <short name> <weights url> <size> <output file>: MDX23C wri
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
   SEPCTX=1 pieces "$n" "$4" 6
 }
+# MVSep Mega (ZFTurbo and MVSep, MIT): 53 instruments on one BS-RoFormer, built in parts so each instrument downloads on its own:
+# the trunk (spectrogram -> band features, shared) and one head per instrument (band features -> its mask). 256-frame pieces, as rofo6.
+MEGA_URL=https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.21/mvsep_mega_model_bs_roformer_53_stems_v1.ckpt
+megaone() {  # megaone <short name> <part: mega-trunk | mega-head:<instrument>> <output file> <pieces>
+  local n=$1; fetch mega.ckpt "$MEGA_URL" 1368919887
+  $P "$here/rofo_export.py" mega.ckpt 256 "$n.onnx" "$n.app.onnx" "$2"   # the app's CPU files come from rofo-models.yml (same export)
+  $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
+  $P "$here/opset20.py" "$n.basic.onnx" "$n.b.onnx"
+  $P "$here/gelu_fuse.py" "$n.b.onnx" "$n.c.onnx"
+  $P "$here/opset20.py" "$n.c.onnx" "$n.npu.onnx"
+  $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
+  SEPCTX=1 SPLIT_BY=weights pieces "$n" "$3" "$4"
+  rm -f "$n".*.onnx "$n.onnx" "${n}"_r*   # a job builds several heads: keep the disk free
+}
+mega() {  # mega trunk | mega h<k>: the trunk, or heads 9k .. 9k+8 (in the order of rofo_export.MEGA)
+  if [ "$1" = trunk ]; then megaone mgt mega-trunk mega_trunk.v75.qnn.onnx 6; return; fi
+  local k=${1#h} j=0 inst
+  for inst in $($P -c "import sys; sys.path.insert(0, '$here'); from rofo_export import MEGA; print(' '.join(MEGA[$k * 9:$k * 9 + 9]))"); do
+    megaone "mgh$((k * 9 + j))" "mega-head:$inst" "mega_$inst.v75.qnn.onnx" 1; j=$((j + 1))
+  done
+}
 HF=https://huggingface.co/Myman577/Splitter/resolve/main
 case "${1:-all}" in
   scnet)       scnet  scs  https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx 12900277 scnet.v75.qnn.onnx ;;
@@ -193,6 +214,8 @@ case "${1:-all}" in
   vr_deecho_a) graph vda  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-De-Echo-Aggressive.onnx 126805755 uvr_deecho_aggressive.v75.qnn.onnx 1,2,673,512 2 ;;
   vr_dereverb) graph vdr  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-DeEcho-DeReverb.onnx 223250504 uvr_deecho_dereverb.v75.qnn.onnx 1,2,673,512 2 ;;
   vr_bve)      graph vbv  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-BVE-4B_SN-44100-1.onnx 223250504 uvr_bve.v75.qnn.onnx 1,2,673,512 2 ;;
+  mega_trunk)  mega trunk ;;
+  mega_h[0-5]) mega "${1#mega_}" ;;   # six jobs of up to 9 heads: 53 instruments
   all)         for m in scnet scnet_l demucs4 demucs6 rofo6; do "$0" "$m"; done ;;
   *)           echo "usage: $0 [scnet|scnet_l|demucs4|demucs6|all]"; exit 2 ;;
 esac
