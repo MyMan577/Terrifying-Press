@@ -613,7 +613,8 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
     // mvD/mvDB: fast-object candidates for mv/mvB (FS_DIL)
     // lu: this frame's luma at the analysis size (per-pixel motion matching)
-    private class Slot(val img: Tex, val mv: Tex?, val mvB: Tex?, val mvD: Tex? = null, val mvDB: Tex? = null, val lu: Tex? = null) {
+    private class Slot(val img: Tex, val mv: Tex?, val mvB: Tex?, val mvD: Tex? = null, val mvDB: Tex? = null, val lu: Tex? = null,
+                       val mv8: Tex? = null, val mvB8: Tex? = null) {   // mv8/mvB8: Ultra's 8px fields beside its 4px ones
         var t = 0.0              // display time, seconds (System.nanoTime domain)
         var valid = false; var disc = false; var dup = false; var hasMv = false
         var seq = 0; var prevSeq = 0
@@ -770,7 +771,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                     "mc" to Prog(FS_MC, listOf("uF0", "uF1", "uMv", "uMvD", "uA", "uInvAna", "uFall", "uUp")),
                     "ref" to Prog(FS_REF, listOf("uCur", "uPrev", "uRaw", "uPrior", "uHasPrior", "uSize", "uGrid")),
                     "mc2" to Prog(FS_MC2, listOf("uF0", "uF1", "uMvF", "uMvB", "uMvDF", "uMvDB", "uA", "uInvAna", "uFall", "uUp")),
-                    "pix" to Prog(FS_PIX, listOf("uL0", "uL1", "uMvF", "uMvB", "uA", "uInvAna")),
+                    "pix" to Prog(FS_PIX, listOf("uL0", "uL1", "uMvF", "uMvB", "uMvF2", "uMvB2", "uA", "uInvAna")),
                     "vmf" to Prog(FS_VMF, listOf("uPix")),
                     "mc3" to Prog(FS_MC3, listOf("uF0", "uF1", "uPix", "uA", "uInvAna", "uFall", "uUp", "uTop", "uMvP", "uHasP")),
                     "cap" to Prog(FS_CAP_OES, listOf("uTex", "uTexM", "uOff"), EXT_OES3),
@@ -783,7 +784,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         }
 
         fun free() {
-            ring.forEach { s -> del(s.img); s.mv?.let { del(it) }; s.mvB?.let { del(it) }; s.mvD?.let { del(it) }; s.mvDB?.let { del(it) }; s.lu?.let { del(it) } }
+            ring.forEach { s -> del(s.img); s.mv?.let { del(it) }; s.mvB?.let { del(it) }; s.mvD?.let { del(it) }; s.mvDB?.let { del(it) }; s.lu?.let { del(it) }; s.mv8?.let { del(it) }; s.mvB8?.let { del(it) } }
             luma.forEach { del(it) }
             mvRaw?.let { del(it) }; mvRef?.let { del(it) }; pixTex?.let { del(it) }; pixRaw?.let { del(it) }; pixRaw2?.let { del(it) }; out?.let { del(it) }
             enhMid?.let { del(it) }; enhPre?.let { del(it) }; enhUp?.let { del(it) }
@@ -861,7 +862,11 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             val mvD = makeTex(mw, mh, GLES20.GL_NEAREST, fmt)
             val mvDB = if (two) makeTex(mw, mh, GLES20.GL_NEAREST, fmt) else null
             val lu = if (floatOk) makeTex(anaW, anaH, GLES20.GL_LINEAR, GLES30.GL_RGBA8) else null
-            return Slot(img, mv, mvB, mvD, mvDB, lu)
+            // Ultra keeps the 8px fields too (from the same search): steadier on large smooth motion, while the 4px ones
+            // follow small fast things. Per-pixel motion works from the 8px fields and takes the 4px ones as extra picks.
+            val mv8 = if (fine && floatOk) makeTex(gw, gh, GLES20.GL_LINEAR, fmt) else null
+            val mvB8 = if (fine && floatOk) makeTex(gw, gh, GLES20.GL_LINEAR, fmt) else null
+            return Slot(img, mv, mvB, mvD, mvDB, lu, mv8, mvB8)
         }
 
         private fun ensure(vw: Int, vh: Int) {
@@ -1035,15 +1040,25 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
          * sits on / points into. [prior]: the previous unique frame's forward field or null; [sgn] +1 if this field points
          * the same way, -1 if the other way (the backward field), so it is negated when read.
          */
-        private fun meVec(la: Tex, lb: Tex, out: Tex, medIn: Tex, prior: Tex?, sgn: Float, dil: Tex) {
+        private fun meVec(la: Tex, lb: Tex, out: Tex, medIn: Tex, prior: Tex?, sgn: Float, dil: Tex, out8: Tex? = null, prior8: Tex? = null) {
             val P = progs!!
             val hp = if (prior != null) sgn else 0f
+            val p8 = prior8 ?: prior                       // Ultra: the 8px field seeds the 8px search
             target(mvRaw!!)
             val M = P.getValue("me"); M.use()
-            bind(0, la.tex); bind(1, lb.tex); bind(2, prior?.tex ?: la.tex)
+            bind(0, la.tex); bind(1, lb.tex); bind(2, p8?.tex ?: la.tex)
             M.i("uCur", 0); M.i("uPrev", 1); M.i("uPrior", 2); M.f("uHasPrior", hp)
             M.i2("uSize", anaW, anaH); M.f("uLambda", 0.0006f)
             tri()
+            if (medIn === mvRef && out8 != null) {
+                // the 8px result, cleaned up on its own (one small pass)
+                target(out8)
+                val D8 = P.getValue("med"); D8.use()
+                bind(0, mvRaw!!.tex); bind(1, la.tex); bind(2, lb.tex); bind(3, p8?.tex ?: mvRaw!!.tex)
+                D8.i("uRaw", 0); D8.i("uCur", 1); D8.i("uPrev", 2); D8.i("uPrior", 3); D8.f("uHasPrior", hp)
+                D8.i2("uGrid", out8.w, out8.h); D8.i2("uSize", anaW, anaH)
+                tri()
+            }
             if (medIn === mvRef) {
                 target(mvRef!!)
                 val R = P.getValue("ref"); R.use()
@@ -1067,9 +1082,11 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
         /** Ultra: both fields. The previous unique frame's forward field seeds both (negated for the backward one). */
         private fun ultraMv(slot: Slot, cur: Int, prev: Int, pu: Slot?) {
-            val prior = if (pu != null && pu.hasMv && pu.mv != null && pu.seq == slot.prevSeq) pu.mv else null
-            meVec(luma[cur], luma[prev], slot.mv!!, mvRef!!, prior, 1f, slot.mvD!!)
-            meVec(luma[prev], luma[cur], slot.mvB!!, mvRef!!, prior, -1f, slot.mvDB!!)
+            val ok = pu != null && pu.hasMv && pu.mv != null && pu.seq == slot.prevSeq
+            val prior = if (ok) pu!!.mv else null
+            val prior8 = if (ok) pu!!.mv8 else null
+            meVec(luma[cur], luma[prev], slot.mv!!, mvRef!!, prior, 1f, slot.mvD!!, slot.mv8, prior8)
+            meVec(luma[prev], luma[cur], slot.mvB!!, mvRef!!, prior, -1f, slot.mvDB!!, slot.mvB8, prior8)
             slot.hasMv = true
         }
 
@@ -1194,8 +1211,13 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 // then warp with it (FS_MC3, always bicubic).
                 target(pr)
                 val X = P.getValue("pix"); X.use()
-                bind(0, f0.lu.tex); bind(1, f1.lu.tex); bind(2, f1.mv.tex); bind(3, f1.mvB.tex)
-                X.i("uL0", 0); X.i("uL1", 1); X.i("uMvF", 2); X.i("uMvB", 3)
+                // Ultra: work from the 8px fields and offer the 4px ones (uMvF2/uMvB2) as extra picks and for the
+                // which-side check; Advanced passes its one pair twice
+                val both = f1.mv8 != null && f1.mvB8 != null
+                bind(0, f0.lu.tex); bind(1, f1.lu.tex)
+                bind(2, (if (both) f1.mv8 else f1.mv)!!.tex); bind(3, (if (both) f1.mvB8 else f1.mvB)!!.tex)
+                bind(6, f1.mv.tex); bind(7, f1.mvB.tex)
+                X.i("uL0", 0); X.i("uL1", 1); X.i("uMvF", 2); X.i("uMvB", 3); X.i("uMvF2", 6); X.i("uMvB2", 7)
                 X.f("uA", a); X.f2("uInvAna", 1f / anaW, 1f / anaH)
                 tri()
                 // the vector median four times over: each pass drops stray picks a little further from the rest
@@ -1208,10 +1230,12 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 target(dst)
                 val M = P.getValue("mc3"); M.use()
                 // the previous pair's motion (at the earlier frame) bends the path where motion speeds up or curves
-                val prev = if (f0.hasMv && f0.mv != null) f0.mv else f1.mv
+                val hasP = f0.hasMv && f0.mv != null
+                val prev = if (hasP) (f0.mv8 ?: f0.mv)!! else f1.mv
+                bind(6, 0); bind(7, 0)
                 bind(0, t0); bind(1, t1); bind(2, px.tex); bind(3, prev.tex)
                 M.i("uF0", 0); M.i("uF1", 1); M.i("uPix", 2); M.i("uMvP", 3)
-                M.f("uHasP", if (prev !== f1.mv) 1f else 0f); M.i("uTop", pixLevels - 1)
+                M.f("uHasP", if (hasP) 1f else 0f); M.i("uTop", pixLevels - 1)
                 M.f("uA", a); M.f2("uInvAna", 1f / anaW, 1f / anaH); M.f("uUp", 1f)
                 M.f2("uFall", 0.03f + 0.06f * c.strength, 0.08f + 0.14f * c.strength)
                 tri()
@@ -2056,7 +2080,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         // from 0.68% to 0.42% (Ultra) and 0.97% to 0.49% (Advanced); average PSNR rose 3.6 dB and 4.3 dB.
         private const val FS_PIX = "const float MVR = 128.0;\n" +
             "vec2 mvDec(vec2 e){ vec2 s = e * 2.0 - 1.0; return s * abs(s) * MVR; }\n" +
-            "uniform sampler2D uL0; uniform sampler2D uL1; uniform sampler2D uMvF; uniform sampler2D uMvB; uniform float uA; uniform vec2 uInvAna;\n" +
+            "uniform sampler2D uL0; uniform sampler2D uL1; uniform sampler2D uMvF; uniform sampler2D uMvB; uniform sampler2D uMvF2; uniform sampler2D uMvB2; uniform float uA; uniform vec2 uInvAna;\n" +
             "vec2 decL(sampler2D t, vec2 uv){ return mvDec(texture(t, clamp(uv, 0.0, 1.0)).rg); }\n" +
             "vec2 decN(sampler2D t, vec2 uv){ ivec2 n = textureSize(t, 0); return mvDec(texelFetch(t, clamp(ivec2(uv * vec2(n)), ivec2(0), n - 1), 0).rg); }\n" +
             "float near(vec2 a, vec2 b){ float t = 1.0 + 0.05 * length(a); return 1.0 - smoothstep(t, 3.0 * t, length(a - b)); }\n" +
@@ -2071,7 +2095,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             "  float sa = abs(A0 - ma) + abs(A1 - ma) + abs(A2 - ma) + abs(A3 - ma) + abs(A4 - ma), sb = abs(B0 - mb) + abs(B1 - mb) + abs(B2 - mb) + abs(B3 - mb) + abs(B4 - mb);\n" +
             "  float g = clamp((sa + 0.02) / (sb + 0.02), 0.4, 2.5);\n" +
             "  float e = 0.2 * (abs(A0 - ma - g * (B0 - mb)) + abs(A1 - ma - g * (B1 - mb)) + abs(A2 - ma - g * (B2 - mb)) + abs(A3 - ma - g * (B3 - mb)) + abs(A4 - ma - g * (B4 - mb))) + 0.3 * abs(dm) + 0.02 * abs(log(g));\n" +
-            "  float cf = near(v, decN(uMvF, p1)), cb = near(v, -decN(uMvB, p0));\n" +
+            "  float cf = near(v, decN(uMvF2, p1)), cb = near(v, -decN(uMvB2, p0));\n" +
             "  float bid = e + 0.015 * (1.0 - cf * cb);\n" +
             "  float side = max(cf, cb) * (1.0 - min(cf, cb));\n" +
             "  float one = 0.13 + 0.06 * (1.0 - side);\n" +
@@ -2105,6 +2129,9 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             "  for (int i = 0; i < 10; i++){ float s = 0.0; for (int j = 0; j < 10; j++) s += length(cs[i] - cs[j]); if (s < bm){ bm = s; vAvg = cs[i]; } } kCoh = 0.004;\n" +
             "  tryV(x, d, 0.0);\n" +
             "  tryV(x, -e, 0.0);\n" +
+            "  vec2 d2 = decL(uMvF2, x), e2 = decL(uMvB2, x);\n" +
+            "  for (int i = 0; i < 3; i++){ d2 = decL(uMvF2, x - d2 * uInvAna * wa); e2 = decL(uMvB2, x - e2 * uInvAna * a); }\n" +
+            "  tryV(x, d2, 0.0); tryV(x, -e2, 0.0);\n" +
             "  tryV(x, vec2(0.0), 0.004);\n" +
             "  tryV(x, n0, 0.002); tryV(x, n1, 0.002); tryV(x, n2, 0.002); tryV(x, n3, 0.002);\n" +
             "  tryV(x, n4, 0.002); tryV(x, n5, 0.002); tryV(x, n6, 0.002); tryV(x, n7, 0.002);\n" +
