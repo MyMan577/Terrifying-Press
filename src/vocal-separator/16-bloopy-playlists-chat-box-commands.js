@@ -174,7 +174,8 @@
       const members = pl ? tr.map((t, i) => i).filter(i => !tr[i].stem && (tr[i].playlistIds || []).includes(pl.id)) : [], mem = new Set(members.map(i => String(tr[i].dbId)));
       const removedNow = new Set(); Object.keys(meta.added).forEach(id => { if (pl && !mem.has(id)) { if (byId.has(id)) removedNow.add(byId.get(id)); delete meta.added[id]; } });   // you took it out: no block, it is only skipped for this pass (use Block to keep it out)
       const cur = A.currentIndex() >= 0 ? String(tr[A.currentIndex()].dbId) : null, lastPlay = {}; s.seq.forEach(e => { lastPlay[e[0]] = Math.max(lastPlay[e[0]] || 0, e[1]); });
-      const drop = members.filter(i => s.blocked[String(tr[i].dbId)]).map(i => String(tr[i].dbId)); let aged = 0;   // blocked songs always leave const maxAged = Math.ceil(mx.size * 0.3);
+      const drop = members.filter(i => s.blocked[String(tr[i].dbId)]).map(i => String(tr[i].dbId)); let aged = 0;   // blocked songs always leave
+      const maxAged = Math.ceil(mx.size * 0.3);   // at most 30% of a mix is refreshed for age in one pass
       Object.entries(meta.added).forEach(([id, at]) => {
         if (id === cur || drop.includes(id)) return;              // never pull the song that is playing
         const sk = s.sk[id], played = (lastPlay[id] || 0) > at, skipped = sk && sk[1] > at && sk[0] >= 2;

@@ -40,6 +40,17 @@ for (const page of ['index.html', 'alarm.html']) {
   }
 }
 
+// Code stuck at the end of a // comment (a lost line break) still passes the syntax check but never runs,
+// which broke background tagging and the live smart mixes for weeks. Flag it as a warning (it does not stop the build).
+for (const f of ['vocal-separator.js', 'index.html', 'alarm.html']) {
+  const p = path.join(WWW, f);
+  if (!fs.existsSync(p)) continue;
+  fs.readFileSync(p, 'utf8').split('\n').forEach((ln, i) => {
+    if (/;\s*\/\/[^'"`\n]*\b(const|let|var) [A-Za-z_$][\w$]* = [^;]*;\s*$/.test(ln))
+      console.log(`::warning file=www/${f},line=${i + 1}::Code after a // comment never runs (missing line break?): ${ln.trim().slice(0, 160)}`);
+  });
+}
+
 if (failed) {
   console.log(`${failed} of ${checked} scripts have syntax errors. Not building.`);
   process.exit(1);
