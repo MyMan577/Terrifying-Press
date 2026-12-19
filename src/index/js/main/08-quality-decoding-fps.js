@@ -105,14 +105,6 @@
   enhSplit.addEventListener('pointercancel', enhDragEnd);
   // keep the video's own taps and swipes from reacting to the handle
   ['click', 'dblclick', 'touchstart', 'touchmove', 'touchend', 'mousedown'].forEach(n => enhSplit.addEventListener(n, (e) => e.stopPropagation(), { passive: n.startsWith('touch') }));
-  // Zoom, pan and the fit mode change <video>'s inline transform and the box's style: follow them (once per frame).
-  let enhSplitRaf = 0;
-  const enhSplitSoon = () => { if (!enhSplitRaf) enhSplitRaf = requestAnimationFrame(() => { enhSplitRaf = 0; enhSplitPaint(); }); };
-  try {
-    const mo = new MutationObserver(() => { if (enhSplit.classList.contains('on') || enhCompare) enhSplitSoon(); });
-    mo.observe(videoEl, { attributes: true, attributeFilter: ['style'] });
-    mo.observe(videoWrap, { attributes: true, attributeFilter: ['style', 'data-vfit', 'data-vzoomed'] });
-  } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
   window.addEventListener('resize', enhSplitPaint);
   document.addEventListener('fullscreenchange', () => setTimeout(enhSplitPaint, 60));
   try { new ResizeObserver(enhSplitPaint).observe(videoWrap); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
