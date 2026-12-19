@@ -195,7 +195,7 @@
       row.insertBefore(selCheck, row.firstChild);
 
       row.addEventListener('click', (e) => {
-        if (performance.now() < selectSuppressClickUntil) return;
+        if (selectTakeReleaseClick()) return;
         if (selectMode){ toggleSelected(t, row); return; }
         if (e.target.classList.contains('track-remove')
           || e.target.classList.contains('track-pl-btn')

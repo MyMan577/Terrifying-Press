@@ -1304,7 +1304,10 @@
   });
 
   // Long-press a card / playlist row to start selecting
-  let selTimer = null, selFired = false, selSuppressUntil = 0, selX = 0, selY = 0;
+  // selSwallow: the click from lifting the finger that started selecting. Only that one click is swallowed and any new
+  // press clears it (a 400 ms window used to swallow a quick tap on the second song).
+  let selTimer = null, selFired = false, selSwallow = false, selX = 0, selY = 0;
+  document.addEventListener('pointerdown', () => { selSwallow = false; }, true);
   const selCancel = () => { if (selTimer){ clearTimeout(selTimer); selTimer = null; } };
   homeEl.addEventListener('pointerdown', e => {
     const A = window.__ppApi; if (!A || A.sel.active()) return;
@@ -1323,20 +1326,20 @@
     if (selTimer && PPTouch.moved(selX, selY, e.clientX, e.clientY)) selCancel();
   });
   homeEl.addEventListener('pointerup', () => {
-    if (selFired){ selSuppressUntil = performance.now() + 400; selFired = false; }
+    if (selFired){ selSwallow = true; selFired = false; }
     selCancel();
   });
   homeEl.addEventListener('pointercancel', selCancel);
   homeEl.addEventListener('pointerleave', selCancel);
   homeEl.addEventListener('contextmenu', e => {
     const A = window.__ppApi;
-    if ((A && A.sel.active()) || performance.now() < selSuppressUntil || selFired) e.preventDefault();
+    if ((A && A.sel.active()) || selTimer || selSwallow || selFired) e.preventDefault();   // selTimer: Android's own long-press can come first
   });
   // Runs before the normal click handler: swallow the release click of a long-press,
   // and turn taps into toggles while selecting.
   homeEl.addEventListener('click', e => {
     const A = window.__ppApi; if (!A) return;
-    if (performance.now() < selSuppressUntil){ e.stopImmediatePropagation(); e.preventDefault(); return; }
+    if (selSwallow){ selSwallow = false; e.stopImmediatePropagation(); e.preventDefault(); return; }
     if (!A.sel.active()) return;
     const el = e.target.closest('[data-act]'); if (!el) return;
     const act = el.dataset.act;
