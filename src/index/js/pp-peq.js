@@ -118,7 +118,7 @@
   // that was there, the 31-band EQ and the parametric EQ. A strip of three names sits under the menu's title: tap one,
   // or swipe sideways anywhere on the page that is not a control (a slider, the curve, a field or a button) to move on.
   // A touch that starts on a control only works that control. Everything is edited by touch:
-  //   10 and 31 bands: the sliders (31 bands in three groups of 10 or 11: Bass, Mids, Treble, so they fit a phone).
+  //   10 and 31 bands: the sliders (the 31 in one row that scrolls sideways; a swipe there scrolls, it doesn't change page).
   //   Parametric: drag a point on the curve (sideways is frequency, up and down is gain), pinch to make it wider or
   //   narrower (Q), double-tap empty space to add a filter there. The chosen filter's type, numbers and Remove sit under it.
   var TYPE_NAMES = [['pk', 'Peak'], ['ls', 'Low shelf'], ['hs', 'High shelf']];
@@ -134,10 +134,8 @@
     '#eq-dropdown .eqp-page{touch-action:pan-y}#eq-dropdown .eqp-page[hidden]{display:none !important}' +
     '#eq-dropdown .eqp-top{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:12px;color:var(--text-dim)}#eq-dropdown .eqp-top span{flex:1}' +
     '#eq-dropdown canvas{width:100%;display:block;border-radius:10px;background:rgba(127,127,127,.08);touch-action:none}' +
-    '#eq-dropdown .g31-tabs{display:flex;gap:4px;margin:8px 0 2px}#eq-dropdown .g31-tabs button{flex:1;font-size:12px;padding:5px 2px}' +
-    '#eq-dropdown .g31-tabs button.on{border-color:var(--accent);color:var(--accent)}' +
-    '#eq-dropdown .g31-row{display:flex;justify-content:space-between;padding:2px 0}' +
-    '#eq-dropdown .g31-b{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;font-size:9.5px;color:var(--text-dim)}' +
+    '#eq-dropdown .g31-row{display:flex;gap:2px;padding:4px 0 6px;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}' +
+    '#eq-dropdown .g31-b{flex:0 0 30px;display:flex;flex-direction:column;align-items:center;font-size:9.5px;color:var(--text-dim)}' +
     '#eq-dropdown .g31-b input{writing-mode:vertical-lr;direction:rtl;-webkit-appearance:slider-vertical;appearance:slider-vertical;width:22px;height:150px;margin:4px 0;padding:0;accent-color:var(--accent)}' +
     '#eq-dropdown .g31-v{font-variant-numeric:tabular-nums;min-height:12px}' +
     '#eq-dropdown .peq-chips{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}#eq-dropdown .peq-chips button{min-width:30px;padding:4px 8px;font-size:12px}' +
@@ -276,12 +274,13 @@
     on31 = sw('31-band equalizer on or off', g31.on, function(v){ g31.on = v; saveG31(); }); top.appendChild(on31);
     pg.appendChild(top);
     c31 = el('canvas'); c31.style.height = '70px'; c31.setAttribute('aria-hidden', 'true'); pg.appendChild(c31);
-    var GROUPS = [['Bass', 0, 11], ['Mids', 11, 21], ['Treble', 21, 31]], tabs = el('div', 'g31-tabs'), row = el('div', 'g31-row'), cur = 0, t31 = 0;
-    tabs.setAttribute('role', 'tablist'); row.setAttribute('role', 'group');
-    function group(gi){
-      cur = gi; row.textContent = '';
-      [].forEach.call(tabs.children, function(b, n){ b.classList.toggle('on', n === gi); });
-      for (var i = GROUPS[gi][1]; i < GROUPS[gi][2]; i++) (function(i){
+    // All 31 in one row that scrolls sideways. A swipe that starts in the row scrolls it; the page names, or a swipe
+    // anywhere else on the page, change the page (wireSwipe leaves .g31-row alone).
+    var row = el('div', 'g31-row'), t31 = 0;
+    row.setAttribute('role', 'group'); row.setAttribute('aria-label', '31 band sliders, scroll sideways for more');
+    function bands(){
+      row.textContent = '';
+      for (var i = 0; i < 31; i++) (function(i){
         var f = G31_F[i], b = el('div', 'g31-b'), v = el('span', 'g31-v'), r = el('input'), name = f >= 1000 ? (f / 1000) + 'k' : String(f);
         r.type = 'range'; r.min = -12; r.max = 12; r.step = 0.5; r.value = g31.g[i];
         r.setAttribute('aria-label', name + ' hertz'); r.setAttribute('orient', 'vertical');
@@ -292,14 +291,9 @@
         b.appendChild(v); b.appendChild(r); b.appendChild(el('span', null, name)); row.appendChild(b);
       })(i);
     }
-    GROUPS.forEach(function(g, n){
-      var lo = G31_F[g[1]], hi = G31_F[g[2] - 1], fmt = function(f){ return f >= 1000 ? f / 1000 + 'k' : f; };
-      var b = el('button', null, g[0]); b.type = 'button'; b.setAttribute('role', 'tab'); b.title = fmt(lo) + ' to ' + fmt(hi) + ' Hz';
-      b.addEventListener('click', function(){ group(n); }); tabs.appendChild(b);
-    });
-    pg.appendChild(tabs); pg.appendChild(row); group(0);
+    pg.appendChild(row); bands();
     var btns = el('div', 'pq-btns'), flat = el('button', null, 'Flat'); flat.type = 'button';
-    flat.addEventListener('click', function(){ g31.g = g31.g.map(function(){ return 0; }); group(cur); saveG31(); });
+    flat.addEventListener('click', function(){ g31.g = g31.g.map(function(){ return 0; }); bands(); saveG31(); });
     btns.appendChild(flat); pg.appendChild(btns);
   }
   function buildPeq(pg){
