@@ -316,7 +316,7 @@
   let memcExtraSec = 0;   // extra picture lag added by interpolation (subtitles follow it)
   let memcGL = null, memcProgs = null, memcSrcTex = null, memcSrcMip = false;
   let memcRing = [], memcRingW = 0, memcRingH = 0, memcWrite = 0, memcSeq = 0, memcPrevSeq = 0, memcResKey = '';
-  let memcLuma = [], memcMvRaw = null, memcMvRef = null, memcFloatOk = false, memcUniqSlot = null, memcAna = null, memcLumaIdx = 0, memcPrevLumaValid = false;
+  let memcLuma = [], memcMvRaw = null, memcMvRef = null, memcPix = null, memcFloatOk = false, memcUniqSlot = null, memcAna = null, memcLumaIdx = 0, memcPrevLumaValid = false;
   let memcDts = [], memcPeriod = 1 / 30, memcPeriodN = 0, memcLastT = null, memcOffMs = 0, memcOffValid = false, memcLastKey = '';
   let memcVfcId = null, memcRafId = null;
   let memcEnh = { mid: null, pre: null, up: null }, memcEnhSeed = 0;   // picture-enhance render targets
