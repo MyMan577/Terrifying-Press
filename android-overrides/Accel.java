@@ -427,6 +427,9 @@ final class Accel {
         {"dft_drums.onnx", "165612636", "SM8650", "npu-prebuilt-13/htdemucs_ft_drums.w8.v75.qnn.onnx"},
         {"dft_bass.onnx", "165612636", "SM8650", "npu-prebuilt-13/htdemucs_ft_bass.w8.v75.qnn.onnx"},
         {"dft_other.onnx", "165612636", "SM8650", "npu-prebuilt-13/htdemucs_ft_other.w8.v75.qnn.onnx"},
+        // BS-RoFormer ViperX: 8-bit weights in its middle pieces (LayerNorm float). 28.6 dB from the float model on a held-out song
+        // (masks applied to the song); 341 MB instead of 450.
+        {"rofo_viperx.onnx", "346054357", "SM8650", "npu-prebuilt-13/bsrofo_vocals_viperx.w8.v75.qnn.onnx"},
     };
     /** Set for each split from the stem settings; cleared when it ends. */
     private static volatile boolean w8 = false;
