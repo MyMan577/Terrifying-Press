@@ -695,32 +695,45 @@
       if (!go.disabled && Date.now() > holdUntil) status(have ? 'Ready' : 'Model not downloaded yet (one time).');
     }
     // Mega: every instrument listed by name, each downloaded (or deleted) on its own. The part they share comes with the first one.
+    // The list is built once and then only its count and buttons change, so a download (or any refresh) keeps where it was scrolled to.
+    let megaBusy = false;
     function megaMenu() {
       const box = $('#ppv-mega'), on = sel.value === 'mega';
       box.style.display = on ? 'block' : 'none'; if (!on) return;
+      if (!box.dataset.built) {
+        box.dataset.built = '1';
+        box.innerHTML = '<div id="ppv-mega-n" style="margin-top:8px"></div>' +
+          '<div class="ppv-note">Download only the ones you want, one at a time: about 25 MB each, plus a 66 MB part they all share that comes with the first. The ones you have show up as tracks to tick below. “All” tracks overlap the others (All guitars holds both guitars). With All vocals downloaded you also get an Instrumental track: the song without its vocals.</div>' +
+          '<div style="max-height:40vh;overflow:auto;margin-top:6px">' + MEGA_INST.map(k => '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0"><span>' + megaName(k) + '</span>' +
+            '<button class="ppv-sec" data-k="' + k + '" style="width:auto;margin:0;padding:4px 12px"></button></div>').join('') + '</div>';
+        box.querySelectorAll('button[data-k]').forEach(b => b.onclick = async () => {
+          const k = b.dataset.k, list = megaPicked();
+          if (megaBusy) return;
+          if (go.disabled || heavyJob) { status('Wait for the split to finish first.'); return; }   // (splitting is declared further down)
+          megaBusy = true; box.querySelectorAll('button[data-k]').forEach(x => { x.disabled = true; });
+          if (!list.includes(k)) b.textContent = 'Downloading…';
+          try {
+            if (list.includes(k)) {
+              if (NATIVE) await NP.remove({ id: 'mega_' + k }).catch(() => {});
+              ls('ppvMegaInst', list.filter(x => x !== k).join(','));
+              status(megaName(k) + ' deleted.');
+            } else {
+              if (!NATIVE) throw new Error('Mega runs in the Android app only.');
+              if (!(await NP.exists({ id: 'mega' })).ready) { status('Downloading the part the instruments share…'); await nativeFetch('mega', MODELS.mega.file, status); }
+              if (!(await NP.exists({ id: 'mega_' + k })).ready) { status('Downloading ' + megaName(k) + '…'); await nativeFetch('mega_' + k, MG + 'mega_' + k + '.onnx', status); }
+              ls('ppvMegaInst', megaPicked().concat(k).join(','));
+              status(megaName(k) + ' downloaded. Tick it below to split it out.'); holdUntil = Date.now() + 4000;
+            }
+          } catch (e) { status('Error: ' + errText(e)); holdUntil = Date.now() + 8000; }
+          megaBusy = false;
+          refresh();
+        });
+      }
       const have = megaPicked();
-      box.innerHTML = '<div style="margin-top:8px">Mega instruments (' + have.length + ' of ' + MEGA_INST.length + ' downloaded)</div>' +
-        '<div class="ppv-note">Download only the ones you want, one at a time: about 25 MB each, plus a 66 MB part they all share that comes with the first. The ones you have show up as tracks to tick below. “All” tracks overlap the others (All guitars holds both guitars). With All vocals downloaded you also get an Instrumental track: the song without its vocals.</div>' +
-        '<div style="max-height:40vh;overflow:auto;margin-top:6px">' + MEGA_INST.map(k => '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0"><span>' + megaName(k) + '</span>' +
-          '<button class="ppv-sec" data-k="' + k + '" style="width:auto;margin:0;padding:4px 12px">' + (have.includes(k) ? 'Delete' : 'Download') + '</button></div>').join('') + '</div>';
-      box.querySelectorAll('button[data-k]').forEach(b => b.onclick = async () => {
-        const k = b.dataset.k, list = megaPicked();
-        if (go.disabled || heavyJob) { status('Wait for the split to finish first.'); return; }   // (splitting is declared further down)
-        box.querySelectorAll('button[data-k]').forEach(x => { x.disabled = true; });
-        try {
-          if (list.includes(k)) {
-            if (NATIVE) await NP.remove({ id: 'mega_' + k }).catch(() => {});
-            ls('ppvMegaInst', list.filter(x => x !== k).join(','));
-            status(megaName(k) + ' deleted.');
-          } else {
-            if (!NATIVE) throw new Error('Mega runs in the Android app only.');
-            if (!(await NP.exists({ id: 'mega' })).ready) { status('Downloading the part the instruments share…'); await nativeFetch('mega', MODELS.mega.file, status); }
-            if (!(await NP.exists({ id: 'mega_' + k })).ready) { status('Downloading ' + megaName(k) + '…'); await nativeFetch('mega_' + k, MG + 'mega_' + k + '.onnx', status); }
-            ls('ppvMegaInst', list.concat(k).join(','));
-            status(megaName(k) + ' downloaded. Tick it below to split it out.'); holdUntil = Date.now() + 4000;
-          }
-        } catch (e) { status('Error: ' + errText(e)); holdUntil = Date.now() + 8000; }
-        refresh();
+      $('#ppv-mega-n').textContent = 'Mega instruments (' + have.length + ' of ' + MEGA_INST.length + ' downloaded)';
+      box.querySelectorAll('button[data-k]').forEach(b => {
+        if (megaBusy) return;   // a refresh during a download leaves the buttons as they are until it ends
+        b.disabled = false; b.textContent = have.includes(b.dataset.k) ? 'Delete' : 'Download';
       });
     }
     $('#ppv-x').onclick = () => { p.style.display = 'none'; };
