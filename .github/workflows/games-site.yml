@@ -16,6 +16,7 @@ on:
       - 'www/pp-*.js'
       - 'web/**'
       - 'tools/build_games_site.py'
+      - 'tools/write_firebase_key.py'
       - '.github/workflows/games-site.yml'
 
 permissions:
@@ -42,6 +43,12 @@ jobs:
       # www/index.html is not stored in the repo: it is joined from the parts in src/.
       - name: Build the app files from their parts
         run: python3 tools/assemble.py
+
+      # The Campaign Table's Firebase web key comes from the FIREBASE_API_KEY secret, not from the repo.
+      - name: Add the Firebase web key
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+        run: python3 tools/write_firebase_key.py
 
       # Fills web/index.html from the app's own Games code and copies the games and Points/Playground scripts.
       # Fails if a piece it needs has moved in www/index.html, or if any script has a syntax error.
