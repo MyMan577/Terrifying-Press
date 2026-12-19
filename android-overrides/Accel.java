@@ -418,6 +418,15 @@ final class Accel {
      *  37 dB average from the float model on a held-out song; 146 MB instead of 209). Switching re-downloads the other file. */
     private static final String[][] PREBUILT_W8 = {
         {"mdx23c.onnx", "224370793", "SM8650", "npu-prebuilt-12/mdx23c_instvoc_hq.w8.v75.qnn.onnx"},
+        // npu-prebuilt-13: Demucs with 8-bit weights in its cross-transformer (the first and last pieces stay 16-bit; LayerNorm and
+        // the per-channel scales stay float). 41-51 dB from the float model on a held-out song; 254 MB instead of 300 (6 stems 244/260).
+        {"demucs4.onnx", "316446953", "SM8650", "npu-prebuilt-13/htdemucs.w8.v75.qnn.onnx"},
+        {"demucs4s.onnx", "165612636", "SM8650", "npu-prebuilt-13/htdemucs.w8.v75.qnn.onnx"},
+        {"demucs6.onnx", "258159781", "SM8650", "npu-prebuilt-13/htdemucs_6s.w8.v75.qnn.onnx"},
+        {"dft_vocals.onnx", "165612636", "SM8650", "npu-prebuilt-13/htdemucs_ft_vocals.w8.v75.qnn.onnx"},
+        {"dft_drums.onnx", "165612636", "SM8650", "npu-prebuilt-13/htdemucs_ft_drums.w8.v75.qnn.onnx"},
+        {"dft_bass.onnx", "165612636", "SM8650", "npu-prebuilt-13/htdemucs_ft_bass.w8.v75.qnn.onnx"},
+        {"dft_other.onnx", "165612636", "SM8650", "npu-prebuilt-13/htdemucs_ft_other.w8.v75.qnn.onnx"},
     };
     /** Set for each split from the stem settings; cleared when it ends. */
     private static volatile boolean w8 = false;

@@ -1,17 +1,17 @@
-# 8-bit weights for the NPU pieces of a model cut by split_runs.py (MDX-Net path models: spectrogram in, spectrogram out).
-# Each piece is calibrated on music (the spectrograms the app feeds the model: tools/npu/calib_spec.py), quantized to QDQ ONNX with
+# 8-bit weights for the NPU pieces of a model cut by split_runs.py (no CPU ops between pieces: MDX23C, Demucs, RoFormers).
+# Each piece is calibrated on music (the input the app feeds the model: tools/npu/calib.py), quantized to QDQ ONNX with
 # ONNX Runtime's settings for the Qualcomm NPU (8-bit symmetric weights per channel, as the converter requires, activations 8 or 16 bits), and written over the piece
 # file; build.sh converts the pieces listed in <base>_quantized.txt with qairt-quantizer, which takes those encodings. A piece given
 # 0 bits stays float (16-bit on the NPU). Then the whole model is run on the CPU, float pieces against these, on music the
 # calibration did not see, and the build stops when the output drifts too far (MIN_SNR dB, signal to difference, worst clip).
-# Usage: quantize.py <base> <calib.npz> <eval.npz> <bits: one value, or one per piece, e.g. 0,16,16,16,16,0>
+# Usage: quantize.py <base> <calib.npz> <eval.npz> <bits: one value, one per piece (e.g. 0,16,16,16,16,0), or edges>
 # Measured for MDX23C InstVoc HQ (Dec 2026): all 8-bit -22 dB (unusable), 16-bit activations everywhere 3.8 dB on a quiet-vocal clip,
 # first and last pieces float 30.2 dB worst / 38.2 mean.
 import sys, os, json, gc, numpy as np, onnx, onnxruntime as ort
 from onnxruntime.quantization import QuantType, quantize, CalibrationDataReader
 from onnxruntime.quantization.execution_providers.qnn import get_qnn_qdq_config
 base, calib, evalf = sys.argv[1], sys.argv[2], sys.argv[3]
-ACTS = [int(a) for a in (sys.argv[4] if len(sys.argv) > 4 else "8").split(",")]   # activation bits: one value, or one per piece
+SPEC = sys.argv[4] if len(sys.argv) > 4 else "8"   # activation bits: one value, one per piece, or "edges" (first and last float, the rest 16)
 MIN_SNR = float(os.environ.get("MIN_SNR", "25"))
 import re
 KEEP = re.compile(os.environ["QFLOAT"]) if os.environ.get("QFLOAT") else None   # nodes left in float (16-bit on the NPU)
@@ -20,6 +20,8 @@ os.makedirs(WORK, exist_ok=True)
 plan = json.load(open(base + "_plan.json"))
 assert all(k == "npu" for k, _ in plan["order"]), "pieces with CPU ops between them are not handled here"
 runs = sorted(plan["runs"], key=lambda r: r["run"])
+ACTS = [0] + [16] * (len(runs) - 2) + [0] if SPEC == "edges" else [int(a) for a in SPEC.split(",")]
+assert len(runs) > 2 or SPEC != "edges", "edges needs at least 3 pieces"
 so = ort.SessionOptions(); so.enable_cpu_mem_arena = False; so.log_severity_level = 3
 def sess(f): return ort.InferenceSession(f, so, providers=["CPUExecutionProvider"])
 gin = onnx.load(f"{base}_r{runs[0]['run']}.onnx", load_external_data=False).graph.input[0].name
@@ -56,7 +58,16 @@ for k, r in enumerate(runs):
         drop("c", NC, need_later(k)); gc.collect(); continue
     QUANTIZED.append(os.path.basename(f)[:-5])
     w = QuantType.QUInt16 if ACT == 16 else QuantType.QUInt8
-    ex = [n.name for n in onnx.load(fl, load_external_data=False).graph.node if KEEP and KEEP.search(n.name)]
+    # Stay float: LayerNormalization (ONNX Runtime's QNN settings refuse it with per-channel weights) and Mul by a constant vector
+    # and bias-less depthwise convs (qairt-quantizer cannot quantize them per channel: "no bias info"; Demucs' scales, chan_conv.py)
+    pm = onnx.load(fl, load_external_data=False)
+    const = {t.name for t in pm.graph.initializer if int(np.prod(t.dims)) > 1}   # constants, also when made by nodes (Constant, Unsqueeze...)
+    for n in pm.graph.node:
+        if n.op_type == "Constant" or (n.input and all(i in const or not i for i in n.input)): const.update(n.output)
+    ex = [n.name for n in pm.graph.node if (KEEP and KEEP.search(n.name)) or n.op_type == "LayerNormalization"
+          or (n.op_type == "Mul" and any(i in const for i in n.input))
+          or (n.op_type == "Conv" and len(n.input) < 3 and any(a.name == "group" and a.i > 1 for a in n.attribute))]   # chan_conv.py's bias-less depthwise scales
+    del pm
     cfg = get_qnn_qdq_config(fl, Reader(r["ins"], NC), activation_type=w, weight_type=QuantType.QInt8, weight_symmetric=True, per_channel=True, nodes_to_exclude=ex or None)
     quantize(fl, f, cfg)
     print(f"{f}: quantized (activations {ACT}-bit, weights 8-bit per channel, {len(ex)} nodes left in float), {os.path.getsize(f) / 1e6:.0f} MB", flush=True)
@@ -64,21 +75,25 @@ for k, r in enumerate(runs):
 
 open(base + "_quantized.txt", "w").write("\n".join(QUANTIZED) + "\n")   # build.sh converts these with the quantizer
 
-# End to end on held-out music: float pieces vs quantized pieces, output spectrogram SNR per clip
+# End to end on held-out music: float pieces against quantized ones, every model output, signal to difference per clip.
+# EVAL_MASK=1 (RoFormer: complex masks [1, S, T, 4100] for an input [1, T, 4100]): compared as mask x input, the stems themselves.
+outs_names = [o.name for o in onnx.load(base + "_renamed.onnx", load_external_data=False).graph.output]
 E = np.load(evalf)["x"]; snrs = []
 for i in range(len(E)):
-    outs = {}
+    res = {}
     for tag, path in (("f", lambda r: os.path.join(WORK, os.path.basename(f"{base}_r{r['run']}.onnx"))), ("q", lambda r: f"{base}_r{r['run']}.onnx")):
         t = {gin: E[i:i + 1].astype(np.float32)}
-        for r in runs:
+        for k, r in enumerate(runs):
             s = sess(path(r)); ys = s.run(None, {x: t[x] for x in r["ins"]})
             t.update(zip([o.name for o in s.get_outputs()], ys)); del s
             for x in list(t):
-                if x not in need_later(runs.index(r)) and x not in r["outs"]: del t[x]
-        outs[tag] = t[runs[-1]["outs"][0]] if len(runs[-1]["outs"]) == 1 else None
-        gc.collect()
-    ref, q = outs["f"], outs["q"]
-    snr = 10 * np.log10(np.sum(ref.astype(np.float64) ** 2) / max(np.sum((ref.astype(np.float64) - q) ** 2), 1e-30))
-    snrs.append(snr); print(f"held-out clip {i}: {snr:.1f} dB from the float model", flush=True)
+                if x not in need_later(k) and x not in outs_names: del t[x]
+        y = [t[o].astype(np.float64) for o in outs_names]
+        if os.environ.get("EVAL_MASK"):
+            X = E[i].astype(np.float64).reshape(1, 1, *E[i].shape[-2:-1], -1, 2); X = X[..., 0] + 1j * X[..., 1]
+            y = [((m.reshape(*m.shape[:-1], -1, 2)[..., 0] + 1j * m.reshape(*m.shape[:-1], -1, 2)[..., 1]) * X) for m in y]
+        res[tag] = y; gc.collect()
+    num = sum(np.sum(np.abs(a) ** 2) for a in res["f"]); den = sum(np.sum(np.abs(a - b) ** 2) for a, b in zip(res["f"], res["q"]))
+    snr = 10 * np.log10(num / max(den, 1e-30)); snrs.append(snr); print(f"held-out clip {i}: {snr:.1f} dB from the float model", flush=True)
 print(f"8-bit vs float: worst {min(snrs):.1f} dB, mean {np.mean(snrs):.1f} dB (limit {MIN_SNR} dB)")
 if min(snrs) < MIN_SNR: sys.exit("the 8-bit model is too far from the float one")

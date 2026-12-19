@@ -40,21 +40,22 @@ convq() {
   echo "$1: 8-bit weights ($fb $io); ops left in float:"
   sed -n '/Following OPs fallback to float/,/^[0-9]\{4\}-/p' "$1.conv.log" | head -40 || true
 }
-# 8-bit weights (QUANT = activation bits per piece, 0 = that piece stays 16-bit float): quantize.py calibrates every piece on
-# music clips made the way the app makes them (calib_spec.py), from librosa's example recordings (pinned), and stops the build
-# if the result drifts too far from the float model on a recording it did not calibrate on.
+# 8-bit weights (QUANT = activation bits per piece, 0 = that piece stays 16-bit float, or "edges": first and last piece float, the
+# rest 16-bit activations): quantize.py calibrates every piece on clips made the way the app feeds the model (calib.py, QCAL = its
+# mode and numbers) from librosa's example recordings (pinned), and stops the build if the result drifts too far from the float
+# model on a recording it did not calibrate on.
 LIBROSA_DATA=d151e0470d92f6bd3c8822e0f255e4376bdf6184
-quant() {  # quant <short name> <NF> <DF> <DT>
+quant() {  # quant <short name>
   local n=$1 a="$W/librosa-data/audio"
-  rm -f "$n.onnx" "$n.basic.onnx" "$n.b.onnx" "$n.c.onnx" "$n.npu.onnx"   # cut into pieces already; the calibration needs the disk
+  rm -f "$n.onnx" "$n.basic.onnx" "$n".[a-h].onnx "$n.npu.onnx" "$n.fixed.onnx" "$n.s.onnx"   # cut into pieces already; the calibration needs the disk
   if [ ! -d "$a" ]; then
     git init -q "$W/librosa-data" && git -C "$W/librosa-data" fetch -q --depth 1 https://github.com/librosa/data "$LIBROSA_DATA" && git -C "$W/librosa-data" checkout -q FETCH_HEAD
   fi
-  $P "$here/calib_spec.py" "$n.calib.npz" "$2" "$3" "$4" 2 "$a/Kevin_MacLeod_-_Vibe_Ace.hq.ogg" "$a/admiralbob77_-_Choice_-_Drum-bass.hq.ogg" \
+  $P "$here/calib.py" "$n.calib.npz" 2 $QCAL -- "$a/Kevin_MacLeod_-_Vibe_Ace.hq.ogg" "$a/admiralbob77_-_Choice_-_Drum-bass.hq.ogg" \
     "$a/Hungarian_Dance_number_5_-_Allegro_in_F_sharp_minor_(string_orchestra).hq.ogg" "$a/Kevin_MacLeod_-_P_I_Tchaikovsky_Dance_of_the_Sugar_Plum_Fairy.hq.ogg" \
     "$a/442789__lena-orsa__happy-music-pistachio-ice-cream-ragtime.hq.ogg" "$a/sorohanro_-_solo-trumpet-06.hq.ogg" "$a/198-209-0000.hq.ogg"
-  $P "$here/calib_spec.py" "$n.eval.npz" "$2" "$3" "$4" 3 "$a/Karissa_Hobbs_-_Lets_Go_Fishin.hq.ogg"
-  $P "$here/quantize.py" "$n" "$n.calib.npz" "$n.eval.npz" "$QUANT"
+  $P "$here/calib.py" "$n.eval.npz" 3 $QCAL -- "$a/Karissa_Hobbs_-_Lets_Go_Fishin.hq.ogg"
+  EVAL_MASK="${EVAL_MASK:-}" $P "$here/quantize.py" "$n" "$n.calib.npz" "$n.eval.npz" "$QUANT"
   rm -rf "${n}_q" "$n.calib.npz" "$n.eval.npz"
 }
 
@@ -109,7 +110,7 @@ later() { [ "${STAGE:-}" = piece ] || [ "${STAGE:-}" = pack ]; }
 pieces() {  # pieces <short name> <output file> <N>: cut, convert and compile into one context, pack
   local n=$1 runs=() k f
   later || $P "$here/split_runs.py" "$n.npu.onnx" "$n" "$3"
-  if [ -n "${QUANT:-}" ] && ! later; then quant "$n" ${QSPEC:?QUANT needs QSPEC: NF DF DT}; fi
+  if [ -n "${QUANT:-}" ] && ! later; then : "${QCAL:?QUANT needs QCAL}"; quant "$n"; fi
   case "${STAGE:-}" in
     prep) return 0 ;;
     piece) k=${n}_r$PIECE; [ -f "$k.onnx" ] || { echo "$n has no piece $PIECE"; return 0; }; convert "$k"; compile "$k.v75" "$k"; return 0 ;;
@@ -182,7 +183,7 @@ case "${1:-all}" in
   mdx23c)      mdx23c m23 https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/MDX23C-8KFFT-InstVoc_HQ.ckpt 448101203 mdx23c_instvoc_hq.v75.qnn.onnx ;;
   # 8-bit weights and 16-bit activations for the four middle pieces (most of the weights, about half the work); the first and last
   # pieces, which take and give the raw spectrogram, stay 16-bit float: 8-bit there put audible noise into quiet passages.
-  mdx23c_w8)   QUANT=0,16,16,16,16,0 QSPEC="8192 4096 256" mdx23c m23 https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/MDX23C-8KFFT-InstVoc_HQ.ckpt 448101203 mdx23c_instvoc_hq.w8.v75.qnn.onnx ;;
+  mdx23c_w8)   QUANT=edges QCAL="mdx 8192 4096 256" mdx23c m23 https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/MDX23C-8KFFT-InstVoc_HQ.ckpt 448101203 mdx23c_instvoc_hq.w8.v75.qnn.onnx ;;
   # Demucs FT (StemSplitio's export, pinned): the same network as htdemucs with other weights, so the same rewrite; the app runs
   # the half-precision-weight copies, which get these (built from the full-precision files, as demucs4s gets htdemucs's)
   dft_vocals|dft_drums|dft_bass|dft_other)
@@ -193,6 +194,14 @@ case "${1:-all}" in
   vr_deecho_a) graph vda  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-De-Echo-Aggressive.onnx 126805755 uvr_deecho_aggressive.v75.qnn.onnx 1,2,673,512 2 ;;
   vr_dereverb) graph vdr  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-DeEcho-DeReverb.onnx 223250504 uvr_deecho_dereverb.v75.qnn.onnx 1,2,673,512 2 ;;
   vr_bve)      graph vbv  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-BVE-4B_SN-44100-1.onnx 223250504 uvr_bve.v75.qnn.onnx 1,2,673,512 2 ;;
+  # the same 8-bit treatment (first and last piece float, the rest 8-bit weights and 16-bit activations); app switch: Accel.PREBUILT_W8
+  demucs4_w8)  QUANT=edges QCAL="wave 343980" demucs hd4 $HF/htdemucs.onnx 316446953 htdemucs.w8.v75.qnn.onnx ;;
+  demucs6_w8)  QUANT=edges QCAL="wave 343980" demucs hd6 $HF/htdemucs_6s.onnx 258159781 htdemucs_6s.w8.v75.qnn.onnx ;;
+  dft_vocals_w8|dft_drums_w8|dft_bass_w8|dft_other_w8)
+               st=${1#dft_}; st=${st%_w8}; QUANT=edges QCAL="wave 343980" demucs "ft$st" https://huggingface.co/StemSplitio/htdemucs-ft-onnx/resolve/8616370ed541bc183dbe15fb0d54d5f49918f47e/htdemucs_ft_$st.onnx 316446953 htdemucs_ft_$st.w8.v75.qnn.onnx ;;
+  rofo6_w8)    QUANT=edges QCAL="rofo 256 512" EVAL_MASK=1 rofo rf6 https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors 698840448 bsrofo_sw.w8.v75.qnn.onnx - sw 8 256 ;;
+  rofo_kim_w8) QUANT=edges QCAL="rofo 512 441" EVAL_MASK=1 rofo rkm https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt 913106900 melrofo_vocals_kim.w8.v75.qnn.onnx - melvoc 8 ;;
+  rofo_viperx_w8) QUANT=edges QCAL="rofo 256 441" EVAL_MASK=1 rofo rvx https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt 639331213 bsrofo_vocals_viperx.w8.v75.qnn.onnx - viperx 8 256 ;;
   all)         for m in scnet scnet_l demucs4 demucs6 rofo6; do "$0" "$m"; done ;;
   *)           echo "usage: $0 [scnet|scnet_l|demucs4|demucs6|all]"; exit 2 ;;
 esac
