@@ -148,7 +148,7 @@ private class Chan(sr: Double, index: Int) {
 @UnstableApi
 class FxAudioProcessor : BaseAudioProcessor() {
     companion object {
-        const val PEQ_MAX = 16                    // parametric EQ filters (AutoEq profiles use 10)
+        const val PEQ_MAX = 48                    // filters: the 31-band EQ's plus up to 16 parametric ones (pp-peq.js)
         private val EQ_FREQS = doubleArrayOf(31.0, 60.0, 170.0, 350.0, 500.0, 1000.0, 3500.0, 6000.0, 10000.0, 16000.0)
         private const val FFT_N = 1024
         private const val RING = 1 shl 17               // about 2.7 s at 48 kHz
