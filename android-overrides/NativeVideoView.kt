@@ -651,6 +651,22 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         private val srNets = HashMap<String, SrNet>()
         private val srBroken = HashSet<String>()
         private var srInfo = ""                       // what the AI upscaler did last, for the page's menu
+        // The AI upscaler runs once per real frame of the video, not once per picture shown: with motion smoothing the
+        // screen gets several in-between pictures per frame, and each used to run the whole network again. The 2x
+        // frames are kept here (two: the frames on either side of an in-between picture) and the in-between picture
+        // is drawn from them.
+        private val srCache = arrayOfNulls<Tex>(2)
+        private val srCacheSeq = IntArray(2)
+        private var srCacheKey = ""
+        private var srMid2: Tex? = null               // the in-between picture drawn from two 2x frames
+        private var enhPreF: Tex? = null              // clean-up / deband / anime of one real frame, before the AI
+        // Speed check: the first runs of a model at a picture size are timed on the GPU. When one run takes more than
+        // half of the time between frames, the model can't keep up with this video, which plays choppy, so the
+        // standard upscaler is used instead (and the menu says so).
+        private val srTooSlow = HashSet<String>()
+        private var srTimeKey = ""
+        private val srTimes = ArrayList<Double>()
+        private var srRuns = 0
         private var lastT: Double? = null
         private var period = 1.0 / 30; private var periodN = 0
         private val dts = ArrayList<Double>()
@@ -715,6 +731,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             enhMid?.let { del(it) }; enhPre?.let { del(it) }; enhUp?.let { del(it) }
             srNets.values.forEach { it.free(false) }
             enhMid = null; enhPre = null; enhUp = null
+            srFreeCache()
             ring = ArrayList(); luma = ArrayList(); mvRaw = null; mvRef = null; out = null
             resKey = ""; write = 0; prevSeq = 0; prevLumaValid = false; lumaIdx = 0
             prevSlot = null; uniqSlot = null; lastKey = ""; outValid = false
@@ -736,13 +753,20 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         }
         fun boxChanged() { out?.let { del(it) }; out = null; enhUp?.let { del(it) }; enhUp = null; lastKey = ""; finSrc = null; finMid = null }
         /** Only picture-enhance settings changed: keep the ring, redraw with the new passes. */
-        fun enhanceChanged() { lastKey = ""; enhStale = true; finSrc = null; finMid = null }
+        fun enhanceChanged() { lastKey = ""; enhStale = true; finSrc = null; finMid = null; srCacheKey = "" }
+        private fun srFreeCache() {
+            for (i in 0..1) { srCache[i]?.let { del(it) }; srCache[i] = null; srCacheSeq[i] = 0 }
+            srMid2?.let { del(it) }; srMid2 = null
+            enhPreF?.let { del(it) }; enhPreF = null
+            srCacheKey = ""; finSrc = null; finMid = null
+        }
         fun setSr(id: String, spec: SrSpec) {
             if (srSpecs[id] === spec) return
             srSpecs[id] = spec
             srNets.remove(id)?.let { try { it.free(true) } catch (e: Throwable) {} }
             srBroken.remove(id)
-            lastKey = ""; enhStale = true; finSrc = null; finMid = null
+            srTooSlow.removeAll { it.startsWith("$id:") }
+            lastKey = ""; enhStale = true; finSrc = null; finMid = null; srCacheKey = ""
         }
 
         // ---- resources ----
@@ -1074,17 +1098,24 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         }
 
         private fun draw(o: Tex, f0: Slot, f1: Slot?, a: Float) {
-            val P = progs!!
             val c = cfg
             enhStale = false
             // Picture enhance: the frame goes to a texture at the ring size first, then enhPasses draws it into [o].
             val mid = if (c.enhOn()) enhTex(enhMid, ringW, ringH).also { enhMid = it } else null
-            target(mid ?: o)
-            val up = if (mid == null && o.w > ringW) 1f else 0f
+            interp(mid ?: o, f0, f1, a, f0.img.tex, (f1 ?: f0).img.tex, if (mid == null && o.w > ringW) 1f else 0f)
+            if (mid != null) enhPasses(mid, o, f0, f1, a)
+        }
+
+        /** The picture at fraction [a] between frames [f0] and [f1] (motion-compensated when possible), drawn into [dst]
+         *  from the textures [t0] and [t1]: the frames themselves, or the same frames after the AI upscaler (2x). */
+        private fun interp(dst: Tex, f0: Slot, f1: Slot?, a: Float, t0: Int, t1: Int, up: Float) {
+            val P = progs!!
+            val c = cfg
+            target(dst)
             if (f1 != null && a > 0f && motion(c) && anaW > 0 && f1.hasMv && f1.prevSeq == f0.seq && (c.mode != "ultra" || f1.mvB != null)) {
                 val ultra = c.mode == "ultra"
                 val M = P.getValue(if (ultra) "mc2" else "mc"); M.use()
-                bind(0, f0.img.tex); bind(1, f1.img.tex); bind(2, f1.mv!!.tex)
+                bind(0, t0); bind(1, t1); bind(2, f1.mv!!.tex)
                 M.i("uF0", 0); M.i("uF1", 1)
                 if (ultra) {
                     bind(3, f1.mvB!!.tex); bind(4, f1.mvD!!.tex); bind(5, f1.mvDB!!.tex)
@@ -1096,14 +1127,13 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 M.f2("uFall", 0.06f + 0.24f * c.strength, 0.15f + 0.6f * c.strength)
             } else {
                 val B = P.getValue("blend"); B.use()
-                val second = if (f1 != null && a > 0f) f1 else f0
-                bind(0, f0.img.tex); bind(1, second.img.tex)
+                val between = f1 != null && a > 0f
+                bind(0, t0); bind(1, if (between) t1 else t0)
                 B.i("uF0", 0); B.i("uF1", 1)
-                B.f("uA", if (f1 != null && a > 0f) a else 0f)
+                B.f("uA", if (between) a else 0f)
                 B.f("uUp", up)
             }
             tri()
-            if (mid != null) enhPasses(mid, o)
         }
 
         private fun enhTex(t: Tex?, w: Int, h: Int): Tex {
@@ -1113,21 +1143,68 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         }
 
         /** The page's memcEnhPasses: [clean-up / deband / anime] -> [edge-aware upscale] -> adaptive sharpening (+ split). */
-        private fun enhPasses(mid: Tex, o: Tex) {
+        /** Clean-up / deband / anime of [img] into [dst] (the page's enhPre pass). */
+        private fun prePass(img: Tex, dst: Tex) {
+            val P = progs!!
+            val c = cfg
+            target(dst)
+            val R = P.getValue("enhPre"); R.use()
+            bind(0, img.tex); R.i("uTex", 0); R.f2("uSize", img.w.toFloat(), img.h.toFloat())
+            R.f("uDeblock", if (c.deblock) 1f else 0f); R.f("uDeband", if (c.deband) 1f else 0f); R.f("uAnime", if (c.anime) 1f else 0f)
+            R.f("uBlock", 8f * img.w / max(1, if (srcW > 0) srcW else img.w))
+            R.f("uRad", max(2f, 8f * img.h / 1080f))
+            enhSeed = (enhSeed + 1) % 997; R.f("uSeed", enhSeed * 1.37f); R.f("uFlipY", 1f)
+            tri()
+        }
+
+        /** Frame [f] after clean-up and the AI upscaler (2x), made once per frame and kept while it is still needed. */
+        private fun srFrame(net: SrNet, f: Slot, keep: Int): Tex {
+            val c = cfg
+            val key = c.ai + ":" + ringW + "x" + ringH + ":" + c.deblock + c.deband + c.anime
+            if (key != srCacheKey) { for (i in 0..1) srCacheSeq[i] = 0; srCacheKey = key }
+            for (i in 0..1) { val t = srCache[i]; if (t != null && srCacheSeq[i] == f.seq) return t }
+            val v = if (srCacheSeq[0] == keep && keep != 0) 1 else 0
+            val dst = srCache[v]?.takeIf { it.w == ringW * 2 && it.h == ringH * 2 }
+                ?: run { srCache[v]?.let { del(it) }; makeTex(ringW * 2, ringH * 2, GLES20.GL_LINEAR, GLES30.GL_RGBA8).also { srCache[v] = it } }
+            var inp = f.img
+            if (c.deblock || c.deband || c.anime) {
+                val pre = enhTex(enhPreF, ringW, ringH).also { enhPreF = it }
+                prePass(f.img, pre); inp = pre
+            }
+            // speed check on the first runs at this size (skipping the very first, which builds the shaders)
+            val tk = c.ai + ":" + inp.w + "x" + inp.h
+            if (tk != srTimeKey) { srTimeKey = tk; srTimes.clear(); srRuns = 0 }
+            srRuns++
+            val timed = srRuns in 3..7
+            if (timed) GLES20.glFinish()
+            val t0 = System.nanoTime()
+            net.run(inp, dst)
+            if (timed) {
+                GLES20.glFinish()
+                srTimes.add((System.nanoTime() - t0) / 1e6)
+                if (srTimes.size == 5) {
+                    val ms = srTimes.sorted()[2]
+                    val frameMs = 1000.0 * max(uniqGap(), 1.0 / 120)
+                    if (ms > frameMs * 0.5) srTooSlow.add(tk)
+                    Log.i(TAG, "AI upscaler $tk: ${"%.1f".format(ms)} ms per frame (frames every ${"%.1f".format(frameMs)} ms)")
+                }
+            }
+            srCacheSeq[v] = f.seq
+            return dst
+        }
+
+        private fun enhPasses(mid: Tex, o: Tex, f0: Slot, f1: Slot?, a: Float) {
             val P = progs!!
             val c = cfg
             var src = mid
-            if (c.deblock || c.deband || c.anime) {
-                val pre = enhTex(enhPre, mid.w, mid.h).also { enhPre = it }
-                target(pre)
-                val R = P.getValue("enhPre"); R.use()
-                bind(0, mid.tex); R.i("uTex", 0); R.f2("uSize", mid.w.toFloat(), mid.h.toFloat())
-                R.f("uDeblock", if (c.deblock) 1f else 0f); R.f("uDeband", if (c.deband) 1f else 0f); R.f("uAnime", if (c.anime) 1f else 0f)
-                R.f("uBlock", 8f * mid.w / max(1, if (srcW > 0) srcW else mid.w))
-                R.f("uRad", max(2f, 8f * mid.h / 1080f))
-                enhSeed = (enhSeed + 1) % 997; R.f("uSeed", enhSeed * 1.37f); R.f("uFlipY", 1f)
-                tri()
-                src = pre
+            val pre = c.deblock || c.deband || c.anime
+            val srTk = c.ai + ":" + mid.w + "x" + mid.h
+            val srOn = c.ai != "off" && floatOk && c.ai !in srBroken && srSpecs[c.ai] != null && srTk !in srTooSlow
+                && !(o.w <= mid.w * 1.15f && o.h <= mid.h * 1.15f) && mid.w * mid.h <= SR_MAX_PX
+            if (pre && !srOn) {
+                val pt = enhTex(enhPre, mid.w, mid.h).also { enhPre = it }
+                prePass(mid, pt)
+                src = pt
             }
             // AI upscaler: 2x when the picture has to be enlarged and is small enough to keep up; the edge-aware pass
             // below then fits its result to the output size.
@@ -1139,10 +1216,20 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                     spec == null -> "Loading\u2026"
                     o.w <= src.w * 1.15f && o.h <= src.h * 1.15f -> "Not needed: the picture is already as sharp as the screen."
                     src.w * src.h > SR_MAX_PX -> "Skipped: over 720p is too big to run live (standard upscaler used)."
+                    srTk in srTooSlow -> spec!!.name + " can't keep up with this video on this phone, so the standard upscaler is used. A faster model, or a smaller Quality setting, would run live."
                     else -> try {
                         val sp: SrSpec = spec!!
-                        val r = srNets.getOrPut(c.ai) { SrNet(sp) }.run(src)
-                        val info = sp.name + ": " + src.w + "\u00d7" + src.h + " \u2192 " + r.w + "\u00d7" + r.h
+                        val net = srNets.getOrPut(c.ai) { SrNet(sp) }
+                        // once per real frame (kept), then the in-between picture is drawn from the 2x frames
+                        val s0 = srFrame(net, f0, f1?.seq ?: 0)
+                        val r = if (f1 != null && a > 0f) {
+                            val s1 = srFrame(net, f1, f0.seq)
+                            val m2 = srMid2?.takeIf { it.w == s0.w && it.h == s0.h }
+                                ?: run { srMid2?.let { del(it) }; makeTex(s0.w, s0.h, GLES20.GL_LINEAR, GLES30.GL_RGBA8).also { srMid2 = it } }
+                            interp(m2, f0, f1, a, s0.tex, s1.tex, 0f)
+                            m2
+                        } else s0
+                        val info = sp.name + ": " + mid.w + "\u00d7" + mid.h + " \u2192 " + r.w + "\u00d7" + r.h
                         src = r; info
                     } catch (e: Throwable) {
                         Log.w(TAG, "AI upscaler failed", e)
@@ -1253,7 +1340,8 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                 hr = makeTex(W * 2, H * 2, GLES20.GL_LINEAR, GLES30.GL_RGBA8)
             }
 
-            fun run(src: Tex): Tex {
+            /** The 2x picture of [src], drawn into [dst] when given (same 2x size) or into the net's own texture. */
+            fun run(src: Tex, dst: Tex? = null): Tex {
                 alloc(src.w, src.h)
                 GLES20.glViewport(0, 0, src.w, src.h)
                 spec.passes.forEachIndexed { i, P ->
@@ -1266,7 +1354,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
                     }
                     tri()
                 }
-                val o = hr!!
+                val o = dst ?: hr!!
                 target(o)
                 GLES20.glUseProgram(fin)
                 val f = tex.getValue(spec.final)

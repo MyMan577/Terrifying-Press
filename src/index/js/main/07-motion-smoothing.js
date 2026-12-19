@@ -1190,6 +1190,10 @@
     M.layers.forEach(L => { chans[L.out] = L.o; });
     const fy = flipY ? -1 : 1;
     const head = '#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n';
+    // The layers run in half precision (mediump): the features are stored as half floats anyway, phone GPUs do half
+    // precision math about twice as fast, and a NumPy model of it stays within 2.5/255 of full precision (about
+    // 0.1/255 on average). The final pass keeps full precision for its texture coordinates.
+    const headL = '#version 300 es\nprecision mediump float;\nprecision highp int;\nprecision mediump sampler2D;\n';
     const fetchFn = M.pad === 'clamp'
       ? 'vec4 F(sampler2D t, ivec2 p){ return texelFetch(t, clamp(p, ivec2(0), uSize - 1), 0); }\n'
       : 'vec4 F(sampler2D t, ivec2 p){ return (p.x < 0 || p.y < 0 || p.x >= uSize.x || p.y >= uSize.y) ? vec4(0.0) : texelFetch(t, p, 0); }\n';
@@ -1232,7 +1236,7 @@
           if (L.add){ const si = slotOf(L.add, j); body.push('  a' + j + ' += texelFetch(s' + si + ', p, 0);'); }
           body.push('  o' + (j - g0) + ' = a' + j + ';');
         });
-        const src = head + 'uniform ivec2 uSize;\n'
+        const src = headL + 'uniform ivec2 uSize;\n'
           + slots.map((s, i) => 'uniform sampler2D s' + i + ';').join('\n') + '\n'
           + outs.map((j, i) => 'layout(location = ' + i + ') out vec4 o' + i + ';').join('\n') + '\n'
           + fetchFn + 'void main(){\n  ivec2 p = ivec2(gl_FragCoord.xy);\n  vec4 v;\n' + body.join('\n') + '\n}\n';
