@@ -1,0 +1,54 @@
+name: Translator test scores
+# Scores the translator test (run RUN below) and prints the results to the log. Test branch only.
+on:
+  push:
+    branches: [claude/project-thread-qojqia]
+    paths: ['.github/workflows/translator-print.yml', 'tools/translator-print.py']
+permissions:
+  contents: read
+  actions: read
+env:
+  RUN: '50569181141'
+jobs:
+  chain2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v7
+        with:
+          path: dl
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - run: mkdir -p out && find dl -name '*.json' -exec cp {} out/ \; && ls out
+      - run: pip install -q litert-lm-api==0.20.1 huggingface_hub
+      - run: python tools/translator-test/tt.py mt out hymt2 chain
+      - uses: actions/upload-artifact@v7
+        with:
+          name: chainmt-hymt2
+          path: out/chainmt_hymt2.json
+  score:
+    needs: chain2
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v7
+        with:
+          path: dl
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: chainmt-hymt2
+          path: dl/c2
+      - run: mkdir -p out && find dl -name '*.json' -exec cp {} out/ \; && ls -la out
+      - run: pip install -q --extra-index-url https://download.pytorch.org/whl/cpu torch unbabel-comet sacrebleu huggingface_hub "setuptools<81"
+      - run: python tools/translator-test/tt.py score out
+      - run: python3 tools/translator-print.py out/summary.json
