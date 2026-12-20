@@ -24,10 +24,17 @@ import java.util.Map;
  */
 final class ParakeetNative {
 
-    static final class Out { int[] tokens, frames, durs; int nFrames; }
+    static final class Out { int[] tokens, frames, durs; int nFrames; String accel = "CPU", npuNote; }
 
     private OrtSession pre, enc, dec;
     private String key = "";
+    // Snapdragon 8 Gen 3: the ready-made NPU encoder (Accel.PREBUILT, built by tools/npu/build.sh parakeet). It takes exactly
+    // npuF feature frames and no length (the length is folded in), so each piece's features are zero-padded to npuF, as NeMo pads
+    // a batch, and only the frames the real audio gives are decoded. A piece longer than npuF, or a failed load, uses the CPU encoder.
+    private OrtSession encNpu;
+    private String encNpuIn; private int npuF = 0;
+    private String npuNote = null;
+    private File encFile;
 
     // preprocessor
     private String preWav, preLen; private boolean preLenI64;
@@ -42,24 +49,43 @@ final class ParakeetNative {
     private final List<String> stIn = new ArrayList<>(), stOut = new ArrayList<>();
     private final List<long[]> stShape = new ArrayList<>();
 
-    synchronized boolean loaded(String k) { return pre != null && enc != null && dec != null && k.equals(key); }
+    synchronized boolean loaded(String k) { return pre != null && (enc != null || encNpu != null) && dec != null && k.equals(key); }
 
     synchronized void close() {
         try { if (pre != null) pre.close(); } catch (Throwable ignored) { }
         try { if (enc != null) enc.close(); } catch (Throwable ignored) { }
+        try { if (encNpu != null) encNpu.close(); } catch (Throwable ignored) { }
         try { if (dec != null) dec.close(); } catch (Throwable ignored) { }
-        pre = null; enc = null; dec = null; key = "";
+        pre = null; enc = null; encNpu = null; dec = null; key = "";
     }
 
     private static TensorInfo ti(NodeInfo n) { return (TensorInfo) n.getInfo(); }
 
-    private void ensure(OrtEnvironment env, String k, File pf, File ef, File df) throws Exception {
+    private void ensure(OrtEnvironment env, String k, File pf, File ef, File df, boolean npu) throws Exception {
         if (loaded(k)) return;
         close();
-        OrtSession p = null, e = null, d = null;
+        OrtSession p = null, e = null, d = null, nq = null;
         try {
             p = Accel.build(env, pf, false, false);
-            e = Accel.build(env, ef, false);                    // ~650 MB: lean memory settings
+            npuNote = null; encNpuIn = null; npuF = 0; encFile = ef;
+            if (npu) {
+                if (!Accel.qnn()) npuNote = "this phone has no Qualcomm NPU library";
+                else if (!Accel.hasPrebuilt(ef)) npuNote = "no ready-made NPU version for this phone's chip (Snapdragon 8 Gen 3 only)";
+                else {
+                    try {
+                        nq = Accel.build(env, ef, true);         // downloads the ready-made NPU file the first time, then loads it
+                        Map.Entry<String, NodeInfo> in0 = nq.getInputInfo().entrySet().iterator().next();
+                        long[] sh = ti(in0.getValue()).getShape();
+                        if (nq.getInputInfo().size() != 1 || sh.length != 3 || sh[2] <= 0) throw new IllegalStateException("unexpected NPU encoder input " + java.util.Arrays.toString(sh));
+                        encNpuIn = in0.getKey(); npuF = (int) sh[2];
+                    } catch (Throwable x) {
+                        if (nq != null) try { nq.close(); } catch (Throwable ignored) { }
+                        nq = null;
+                        npuNote = "the NPU version did not load (" + (x.getMessage() != null ? x.getMessage() : x.getClass().getSimpleName()) + ")";
+                    }
+                }
+            }
+            if (nq == null) e = Accel.build(env, ef, false);    // ~650 MB: lean memory settings
             d = Accel.build(env, df, false, false);             // small, but runs thousands of times
             // --- preprocessor: waveform [1, N] float + its length [1]
             preWav = null; preLen = null;
@@ -70,13 +96,7 @@ final class ParakeetNative {
             }
             if (preWav == null) throw new IllegalStateException("preprocessor inputs: " + p.getInputNames());
             // --- encoder: features [1, 128, T] + length [1]
-            encFeat = null; encLen = null;
-            for (Map.Entry<String, NodeInfo> en : e.getInputInfo().entrySet()) {
-                TensorInfo t = ti(en.getValue());
-                if (t.getShape().length == 3) encFeat = en.getKey();
-                else { encLen = en.getKey(); encLenI64 = t.type == OnnxJavaType.INT64; }
-            }
-            if (encFeat == null) throw new IllegalStateException("encoder inputs: " + e.getInputNames());
+            if (e != null) cpuInputs(e);
             // --- decoder + joint
             dEnc = null; dTgt = null; dTgtLen = null; dEncDim = 0; stIn.clear(); stOut.clear(); stOutIdx.clear(); stShape.clear();
             List<String> outs = new ArrayList<>(d.getOutputNames());
@@ -95,11 +115,25 @@ final class ParakeetNative {
             if (dEnc == null || dTgt == null) throw new IllegalStateException("decoder inputs: " + d.getInputNames());
             dOutIdx = Math.max(0, outs.indexOf("outputs"));
         } catch (Exception ex) {
-            for (OrtSession s : new OrtSession[]{p, e, d}) if (s != null) try { s.close(); } catch (Throwable ignored) { }
+            for (OrtSession s : new OrtSession[]{p, e, d, nq}) if (s != null) try { s.close(); } catch (Throwable ignored) { }
             throw ex;
         }
-        pre = p; enc = e; dec = d; key = k;
+        pre = p; enc = e; encNpu = nq; dec = d; key = k;
     }
+
+    /** The CPU encoder's inputs: features [1, 128, T] + length [1]. */
+    private void cpuInputs(OrtSession e) throws Exception {
+        encFeat = null; encLen = null;
+        for (Map.Entry<String, NodeInfo> x : e.getInputInfo().entrySet()) {
+            TensorInfo t = ti(x.getValue());
+            if (t.getShape().length == 3) encFeat = x.getKey();
+            else { encLen = x.getKey(); encLenI64 = t.type == OnnxJavaType.INT64; }
+        }
+        if (encFeat == null) throw new IllegalStateException("encoder inputs: " + e.getInputNames());
+    }
+
+    /** Encoder frames for fl feature frames: three stride-2 convolutions (kernel 3, padding 1), as FastConformer subsamples 8x. */
+    static int subsampled(long fl) { long t = fl; for (int i = 0; i < 3; i++) t = (t + 2 - 3) / 2 + 1; return (int) Math.max(1, t); }
 
     private static FloatBuffer direct(float[] a) {
         FloatBuffer fb = ByteBuffer.allocateDirect(Math.max(1, a.length) * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
@@ -132,10 +166,11 @@ final class ParakeetNative {
     }
 
     /** One chunk of 16 kHz mono audio (n samples). vocab = number of vocabulary entries (blank included), blank = the blank token id. */
-    synchronized Out run(OrtEnvironment env, String k, File pf, File ef, File df, FloatBuffer wave, int n, int vocab, int blank) throws Exception {
-        ensure(env, k, pf, ef, df);
+    synchronized Out run(OrtEnvironment env, String k, File pf, File ef, File df, FloatBuffer wave, int n, int vocab, int blank, boolean npu) throws Exception {
+        ensure(env, k + (npu ? "|npu" : ""), pf, ef, df, npu);
         OrtSession.Result pr = null, er = null;
-        OnnxTensor wT = null, wlT = null, elT = null;
+        OnnxTensor wT = null, wlT = null, elT = null, padT = null;
+        String accel = "CPU";
         try {
             // 1) log-mel features
             wT = OnnxTensor.createTensor(env, wave, new long[]{1, n});
@@ -148,11 +183,30 @@ final class ParakeetNative {
             long fl = pr.size() > 1 ? scalar((OnnxTensor) pr.get(1)) : -1;
             if (fl <= 0 || fl > featFrames) fl = featFrames;
 
-            // 2) encoder
-            Map<String, OnnxTensor> ein = new HashMap<>();
-            ein.put(encFeat, feats);
-            if (encLen != null) { elT = lenT(env, encLenI64, fl); ein.put(encLen, elT); }
-            er = enc.run(ein);
+            // 2) encoder: the NPU when its fixed size holds this piece, else the CPU
+            int realT = -1;
+            if (encNpu != null && featFrames <= npuF) {
+                FloatBuffer src = feats.getFloatBuffer().duplicate();
+                FloatBuffer pad = ByteBuffer.allocateDirect(128 * npuF * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();   // zeros
+                int ff = (int) featFrames;
+                for (int c = 0; c < 128; c++) { src.limit((c + 1) * ff); src.position(c * ff); pad.position(c * npuF); pad.put(src); }
+                pad.rewind();
+                padT = OnnxTensor.createTensor(env, pad, new long[]{1, 128, npuF});
+                Map<String, OnnxTensor> nin = new HashMap<>();
+                nin.put(encNpuIn, padT);
+                er = encNpu.run(nin);
+                realT = subsampled(fl);
+                accel = "NPU";
+            } else {
+                if (enc == null) {                                                  // a piece the NPU file is too short for: load the CPU encoder too
+                    if (encNpu != null && npuNote == null) npuNote = "a piece longer than the NPU version takes (" + featFrames + " frames) ran on the CPU";
+                    enc = Accel.build(env, encFile, false); cpuInputs(enc);
+                }
+                Map<String, OnnxTensor> ein = new HashMap<>();
+                ein.put(encFeat, feats);
+                if (encLen != null) { elT = lenT(env, encLenI64, fl); ein.put(encLen, elT); }
+                er = enc.run(ein);
+            }
             OnnxTensor eo = (OnnxTensor) er.get(0);
             long[] es = eo.getInfo().getShape();                                   // [1, D, T'] (or [1, T', D])
             int D, Tp;
@@ -160,7 +214,7 @@ final class ParakeetNative {
             if (dEncDim > 0) { chFirst = es[1] == dEncDim; D = dEncDim; }
             else { chFirst = es[1] < es[2] ? false : true; D = (int) (chFirst ? es[1] : es[2]); }
             Tp = (int) (chFirst ? es[2] : es[1]);
-            long el = er.size() > 1 ? scalar((OnnxTensor) er.get(1)) : -1;
+            long el = realT > 0 ? realT : er.size() > 1 ? scalar((OnnxTensor) er.get(1)) : -1;
             int T = (int) ((el > 0 && el <= Tp) ? el : Tp);
             float[] E = floats(eo);
 
@@ -185,14 +239,14 @@ final class ParakeetNative {
                 else if (tok == blank || emitted >= 10) { t += 1; emitted = 0; }
             }
             Out o = new Out();
-            o.nFrames = T;
+            o.nFrames = T; o.accel = accel; o.npuNote = npuNote;
             o.tokens = new int[toks.size()]; o.frames = new int[toks.size()]; o.durs = new int[toks.size()];
             for (int i = 0; i < o.tokens.length; i++) { o.tokens[i] = toks.get(i); o.frames[i] = frs.get(i); o.durs[i] = dus.get(i); }
             return o;
         } finally {
             if (er != null) try { er.close(); } catch (Throwable ignored) { }
             if (pr != null) try { pr.close(); } catch (Throwable ignored) { }
-            for (OnnxTensor x : new OnnxTensor[]{elT, wlT, wT}) if (x != null) try { x.close(); } catch (Throwable ignored) { }
+            for (OnnxTensor x : new OnnxTensor[]{elT, wlT, wT, padT}) if (x != null) try { x.close(); } catch (Throwable ignored) { }
         }
     }
 

@@ -211,7 +211,7 @@
   // What each transcriber is good at, for the model list (window.ppPickList) in Lyrics and captions. g: 0 English, 1 any language.
   const WH_INFO = {
     base_en:       { g: 0, n: 'English Base', sz: '~75 MB', rec: 'English', pro: 'quick and accurate for English; can use the GPU', con: 'English only: for Translate to English, Base is used', use: 'The everyday pick for English lyrics and subtitles.' },
-    parakeet:      { g: 0, n: 'Parakeet TDT', sz: '~650 MB', pro: 'the most accurate English here, with the most precise word timing for sing-along', con: 'English only; big download; Android app only', use: 'The best English lyrics and sing-along timing, when the download is no problem.' },
+    parakeet:      { g: 0, n: 'Parakeet TDT', sz: '~650 MB', pro: 'the most accurate English here, with the most precise word timing for sing-along', con: 'English only; big download; Android app only; on the CPU unless \u201cParakeet on the NPU\u201d is on (Snapdragon 8 Gen 3)', use: 'The best English lyrics and sing-along timing, when the download is no problem.' },
     tiny_en:       { g: 0, n: 'English Tiny', sz: '~40 MB', pro: 'the smallest and fastest', con: 'misses more words than Base', use: 'Older phones, or a quick first draft.' },
     distil_en:     { g: 0, n: 'English Distil-Small', sz: '~170 MB', pro: 'close to Small’s accuracy at about twice its speed', con: 'bigger than Base', use: 'More accuracy than Base without Small’s wait.' },
     small_en:      { g: 0, n: 'English Small', sz: '~250 MB', pro: 'more accurate than Base', con: 'slower than Base and Distil-Small', use: 'Hard-to-hear vocals when you can wait.' },
