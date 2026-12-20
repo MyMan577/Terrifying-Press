@@ -17,7 +17,7 @@
       await idbDel(key).catch(() => {});
       throw new Error('The downloaded model "' + key + '" was not a valid ONNX file (' + u8.length + ' bytes). I deleted it: press Split again to re-download.');
     }
-    ort.env.wasm.wasmPaths = ORT;
+    ort.env.wasm.wasmPaths = ORT; tagHw.add('CPU');   // in the page: WebAssembly on the CPU
     const threads = lv && lv.custom ? (self.crossOriginIsolated && lv.threads ? Math.min(lv.threads, navigator.hardwareConcurrency || lv.threads) : 1) : !lv && self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;   // custom: the person's pick
     const big = u8.length > 100e6;                                       // Demucs (316 MB): keep every extra copy of the weights out of memory
     const base = { graphOptimizationLevel: lv || big || /^mdx_/.test(key) ? 'basic' : 'all' };
@@ -94,18 +94,12 @@
   const hwName = a => { a = String(a || ''); return /^nnapi$/i.test(a) ? 'NPU (NNAPI)' : /npu|nnapi|gpu/i.test(a) && /cpu/i.test(a) ? 'NPU + CPU' : /npu|nnapi|gpu/i.test(a) ? 'NPU' : 'CPU'; };
   const sepLabel = () => sepHw && sepHw.hw ? 'Separating on the ' + sepHw.hw + (sepHw.burst && /NPU/.test(sepHw.hw) ? ' (top speed)' : '') + '\u2026' : 'Separating\u2026';
   const sepSeen = acc => { if (!acc) return; sepHw = sepHw || { hw: null, why: null, switched: false }; sepHw.hw = hwName(acc); if (/NPU/.test(sepHw.hw)) { sepHw.why = null; sepHw.switched = false; } };
-  // Toast from Java the moment a model's first piece has run (where it really ran, how long it took) or a run failed, so the
-  // hardware and any NPU trouble are known at the start of a split, not at the end.
+  // Java reports the moment a model's first piece has run (where it really ran) or a run failed, so the status line says
+  // "Separating on the NPU/CPU" (with its "Why?") from the start of a split. No toast: the status line is the one place for it.
   const ranToast = e => {
-    if (!e) return;
-    const hw = /npu|nnapi|gpu/i.test(String(e.accel)) ? 'the NPU' : 'the CPU', t = e.firstSec != null ? ' (first piece ' + (+e.firstSec).toFixed(1) + ' s)' : '';
-    if (!e.failed) {
-      sepSeen(e.accel);
-      if (hw === 'the CPU') { if (e.why) sepHw.why = e.why; if (e.switched) sepHw.switched = true; }
-    }
-    if (!window.ppToast) return;
-    window.ppToast(e.failed ? 'Stems: ' + e.model + ' failed on ' + hw + ': ' + e.why
-      : 'Stems: ' + e.model + ' running on ' + hw + t + (e.why && hw === 'the CPU' ? '. Not on the NPU: ' + e.why : ''));
+    if (!e || e.failed) return;
+    sepSeen(e.accel);
+    if (!/npu|nnapi|gpu/i.test(String(e.accel))) { if (e.why) sepHw.why = e.why; if (e.switched) sepHw.switched = true; }
   };
   /** The explanation behind "Why?", in full sentences, or '' when there is nothing to explain. */
   const sepWhy = () => {

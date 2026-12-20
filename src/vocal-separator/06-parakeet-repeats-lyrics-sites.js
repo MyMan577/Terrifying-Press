@@ -45,7 +45,7 @@
     };
     for (const [ra, rb] of regs) for (let q = ra; q < rb - 0.2;) {
       const end = rb - q <= 10 ? rb : quietest(q + 5, q + 10);
-      status('Transcribing with Qwen… ' + Math.round(done / total * 100) + '%'); await tick();
+      status('Transcribing with Qwen on the CPU\u2026 ' + Math.round(done / total * 100) + '%'); await tick();
       const s = Math.floor(q * 16000), e = Math.min(x.length, Math.floor(end * 16000));
       const r = await NP.qwenRun({ mel: await toB64(whMel(x, s, e, 128)), len: Math.max(8, Math.floor((e - s) / 160)) });
       if (r.text) cues.push({ start: q, end, text: r.text });
@@ -63,7 +63,7 @@
     const total = pieces.reduce((n, p) => n + p.own1 - p.own0, 0) || 1; let doneS = 0;
     for (const p of pieces) {
       const t0 = performance.now();
-      status('Transcribing… ' + Math.round(doneS / total * 100) + '%'); await tick();
+      status('Transcribing on the CPU\u2026 ' + Math.round(doneS / total * 100) + '%'); await tick();
       const s0 = Math.max(p.ra, p.own0 - OV), s1 = Math.min(p.rb, p.own1 + OV), last = p.own1 >= p.rb - 1e-6;
       const pcm = x.subarray(Math.floor(s0 * 16000), Math.min(x.length, Math.ceil(s1 * 16000)));
       if (pcm.length >= 3200) {
@@ -663,7 +663,14 @@
   }
   async function transcribeRun(t, o, status) {
     let pipe = null;
-    if (o.task === 'translate' && whEn(o.size)) { o = Object.assign({}, o, { size: 'base' }); status('Translating needs the multilingual Base model…'); }
+    // Translate to English: only the multilingual Whisper models can do it. The English ones (and Parakeet) only write English,
+    // Large-v3 Turbo was trained without translation and Qwen3-ASR has no translate mode, so all of them kept the song's own language.
+    // And "English" as the song's language told Whisper the audio already was English, so it wrote the words down as they were: when
+    // translating, the language is the source language, and English there means "work it out".
+    if (o.task === 'translate') {
+      if (!whCanTranslate(o.size)) { const to = whEn(o.size) ? 'base' : 'small'; status('Translating needs a multilingual Whisper: using ' + WH_INFO[to].n + '\u2026'); o = Object.assign({}, o, { size: to }); }
+      if (o.lang === 'english') o = Object.assign({}, o, { lang: '' });
+    }
     const x = o.x || await whAudio(t, o, status);   // o.x: vocals already pulled out (the vocal vote reuses one Spleeter pass)
     const dur = x.length / 16000, acc = Math.max(0, Math.min(2, Math.round(+o.acc || 0)));
     // Only the parts with speech or singing go to Whisper. Each part is cut into 90 s pieces that overlap by 4 s, and a line belongs to the
@@ -702,7 +709,7 @@
       const total = pieces.reduce((n, p) => n + p.own1 - p.own0, 0) || 1; let doneS = 0;
       for (const p of pieces) {
         const t0 = performance.now();
-        st('Transcribing… ' + Math.round(doneS / total * 100) + '%'); await tick();
+        st('Transcribing on the ' + (/\|webgpu$/.test(asrId) ? 'GPU' : 'CPU') + '\u2026 ' + Math.round(doneS / total * 100) + '%'); await tick();
         const s0 = Math.max(p.ra, p.own0 - OV), s1 = Math.min(p.rb, p.own1 + OV), last = p.own1 >= p.rb - 1e-6;
         const kw = { return_timestamps: true, chunk_length_s: 30, stride_length_s: 5 };
         if (acc > 0 && k === 0) kw.num_beams = 4;                       // beam search: weighs several wordings before choosing one (slower)

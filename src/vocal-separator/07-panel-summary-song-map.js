@@ -770,7 +770,7 @@
       try {
         const t = t0 || cur(); if (!t) throw new Error('Play or select a track first.');
         h.prog(0);
-        const r = await tagTrack(t.url, stat, h.LV(), { deep: deep.checked, progress: f => { last = Date.now(); h.prog(f); } });
+        const r = await tagTrack(t.url, tagSay(stat), h.LV(), { deep: deep.checked, progress: f => { last = Date.now(); h.prog(f); } });
         const ok = await persistTags(t.dbId, r, aeq.checked);
         h.tagOut.textContent = fmtTags(r) + (ok ? '' : '\n! Could not save the tags (storage is full).'); h.status('Tagged and saved.'); refreshCount();
       } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
@@ -810,7 +810,7 @@
           if (!$('#ppv-redo').checked && loadTags()[t.dbId]) { skip++; continue; }
           const tt0 = performance.now(); h.status('Tagging ' + (i + 1) + ' of ' + list.length + ': ' + t.title);
           try {
-            const r = await tagTrack(t.url, s => h.status('(' + (i + 1) + '/' + list.length + ') ' + s), lv, { deep: deep.checked, cache, progress: f => h.prog((i + f) / list.length) });
+            const r = await tagTrack(t.url, tagSay(s => h.status('(' + (i + 1) + '/' + list.length + ') ' + s)), lv, { deep: deep.checked, cache, progress: f => h.prog((i + f) / list.length) });
             if (!r.emb && !r.genre) throw new Error(r.errors.join('; ') || 'nothing detected');
             await persistTags(t.dbId, r, aeq.checked); done++;
           } catch (e) { console.warn('tag failed', t.title, e); fail++; }

@@ -213,8 +213,13 @@
   const wantNnapi = key => { if (cpuOnly.has(key) || /^demucs/.test(key) || /^(tgh_|tg_hinst$|tg_hvoice$|tg_hgenre$|tg_effnet$|tg_effstyle$|tg_mn10$|tg_beat$|tg_adtof$|tg_swift$|tg_bpitch$|ww_)/.test(key)) return false;   // tagger models stay on CPU: NNAPI fp16 blurs the embedding and the in-graph log-mel, so every score came out weak
      try { return localStorage.getItem('ppvNnapi') !== '0'; } catch (e) { return true; } };
   const b64Memo = new WeakMap();
+  // Where the tagging models ran ("NPU", "CPU"), for the tagging status line: "Listening on the NPU + CPU…".
+  const tagHw = new Set();
+  const tagOn = () => !tagHw.size ? '' : ' on the ' + (tagHw.size > 1 ? 'NPU + CPU' : [...tagHw][0]);
+  const tagSay = f => t => f(String(t).replace(/^(Listening|Analysing sound|Analyzing sound)(?! on the )/, m => m + tagOn()));
   async function nativeSession(key) {
-    let info = await NP.load({ id: key, nnapi: wantNnapi(key), tune: false });   // no NNAPI-vs-CPU timing pass: the NaN check below already falls back to CPU if NNAPI misbehaves
+    let info = await NP.load({ id: key, nnapi: wantNnapi(key), tune: false });
+    tagHw.add(/npu|nnapi|gpu/i.test(String(info.accel)) ? 'NPU' : 'CPU');   // no NNAPI-vs-CPU timing pass: the NaN check below already falls back to CPU if NNAPI misbehaves
     window.__ppLastSep = ' (on ' + info.accel + ')';
     const once = async feed => {
       const t = Object.values(feed)[0];

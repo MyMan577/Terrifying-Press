@@ -206,11 +206,11 @@
     small: ['Xenova/whisper-small', 'Any language: Small (~250 MB)'],
     distil_med_en: ['distil-whisper/distil-medium.en', 'English Distil-Medium (~400 MB, very accurate, big phones)', { en: 1, big: 400, noGpu: 1 }],
     medium_en: ['Xenova/whisper-medium.en', 'English Medium (~750 MB, most accurate, flagship phones, slow)', { en: 1, big: 750, noGpu: 1 }],
-    turbo: ['onnx-community/whisper-large-v3-turbo', 'Any language: Large-v3 Turbo (~1 GB, experimental, flagship phones)', { big: 1000, mel: 128, noGpu: 1 }]
+    turbo: ['onnx-community/whisper-large-v3-turbo', 'Any language: Large-v3 Turbo (~1 GB, experimental, flagship phones)', { big: 1000, mel: 128, noGpu: 1, noTr: 1 }]
   };
   // What each transcriber is good at, for the model list (window.ppPickList) in Lyrics and captions. g: 0 English, 1 any language.
   const WH_INFO = {
-    base_en:       { g: 0, n: 'English Base', sz: '~75 MB', rec: 'English', pro: 'quick and accurate for English; can use the GPU', con: 'English only, so it cannot translate', use: 'The everyday pick for English lyrics and subtitles.' },
+    base_en:       { g: 0, n: 'English Base', sz: '~75 MB', rec: 'English', pro: 'quick and accurate for English; can use the GPU', con: 'English only: for Translate to English, Base is used', use: 'The everyday pick for English lyrics and subtitles.' },
     parakeet:      { g: 0, n: 'Parakeet TDT', sz: '~650 MB', pro: 'the most accurate English here, with the most precise word timing for sing-along', con: 'English only; big download; Android app only', use: 'The best English lyrics and sing-along timing, when the download is no problem.' },
     tiny_en:       { g: 0, n: 'English Tiny', sz: '~40 MB', pro: 'the smallest and fastest', con: 'misses more words than Base', use: 'Older phones, or a quick first draft.' },
     distil_en:     { g: 0, n: 'English Distil-Small', sz: '~170 MB', pro: 'close to Small’s accuracy at about twice its speed', con: 'bigger than Base', use: 'More accuracy than Base without Small’s wait.' },
@@ -218,13 +218,14 @@
     distil_med_en: { g: 0, n: 'English Distil-Medium', sz: '~400 MB', pro: 'very accurate, quicker than Medium', con: 'needs plenty of free memory; no GPU option', use: 'Phones with lots of memory.' },
     medium_en:     { g: 0, n: 'English Medium', sz: '~750 MB', pro: 'the most accurate English Whisper', con: 'slow; needs lots of free memory; no GPU option', use: 'Flagship phones, when accuracy matters most.' },
     tiny:          { g: 1, n: 'Tiny', sz: '~40 MB', pro: 'any language; the smallest and fastest', con: 'the least accurate here', use: 'A quick draft in another language.' },
-    base:          { g: 1, n: 'Base', sz: '~75 MB', rec: 'other languages', pro: 'any language, and it can translate to English', con: 'less accurate on English than English Base', use: 'Songs and videos in other languages on most phones. Translate to English always uses it.' },
+    base:          { g: 1, n: 'Base', sz: '~75 MB', rec: 'other languages', pro: 'any language, and it can translate to English', con: 'less accurate on English than English Base', use: 'Songs and videos in other languages on most phones. Translate to English uses it when an English-only model is picked.' },
     small:         { g: 1, n: 'Small', sz: '~250 MB', pro: 'any language, more accurate than Base', con: 'slower than Base', use: 'Other languages when you can wait.' },
-    turbo:         { g: 1, n: 'Large-v3 Turbo', sz: '~1 GB', pro: 'the most accurate Whisper for other languages', con: 'experimental; needs lots of free memory; slow on most phones; no GPU option', use: 'Other languages on flagship phones.' },
-    qwen:          { g: 1, n: 'Qwen3-ASR 0.6B', sz: '~2.5 GB', pro: 'many languages; a newer kind of speech model than Whisper', con: 'experimental; needs lots of free memory; the biggest download; Android app only', use: 'Worth a try on a phone with plenty of memory. If it fails, Base is used instead.' }
+    turbo:         { g: 1, n: 'Large-v3 Turbo', sz: '~1 GB', pro: 'the most accurate Whisper for other languages', con: 'cannot translate (Small does that instead); experimental; needs lots of free memory; slow on most phones', use: 'Other languages on flagship phones.' },
+    qwen:          { g: 1, n: 'Qwen3-ASR 0.6B', sz: '~2.5 GB', pro: 'many languages; a newer kind of speech model than Whisper', con: 'cannot translate (Small does that instead); experimental; needs lots of free memory; the biggest download; Android app only', use: 'Worth a try on a phone with plenty of memory. If it fails, Base is used instead.' }
   };
   const WH_GROUPS = ['English only', 'Any language'];
   const whEn = k => !!(WH[k] && WH[k][2] && WH[k][2].en);
+  const whCanTranslate = k => !!WH[k] && !whEn(k) && !(WH[k][2] && (WH[k][2].qw || WH[k][2].noTr));   // Turbo and Qwen3-ASR cannot translate
   const whPk = k => !!(WH[k] && WH[k][2] && WH[k][2].pk);
   const whOk = k => !!WH[k] && ((!whPk(k) && !WH[k][2]?.qw) || NATIVE);   // Parakeet only exists in the app
   const LANGS = [['', 'Auto-detect'], ['english', 'English'], ['spanish', 'Spanish'], ['french', 'French'], ['german', 'German'], ['italian', 'Italian'], ['portuguese', 'Portuguese'], ['dutch', 'Dutch'], ['russian', 'Russian'], ['polish', 'Polish'], ['turkish', 'Turkish'], ['arabic', 'Arabic'], ['hindi', 'Hindi'], ['japanese', 'Japanese'], ['korean', 'Korean'], ['chinese', 'Chinese'], ['indonesian', 'Indonesian'], ['swedish', 'Swedish'], ['ukrainian', 'Ukrainian']];
@@ -379,15 +380,16 @@
     const code = o.lang ? WH_CODE[o.lang] : '';
     let langId = c.lang && code ? (c.lang['<|' + code + '|>'] || 0) : 0;   // 0 = let the model detect it on the first window, then keep it
     const langIds = c.lang ? Object.values(c.lang) : [], taskId = c.task ? (o.task === 'translate' ? c.task.translate : c.task.transcribe) : 0;
-    const total = regs.reduce((n, r) => n + r[1] - r[0], 0) || 1, raw = []; let done = 0, gpuNote = '';
+    const total = regs.reduce((n, r) => n + r[1] - r[0], 0) || 1, raw = []; let done = 0, gpuNote = '', whHw = '';   // whHw: ' on the NPU + CPU' / ' on the CPU' once the first window says
     for (const [ra, rb] of regs) {
       let seek = ra;
       while (seek < rb - 0.3) {
         const t0 = performance.now(), wl = Math.min(30, rb - seek);
-        status('Transcribing… ' + Math.round((done + seek - ra) / total * 100) + '%'); await tick();
+        status('Transcribing' + whHw + '\u2026 ' + Math.round((done + seek - ra) / total * 100) + '%'); await tick();
         const mel = whMel(x, Math.floor(seek * 16000), Math.floor((seek + wl) * 16000), nMel);
         const r = await NP.whisperRun({ enc: k + '_enc', dec: k + '_dec', mel: await toB64(mel), dims: [1, nMel, 3000], sot: c.sot, eot: c.eot, noTs: c.noTs, tsBegin: c.tsBegin, useLang: !!c.lang, lang: langId, langIds: langId ? [] : langIds, task: taskId, suppress: c.suppress, beginSuppress: c.beginSuppress, timestamps: true, maxTokens: 224, encFloat: hasF ? k + '_encf' : undefined });
         if (r.lang) langId = r.lang;
+        whHw = r.accel === 'GPU' ? ' on the NPU + CPU' : ' on the CPU';   // the encoder ran through NNAPI/QNN; the decoder always runs on the CPU
         if (hasF && !gpuNote) {                                          // first window tells us where the encoder really ran
           gpuNote = r.accel === 'GPU' ? 'Subtitles: encoder is running on the phone GPU/NPU.' : 'The phone GPU was not faster than the CPU here, so the CPU is used. The GPU option was turned off.';
           if (r.accel !== 'GPU') { try { localStorage.setItem('ppvWGpu', '0'); const cb = document.getElementById('ppv-wgpu'); if (cb) cb.checked = false; await NP.remove({ id: k + '_encf' }); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
