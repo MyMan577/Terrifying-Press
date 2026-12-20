@@ -61,13 +61,23 @@
     const OWN = 30, OV = 3, FR = 0.08, pieces = [], words = [];
     for (const [ra, rb] of regs) for (let q = ra; q < rb - 0.01; q += OWN) pieces.push({ own0: q, own1: Math.min(rb, q + OWN), ra, rb });
     const total = pieces.reduce((n, p) => n + p.own1 - p.own0, 0) || 1; let doneS = 0;
+    // "Parakeet on the NPU" (Whisper panel, app only): the ready-made NPU encoder on Snapdragon 8 Gen 3, downloaded the first time
+    // it is used; other phones, and a failed load, stay on the CPU. Its download and loading notes arrive as progress events.
+    let npu = false; try { npu = localStorage.getItem('ppvPkNpu') === '1'; } catch (e) {}
+    let hw = '', noted = false, pkT = 0, pkA = 0;
+    const nh = npu && NP.addListener ? await NP.addListener('progress', e => { if (e && e.note) status(e.note); }).catch(() => null) : null;
+    try {
     for (const p of pieces) {
       const t0 = performance.now();
-      status('Transcribing on the CPU\u2026 ' + Math.round(doneS / total * 100) + '%'); await tick();
+      status('Transcribing' + (hw ? ' on the ' + hw : '') + '\u2026 ' + Math.round(doneS / total * 100) + '%'); await tick();
       const s0 = Math.max(p.ra, p.own0 - OV), s1 = Math.min(p.rb, p.own1 + OV), last = p.own1 >= p.rb - 1e-6;
       const pcm = x.subarray(Math.floor(s0 * 16000), Math.min(x.length, Math.ceil(s1 * 16000)));
       if (pcm.length >= 3200) {
-        const r = await NP.parakeetRun({ pre: 'pk_pre', enc: 'pk_enc', dec: 'pk_dec', pcm: await toB64(pcm), n: pcm.length, vocab: vo.V, blank: vo.blank });
+        const tr0 = performance.now();
+        const r = await NP.parakeetRun({ pre: 'pk_pre', enc: 'pk_enc', dec: 'pk_dec', pcm: await toB64(pcm), n: pcm.length, vocab: vo.V, blank: vo.blank, npu });
+        if (r.accel) hw = r.accel === 'NPU' ? 'NPU' : 'CPU';
+        if (hw && pieces.length > 1 && p !== pieces[0]) { pkT += performance.now() - tr0; pkA += pcm.length / 16000; }   // the first piece also loads the model
+        if (npu && r.npuNote && !noted) { noted = true; console.warn('Parakeet NPU:', r.npuNote); status('Parakeet runs on the CPU: ' + r.npuNote + '.'); await tick(); }
         const tk = r.tokens || [], fr = r.frames || [], du = r.durs || []; let w = null;
         const push = () => { if (w && w.text) { const st = s0 + w.f0 * FR; if (!(st < p.own0 - 1e-3 || (!last && st >= p.own1))) words.push({ s: st, e: s0 + w.f1 * FR, text: w.text }); } w = null; };
         for (let i = 0; i < tk.length; i++) {
@@ -81,6 +91,9 @@
       doneS += p.own1 - p.own0;
       await ease(performance.now() - t0, 0, 'whn', s1 - s0);
     }
+    } finally { if (nh) try { nh.remove(); } catch (e) {} }
+    // How fast it ran (model loading left out), kept for the result line and for comparing the NPU with the CPU
+    if (pkA > 0) { window.__ppPkSpeed = { hw, x: pkA / (pkT / 1000) }; console.log('Parakeet on the ' + hw + ': ' + (pkA / (pkT / 1000)).toFixed(1) + 'x real time'); }
     words.sort((a, b) => a.s - b.s);
     for (let i = 0; i + 1 < words.length; i++) if (words[i].e > words[i + 1].s) words[i].e = Math.max(words[i].s + 0.04, words[i + 1].s);
     return words;

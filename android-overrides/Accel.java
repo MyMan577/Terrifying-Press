@@ -414,6 +414,9 @@ final class Accel {
         {"vr_deecho_a.onnx", "126805755", "SM8650", "npu-prebuilt-6/uvr_deecho_aggressive.v75.qnn.onnx"},
         {"vr_dereverb.onnx", "223250504", "SM8650", "npu-prebuilt-6/uvr_deecho_dereverb.v75.qnn.onnx"},
         {"vr_bve.onnx", "223250504", "SM8650", "npu-prebuilt-6/uvr_bve.v75.qnn.onnx"},
+        // npu-prebuilt-14: Parakeet TDT 0.6B v2's encoder for captions (build.sh parakeet), in place of the app's int8 encoder; fixed
+        // 3601 feature frames (the longest piece), no length input: ParakeetNative pads each piece and decodes only its real frames
+        {"pk_enc.onnx", "636386400", "SM8650", "npu-prebuilt-14/parakeet_tdt_enc.v75.qnn.onnx"},
     };
     /** Opt-in 8-bit files (stem settings: "8-bit NPU models"), used instead of the entry above while w8 is on.
      *  npu-prebuilt-12: MDX23C with 8-bit weights in its four middle pieces (tools/npu/quantize.py, build.sh mdx23c_w8; 26 dB worst,
