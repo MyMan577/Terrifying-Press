@@ -47,11 +47,13 @@ jobs:
             mdx23c)   url=https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/MDX23C-8KFFT-InstVoc_HQ.ckpt; size=448101203; out=mdx23c_instvoc_hq.onnx ;;
             mega)     url=https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.21/mvsep_mega_model_bs_roformer_53_stems_v1.ckpt; size=1368919887; out=- ;;
             conf)     url=https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.18/fused_model_bs_conformer_sdr_9.18.ckpt; size=149464276; out=bsconf_4stem.onnx ;;
-            bandit)   url='https://zenodo.org/records/12701995/files/checkpoint-multi.ckpt?download=1'; size=-; md5=fea2868787551b0cff36cfcf7c3622a3; out=bandit_v2_dme.onnx ;;
+            # BandIt v2: the authors' checkpoint-multi.ckpt (zenodo.org/records/12701995, CC BY-SA 4.0) from a Hugging Face copy, checked
+            # against the MD5 Zenodo lists for it, so the bytes are the authors' own
+            bandit)   url=https://huggingface.co/jsoncx/bandit-v2/resolve/main/checkpoint-multi.ckpt; size=-; md5=fea2868787551b0cff36cfcf7c3622a3; out=bandit_v2_dme.onnx ;;
             *) echo "unknown model ${{ matrix.model }}"; exit 2 ;;
           esac
           curl -fsSL --retry 4 -o w.ckpt "$url"
-          if [ "$size" = - ]; then echo "$md5  w.ckpt" | md5sum -c -   # BandIt v2: Zenodo gives its files' MD5
+          if [ "$size" = - ]; then echo "$md5  w.ckpt" | md5sum -c -   # BandIt v2: the MD5 Zenodo gives for the file
           else [ "$(stat -c %s w.ckpt)" = "$size" ] || { echo "w.ckpt: unexpected size $(stat -c %s w.ckpt), want $size"; exit 1; }; fi
           mkdir -p dist
           if [ "${{ matrix.model }}" = mdx23c ]; then python tools/npu/mdx23c_export.py w.ckpt "dist/$out" 256   # MDX23C: the app's MDX-Net path
