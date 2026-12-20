@@ -328,7 +328,7 @@
       return kP;
     }
     async function freeVoice() { clearTimeout(kT); const p = kP; kP = null; kLoaded = false; if (p) { try { const t = await p; await t.model.dispose(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } }
-    const SKIPSPEAK = /^(?:\u2026|\.\.\.|\(Reading that as|Downloading|Loading|Listening|Transcribing)/;
+    const SKIPSPEAK = /^(?:\u2026|\.\.\.|\(Reading that as|Downloading|Loading|Listening|Transcribing|Thinking on the|Starting the model)/;
     // Calm, not bubbly: exclamation marks become full stops, and only the first few sentences are read out.
     function speechSentences(s, full) {
       const t = String(s).replace(/https?:\/\/\S+/g, ' ').replace(/[\u2713\u2022\u25b6\u2192\u2190]/g, ' ').replace(/\p{Extended_Pictographic}/gu, ' ').replace(/[\u201c\u201d"]/g, '')

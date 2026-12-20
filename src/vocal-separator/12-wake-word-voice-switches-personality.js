@@ -306,7 +306,7 @@
       const pcb = p => { if (p && p.status === 'progress' && p.file) say('Downloading ' + p.file.split('/').pop() + ' ' + Math.round(p.progress || 0) + '%'); };
       const tok = await tfMod.AutoTokenizer.from_pretrained(CHAT_MODEL, { progress_callback: pcb });
       if (!(await NP.exists({ id: llmId() })).ready) await nativeFetch(llmId(), llmUrl(), say);
-      await NP.llmLoad({ id: llmId() });
+      await NP.llmLoad({ id: llmId() }); say('Thinking on the CPU\u2026');
       const eos = [];                                                  // end-of-turn ids for the chosen model
       for (const t of CHAT_MODELS[chatKey()].eos) { try { const e = tok.encode(t, { add_special_tokens: false }); if (e && e.length === 1) eos.push(Number(e[0])); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); } }
       if (!eos.length) eos.push(0, 2);
@@ -335,7 +335,8 @@
       const m = CHAT_MODELS[chatKey()];
       if (!(await NP.exists({ id: m.lid })).ready) await nativeFetch(m.lid, m.url, say);
       say('Starting the model\u2026');
-      await NP.lmLoad({ id: m.lid, gpu: lsGet('ppvLmGpu') !== '0' });   // phone GPU by default: several times faster; the app falls back to the CPU if it can't
+      const lr = await NP.lmLoad({ id: m.lid, gpu: lsGet('ppvLmGpu') !== '0' });
+      say('Thinking on the ' + (lr && /gpu/i.test(String(lr.backend)) ? 'GPU' : 'CPU') + '\u2026');   // phone GPU by default: several times faster; the app falls back to the CPU if it can't
       const g = async (msgs, opts) => {
         opts = opts || {};
         const sys = (m.think ? '/no_think\n' : '') + (msgs.length && msgs[0].role === 'system' ? String(msgs[0].content) : '');
