@@ -681,7 +681,8 @@ public class OnnxSeparatorPlugin extends Plugin {
      * kind "demucs": model, sources (model order). kind "sp4": prefix ("sp4_" or "sp4f_"), stems = wanted names. kind "mdx": model, nfft, dimF, dimT, comp, swap.
      * kind "scnet": model (SCNet spectrogram graph; stems from drums, bass, other, vocals).
      * kind "rofo": model (RoFormer mask graph), sources (default bass, drums, other, vocals, guitar, piano: BS-RoFormer SW), hop
-     * (STFT hop, default 512; Mel-Band RoFormer 441). A 1-stem model's other output is the mix minus its stem; swap puts its stem
+     * (STFT hop, default 512; Mel-Band RoFormer 441), sr (the model's sample rate, default 44100; BandIt v2 48000), cpu (no NPU
+     * version: CPU only). A 1-stem model's other output is the mix minus its stem; swap puts its stem
      * in Instrumental and the rest in Vocals (dereverb: Instrumental = the song without reverb).
      * kind "multi": passes = [{kind:"mdx", model, nfft, dimF, dimT, comp, stem} | {kind:"demucs", model, sources, stems:[names it supplies]}
      * | {kind:"drumsep", model, stems:[Kick, Snare, Cymbals, Toms]}]. A Demucs pass's "Instrumental" is its input minus its vocals.
@@ -857,11 +858,15 @@ public class OnnxSeparatorPlugin extends Plugin {
                     accel = s.accel();
                 } else if ("rofo".equals(kind)) {
                     // RoFormer: BS-RoFormer SW (6 stems, NPU via its ready-made context, as for Demucs), or a 1-stem BS / Mel-Band RoFormer (CPU).
+                    // sr: the model's own rate (BandIt v2: 48000): the song is resampled to it and each stem back to 44.1 kHz.
+                    // cpu: a model with no NPU version (BandIt v2's GRUs): the NPU is not tried, so nothing is compiled for it.
+                    final int rsr = call.getInt("sr", SpleeterNative.SR);
+                    final boolean rcpu = call.getBoolean("cpu", false), rnn = nnapi && !rcpu;
                     File mf = modelFile(model);
                     if (!mf.exists()) throw new IOException("Model not downloaded: " + model);
-                    npuNote(model, mf, nnapi);
+                    if (rnn) npuNote(model, mf, nnapi);
                     Accel.Sess s;
-                    try { s = Accel.open(env(), model, mf, nnapi, new long[] {1, StemNative.RF_T, StemNative.RF_C}, tune); }
+                    try { s = Accel.open(env(), model, mf, rnn, new long[] {1, StemNative.RF_T, StemNative.RF_C}, tune); }
                     catch (Throwable e) { throw new IOException("Could not load model " + model + ": " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
                     open.add(s);
                     List<String> srcs = new ArrayList<>();
@@ -885,7 +890,19 @@ public class OnnxSeparatorPlugin extends Plugin {
                         }
                         files[i] = outs.get(want[i]);
                     }
-                    StemNative.rofo(env(), s, au, rows, files, prog, less, pipe, call.getInt("hop", StemNative.RF_H));
+                    if (rsr == SpleeterNative.SR) StemNative.rofo(env(), s, au, rows, files, prog, less, pipe, call.getInt("hop", StemNative.RF_H));
+                    else {
+                        final int n0 = au.len;
+                        SpleeterNative.Audio ra = StemNative.resample(au, SpleeterNative.SR, rsr);
+                        au.ch = null;   // only the resampled song is needed from here
+                        File[] rf = new File[files.length];
+                        for (int i = 0; i < files.length; i++) rf[i] = new File(files[i].getPath() + ".sr.wav");
+                        try {
+                            StemNative.rofo(env(), s, ra, rows, rf, prog, less, pipe, call.getInt("hop", StemNative.RF_H));
+                            ra = null;
+                            for (int i = 0; i < files.length; i++) StemNative.resampleWav(rf[i], files[i], rsr, SpleeterNative.SR, n0);
+                        } finally { for (File f : rf) f.delete(); }
+                    }
                     accel = s.accel();
                 } else if ("mega".equals(kind)) {
                     // MVSep Mega in parts: the shared trunk (model) and one head per wanted track (sources[i] = the head for stems[i]).
