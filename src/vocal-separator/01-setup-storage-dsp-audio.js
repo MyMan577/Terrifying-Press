@@ -93,6 +93,11 @@
     // Male/female (Sucial, CC BY-NC-SA 4.0): splits a vocal (best a Vocals stem) into the male and the female voices. stems replaces
     // the usual Vocals/Instrumental pair: Java finds each stem by its lower-case name in sources.
     rofo_mf:   { label: 'Male / female voices · BS-RoFormer (~270 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['male', 'female'], stems: ['Male', 'Female'], file: RF + 'bsrofo_male_female.onnx' },
+    // BandIt v2 (Watcharasupat, Wu and Orife, Netflix; code Apache-2.0, weights CC BY-SA 4.0, zenodo.org/records/12701995, the multilingual
+    // checkpoint): splits a film's or video's sound into speech, music and effects (Java finds each stem by its lower-case name in sources,
+    // in the model's order). A 48 kHz mono model: sr has Java resample the song to 48 kHz and each stem back, and left and right go through
+    // it as a pair. Its GRUs have no NPU version (cpu: the NPU is not tried). Exported by tools/npu/bandit_export.py (8 s pieces), on rofo-cpu-1.
+    bandit:    { label: 'Speech, music, effects · BandIt v2 for films and videos (~75 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 512, sr: 48000, cpu: true, sources: ['speech', 'music', 'effects'], stems: ['Speech', 'Music', 'Effects'], file: RF + 'bandit_v2_dme.onnx' },
     // UVR VR models, run by StemNative.vr (UVR's band pipeline in Java); the network on the NPU with npu-prebuilt-6's files, else CPU. invert: the file written from the model is the
     // removed part (echo, reverb; engine: Vocals) and the other stem the input minus it (engine: Instrumental), so the top end above the models' 17.5 kHz stays in the cleaned stem.
     vr_deecho: { label: 'Remove echo · UVR De-Echo Normal (~127 MB, app only)', out: { Instrumental: 'No echo', Vocals: 'Echo' }, kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-De-Echo-Normal.onnx', vr: VRB(''), invert: true },

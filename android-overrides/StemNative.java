@@ -589,6 +589,100 @@ final class StemNative {
         }
     }
 
+    // ---------- Sample-rate change (BandIt v2 is a 48 kHz model; the song is decoded at 44.1 kHz) ----------
+    /** Rational resampler, rate a -> b: windowed sinc (Kaiser, beta 8.6, 24 zero crossings at the lower rate, cut at 97% of the
+     *  lower Nyquist), one tap table per phase, each table summing to 1. Output n sits at input position n * M / L. */
+    static final class Resampler {
+        final int L, M, half, taps; final float[][] h;
+        Resampler(int a, int b) {
+            int g = gcd(a, b); L = b / g; M = a / g;
+            double fc = 0.97 * Math.min(1.0, (double) L / M);
+            half = (int) Math.ceil(24 / fc); taps = 2 * half;
+            h = new float[L][taps];
+            double i0b = bessel0(8.6);
+            for (int p = 0; p < L; p++) {
+                double sum = 0;
+                double[] t = new double[taps];
+                for (int j = 0; j < taps; j++) {
+                    double d = (double) p / L + half - 1 - j;   // distance from the output point to input sample k0 - half + 1 + j
+                    double x = fc * d, s = x == 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x);
+                    double r = d / half, w = Math.abs(r) >= 1 ? 0 : bessel0(8.6 * Math.sqrt(1 - r * r)) / i0b;
+                    t[j] = fc * s * w; sum += t[j];
+                }
+                for (int j = 0; j < taps; j++) h[p][j] = (float) (t[j] / sum);
+            }
+        }
+        long outLen(long n) { return (n * L + M - 1) / M; }
+        /** Output samples [n0, n1) from in, which holds input samples [i0, i0 + in.length) (zero outside). */
+        void run(float[] in, long i0, float[] out, int o0, long n0, long n1) {
+            for (long n = n0; n < n1; n++) {
+                long k = n * M / L; int p = (int) (n * M % L);
+                long first = k - half + 1;
+                float[] c = h[p]; float acc = 0f;
+                for (int j = 0; j < taps; j++) {
+                    long q = first + j - i0;
+                    if (q >= 0 && q < in.length) acc += in[(int) q] * c[j];
+                }
+                out[o0 + (int) (n - n0)] = acc;
+            }
+        }
+        private static int gcd(int a, int b) { return b == 0 ? a : gcd(b, a % b); }
+        private static double bessel0(double x) {
+            double s = 1, t = 1;
+            for (int k = 1; k < 50; k++) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; if (t < 1e-12 * s) break; }
+            return s;
+        }
+    }
+
+    /** The whole song at another rate (both channels; four workers). */
+    static SpleeterNative.Audio resample(SpleeterNative.Audio au, int from, int to) throws Exception {
+        final Resampler r = new Resampler(from, to);
+        final int n = (int) r.outLen(au.len);
+        final SpleeterNative.Audio o = new SpleeterNative.Audio();
+        o.ch = new float[2][n]; o.len = n;
+        final int W = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2)), P = 8;
+        final float[][] src = {au.ch[0].length == au.len ? au.ch[0] : Arrays.copyOf(au.ch[0], au.len), au.ch[1].length == au.len ? au.ch[1] : Arrays.copyOf(au.ch[1], au.len)};
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(W);
+        try {
+            par(pool, 2 * P, (cp, wk) -> {   // each channel in P parts
+                int c = cp / P, part = cp % P;
+                long a = (long) n * part / P, b = (long) n * (part + 1) / P;
+                float[] tmp = new float[(int) (b - a)];
+                r.run(src[c], 0, tmp, 0, a, b);
+                System.arraycopy(tmp, 0, o.ch[c], (int) a, tmp.length);
+            });
+        } finally { pool.shutdown(); }
+        return o;
+    }
+
+    /** A 16-bit stereo WAV written at rate from (StemNative.rofo's output, whose header says 44.1 kHz whatever it holds) read in
+     *  blocks, changed to rate to, and written as a stem of exactly frames frames. */
+    static void resampleWav(File in, File out, int from, int to, int frames) throws Exception {
+        final Resampler r = new Resampler(from, to);
+        final int B = 1 << 16;
+        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(in, "r");
+             OutputStream os = new BufferedOutputStream(new FileOutputStream(out), 1 << 16)) {
+            final long dataOff = 44, nIn = (f.length() - dataOff) / 4;
+            SpleeterNative.wavHeader(os, frames);
+            final float[][] blk = new float[2][B];
+            final ByteBuffer ob = ByteBuffer.allocate(B * 4).order(ByteOrder.LITTLE_ENDIAN);
+            for (long n0 = 0; n0 < frames; n0 += B) {
+                final long n1 = Math.min(frames, n0 + B);
+                long i0 = Math.max(0, n0 * r.M / r.L - r.half + 1), i1 = Math.min(nIn, (n1 - 1) * r.M / r.L + r.half + 1);
+                int cnt = (int) Math.max(0, i1 - i0);
+                byte[] raw = new byte[cnt * 4];
+                f.seek(dataOff + i0 * 4); f.readFully(raw);
+                ByteBuffer bb = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
+                float[][] x = new float[2][cnt];
+                for (int i = 0; i < cnt; i++) { x[0][i] = bb.getShort() / 32768f; x[1][i] = bb.getShort() / 32768f; }
+                for (int c = 0; c < 2; c++) r.run(x[c], i0, blk[c], 0, n0, n1);
+                ob.clear();
+                for (int i = 0; i < n1 - n0; i++) { SpleeterNative.putSample(ob, blk[0][i]); SpleeterNative.putSample(ob, blk[1][i]); }
+                os.write(ob.array(), 0, ob.position());
+            }
+        }
+    }
+
     // ---------- BS-RoFormer SW (6 stems; complex masks out; STFT/iSTFT and the mask multiply here) ----------
     // Music-Source-Separation-Training's BSRoformer as tools/npu/rofo_export.py rewrote it for the NPU. Per segment: STFT n 2048,
     // hop 512, Hann window, centered (reflect), no scaling; in [1, T, 4100] (frame, then freq * 2 stereo * 2 re/im), out
