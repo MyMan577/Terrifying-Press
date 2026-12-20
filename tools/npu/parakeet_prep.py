@@ -50,6 +50,16 @@ print(f"{basic}: folded")
 
 m = onnx.load(basic)   # weights into memory (about 2.5 GB)
 g = m.graph
+# Reshape with allowzero=1 (the export's torch "unsafe_view"): the converter takes only 0. The two mean the same when the target
+# shape (a constant once the length is fixed) holds no 0, which is checked here.
+inits = {t.name: t for t in g.initializer}; nz = 0
+for nd in g.node:
+    if nd.op_type != "Reshape": continue
+    for at in nd.attribute:
+        if at.name == "allowzero" and at.i == 1:
+            assert nd.input[1] in inits and 0 not in numpy_helper.to_array(inits[nd.input[1]]).tolist(), nd.name
+            at.i = 0; nz += 1
+print(f"{nz} Reshape nodes: allowzero 1 -> 0 (no 0 in their shapes)")
 casts, n16, kept = [], 0, 0
 for t in list(g.initializer):
     if t.data_type != TensorProto.FLOAT or int(np.prod(t.dims)) < 1024: continue
