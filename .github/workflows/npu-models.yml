@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'Models to build (JSON list): scnet, scnet_l, demucs4, demucs6, rofo6, rofo_kara, rofo_kim, rofo_derev, rofo_crowd, rofo_denoise, rofo_mf, rofo_viperx, mdx23c, mdx23c_w8, demucs4_w8, demucs6_w8, dft_vocals_w8, dft_drums_w8, dft_bass_w8, dft_other_w8, rofo6_w8, rofo_kim_w8, rofo_viperx_w8, dft_vocals, dft_drums, dft_bass, dft_other, drumsep, vr_deecho, vr_deecho_a, vr_dereverb, vr_bve'
+        description: 'Models to build (JSON list): scnet, scnet_l, demucs4, demucs6, rofo6, rofo_kara, rofo_kim, rofo_derev, rofo_crowd, rofo_denoise, rofo_mf, rofo_viperx, mdx23c, mdx23c_w8, demucs4_w8, demucs6_w8, dft_vocals_w8, dft_drums_w8, dft_bass_w8, dft_other_w8, rofo6_w8, rofo_kim_w8, rofo_viperx_w8, dft_vocals, dft_drums, dft_bass, dft_other, drumsep, vr_deecho, vr_deecho_a, vr_dereverb, vr_bve, parakeet'
         default: '["scnet","scnet_l","demucs4","demucs6"]'
       release:
         description: 'Pre-release to publish to (must match the entries in Accel.PREBUILT)'
@@ -42,7 +42,7 @@ jobs:
           if [[ "${{ matrix.model }}" == *_w8 ]]; then sudo apt-get install -y -q ffmpeg; fi   # calibration clips (tools/npu/calib_spec.py)
           if [[ "${{ matrix.model }}" == rofo* || "${{ matrix.model }}" == mdx23c* ]]; then pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu && pip install -q safetensors==0.4.5; fi
       - name: More swap
-        if: endsWith(matrix.model, '_w8')
+        if: endsWith(matrix.model, '_w8') || matrix.model == 'parakeet'
         # the RoFormer exports and the 8-bit calibration ran a runner out of memory (shutdown signal); as npu-models-parallel.yml
         run: |
           sudo swapoff -a || true; sudo rm -f /mnt/swapfile /swapfile
@@ -57,6 +57,9 @@ jobs:
           echo "QNN_SDK_ROOT=$R" >> $GITHUB_ENV
           echo "PYTHONPATH=$R/lib/python:$C/converters/common/linux-x86_64:$C/converters/qnn_backend/linux-x86_64:$C/converters/backend/linux-x86_64:$C/dlc_utils/linux-x86_64" >> $GITHUB_ENV
           echo "LD_LIBRARY_PATH=$R/lib/x86_64-linux-clang:${pythonLocation}/lib" >> $GITHUB_ENV
+      - name: Disk space
+        if: matrix.model == 'parakeet'   # Parakeet's float weights (2.5 GB) and their copies
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1
       - name: Build ${{ matrix.model }}
         run: PYTHON=python WORK=$PWD/npu-work DIST=$PWD/dist tools/npu/build.sh ${{ matrix.model }}
       - uses: actions/upload-artifact@v4
