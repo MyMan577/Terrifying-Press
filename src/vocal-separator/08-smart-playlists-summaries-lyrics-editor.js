@@ -269,6 +269,7 @@
     if (wsize.parentNode) { wsize.parentNode.insertBefore(wtask, wsize); wsize.parentNode.insertBefore(wlang, wsize); }
     const syncEn = () => { wlang.disabled = whEn(wsize.value) && wtask.value !== 'translate'; };   // English models need no language; translating does
     wsize.onchange = () => { ls('ppvWSize', wsize.value); syncEn(); }; wlang.onchange = () => ls('ppvWLang', wlang.value); wtask.onchange = () => { ls('ppvWTask', wtask.value); syncEn(); }; wclean.onchange = () => ls('ppvWClean', wclean.checked ? '1' : '0');
+    { const pn = $('#ppv-pknpu'), pl = $('#ppv-pknpu-l'); if (NATIVE && pn && pl) { pl.style.display = ''; pn.checked = ls('ppvPkNpu') === '1'; pn.onchange = () => ls('ppvPkNpu', pn.checked ? '1' : '0'); } }
     { const wg = $('#ppv-wgpu'); wg.checked = ls('ppvWGpu') === '1'; wg.onchange = () => ls('ppvWGpu', wg.checked ? '1' : '0'); if (NATIVE) { const l = $('#ppv-wgpu-l'); l.lastChild.textContent = ' Use the phone GPU/NPU (experimental). Downloads a bigger model file once; if it is not faster it switches itself off'; } else if (!navigator.gpu) $('#ppv-wgpu-l').style.display = 'none'; }
     // Translator for Translate to English (shown only then). Hy-MT3 by default in the app; the browser only has Whisper's own.
     const wtr = $('#ppv-wtr'), wtrRow = $('#ppv-wtr-row');
@@ -300,6 +301,7 @@
         wout.textContent = cues.length + ' lines added as ' + (t.kind === 'video' ? 'subtitles' : 'synced lyrics and subtitles (tap CC on the disc to show them)') + '.\n' + cues.slice(0, 4).map(c => mmss(c.start) + '  ' + c.text).join('\n');
         { const rp = window.__ppvRep; if (rp && (rp.fixed || rp.unsure)) wout.textContent += '\n' + (rp.fixed ? rp.fixed + ' repeated line' + (rp.fixed === 1 ? '' : 's') + ' made consistent. ' : '') + (rp.unsure ? rp.unsure + ' repeated line' + (rp.unsure === 1 ? ' is' : 's are') + ' still unsure: open the editor, Repeats tab, to choose the right wording.' : ''); }
         if (window.__ppvSaved) wout.textContent += '\nVocals saved to Split tracks, so this song never needs splitting again for lyrics.';
+        { const sp = window.__ppPkSpeed; window.__ppPkSpeed = null; if (sp && whPk(wsize.value)) wout.textContent += '\nParakeet ran on the ' + sp.hw + ' at ' + sp.x.toFixed(1) + 'x real time (model loading not counted).'; }
         h.status('Done.');
       } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
       busy(false);
