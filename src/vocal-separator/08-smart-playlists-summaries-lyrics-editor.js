@@ -270,6 +270,15 @@
     const syncEn = () => { wlang.disabled = whEn(wsize.value) && wtask.value !== 'translate'; };   // English models need no language; translating does
     wsize.onchange = () => { ls('ppvWSize', wsize.value); syncEn(); }; wlang.onchange = () => ls('ppvWLang', wlang.value); wtask.onchange = () => { ls('ppvWTask', wtask.value); syncEn(); }; wclean.onchange = () => ls('ppvWClean', wclean.checked ? '1' : '0');
     { const wg = $('#ppv-wgpu'); wg.checked = ls('ppvWGpu') === '1'; wg.onchange = () => ls('ppvWGpu', wg.checked ? '1' : '0'); if (NATIVE) { const l = $('#ppv-wgpu-l'); l.lastChild.textContent = ' Use the phone GPU/NPU (experimental). Downloads a bigger model file once; if it is not faster it switches itself off'; } else if (!navigator.gpu) $('#ppv-wgpu-l').style.display = 'none'; }
+    // Translator for Translate to English (shown only then). Hy-MT3 by default in the app; the browser only has Whisper's own.
+    const wtr = $('#ppv-wtr'), wtrRow = $('#ppv-wtr-row');
+    wtr.value = TR_INFO[ls('ppvWTr')] && [...wtr.options].some(o => o.value === ls('ppvWTr')) ? ls('ppvWTr') : (NATIVE ? 'hymt3' : 'whisper');
+    const trHave = new Set();
+    const trPick = window.ppPickList ? window.ppPickList(wtr, { info: TR_INFO, groups: TR_GROUPS, max: '40vh', mark: k => trHave.has(k) ? '\u2713 downloaded' : '' }) : null;
+    (async () => { for (const k in HYMT) if (await hyReady(k)) trHave.add(k); if (trHave.size && trPick && trPick.refresh) trPick.refresh(); })();
+    wtr.onchange = () => ls('ppvWTr', wtr.value);
+    const syncTr = () => { wtrRow.style.display = wtask.value === 'translate' ? '' : 'none'; };
+    wtask.addEventListener('change', syncTr); syncTr();
     syncEn();
     { const wa = $('#ppv-wacc'); wa.value = ls('ppvWAcc') || '0'; wa.onchange = () => ls('ppvWAcc', wa.value); }
     let lastSrt = null;
@@ -283,7 +292,8 @@
         if (t.kind !== 'video' && lyr && lyr.has(t.dbId) && !confirm('This track already has lyrics. Replace them?')) { busy(false); return; }
         document.querySelectorAll('.ppv-bar-wh i').forEach(e => e.style.width = '0');
         const wst = t => { h.status(t); const m = /(\d+)%/.exec(t); if (m) document.querySelectorAll('.ppv-bar-wh i').forEach(e => e.style.width = m[1] + '%'); };
-        const cues = await transcribe(t, { size: wsize.value, lang: wlang.disabled ? '' : wlang.value, task: wtask.value, clean: wclean.checked, acc: +$('#ppv-wacc').value, model: h.sel.value, strength: +h.sl.value, lv: h.LV() }, wst);
+        if (wtask.value === 'translate' && HYMT[wtr.value] && !(await hyReady(wtr.value)) && !confirm(HYMT[wtr.value].n + ' is a one-time download of about ' + (HYMT[wtr.value].mb / 1000).toFixed(1) + ' GB. Continue?')) { busy(false); return; }
+        const cues = await transcribe(t, { size: wsize.value, lang: wlang.disabled ? '' : wlang.value, task: wtask.value, tr: wtr.value, clean: wclean.checked, acc: +$('#ppv-wacc').value, model: h.sel.value, strength: +h.sl.value, lv: h.LV() }, wst);
         if (!cues.length) throw new Error('No speech found.');
         if (t.kind === 'video' || !lyr) a.setSubtitles(t.dbId, cues, 'Whisper.srt'); else lyr.set(t.dbId, toLrc(cues)); if (t.kind !== 'video' && lyr) { try { a.setSubtitles(t.dbId, cues, 'Whisper.srt'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
         lastSrt = { name: t.title, text: toSrt(cues) }; wsrt.style.display = '';

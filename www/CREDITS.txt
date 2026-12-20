@@ -134,7 +134,7 @@ AI on your phone: the engines
 
 * LiteRT-LM
     By: Google
-    Why: Runs the bigger chat models behind Bloopy, the assistant.
+    Why: Runs the bigger chat models behind Bloopy, the assistant, and the Hy-MT translators.
     Licence: Apache 2.0
     https://github.com/google-ai-edge/LiteRT-LM
 
@@ -388,6 +388,13 @@ AI on your phone: the models
     Why: A fast, small chat model for Bloopy, run on the phone GPU or CPU.
     Licence: LFM Open License v1.0 (text in Part 2). Press Play is free, not commercial use.
     https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct
+
+* Hy-MT3 1.8B and Hy-MT2 1.8B
+    By: Tencent (Tencent Hy team); LiteRT-LM builds by the LiteRT community (Google)
+    Why: Translate lyrics and captions on the phone (Translate to English, the lyrics editor and video subtitles).
+    Licence: Apache 2.0
+    https://huggingface.co/tencent/Hy-MT3-1.8B
+    https://huggingface.co/tencent/Hy-MT2-1.8B
 
 * Qwen3 and Qwen3.5 (0.6B, 0.8B, 1.7B, 4B, 4B Instruct 2507)
     By: The Qwen team, Alibaba Cloud; LiteRT-LM builds by the LiteRT community (Google)

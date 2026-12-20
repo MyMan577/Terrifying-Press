@@ -469,6 +469,72 @@ public class OnnxSeparatorPlugin extends Plugin {
         new Thread(() -> { lite.close(); call.resolve(); }).start();
     }
 
+    // ---------- Translator (Hy-MT3 / Hy-MT2 in .litertlm files): its own engine, so Bloopy's chat model is never swapped out under it ----------
+    private final LiteRtLlm liteTr = new LiteRtLlm();
+    private String trLoadedId = null;
+
+    /** Loads <id>.litertlm for translating (id starts with "lm_"). Already loaded: resolves at once. Resolves {backend}. */
+    @PluginMethod
+    public void trLoad(PluginCall call) {
+        final String id = call.getString("id");
+        if (id == null) { call.reject("id is required"); return; }
+        final File f = modelFile(id);
+        if (!f.exists()) { call.reject("Translator not downloaded: " + id); return; }
+        final Boolean g = call.getBoolean("gpu", true);
+        final boolean gpu = g == null || g;
+        new Thread(() -> {
+            try {
+                synchronized (liteTr) {
+                    if (!id.equals(trLoadedId) || !liteTr.loaded()) {
+                        trLoadedId = null;
+                        File cache = new File(getContext().getCacheDir(), "litertlm");
+                        cache.mkdirs();
+                        liteTr.load(f, cache, gpu, 0);
+                        trLoadedId = id;
+                    }
+                }
+                JSObject r = new JSObject();
+                r.put("backend", liteTr.backend());
+                call.resolve(r);
+            } catch (Throwable e) {
+                liteTr.close(); trLoadedId = null;
+                call.reject("Translator: " + (e.getMessage() != null ? e.getMessage() : e.toString()));
+            }
+        }).start();
+    }
+
+    /** One text in, its translation out (a fresh conversation each time, as the Hy-MT models expect). Resolves {text}. */
+    @PluginMethod
+    public void trRun(PluginCall call) {
+        final String prompt = call.getString("prompt");
+        if (prompt == null || prompt.isEmpty()) { call.reject("prompt is required"); return; }
+        if (!liteTr.loaded()) { call.reject("Translator not loaded"); return; }
+        final int maxNew = call.getInt("maxNew", 512);
+        final Double rep = call.getDouble("rep", 1.05);
+        new Thread(() -> {
+            try { Process.setThreadPriority(5); } catch (Throwable ignored) { }
+            try {
+                String out = liteTr.chat(null, new ArrayList<>(), prompt, maxNew, 0.0, 1.0, 1, rep == null ? 1.05 : rep, null);
+                JSObject res = new JSObject();
+                res.put("text", out);
+                call.resolve(res);
+            } catch (Throwable e) {
+                call.reject("Translator: " + (e.getMessage() != null ? e.getMessage() : e.toString()));
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void trCancel(PluginCall call) {
+        liteTr.cancel();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void trUnload(PluginCall call) {
+        new Thread(() -> { liteTr.close(); trLoadedId = null; call.resolve(); }).start();
+    }
+
     private Throttle thermalProbe;
 
     /** Lets the page ask how warm the phone is: factor 0 = cool, higher = rest more between units of work. */

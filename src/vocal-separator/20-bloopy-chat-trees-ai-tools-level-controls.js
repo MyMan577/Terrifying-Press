@@ -1108,6 +1108,7 @@
         return { key: 'wh:' + s, name: 'Lyrics and subtitles: Whisper ' + short(WH[s] ? WH[s][1] : s), kind: 'AI' };
       if (/^pk_/.test(id)) return { key: 'pk', name: 'Lyrics and subtitles: Parakeet', kind: 'AI' };
       if (/^tg(h)?_/.test(id)) return { key: 'tag', name: 'Auto-tagging (genre, mood, instruments)', kind: 'AI' };
+      { const tm = Object.values(HYMT).find(m => m.lid === id); if (tm) return { key: 'hymt:' + id, name: 'Translator: ' + tm.n, kind: 'AI' }; }
       if (/^(llm|lm)_/.test(id)) { const m = Object.values(chat()).find(c => c.lid === id); return { key: 'chat:' + id, name: 'Bloopy chat: ' + (m ? short(m.label) : id), kind: 'AI' }; }
       if (/^ww_/.test(id)) return { key: 'ww', name: 'Bloopy wake word', kind: 'AI' };
       // one small record per song that auto-tagging made (its sound, for Similar songs and smart playlists): song data, not a download
