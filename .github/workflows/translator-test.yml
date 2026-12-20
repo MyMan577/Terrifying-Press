@@ -10,10 +10,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: translator-test
-  cancel-in-progress: true
-
 jobs:
   prep:
     runs-on: ubuntu-latest

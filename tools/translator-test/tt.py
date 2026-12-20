@@ -84,9 +84,9 @@ def asr(out):
     small = pipeline('automatic-speech-recognition', model='openai/whisper-small', torch_dtype=torch.float32, device='cpu')
     for i, c in enumerate(chain):
         x, sr = audio[c['file']]
-        inp = {'raw': x, 'sampling_rate': sr}
-        c['turbo_ja'] = turbo(inp, generate_kwargs={'language': 'japanese', 'task': 'transcribe'})['text'].strip()
-        c['small_en'] = small(inp, generate_kwargs={'language': 'japanese', 'task': 'translate'})['text'].strip()
+        # the pipeline takes the keys out of the dict it is given, so each call gets its own
+        c['turbo_ja'] = turbo({'raw': x, 'sampling_rate': sr}, generate_kwargs={'language': 'japanese', 'task': 'transcribe'})['text'].strip()
+        c['small_en'] = small({'raw': x, 'sampling_rate': sr}, generate_kwargs={'language': 'japanese', 'task': 'translate'})['text'].strip()
         print(i, c['turbo_ja'], '|', c['small_en'], flush=True)
     json.dump(chain, open(os.path.join(out, 'chain_asr.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
 
