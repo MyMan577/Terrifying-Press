@@ -256,6 +256,11 @@ def audio_check(app_file, T, r=None):
                 outs[i][k * L:(k + 1) * L] = torch.istft(Z * Mc[i], 2048, 512, window=win, center=True, length=L).numpy()
                 if r is not None: refs[i][k * L:(k + 1) * L] = torch.istft(Z * Mr[i], 2048, 512, window=win, center=True, length=L).numpy()
         sdr = [10 * np.log10(np.sum(src[i] ** 2) / np.sum((src[i] - outs[i]) ** 2)) for i in range(3)]
+        # where each stem's sound went: the share of output i that is source j (least-squares fit of the output on the three clips)
+        A = np.stack(src, 1); share = []
+        for i in range(3):
+            c = np.linalg.lstsq(A, outs[i], rcond=None)[0]; share.append([float(np.sum((c[j] * src[j]) ** 2) / np.sum(outs[i] ** 2)) for j in range(3)])
+        print('%d Hz: share of each output (speech, music, effects) from the speech, music and effects clips: %s' % (sr, [[round(v, 2) for v in r] for r in share]))
         line = '%d Hz mix: SDR speech %.1f dB, music %.1f dB, effects %.1f dB' % (sr, *sdr)
         if r is not None: line += '; app file vs the authors\' model: ' + ', '.join('%.1e' % rel(outs[i], refs[i]) for i in range(3))
         print(line)
