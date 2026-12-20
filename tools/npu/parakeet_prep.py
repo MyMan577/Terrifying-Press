@@ -5,7 +5,7 @@ NPU compiles: one float input, features [1, 128, F], and one output, the encoder
   same way) and decodes only the frames the real audio gives. With the length fixed, the attention masks and the shape plumbing
   are constants, so ONNX Runtime folds them and no integer or boolean tensor is left between the NPU pieces.
 - The length output (a constant now) is dropped.
-- The weights are stored as 16-bit floats with a Cast in front (half the file, under protobuf's 2 GB limit, so the usual onnx
+- The weights are stored as 16-bit floats, each with a Cast just before the node that uses it (half the file, under protobuf's 2 GB limit, so the usual onnx
   tools can read it); the NPU runs 16-bit floats anyway (qairt-converter --float_bitwidth 16).
 
 usage: parakeet_prep.py <encoder-model.onnx> <out.onnx> <F>
@@ -59,7 +59,15 @@ for t in list(g.initializer):
     g.initializer.remove(t); g.initializer.append(h)
     casts.append(helper.make_node("Cast", [h.name], [t.name], to=TensorProto.FLOAT, name=t.name + "__cast"))
     n16 += 1
-nodes = list(g.node); del g.node[:]; g.node.extend(casts + nodes)
+# each Cast goes right before the first node that uses its weight, so the NPU pieces (split_runs.py cuts by graph order) each
+# hold their own weights and their Casts: all Casts in front made a first piece of nothing but Casts
+first = {}
+for k, nd in enumerate(g.node):
+    for i in nd.input: first.setdefault(i, k)
+by = {}
+for c in casts: by.setdefault(first.get(c.output[0], 0), []).append(c)
+nodes = list(g.node); del g.node[:]
+for k, nd in enumerate(nodes): g.node.extend(by.get(k, []) + [nd])
 onnx.save(m, out)
 for f in (fixed, basic, basic + ".data"):
     try: os.remove(f)
