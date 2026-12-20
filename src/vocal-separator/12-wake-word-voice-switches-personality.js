@@ -388,6 +388,7 @@
     }
     // Take the language model out of RAM (it stays on disk and reloads later without asking).
     async function unloadModel() { clearTimeout(idleT); if (gen) { const g = gen; gen = null; try { await g.dispose(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } }
+    window.__ppvChatFree = () => (chatBusy ? Promise.resolve() : unloadModel());   // the translators free the chat model's memory first (never mid-reply)
     // How long the model may sit idle in RAM. Reloading a big model takes many seconds, so phones with plenty of RAM keep it
     // around for 15 minutes; heavy jobs (split, lyrics, tagging) still free it first.
     const bigRam = () => { try { return (navigator.deviceMemory || 0) >= 8; } catch (e) { return false; } };

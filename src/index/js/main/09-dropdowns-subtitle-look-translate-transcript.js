@@ -401,6 +401,10 @@
   const subTrLang = document.getElementById('sub-tr-lang'), subTrGo = document.getElementById('sub-tr-go'), subTrBlock = document.getElementById('sub-tr-block');
   subTrLang.innerHTML = SUB_TR_LANGS.map(l => '<option value="' + l[0] + '">' + l[1] + '</option>').join('');
   subTrLang.value = 'en';
+  // Translator: ML Kit is the quick one (a whole film in seconds); Hy-MT3 and Hy-MT2 read better but take a while on long subtitles.
+  const subTrEng = document.getElementById('sub-tr-eng');
+  try { const v = localStorage.getItem('ppSubTrEng'); if (v && [...subTrEng.options].some(o => o.value === v)) subTrEng.value = v; } catch (e) {}
+  subTrEng.addEventListener('change', () => { try { localStorage.setItem('ppSubTrEng', subTrEng.value); } catch (e) {} });
   let subTrBusy = false;
   function subTrUi(has){
     subTrBlock.style.display = subNT() ? '' : 'none';
@@ -414,6 +418,14 @@
     const cues = subtitleCues, texts = cues.map(c => c.text.replace(/\s*\n\s*/g, ' ').trim()), uniq = Array.from(new Set(texts.filter(Boolean))), map = new Map();
     let from = '';
     try {
+      const eng = subTrEng.value;
+      if (eng !== 'mlkit' && window.ppHyTranslate){
+        const name = eng === 'hymt2' ? 'Hy-MT2' : 'Hy-MT3';
+        if (window.ppHyReady && !(await window.ppHyReady(eng)) && !confirm(name + ' is a one-time download of about 1.8 GB. Continue?')) throw null;
+        const out = await window.ppHyTranslate(uniq, { model: eng, to, status: t => { subtitleStatus.textContent = t; }, alive: () => cues === subtitleCues });
+        if (!out || cues !== subtitleCues) throw new Error('The video changed.');
+        uniq.forEach((u, i) => map.set(u, String(out[i] || '').trim()));
+      } else
       for (let a = 0; a < uniq.length; a += 15){
         subtitleStatus.textContent = 'Translating ' + a + ' of ' + uniq.length + ' lines' + (a ? '' : ' (first use downloads a language pack)') + '…';
         const r = await NT.translate({ lines: uniq.slice(a, a + 15), from, to });
@@ -424,7 +436,7 @@
       let n = 0; cues.forEach((c, i) => { const tr = map.get(texts[i]); c.tr = tr && tr !== texts[i] ? tr : ''; if (c.tr) n++; });
       if (!n) showToast('These subtitles already look like ' + subTrLang.options[subTrLang.selectedIndex].text + '.', 'error');
       else { subtitleTrLang = to; if (subtitleTrMode === 'orig') subtitleTrMode = 'both'; persistSubtitleState(true); saveSettings(); showToast('Translated ' + n + ' lines. Choose Original, Both or Translation under Show.'); }
-    } catch (e){ showToast('Could not translate: ' + String((e && e.message) || e).slice(0, 120), 'error'); }
+    } catch (e){ if (e !== null) showToast('Could not translate: ' + String((e && e.message) || e).slice(0, 120), 'error'); }
     subTrBusy = false; subtitleLastText = null; updateSubtitleBtnState(); applySubtitleStyle();
   }
   subTrGo.addEventListener('click', () => translateSubtitles(subTrLang.value));

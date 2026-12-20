@@ -235,18 +235,20 @@
         const src = rows.filter(r => r.text.trim()); if (!src.length) { toast('Nothing to translate. Add or find lyrics first.'); return; }
         const NT = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PPTranslate;
         const w = mkEl('div'); w.style.cssText = 'display:flex;flex-direction:column;gap:8px';
-        w.innerHTML = '<div style=\"font-size:12px;opacity:.75\">Replaces the text of each line with its translation. Timing stays the same. Undo or Revert to saved brings the original back until you save. Nothing leaves the device.</div><select id=\"e-trl\">' + LY_LANGS.filter(l => l[0]).map(l => '<option value=\"' + l[0] + '\">' + l[1] + '</option>').join('') + '</select><select id=\"e-tre\">' + (NT ? '<option value=\"nat\">Device translator (Google ML Kit): fast, offline after a one-time language download</option>' : '') + '<option value=\"ai\">On-device AI (Bloopy brain): rougher</option></select><div id=\"e-trs\" class=\"rnote\"></div>';
-        const tl = w.querySelector('#e-trl'), te = w.querySelector('#e-tre'), ts = w.querySelector('#e-trs'); tl.value = ls('ppvTrLang') || 'en'; te.value = ls('ppvTrEng') === 'ai' || !NT ? 'ai' : 'nat';
+        w.innerHTML = '<div style=\"font-size:12px;opacity:.75\">Replaces the text of each line with its translation. Timing stays the same. Undo or Revert to saved brings the original back until you save. Nothing leaves the device.</div><select id=\"e-trl\">' + LY_LANGS.filter(l => l[0]).map(l => '<option value=\"' + l[0] + '\">' + l[1] + '</option>').join('') + '</select><select id=\"e-tre\">' + (NATIVE ? '<option value=\"hymt3\">Hy-MT3: the best translations, keeps the feel of each line (one-time 1.8 GB download)</option><option value=\"hymt2\">Hy-MT2: nearly as good, 33 languages (one-time 1.8 GB download)</option>' : '') + (NT ? '<option value=\"nat\">Device translator (Google ML Kit): fast, offline after a one-time language download</option>' : '') + '<option value=\"ai\">On-device AI (Bloopy brain): rougher</option></select><div id=\"e-trs\" class=\"rnote\"></div>';
+        const tl = w.querySelector('#e-trl'), te = w.querySelector('#e-tre'), ts = w.querySelector('#e-trs'); tl.value = ls('ppvTrLang') || 'en'; te.value = [...te.options].some(o => o.value === ls('ppvTrEng')) ? ls('ppvTrEng') : (NATIVE ? 'hymt3' : NT ? 'nat' : 'ai');
         let running = false; const alive = () => $e('#e-mod').classList.contains('on');
         const run = async () => {
           if (running) return; const to = tl.value, eng = te.value; ls('ppvTrLang', to); ls('ppvTrEng', eng);
           const lines = src.map(r => r.text.replace(/\s+/g, ' ').trim()), from = guessLang(lines.join('\n'));
           if (from === to) { ts.textContent = 'These lyrics already look like ' + lyName(to) + '. Pick another language.'; return; }
           const ch = h.mas.chat; if (eng === 'ai' && !ch.ready() && !confirm('The on-device translator uses the AI brain: a one-time download of about ' + ch.mb() + ' MB. Continue?')) return;
-          running = true; ts.textContent = eng === 'nat' ? 'Preparing the translator. The first time for a language it downloads a small pack, so it needs internet once…' : 'Starting…';
+          if (HYMT[eng] && !(await hyReady(eng)) && !confirm(HYMT[eng].n + ' is a one-time download of about ' + (HYMT[eng].mb / 1000).toFixed(1) + ' GB. Continue?')) return;
+          running = true; ts.textContent = HYMT[eng] ? 'Starting ' + HYMT[eng].n + '\u2026' : eng === 'nat' ? 'Preparing the translator. The first time for a language it downloads a small pack, so it needs internet once…' : 'Starting…';
           try {
             const prog = (d, n) => { ts.textContent = 'Translating… ' + d + ' of ' + n + ' lines'; };
-            const out = eng === 'ai' ? await lyTrAi(lines, to, ch.ask, x => { ts.textContent = x; }, prog, alive) : await lyTrNative(NT, lines, from, to, prog, alive);
+            const out = HYMT[eng] ? await hyTranslate(lines, { model: eng, to, lyrics: true, status: x => { ts.textContent = x; }, alive, free: window.__ppvChatFree })
+              : eng === 'ai' ? await lyTrAi(lines, to, ch.ask, x => { ts.textContent = x; }, prog, alive) : await lyTrNative(NT, lines, from, to, prog, alive);
             if (!out) { running = false; return; }
             const n = out.filter((x, i) => x !== lines[i]).length;
             if (!n) { ts.textContent = 'Nothing came back. Try the other translator.'; running = false; return; }

@@ -417,10 +417,42 @@
     if (NATIVE) NP.keepAlive({ on: true }).catch(() => {});
     try {
       if (o.lv && o.lv.wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
+      // Translate to English in two steps (o.tr = a translator other than Whisper's own): the picked model writes down what is sung or
+      // said, in its own language, then the translator turns each line into English. Every line keeps its start and end time.
+      // Any listener can be used that way, Large-v3 Turbo and Qwen3-ASR included; only the English-only ones cannot hear other languages.
+      const tr = o.task === 'translate' && o.tr && o.tr !== 'whisper' ? o.tr : '';
+      if (tr) {
+        let oo = Object.assign({}, o, { task: 'transcribe' });
+        if (oo.lang === 'english') oo.lang = '';
+        if (WH_INFO[oo.size] && WH_INFO[oo.size].g === 0) { status('This model only hears English: listening with ' + WH_INFO.small.n + ' instead\u2026'); oo.size = 'small'; }
+        const src = await transcribeRun(t, oo, status);
+        return await trCues(src, tr, status);
+      }
       const cues = await transcribeRun(t, o, status);
       try { rpAltsSave(t.dbId, cues); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }                  // alternative wordings live beside the subtitles, for the editor's Repeats tab
       return cues.map(c => c.w ? { start: c.start, end: c.end, text: c.text, w: c.w } : { start: c.start, end: c.end, text: c.text });
     } finally { if (NATIVE) NP.keepAlive({ on: false }).catch(() => {}); wl && wl.release().catch(() => {}); heavyJob = false; }
+  }
+  // Second step of Translate to English: the written-down lines go through the picked translator, one for one, same timing.
+  // A repeated line (a chorus) is translated once. Word timings belong to the original words, so they are dropped.
+  // If Hy-MT cannot run, ML Kit takes over; if neither can, the error says why.
+  async function trCues(cues, tr, status) {
+    window.__ppvRep = null;   // the repeated-line notes were about the original words
+    const texts = cues.map(c => String(c.text || '').replace(/\s+/g, ' ').trim()), uniq = Array.from(new Set(texts.filter(Boolean)));
+    if (!uniq.length) return cues.map(c => ({ start: c.start, end: c.end, text: c.text }));
+    const NT = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PPTranslate;
+    const viaMlKit = async () => {
+      if (!NT) throw new Error('No translator is available here.');
+      status('Translating with Google ML Kit (the first time for a language it downloads a small pack)\u2026');
+      return lyTrNative(NT, uniq, '', 'en', (d, n) => status('Translating\u2026 ' + d + ' of ' + n + ' lines'), () => true);
+    };
+    let out;
+    if (HYMT[tr]) {
+      try { out = await hyTranslate(uniq, { model: tr, to: 'en', lyrics: true, status, free: window.__ppvChatFree }); }
+      catch (e) { console.warn('Hy-MT failed', e); if (!NT) throw e; status(HYMT[tr].n + ' could not run (' + errText(e).slice(0, 80) + '). Using Google ML Kit\u2026'); out = await viaMlKit(); }
+    } else out = await viaMlKit();
+    const map = new Map(); uniq.forEach((u, i) => map.set(u, out && out[i] ? out[i] : u));
+    return cues.map((c, i) => ({ start: c.start, end: c.end, text: map.get(texts[i]) || c.text }));
   }
   // The song as 16 kHz mono for speech models. With o.clean the music is removed first (or previously split vocals are reused).
   async function whAudio(t, o, status) {
@@ -883,6 +915,71 @@
     }
     return out;
   }
+  // Hy-MT translators (Tencent, Apache 2.0), as LiteRT-LM files: Android app only. They run in their own engine (trLoad/trRun), on the phone
+  // GPU when it can, so Bloopy's chat model is never swapped out under them. One text per conversation, as the models expect.
+  const HYMT = {
+    hymt3: { n: 'Hy-MT3', lid: 'lm_hymt3', mb: 1830, v3: true, url: 'https://huggingface.co/litert-community/Hy-MT3-1.8B/resolve/main/Hy-MT3-1.8B_int8.litertlm' },
+    hymt2: { n: 'Hy-MT2', lid: 'lm_hymt2', mb: 1830, url: 'https://huggingface.co/litert-community/Hy-MT2-1.8B/resolve/main/Hy-MT2-1.8B_int8.litertlm' }
+  };
+  // What each translator is good at, for the translator list (window.ppPickList). g: 0 = on-device AI, 1 = quick.
+  const TR_INFO = {
+    hymt3:  { g: 0, n: 'Hy-MT3', sz: '~1.8 GB', rec: 'best', pro: 'the most accurate here; 102 languages; keeps the feel of a lyric line', con: 'a big one-time download; a few lines a second, so a whole film takes a while', use: 'Songs, lyrics and short videos, when the translation should read well.' },
+    hymt2:  { g: 0, n: 'Hy-MT2', sz: '~1.8 GB', pro: 'almost as good as Hy-MT3, same speed', con: '33 languages; its maker says it mistranslates more often than Hy-MT3', use: 'If Hy-MT3 does not start on this phone.' },
+    mlkit:  { g: 1, n: 'Google ML Kit', sz: '~30 MB a language', pro: 'very quick; small language packs', con: 'plainer, more word-for-word translations, rougher on lyrics', use: 'A whole film’s subtitles, or when storage is tight.' },
+    whisper:{ g: 1, n: 'Whisper (the old way)', sz: 'no extra download', pro: 'listens and translates in one step', con: 'only Tiny, Base or Small can do it, so it hears and translates the least well', use: 'Only if the others are not downloaded and there is no internet.' }
+  };
+  const TR_GROUPS = ['On-device AI translators', 'Quick'];
+  const hyReady = async k => { try { return !!(NATIVE && HYMT[k] && (await NP.exists({ id: HYMT[k].lid })).ready); } catch (e) { return false; } };
+  // Translates lines one-for-one (same count, same order; a line that could not be translated stays as it was).
+  // Lines go in batches with their line breaks kept, so the model sees the lines around each one; a batch that comes back with
+  // another number of lines is redone one line at a time. o: { model, to (language code), lyrics, status, alive }.
+  async function hyTranslate(lines, o) {
+    if (!NATIVE) throw new Error('The Hy-MT translators run in the Android app only.');
+    const m = HYMT[o.model] || HYMT.hymt3, say = o.status || (() => {}), alive = o.alive || (() => true), to = lyName(o.to || 'en');
+    if (!(await hyReady(o.model in HYMT ? o.model : 'hymt3'))) { say('Downloading ' + m.n + ' (about ' + (m.mb / 1000).toFixed(1) + ' GB, once)\u2026'); await nativeFetch(m.lid, m.url, say); }
+    if (o.free) { try { await o.free(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }   // Bloopy's chat model gives its memory to the translator
+    say('Starting ' + m.n + '\u2026');
+    const lr = await NP.trLoad({ id: m.lid, gpu: true });
+    const hw = /gpu/i.test(String(lr && lr.backend)) ? 'GPU' : 'CPU';
+    const out = lines.slice(), todo = [];
+    lines.forEach((l, i) => { if (String(l || '').trim()) todo.push(i); });
+    const zhTo = { English: '英语' }[to];
+    const prompt = (txt, many) => {
+      const zh = zhTo && /[\u4e00-\u9fff]/.test(txt) && !/[\u3040-\u30ff\uac00-\ud7af]/.test(txt);   // Chinese source: the publisher's Chinese prompt
+      if (many) return zh ? '请将以下文本准确翻译为' + zhTo + '。\n你必须在译文中保留等量的换行，每行对应原文的一行，不要合并或拆分行。\n\n' + txt
+        : 'Please accurately translate the following text into ' + to + '.\nYou must keep exactly the same number of lines: each line of the translation matches one line of the text. Do not merge or split lines.' + (o.lyrics && m.v3 ? ' These are song lyrics: keep the meaning and the feeling of each line.' : '') + '\n\n' + txt;
+      if (m.v3) return zh ? '将以下文本翻译为' + zhTo + '，注意只需要输出翻译后的结果，不要额外解释：\n\n' + txt : 'Translate the following text into ' + to + '. Note that you should only output the translated result without any additional explanation:\n\n' + txt;
+      return zh ? '将以下文本翻译为' + zhTo + '，注意只需要输出翻译后的结果，不要额外解释：\n\n' + txt : 'Translate the following segment into ' + to + ', without additional explanation.\n\n' + txt;
+    };
+    const clean = s => String(s || '').replace(/<\/?(think|target|source)>/g, '').trim();
+    const one = async txt => clean((await NP.trRun({ prompt: prompt(txt, false), maxNew: Math.min(1024, 48 + txt.length * 3) })).text).replace(/\s*\n\s*/g, ' ');
+    let done = 0;
+    const show = () => say('Translating on the ' + hw + '\u2026 ' + done + ' of ' + todo.length + ' lines');
+    try {
+      for (let a = 0; a < todo.length;) {
+        if (!alive()) return null;
+        const batch = []; let chars = 0;
+        while (a < todo.length && batch.length < 8 && (!batch.length || chars + lines[todo[a]].length < 480)) { batch.push(todo[a]); chars += lines[todo[a]].length + 1; a++; }
+        show();
+        const src = batch.map(i => String(lines[i]).replace(/\s*\n\s*/g, ' ').trim());
+        let got = null;
+        if (batch.length > 1) {
+          try {
+            const r = clean((await NP.trRun({ prompt: prompt(src.join('\n'), true), maxNew: Math.min(1536, 64 + chars * 3) })).text).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+            if (r.length === batch.length) got = r;
+          } catch (e) { console.warn('Hy-MT batch failed, going line by line', e); }
+        }
+        if (!got) { got = []; for (const s of src) { if (!alive()) return null; try { got.push(await one(s)); } catch (e) { console.warn('Hy-MT line failed', e); got.push(''); } } }
+        batch.forEach((i, k) => { if (got[k]) out[i] = got[k]; });
+        done += batch.length;
+      }
+      show();
+      return out;
+    } finally { if (!o.keep) NP.trUnload().catch(() => {}); }   // give the memory back (1.8 GB)
+  }
+  // For the video player's subtitle translator (a separate script): window.ppHyTranslate(lines, { model, to, status }).
+  window.ppHyTranslate = (lines, o) => hyTranslate(lines, Object.assign({}, o, { free: window.__ppvChatFree }));
+  window.ppHyReady = hyReady;
   // Background fetch: while online, quietly saves lyrics for songs that have none, so they are there offline. Only a near-exact title (and artist or length) match is accepted.
   const lyParseLrc = txt => { const out = [], re = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g; String(txt).split(/\r?\n/).forEach(raw => { const st = []; let m, last = 0; re.lastIndex = 0; while ((m = re.exec(raw))) { st.push(+m[1] * 60 + +m[2] + (m[3] ? +m[3].padEnd(3, '0').slice(0, 3) / 1000 : 0)); last = re.lastIndex; } const tx = raw.slice(last).trim(); if (st.length && tx) st.forEach(s => out.push({ start: s, text: tx })); }); out.sort((a, b) => a.start - b.start); return out.map((c, i) => ({ start: c.start, end: out[i + 1] ? out[i + 1].start : c.start + 4, text: c.text })); };
   // lyTried: dbId -> the title that was looked up this session (a miss is retried once the title changes, or after the app reloads).

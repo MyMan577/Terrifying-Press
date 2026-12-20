@@ -638,6 +638,8 @@
       '<select id="ppv-wsize">' + Object.entries(WH).filter(e => whOk(e[0])).map(([k, v]) => '<option value="' + k + '">' + v[1] + '</option>').join('') + '</select>' +
       '<select id="ppv-wlang">' + LANGS.map(l => '<option value="' + l[0] + '">' + l[1] + '</option>').join('') + '</select>' +
       '<select id="ppv-wtask"><option value="transcribe">Write what is said</option><option value="translate">Translate to English</option></select>' +
+      '<div id="ppv-wtr-row" style="display:none"><div class="ppv-note">Translator: the model above writes down what is sung or said, then this turns each line into English. The timing stays the same.</div>' +
+      '<select id="ppv-wtr">' + Object.entries(TR_INFO).filter(e => NATIVE || e[0] === 'whisper').map(([k, v]) => '<option value="' + k + '">' + v.n + ' (' + v.sz + ')</option>').join('') + '</select></div>' +
       '<select id="ppv-wacc"><option value="0">Accuracy: Standard (1 pass, fastest)</option><option value="1">Accuracy: Careful (2 passes + beam search, ~2x slower)</option><option value="2">Accuracy: Max (3 passes, ~3x slower)</option></select>' +
       '<div class="ppv-note">Careful and Max pass over the song more than once and compare repeated lines such as choruses. Other wordings are kept for choosing in the editor.</div>' +
       '<label class="ppv-c"><input type="checkbox" id="ppv-wclean"> Remove the music first (uses Spleeter, or previously split vocals; on by default for songs)</label>' +
