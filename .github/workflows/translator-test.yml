@@ -1,0 +1,100 @@
+name: Translator accuracy test
+
+# A one-off measurement of the Hy-MT translators (tools/translator-test). Runs on pushes to the test branch only;
+# it builds nothing and publishes nothing.
+on:
+  push:
+    branches: [claude/project-thread-qojqia]
+    paths: ['tools/translator-test/**', '.github/workflows/translator-test.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: translator-test
+  cancel-in-progress: true
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.12' }
+      - run: pip install -q huggingface_hub
+      - run: python tools/translator-test/tt.py prep out
+      - uses: actions/upload-artifact@v7
+        with: { name: prep, path: out }
+
+  asr:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.12' }
+      - uses: actions/download-artifact@v7
+        with: { name: prep, path: out }
+      - run: pip install -q --extra-index-url https://download.pytorch.org/whl/cpu torch transformers soundfile numpy huggingface_hub
+      - run: python tools/translator-test/tt.py asr out
+      - uses: actions/upload-artifact@v7
+        with: { name: asr, path: out/chain_asr.json }
+
+  mt:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [hymt3, hymt2]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.12' }
+      - uses: actions/download-artifact@v7
+        with: { name: prep, path: out }
+      - run: pip install -q litert-lm-api==0.20.1 huggingface_hub
+      - run: python tools/translator-test/tt.py mt out ${{ matrix.model }} text
+      - uses: actions/upload-artifact@v7
+        with: { name: mt-${{ matrix.model }}, path: out/mt_${{ matrix.model }}.json }
+
+  chainmt:
+    needs: [prep, asr]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [hymt3, hymt2]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.12' }
+      - uses: actions/download-artifact@v7
+        with: { name: prep, path: out }
+      - uses: actions/download-artifact@v7
+        with: { name: asr, path: out }
+      - run: pip install -q litert-lm-api==0.20.1 huggingface_hub
+      - run: python tools/translator-test/tt.py mt out ${{ matrix.model }} chain
+      - uses: actions/upload-artifact@v7
+        with: { name: chainmt-${{ matrix.model }}, path: out/chainmt_${{ matrix.model }}.json }
+
+  score:
+    needs: [prep, asr, mt, chainmt]
+    if: always() && needs.prep.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.12' }
+      - uses: actions/download-artifact@v7
+        with: { path: dl }
+      - run: mkdir -p out && find dl -name '*.json' -exec cp {} out/ \; && ls -la out
+      - run: pip install -q --extra-index-url https://download.pytorch.org/whl/cpu torch unbabel-comet sacrebleu huggingface_hub
+      - run: python tools/translator-test/tt.py score out
+      - run: cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with: { name: summary, path: 'out/summary.*' }

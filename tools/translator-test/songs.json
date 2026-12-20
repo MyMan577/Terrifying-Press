@@ -1,0 +1,81 @@
+{
+  "_note": "Public-domain songs (traditional, or published before 1929 by authors whose terms have ended). Reference translations written for this test; lyric translations vary, so chrF here is only a rough guide.",
+  "songs": [
+    {"title": "Sakura Sakura", "lang": "ja", "lines": [
+      ["さくら さくら", "Cherry blossoms, cherry blossoms"],
+      ["やよいの空は", "In the sky of early spring"],
+      ["見わたす限り", "As far as the eye can see"],
+      ["かすみか雲か", "Is it mist, or is it clouds?"],
+      ["匂いぞ出ずる", "Their fragrance fills the air"],
+      ["いざや いざや", "Come now, come now"],
+      ["見にゆかん", "Let us go and see them"]]},
+    {"title": "Furusato", "lang": "ja", "lines": [
+      ["兎追いし かの山", "The mountain where I chased rabbits"],
+      ["小鮒釣りし かの川", "The river where I fished for little carp"],
+      ["夢は今も めぐりて", "Even now they come back in my dreams"],
+      ["忘れがたき 故郷", "My unforgettable hometown"],
+      ["如何にいます 父母", "How are my father and mother?"],
+      ["恙なしや 友がき", "Are my old friends well?"],
+      ["雨に風に つけても", "Whenever the rain falls or the wind blows"],
+      ["思いいずる 故郷", "I think of my hometown"],
+      ["志を はたして", "When I have fulfilled my ambitions"],
+      ["いつの日にか 帰らん", "Someday I will return"],
+      ["山は青き 故郷", "My hometown, where the mountains are green"],
+      ["水は清き 故郷", "My hometown, where the water is clear"]]},
+    {"title": "Haru ga Kita", "lang": "ja", "lines": [
+      ["春が来た 春が来た どこに来た", "Spring has come, spring has come, where has it come?"],
+      ["山に来た 里に来た 野にも来た", "It has come to the mountains, to the villages, and to the fields too"],
+      ["花がさく 花がさく どこにさく", "Flowers bloom, flowers bloom, where do they bloom?"],
+      ["山にさく 里にさく 野にもさく", "They bloom in the mountains, in the villages, and in the fields too"]]},
+    {"title": "Momotaro", "lang": "ja", "lines": [
+      ["桃太郎さん 桃太郎さん", "Momotaro, Momotaro"],
+      ["お腰につけた 黍団子", "The millet dumplings you carry at your waist"],
+      ["一つわたしに 下さいな", "Please give one to me"],
+      ["やりましょう やりましょう", "I'll give you one, I'll give you one"],
+      ["これから鬼の 征伐に", "To go and defeat the ogres now"],
+      ["ついて行くなら やりましょう", "If you come along with me, I'll give you one"]]},
+    {"title": "Akatombo", "lang": "ja", "lines": [
+      ["夕焼小焼の 赤とんぼ", "Red dragonflies in the glow of the sunset"],
+      ["負われて見たのは いつの日か", "When was the day I saw them, carried on someone's back?"],
+      ["山の畑の 桑の実を", "The mulberries in the mountain field"],
+      ["小籠に摘んだは まぼろしか", "Picking them into a little basket, was that only a dream?"]]},
+    {"title": "Kojo no Tsuki", "lang": "ja", "lines": [
+      ["春高楼の 花の宴", "In spring, a blossom-viewing feast in the high castle tower"],
+      ["めぐる盃 かげさして", "The moon's light falls into the cups passed around"],
+      ["千代の松が枝 わけいでし", "Shining out through the branches of the ancient pines"],
+      ["むかしの光 いまいずこ", "Where is that light of long ago now?"]]},
+    {"title": "Kagome Kagome", "lang": "ja", "lines": [
+      ["かごめ かごめ", "Kagome, kagome"],
+      ["籠の中の鳥は", "The bird inside the cage"],
+      ["いついつ出やる", "When, oh when will it come out?"],
+      ["夜明けの晩に", "In the evening of the dawn"],
+      ["鶴と亀が滑った", "The crane and the turtle slipped"],
+      ["後ろの正面だあれ", "Who is standing right behind you?"]]},
+    {"title": "Arirang", "lang": "ko", "lines": [
+      ["아리랑 아리랑 아라리요", "Arirang, arirang, arariyo"],
+      ["아리랑 고개로 넘어간다", "Going over Arirang Pass"],
+      ["나를 버리고 가시는 님은", "My love, who leaves me behind"],
+      ["십리도 못가서 발병난다", "Will get sore feet before going even ten li"]]},
+    {"title": "Mo Li Hua", "lang": "zh", "lines": [
+      ["好一朵美丽的茉莉花", "What a beautiful jasmine flower"],
+      ["芬芳美丽满枝桠", "Fragrant and beautiful, covering the branches"],
+      ["又香又白人人夸", "So sweet and so white, everyone praises it"],
+      ["让我来将你摘下 送给别人家", "Let me pick you and give you to someone"],
+      ["茉莉花呀茉莉花", "Oh jasmine flower, jasmine flower"]]},
+    {"title": "Cielito Lindo (chorus)", "lang": "es", "lines": [
+      ["Ay, ay, ay, ay", "Ay, ay, ay, ay"],
+      ["Canta y no llores", "Sing and don't cry"],
+      ["Porque cantando se alegran", "Because singing gladdens"],
+      ["Cielito lindo, los corazones", "Pretty darling, the hearts"]]},
+    {"title": "Frere Jacques", "lang": "fr", "lines": [
+      ["Frère Jacques, frère Jacques", "Brother John, Brother John"],
+      ["Dormez-vous ? Dormez-vous ?", "Are you sleeping? Are you sleeping?"],
+      ["Sonnez les matines, sonnez les matines", "Ring the morning bells, ring the morning bells"],
+      ["Ding, dang, dong. Ding, dang, dong.", "Ding, dang, dong. Ding, dang, dong."]]},
+    {"title": "Die Gedanken sind frei", "lang": "de", "lines": [
+      ["Die Gedanken sind frei, wer kann sie erraten?", "Thoughts are free, who can guess them?"],
+      ["Sie fliehen vorbei wie nächtliche Schatten.", "They flit past like shadows in the night."],
+      ["Kein Mensch kann sie wissen, kein Jäger erschießen", "No one can know them, no hunter can shoot them"],
+      ["mit Pulver und Blei: Die Gedanken sind frei!", "with powder and lead: thoughts are free!"]]}
+  ]
+}
