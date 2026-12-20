@@ -957,7 +957,8 @@ class NativePlayerPlugin : Plugin() {
     fun setVideoParallax(call: PluginCall) {
         val dx = (call.getDouble("dx") ?: 0.0).toFloat(); val dy = (call.getDouble("dy") ?: 0.0).toFloat()
         val s = (call.getDouble("s") ?: 1.0).toFloat()
-        main.post { MainActivity.playerView?.setParallax(dx, dy, s) }
+        val rx = (call.getDouble("rx") ?: 0.0).toFloat(); val ry = (call.getDouble("ry") ?: 0.0).toFloat()
+        main.post { MainActivity.playerView?.setParallax(dx, dy, s, rx, ry) }
         call.resolve()
     }
 

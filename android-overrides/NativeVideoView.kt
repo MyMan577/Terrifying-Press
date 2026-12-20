@@ -128,7 +128,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
     // ---- shared (written on main, read on GL) ----
     @Volatile private var view = ViewParams()
-    @Volatile private var plx = floatArrayOf(0f, 0f, 1f)   // tilt parallax: dx, dy (pixels), zoom (setParallax)
+    @Volatile private var plx = floatArrayOf(0f, 0f, 1f, 0f, 0f)   // tilt parallax: dx, dy (pixels), zoom, tip about x and y (degrees)
     @Volatile private var aspect = 16f / 9f
     @Volatile private var frameW = 1
     @Volatile private var frameH = 1
@@ -186,10 +186,11 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
      * picture drifts with the phone's tilt inside its own box. While smoothing/enhancing plays, the display loop draws
      * every refresh anyway and picks it up; otherwise the last frame is drawn again (no new decode or enhance pass).
      */
-    fun setParallax(dx: Float, dy: Float, s: Float) {
+    fun setParallax(dx: Float, dy: Float, s: Float, rx: Float = 0f, ry: Float = 0f) {
         val p = plx
-        if (p[0] == dx && p[1] == dy && p[2] == s) return
-        plx = floatArrayOf(dx, dy, s.coerceIn(1f, 1.5f))
+        val z = s.coerceIn(1f, 1.5f); val ax = rx.coerceIn(-12f, 12f); val ay = ry.coerceIn(-12f, 12f)
+        if (p[0] == dx && p[1] == dy && p[2] == z && p[3] == ax && p[4] == ay) return
+        plx = floatArrayOf(dx, dy, z, ax, ay)
         if (!(E.wanted() && playing)) requestRender()
     }
 
@@ -475,9 +476,28 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         val pp = plx
         dw *= v.sx * pp[2]; dh *= v.sy * pp[2]
         val cx = w / 2f + v.tx + pp[0]; val cy = h / 2f + v.ty + pp[1]
-        val x0 = (cx - dw / 2f) / w * 2f - 1f; val x1 = (cx + dw / 2f) / w * 2f - 1f
-        val yT = 1f - (cy - dh / 2f) / h * 2f; val yB = 1f - (cy + dh / 2f) / h * 2f
-        pos.position(0); pos.put(floatArrayOf(x0, yB, x1, yB, x0, yT, x1, yT)); pos.position(0)
+        if (pp[3] == 0f && pp[4] == 0f) {
+            val x0 = (cx - dw / 2f) / w * 2f - 1f; val x1 = (cx + dw / 2f) / w * 2f - 1f
+            val yT = 1f - (cy - dh / 2f) / h * 2f; val yB = 1f - (cy + dh / 2f) / h * 2f
+            pos.position(0); pos.put(floatArrayOf(x0, yB, x1, yB, x0, yT, x1, yT)); pos.position(0)
+            return
+        }
+        // Tilt parallax tips the picture like a card: each corner turned about the picture's middle (as CSS rotateY then
+        // rotateX, y down) and seen through a perspective about 2.5 screen sizes away. The angles are small, so drawing
+        // the two triangles straight is close enough.
+        val ry = Math.toRadians(pp[4].toDouble()); val rx = Math.toRadians(pp[3].toDouble())
+        val cY = Math.cos(ry).toFloat(); val sY = Math.sin(ry).toFloat(); val cX = Math.cos(rx).toFloat(); val sX = Math.sin(rx).toFloat()
+        val f = 2.5f * maxOf(w, h)
+        val out = FloatArray(8)
+        val xs = floatArrayOf(-dw / 2f, dw / 2f, -dw / 2f, dw / 2f); val ys = floatArrayOf(dh / 2f, dh / 2f, -dh / 2f, -dh / 2f)
+        for (i in 0 until 4) {
+            val x1 = xs[i] * cY; val z1 = -xs[i] * sY
+            val y2 = ys[i] * cX - z1 * sX; val z2 = ys[i] * sX + z1 * cX
+            val k = f / (f - z2)
+            out[i * 2] = (cx + x1 * k) / w * 2f - 1f
+            out[i * 2 + 1] = 1f - (cy + y2 * k) / h * 2f
+        }
+        pos.position(0); pos.put(out); pos.position(0)
     }
 
     // ---- display loop (engine only): one present per screen refresh while playing ----
