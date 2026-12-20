@@ -186,6 +186,20 @@ mega() {  # mega trunk | mega h<k>: the trunk, or heads 9k .. 9k+8 (in the order
     megaone "mgh$((k * 9 + j))" "mega-head:$inst" "mega_$inst.v75.qnn.onnx" 1; j=$((j + 1))
   done
 }
+parakeet() {  # parakeet <short name> <output file> <pieces> <frames>: Parakeet TDT 0.6B v2's encoder (istupakov's ONNX export, float32
+  # weights in a .data file beside it) with fixed-size input, folded masks and 16-bit weights (parakeet_prep.py); the app's own
+  # preprocessor and decoder stay on the CPU. The NPU file replaces the app's int8 encoder (pk_enc.onnx) on Snapdragon 8 Gen 3.
+  if later; then pieces "$1" "$2" x; return; fi
+  local n=$1 B=https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx/resolve/main
+  fetch "$n.onnx" "$B/encoder-model.onnx" 3410015
+  fetch encoder-model.onnx.data "$B/encoder-model.onnx.data" 2476376064
+  $P "$here/parakeet_prep.py" "$n.onnx" "$n.prep.onnx" "$4"
+  $P "$here/parakeet_verify.py" "$n.onnx" "$n.prep.onnx" "$4"
+  rm -f "$n.onnx" encoder-model.onnx.data
+  $P "$here/opset20.py" "$n.prep.onnx" "$n.npu.onnx"
+  rm -f "$n.prep.onnx"
+  SEPCTX=1 SPLIT_BY=weights pieces "$n" "$2" "$3"
+}
 HF=https://huggingface.co/Myman577/Splitter/resolve/main
 case "${1:-all}" in
   scnet)       scnet  scs  https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx 12900277 scnet.v75.qnn.onnx ;;
@@ -228,6 +242,8 @@ case "${1:-all}" in
   rofo6_w8)    QUANT=edges QCAL="rofo 256 512" QCLIPS=1 EVAL_MASK=1 rofo rf6 https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors 698840448 bsrofo_sw.w8.v75.qnn.onnx - sw 8 256 ;;
   rofo_kim_w8) QUANT=edges QCAL="rofo 512 441" QCLIPS=1 EVAL_MASK=1 rofo rkm https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt 913106900 melrofo_vocals_kim.w8.v75.qnn.onnx - melvoc 8 ;;
   rofo_viperx_w8) QUANT=edges QCAL="rofo 256 441" EVAL_MASK=1 rofo rvx https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt 639331213 bsrofo_vocals_viperx.w8.v75.qnn.onnx - viperx 8 256 ;;
+  # Parakeet TDT 0.6B v2 encoder for captions: 3601 frames = the app's longest piece (30 s plus 3 s each side, 100 frames a second, +1)
+  parakeet)    parakeet pke parakeet_tdt_enc.v75.qnn.onnx 6 3601 ;;
   all)         for m in scnet scnet_l demucs4 demucs6 rofo6; do "$0" "$m"; done ;;
   *)           echo "usage: $0 [scnet|scnet_l|demucs4|demucs6|all]"; exit 2 ;;
 esac
