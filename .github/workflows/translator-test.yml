@@ -20,11 +20,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: '3.12' }
+        with:
+          python-version: '3.12'
       - run: pip install -q huggingface_hub
       - run: python tools/translator-test/tt.py prep out
       - uses: actions/upload-artifact@v7
-        with: { name: prep, path: out }
+        with:
+          name: prep
+          path: out
 
   asr:
     needs: prep
@@ -33,13 +36,18 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: '3.12' }
+        with:
+          python-version: '3.12'
       - uses: actions/download-artifact@v7
-        with: { name: prep, path: out }
+        with:
+          name: prep
+          path: out
       - run: pip install -q --extra-index-url https://download.pytorch.org/whl/cpu torch transformers soundfile numpy huggingface_hub
       - run: python tools/translator-test/tt.py asr out
       - uses: actions/upload-artifact@v7
-        with: { name: asr, path: out/chain_asr.json }
+        with:
+          name: asr
+          path: out/chain_asr.json
 
   mt:
     needs: prep
@@ -52,13 +60,18 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: '3.12' }
+        with:
+          python-version: '3.12'
       - uses: actions/download-artifact@v7
-        with: { name: prep, path: out }
+        with:
+          name: prep
+          path: out
       - run: pip install -q litert-lm-api==0.20.1 huggingface_hub
       - run: python tools/translator-test/tt.py mt out ${{ matrix.model }} text
       - uses: actions/upload-artifact@v7
-        with: { name: mt-${{ matrix.model }}, path: out/mt_${{ matrix.model }}.json }
+        with:
+          name: mt-${{ matrix.model }}
+          path: out/mt_${{ matrix.model }}.json
 
   chainmt:
     needs: [prep, asr]
@@ -71,15 +84,22 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: '3.12' }
+        with:
+          python-version: '3.12'
       - uses: actions/download-artifact@v7
-        with: { name: prep, path: out }
+        with:
+          name: prep
+          path: out
       - uses: actions/download-artifact@v7
-        with: { name: asr, path: out }
+        with:
+          name: asr
+          path: out
       - run: pip install -q litert-lm-api==0.20.1 huggingface_hub
       - run: python tools/translator-test/tt.py mt out ${{ matrix.model }} chain
       - uses: actions/upload-artifact@v7
-        with: { name: chainmt-${{ matrix.model }}, path: out/chainmt_${{ matrix.model }}.json }
+        with:
+          name: chainmt-${{ matrix.model }}
+          path: out/chainmt_${{ matrix.model }}.json
 
   score:
     needs: [prep, asr, mt, chainmt]
@@ -89,12 +109,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: '3.12' }
+        with:
+          python-version: '3.12'
       - uses: actions/download-artifact@v7
-        with: { path: dl }
+        with:
+          path: dl
       - run: mkdir -p out && find dl -name '*.json' -exec cp {} out/ \; && ls -la out
       - run: pip install -q --extra-index-url https://download.pytorch.org/whl/cpu torch unbabel-comet sacrebleu huggingface_hub
       - run: python tools/translator-test/tt.py score out
       - run: cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
-        with: { name: summary, path: 'out/summary.*' }
+        with:
+          name: summary
+          path: 'out/summary.*'
