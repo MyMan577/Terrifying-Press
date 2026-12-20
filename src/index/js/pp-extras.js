@@ -22,7 +22,8 @@
     levels: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
     games: '<path d="M7.6 7h8.8a4.6 4.6 0 014.5 3.8l.8 4.4a2.4 2.4 0 01-4.2 2l-1.9-2.2H8.4l-1.9 2.2a2.4 2.4 0 01-4.2-2l.8-4.4A4.6 4.6 0 017.6 7z"/><path d="M8 10v3M6.5 11.5h3"/><circle cx="16" cy="11" r=".6"/>',
     clicker: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3a9 9 0 016.4 2.6"/>',
-    parallax: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M3 9l-1.5 3L3 15M21 9l1.5 3L21 15"/>'
+    parallax: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M3 9l-1.5 3L3 15M21 9l1.5 3L21 15"/>',
+    video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>'
   };
   window.ppAddonIcon = function(k){ return '<span class="ppx-ico ppx-ico-' + k + '"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[k] || '') + '</svg></span>'; };
   var ITEMS = [

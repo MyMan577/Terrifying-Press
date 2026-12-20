@@ -137,6 +137,18 @@
     fixedSel = Object.keys(out).join(',');
     return fixedSel;
   }
+  // a box that is not positioned can still move if nothing inside it is positioned against something outside it
+  function staticSafe(el){
+    var budget = 300, stack = [];
+    for (var c = el.firstElementChild; c; c = c.nextElementSibling) stack.push(c);
+    while (stack.length){
+      if (--budget < 0) return false;
+      var n = stack.pop(), p = getComputedStyle(n).position;
+      if (p === 'absolute' || p === 'fixed') return false;
+      if (p === 'static') for (var k = n.firstElementChild; k; k = k.nextElementSibling) stack.push(k);   // relative or sticky: shields what is inside
+    }
+    return true;
+  }
   function findPlates(){
     var pins = [], sel = fixedSelectors();
     try { if (sel) pins = [].slice.call(document.querySelectorAll(sel)); } catch(e){
@@ -145,12 +157,15 @@
     pins = pins.concat([].slice.call(document.querySelectorAll('[style*="fixed"], ' + STILL)));
     var out = [];
     function walk(el, lvl){
-      if (lvl > 8 || out.length >= 60 || el.nodeType !== 1) return;
+      if (lvl > 12 || out.length >= 160 || el.nodeType !== 1) return;
       if (el.matches(SKIP)) return;
       var cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return;
       var holds = false;
       for (var i = 0; i < pins.length; i++){ var p = pins[i]; if (p !== el && el.contains(p)){ holds = true; break; } }
-      if (!holds && cs.position !== 'static' && (!cs.translate || cs.translate === 'none')){ el._plxPlate = cs.position === 'fixed' ? PLATE_FIXED : PLATE; out.push(el); return; }
+      var free = !cs.translate || cs.translate === 'none';
+      if (!holds && free && (cs.position !== 'static' || (cs.display !== 'inline' && cs.display !== 'contents' && staticSafe(el)))){
+        el._plxPlate = cs.position === 'fixed' ? PLATE_FIXED : PLATE; out.push(el); return;
+      }
       for (var c = el.firstElementChild; c; c = c.nextElementSibling) walk(c, lvl + 1);
     }
     for (var c = document.body.firstElementChild; c; c = c.nextElementSibling) walk(c, 0);
@@ -200,7 +215,7 @@
   function pick(){
     var all = [], pl = []; onScreen.forEach(function(el){ if (el.isConnected && el._plxS) (el._plxS[3] === 'plate' ? pl : all).push(el); });
     all.sort(function(a, b){ return depthOf(b) - depthOf(a); });
-    var keep = pl.slice(0, 40).concat(all.slice(0, CAPS[tier]));   // plates always (they are few and carry the rest)
+    var keep = pl.slice(0, 80).concat(all.slice(0, CAPS[tier]));   // plates always (they are few and carry the rest)
     active.slice().forEach(function(el){ if (keep.indexOf(el) < 0) park(el); });
     keep.forEach(function(el){ if (!el._plxOn) wake(el); });
     active = keep;
@@ -307,7 +322,7 @@
   // the video picture: up to about 10px (at 100%) the other way from the controls, zoomed just enough to hide the edges
   function drawVideo(el){
     if (!(videoOn && document.body.classList.contains('pl-video') && document.body.hasAttribute('data-pl-player'))){
-      if (el._plxV){ clearFx(el); el._plxV = false; el._plxL = null; }
+      if (el._plxV){ clearFx(el); el._plxV = false; el._plxL = null; nativeVideo(0, 0, 1); }
       return;
     }
     var A = 10 * strength;
@@ -320,6 +335,18 @@
     if (Math.abs(px - L[0]) < 0.04 && Math.abs(py - L[1]) < 0.04) return;
     L[0] = px; L[1] = py;
     setFx(el, { translate: px.toFixed(2) + 'px ' + py.toFixed(2) + 'px', scale: el._plxZ });
+    if (el.id === 'video-el') nativeVideo(px, py, +el._plxZ);
+  }
+  // On the phone, with the native video player, the picture is drawn by the app under the page, where the page can't
+  // move it: the same offset and zoom go to the app's renderer (at most once a frame, only when they change).
+  var nvLast = '', nvAt = 0;
+  function nativeVideo(px, py, z){
+    var P = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.PPPlayer;
+    if (!P || !P.setVideoParallax) return;
+    var d = window.devicePixelRatio || 1, k = Math.round(px * d) + ',' + Math.round(py * d) + ',' + z.toFixed(4);
+    var t = performance.now(); if (k === nvLast || (t - nvAt < 12 && !(px === 0 && py === 0))) return;
+    nvLast = k; nvAt = t;
+    try { var r = P.setVideoParallax({ dx: Math.round(px * d), dy: Math.round(py * d), s: z }); if (r && r.catch) r.catch(function(){}); } catch(e){}
   }
   function down(e){ if (e && e.target && e.target.closest && e.target.closest('.plx-pv')) return; held++; }
   function up(){ setTimeout(function(){ held = Math.max(0, held - 1); if (!held) kick(); }, 120); }
@@ -398,11 +425,16 @@
       '<div class="plx-more" id="plx-more" hidden>' +
         '<div class="plx-pv" aria-label="Preview: tilt the phone or drag here"><div class="plx-pv-b"></div><div class="plx-pv-m"><i></i><i></i><i></i></div>' +
           '<div class="plx-pv-fw"><div class="plx-pv-f"></div></div><div class="plx-pv-hint">Tilt the phone, or drag here</div></div>' +
-        '<div class="plx-vrow"><div><b>Video parallax</b><small>The video picture moves too, a little zoomed so no edge shows. Subtitles and controls stay put.</small></div>' +
-          '<label class="settings-switch"><input type="checkbox" id="plx-video-toggle"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label></div>' +
         '<label class="plx-str">Strength <input type="range" min="0.4" max="2" step="0.1" id="plx-strength" aria-label="Parallax strength"><span id="plx-str-v"></span></label>' +
       '</div>';
     sec.appendChild(row);
+    // Video parallax: a separate switch, on its own card right under this one
+    var vrow = document.createElement('div'); vrow.className = 'settings-row ppx-tile'; vrow.id = 'pp-plx-video-row';
+    vrow.innerHTML = (window.ppAddonIcon ? window.ppAddonIcon('video') : '') +
+      '<div class="settings-row-text"><div class="settings-row-title">Video parallax</div>' +
+      '<div class="settings-row-sub">A separate switch: the video picture itself moves with the tilt too, zoomed about 5% so no edge shows. Works with Tilt parallax on. Subtitles stay put.</div></div>' +
+      '<label class="settings-switch"><input type="checkbox" id="plx-video-toggle"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label>';
+    sec.appendChild(vrow);
     cb = row.querySelector('#pp-plx-toggle'); noteEl = row.querySelector('#pp-plx-note');
     var sl = row.querySelector('#plx-strength'), sv = row.querySelector('#plx-str-v');
     sl.value = strength; sv.textContent = Math.round(strength * 100) + '%';
@@ -410,10 +442,11 @@
       strength = parseFloat(sl.value) || 1; sv.textContent = Math.round(strength * 100) + '%'; wr(SKEY, String(strength));
       active.forEach(function(el){ el._plxL = null; }); draw();   // (the video's zoom follows in drawVideo)
     });
-    var vcb = row.querySelector('#plx-video-toggle');
+    var vcb = vrow.querySelector('#plx-video-toggle');
     vcb.checked = videoOn;
     vcb.addEventListener('change', function(){
       videoOn = vcb.checked; wr(VKEY, videoOn ? '1' : '0');
+      if (videoOn && !want){ try { if (window.ppToast) window.ppToast('Video parallax works once Tilt parallax is on'); } catch(e){} }
       active.forEach(function(el){ if (el._plxS[3] === 'video') drawVideo(el); }); kick();
       try { if (window.ppToast) window.ppToast('Video parallax ' + (videoOn ? 'on' : 'off')); } catch(e){}
     });
