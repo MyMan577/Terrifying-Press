@@ -275,10 +275,19 @@
     if (p._plxPN){ p._plxPN++; el._plxPP = p; return; }
     var cs = getComputedStyle(p);
     if ((cs.perspective && cs.perspective !== 'none') || !freeOfPins(p)) return;
+    // a perspective makes the box the frame that position:fixed things inside it are placed in, so a box pinned to the
+    // screen (like the player's controls, whose title bar is pinned to the top) or holding anything pinned never gets one
+    if (cs.position === 'fixed' || holdsFixed(p)) return;
     if (cs.position === 'static' && !staticSafe(p)) return;
     var d = Math.max(520, Math.min(1500, 2.4 * Math.max(p.offsetWidth, p.offsetHeight)));
     p._plxPN = 1; p._plxPO = p.style.perspective; p.style.perspective = Math.round(d) + 'px';
     el._plxPP = p;
+  }
+  // looks at the computed position of everything inside (up to 600 boxes; a bigger box counts as holding one)
+  function holdsFixed(p){
+    var all = p.getElementsByTagName('*'); if (all.length > 600) return true;
+    for (var i = 0; i < all.length; i++){ var e = all[i]; if (e.className && /plx-/.test(e.className)) continue; if (getComputedStyle(e).position === 'fixed') return true; }
+    return false;
   }
   function unpersp(el){
     var p = el._plxPP; el._plxPP = null;
