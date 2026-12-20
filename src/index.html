@@ -107,6 +107,9 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
 <script src="native-bridge.js"></script>
 <script>/* safety net: if native-bridge.js is missing, run exactly as the plain web app */if(!window.PPNative){window.PPNative={available:false,enabled:false,hooks:{},lib:null,wrapMedia:function(e){return e},setSrc:function(e,t){e.src=t.url;return Promise.resolve()},raw:function(e){return e},active:function(){return false},videoActive:function(){return false},decorateAnalyser:function(){},queueNext:function(){},updateMeta:function(){},setFxProvider:function(){},mirror:function(){},setVideoFilterCss:function(){},boot:function(){return Promise.resolve()},sameUri:function(){return false},expectAdvance:function(){}};}</script>
 <script src="./lame.min.js"></script>   <!-- lamejs 1.2.1 (MP3 encoder for stems), shipped in the app -->
+<script id="pp-pick-list">
+@@include index/js/pp-pick-list.js@@
+</script>
 <script>
 @@include index/js/main/01-playlists-sidebar-tabs.js@@
 @@include index/js/main/02-playlist-selector-add-popover.js@@
@@ -235,7 +238,7 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
 <script src="./pp-playground-album.js?v=20261108a"></script>
 <script src="./pp-playground-lab.js?v=20261108a"></script>   <!-- Press Play Playground (the fourth app mode): hub, orders, charms, wheel. Bump v= when it changes -->
 <script src="./pp-playground-stars.js?v=20261108a"></script>   <!-- Playground Star Shop: Stars for Points, boosts, shields, the vault -->
-<script src="./vocal-separator.js?v=20261208a" defer></script>
+<script src="./vocal-separator.js?v=20261220a" defer></script>
 <script src="./pp-mashup.js?v=20261114a" defer></script>   <!-- mashup mode -->   <!-- bump v= each time vocal-separator.js changes so phones fetch the new copy -->
 <script src="./pp-spatial.js?v=20261114b" defer></script>   <!-- headphone space: split ears, 360 orbit -->
 

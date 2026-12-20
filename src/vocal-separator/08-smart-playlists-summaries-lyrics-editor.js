@@ -264,6 +264,7 @@
     const wsize = $('#ppv-wsize'), wlang = $('#ppv-wlang'), wtask = $('#ppv-wtask'), wclean = $('#ppv-wclean'), wout = $('#ppv-wout'), wsrt = $('#ppv-wsrt');
     if (ls('ppvWDef') !== '2') { ls('ppvWDef', '2'); ls('ppvWSize', 'base_en'); ls('ppvWLang', 'english'); }   // one-time move to the English models
     wsize.value = whOk(ls('ppvWSize')) ? ls('ppvWSize') : 'base_en'; wlang.value = ls('ppvWLang') === null ? 'english' : ls('ppvWLang'); wtask.value = ls('ppvWTask') || 'transcribe'; wclean.checked = ls('ppvWClean') === '1';
+    if (window.ppPickList) window.ppPickList(wsize, { info: WH_INFO, groups: WH_GROUPS, max: '40vh' });
     const syncEn = () => { wlang.disabled = whEn(wsize.value) && wtask.value !== 'translate'; };   // English models need no language; translating does
     wsize.onchange = () => { ls('ppvWSize', wsize.value); syncEn(); }; wlang.onchange = () => ls('ppvWLang', wlang.value); wtask.onchange = () => { ls('ppvWTask', wtask.value); syncEn(); }; wclean.onchange = () => ls('ppvWClean', wclean.checked ? '1' : '0');
     { const wg = $('#ppv-wgpu'); wg.checked = ls('ppvWGpu') === '1'; wg.onchange = () => ls('ppvWGpu', wg.checked ? '1' : '0'); if (NATIVE) { const l = $('#ppv-wgpu-l'); l.lastChild.textContent = ' Use the phone GPU/NPU (experimental). Downloads a bigger model file once; if it is not faster it switches itself off'; } else if (!navigator.gpu) $('#ppv-wgpu-l').style.display = 'none'; }

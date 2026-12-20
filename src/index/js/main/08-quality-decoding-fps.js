@@ -15,6 +15,7 @@
       .forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.checked = v; });
     const ub = document.getElementById('upscale-btn'); if (ub) ub.classList.toggle('toggled', memcEnhOn());
     const ai = document.getElementById('enh-ai-select'); if (ai && ai.value !== enhAI) ai.value = enhAI;
+    if (ai && ai.__ppPick) ai.__ppPick.sync();
     // the Apply button: says plainly whether the settings above are being applied
     const ap = document.getElementById('enh-apply'), dd = document.getElementById('upscale-dropdown');
     if (ap){
@@ -152,6 +153,23 @@
   }));
   (function(){
     const ai = document.getElementById('enh-ai-select'), st = document.getElementById('enh-ai-status');
+    // The upscaler list, with what each one is good at (window.ppPickList, the same list as the stem models). Cost = the
+    // model's multiply-adds per pixel (tools/build_sr_models.py prints them); they all run live, 2x, on videos up to about 720p.
+    const ENH_AI_INFO = {
+      off:               { n: 'Standard (edge-aware)', pro: 'works on every video at any size and costs almost nothing', con: 'enlarges without adding detail', use: 'For videos above about 720p, where the AI upscalers step aside anyway, or to save battery.' },
+      sesr_m5:           { n: 'SESR-M5', pro: 'the lightest photo model: smooth on most phones', con: 'less sharp than XLSR or QuickSRNet medium', use: 'Films and TV on mid-range phones. The enhanced copy uses it when Standard is picked.' },
+      quicksrnet_small:  { n: 'QuickSRNet small', pro: 'light, about as quick as SESR-M5', con: 'less sharp than the medium version', use: 'An alternative to SESR-M5: keep whichever looks better to you.' },
+      xlsr:              { n: 'XLSR', pro: 'a balance of sharpness and speed', con: 'about twice the GPU work of SESR-M5', use: 'Films and TV on a recent phone.' },
+      quicksrnet_medium: { n: 'QuickSRNet medium', pro: 'the sharpest photo model here', con: 'the heaviest photo model, about 2.5x SESR-M5; weaker GPUs may drop frames', use: 'Films and TV on a strong phone.' },
+      anime4k_s:         { n: 'Anime4K S', pro: 'very light: smooth on almost any phone', con: 'the softest of the anime models', use: 'Anime and cartoons on older or low-power phones.' },
+      anime4k_m:         { n: 'Anime4K M', pro: 'sharper lines than S and still very light', con: 'less detail than L and VL', use: 'A good everyday pick for anime on most phones.' },
+      anime4k_l:         { n: 'Anime4K L', pro: 'sharper than M, and it sharpens colour as well as brightness', con: 'about 5x the work of S, though still light', use: 'Anime on a mid-range or better phone.' },
+      anime4k_vl:        { n: 'Anime4K VL', pro: 'the sharpest Anime4K', con: 'the heaviest Anime4K, about as heavy as SESR-M5', use: 'Anime on a recent phone.' },
+      artcnn_c4f16:      { n: 'ArtCNN C4F16', pro: 'clean, sharp line art', con: 'heavier than Anime4K L', use: 'Anime when Anime4K looks rough around the lines.' },
+      artcnn_c4f32:      { n: 'ArtCNN C4F32', pro: 'the cleanest lines here', con: 'among the heaviest here, like QuickSRNet medium', use: 'Anime on a strong phone.' },
+      artcnn_c4f32_ds:   { n: 'ArtCNN C4F32 sharp', pro: 'like C4F32, and it also cleans noise and compression grain for a crisper look', con: 'as heavy as C4F32; can smooth away fine texture', use: 'Noisy or low-bitrate anime on a strong phone.' }
+    };
+    if (ai && window.ppPickList) window.ppPickList(ai, { info: ENH_AI_INFO, max: '40vh' });
     if (ai){
       ai.addEventListener('change', () => {
         enhAI = ENH_AI_IDS.includes(ai.value) ? ai.value : 'off';

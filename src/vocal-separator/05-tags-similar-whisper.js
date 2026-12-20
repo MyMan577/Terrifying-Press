@@ -208,6 +208,22 @@
     medium_en: ['Xenova/whisper-medium.en', 'English Medium (~750 MB, most accurate, flagship phones, slow)', { en: 1, big: 750, noGpu: 1 }],
     turbo: ['onnx-community/whisper-large-v3-turbo', 'Any language: Large-v3 Turbo (~1 GB, experimental, flagship phones)', { big: 1000, mel: 128, noGpu: 1 }]
   };
+  // What each transcriber is good at, for the model list (window.ppPickList) in Lyrics and captions. g: 0 English, 1 any language.
+  const WH_INFO = {
+    base_en:       { g: 0, n: 'English Base', sz: '~75 MB', rec: 'English', pro: 'quick and accurate for English; can use the GPU', con: 'English only, so it cannot translate', use: 'The everyday pick for English lyrics and subtitles.' },
+    parakeet:      { g: 0, n: 'Parakeet TDT', sz: '~650 MB', pro: 'the most accurate English here, with the most precise word timing for sing-along', con: 'English only; big download; Android app only', use: 'The best English lyrics and sing-along timing, when the download is no problem.' },
+    tiny_en:       { g: 0, n: 'English Tiny', sz: '~40 MB', pro: 'the smallest and fastest', con: 'misses more words than Base', use: 'Older phones, or a quick first draft.' },
+    distil_en:     { g: 0, n: 'English Distil-Small', sz: '~170 MB', pro: 'close to Small’s accuracy at about twice its speed', con: 'bigger than Base', use: 'More accuracy than Base without Small’s wait.' },
+    small_en:      { g: 0, n: 'English Small', sz: '~250 MB', pro: 'more accurate than Base', con: 'slower than Base and Distil-Small', use: 'Hard-to-hear vocals when you can wait.' },
+    distil_med_en: { g: 0, n: 'English Distil-Medium', sz: '~400 MB', pro: 'very accurate, quicker than Medium', con: 'needs plenty of free memory; no GPU option', use: 'Phones with lots of memory.' },
+    medium_en:     { g: 0, n: 'English Medium', sz: '~750 MB', pro: 'the most accurate English Whisper', con: 'slow; needs lots of free memory; no GPU option', use: 'Flagship phones, when accuracy matters most.' },
+    tiny:          { g: 1, n: 'Tiny', sz: '~40 MB', pro: 'any language; the smallest and fastest', con: 'the least accurate here', use: 'A quick draft in another language.' },
+    base:          { g: 1, n: 'Base', sz: '~75 MB', rec: 'other languages', pro: 'any language, and it can translate to English', con: 'less accurate on English than English Base', use: 'Songs and videos in other languages on most phones. Translate to English always uses it.' },
+    small:         { g: 1, n: 'Small', sz: '~250 MB', pro: 'any language, more accurate than Base', con: 'slower than Base', use: 'Other languages when you can wait.' },
+    turbo:         { g: 1, n: 'Large-v3 Turbo', sz: '~1 GB', pro: 'the most accurate Whisper for other languages', con: 'experimental; needs lots of free memory; slow on most phones; no GPU option', use: 'Other languages on flagship phones.' },
+    qwen:          { g: 1, n: 'Qwen3-ASR 0.6B', sz: '~2.5 GB', pro: 'many languages; a newer kind of speech model than Whisper', con: 'experimental; needs lots of free memory; the biggest download; Android app only', use: 'Worth a try on a phone with plenty of memory. If it fails, Base is used instead.' }
+  };
+  const WH_GROUPS = ['English only', 'Any language'];
   const whEn = k => !!(WH[k] && WH[k][2] && WH[k][2].en);
   const whPk = k => !!(WH[k] && WH[k][2] && WH[k][2].pk);
   const whOk = k => !!WH[k] && ((!whPk(k) && !WH[k][2]?.qw) || NATIVE);   // Parakeet only exists in the app

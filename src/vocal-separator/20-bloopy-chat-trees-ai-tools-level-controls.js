@@ -526,11 +526,34 @@
       const cmod = p.querySelector('#ppv-chat-model');
       cmod.innerHTML = Object.keys(mas.chat.models).filter(k => NATIVE || !mas.chat.models[k].lm).map(k => '<option value="' + k + '">' + mas.chat.models[k].label + '</option>').join('');
       cmod.value = mas.chat.key();
+      // The model list (window.ppPickList, as for the stem models), with what each brain is good at. g: download size group.
+      const CHAT_INFO = {
+        qwen05:    { g: 0, n: 'Qwen2.5 0.5B', sz: '~520 MB', rec: 'default', pro: 'small and dependable; the one that also runs in the browser', con: 'gets facts and longer instructions wrong more often than bigger models', use: 'A safe start on any phone.' },
+        smol135:   { g: 0, n: 'SmolLM2 135M', sz: '~150 MB', pro: 'tiny and quick', con: 'often loses the thread; the weakest here', use: 'Only if storage is very tight.' },
+        qwen05i4:  { g: 0, n: 'Qwen2.5 0.5B 4-bit', sz: '~265 MB', pro: 'half the download of Qwen2.5 0.5B', con: 'short memory, so long chats lose early messages; community build', use: 'When storage is tight.' },
+        qwen3_06:  { g: 0, n: 'Qwen3 0.6B 4-bit', sz: '~345 MB', pro: 'tiny and quick', con: 'makes more mistakes than the 1B and bigger models', use: 'Older phones that need quick replies.' },
+        qwen35_08: { g: 0, n: 'Qwen3.5 0.8B', sz: '~490 MB', pro: 'the newest small Qwen; quick', con: 'still a small model: facts can be off', use: 'Quick chats on most phones.' },
+        gemma3_1b: { g: 0, n: 'Gemma 3 1B', sz: '~560 MB', pro: 'quick and small', con: 'less capable than the 1.5B to 4B models', use: 'Quick chats on most phones.' },
+        lfm25_12:  { g: 0, n: 'LFM2.5 1.2B', sz: '~740 MB', rec: 'quick and smart', pro: 'quick on a phone and smart for its size; its makers rate it above Qwen3 1.7B and Gemma 3 1B at following instructions', con: 'still a small model: facts can be off', use: 'A strong everyday pick for most phones.' },
+        qwen15i4:  { g: 0, n: 'Qwen2.5 1.5B 4-bit', sz: '~790 MB', pro: 'Qwen2.5 1.5B at half the download', con: 'community build; a little less precise than the full 1.5B file', use: 'Better answers than the 0.5B models without a big download.' },
+        qwen3_17:  { g: 0, n: 'Qwen3 1.7B 4-bit', sz: '~980 MB', pro: 'quick and good', con: 'slower than the sub-1B models', use: 'A good balance on mid-range phones.' },
+        llama1b:   { g: 1, n: 'Llama 3.2 1B', sz: '~1.3 GB', pro: 'more capable than Qwen2.5 0.5B; also runs in the browser', con: 'a big download for its size; slow on weak phones', use: 'Better answers in the browser.' },
+        qwen15lm:  { g: 1, n: 'Qwen2.5 1.5B', sz: '~1.6 GB', pro: 'a solid all-rounder (the full 8-bit file)', con: 'twice the download of its 4-bit version', use: 'When the 4-bit version gets answers wrong.' },
+        ministral3:{ g: 2, n: 'Ministral 3 3B', sz: '~2.3 GB', pro: 'strong answers; built to run on the phone GPU', con: 'needs a strong phone with plenty of free memory', use: 'Recent high-end phones.' },
+        gemma4:    { g: 2, n: 'Gemma 4 E2B', sz: '~2.4 GB', pro: 'strong answers for its speed', con: 'needs a strong phone with plenty of free memory', use: 'Recent high-end phones.' },
+        qwen3_4b:  { g: 2, n: 'Qwen3 4B Instruct', sz: '~2.7 GB', pro: 'one of the smartest here', con: 'slow; needs a strong phone', use: 'When answer quality matters more than speed.' },
+        qwen35_4b: { g: 2, n: 'Qwen3.5 4B', sz: '~2.8 GB', pro: 'the newest Qwen; one of the smartest here', con: 'slow; needs a strong phone', use: 'When answer quality matters more than speed.' },
+        gemma4e4b: { g: 2, n: 'Gemma 4 E4B', sz: '~3.7 GB', pro: 'the strongest Gemma here', con: 'slow; needs a flagship phone', use: 'Flagship phones.' },
+        phi4mini:  { g: 2, n: 'Phi-4-mini 3.8B', sz: '~3.7 GB', pro: 'the best here at reasoning and following instructions', con: 'slow; needs a flagship phone', use: 'Flagship phones, for the hardest questions.' }
+      };
+      const chatHave = new Set();
+      if (window.ppPickList) window.ppPickList(cmod, { info: CHAT_INFO, groups: ['Under 1 GB', '1 to 2 GB', '2 GB and up (strong phones)'], max: '40vh', mark: k => chatHave.has(k) ? '\u2713 downloaded' : '' });
       // A tick marks the models already on this phone: switching to one of those is instant, the others download when first needed.
       cmod.insertAdjacentHTML('afterend', '<div class="ppv-note" id="ppv-chat-model-note" style="display:none">\u2713 = already downloaded, ready to use.</div>');
       const markOn = async () => {
         let any = false;
-        for (const o of Array.from(cmod.options)) { const on = await mas.chat.onDevice(o.value); any = any || on; o.textContent = (on ? '\u2713 ' : '') + mas.chat.models[o.value].label; }
+        for (const o of Array.from(cmod.options)) { const on = await mas.chat.onDevice(o.value); any = any || on; o.textContent = (on ? '\u2713 ' : '') + mas.chat.models[o.value].label; if (on) chatHave.add(o.value); else chatHave.delete(o.value); }
+        if (cmod.__ppPick) cmod.__ppPick.refresh();
         const n = p.querySelector('#ppv-chat-model-note'); if (n) n.style.display = any ? 'block' : 'none';
       };
       markOn(); mas.chat.syncDl();
@@ -754,88 +777,56 @@
     $('#ppv-x').onclick = () => { p.style.display = 'none'; };
     sel.onchange = () => { ls('ppvModel', sel.value); refresh(); };
 
-    // ---- Model list: a compact list in place of the plain drop-down, with a one-line verdict for each model. The <select> stays (hidden)
-    // as the one source of truth, so everything that reads sel.value keeps working. Quality numbers are MUSDB18 SDR in dB from the
-    // models' own cards (higher is better); the rest is rough guidance, not a measurement made in this app.
+    // ---- Model list: a compact list in place of the plain drop-down, with a one-line verdict for each model (window.ppPickList, shared
+    // with the other AI pickers). The <select> stays (hidden) as the one source of truth, so everything that reads sel.value keeps working.
+    // Written for any phone: "NPU" means a ready-made NPU version exists for Snapdragon 8 Gen 3 (SM8650, Accel.java's PREBUILT list);
+    // other phones run those models on the CPU. Quality claims come from the models' own cards (MUSDB18 SDR); speeds are rough guidance.
+    const NPU = 'slow on the CPU; quick on Snapdragon 8 Gen 3 phones, which run it on the NPU';
     const MODEL_INFO = {
-      spleeter2:  { g: 0, n: 'Spleeter 2 stems', sz: '80 MB', pro: 'fastest, tiny, also runs in the browser', con: 'bleed, muddy vocals', use: 'Only if speed is all that matters. In the app, Inst HQ 5 is smaller and much cleaner.' },
-      mdx_insthq5:{ g: 0, n: 'Inst HQ 5', sz: '59 MB', rec: 'instrumentals', pro: 'newest of its family, small, clean instrumental and vocals', con: '2 stems only', use: 'Use over Inst HQ 3 and 4 (older). First choice for karaoke tracks and acapellas.' },
-      mdx_insthq4:{ g: 0, n: 'Inst HQ 4', sz: '59 MB', pro: 'clean instrumental', con: 'superseded by HQ 5', use: 'Skip it: HQ 5 is the same size and newer.' },
-      mdx_insthq: { g: 0, n: 'Inst HQ 3', sz: '64 MB', pro: 'clean instrumental', con: 'oldest of the HQ line, bigger', use: 'Skip it: HQ 5 is smaller and newer.' },
-      mdx_kiminst:{ g: 0, n: 'Kim Inst', sz: '67 MB', pro: 'clean instrumental, different character', con: 'bigger than HQ 5', use: 'Try it if HQ 5 leaves artifacts on a song. Otherwise HQ 5.' },
-      rofo_kim:   { g: 0, n: 'Mel-Band RoFormer Kim', sz: '470 MB', pro: 'the cleanest vocals and instrumental here (a newer kind of model than MDX-Net)', con: 'big download; fast on the Snapdragon 8 Gen 3 NPU, slow on other phones (CPU)', use: 'When quality matters more than time. Otherwise Kim Vocal 2 or Inst HQ 5.' },
-      mdx23c:     { g: 0, n: 'MDX23C InstVoc HQ', sz: '225 MB', pro: 'nearly as clean as the RoFormers, about 3x faster than them; the best vocals-and-instrumental model in UVR before RoFormers', con: 'a minute or two per song on phones without its NPU version (Snapdragon 8 Gen 3 has one)', use: 'The middle ground: cleaner than Kim Vocal 2, quicker than Mel-Band RoFormer Kim.' },
-      rofo_viperx:{ g: 0, n: 'BS-RoFormer ViperX 1297', sz: '350 MB', pro: 'very clean vocals; a different kind of model than Kim, trained on other songs, so it makes different mistakes: try it when Kim leaves music in the vocals or cuts part of the voice', con: 'slow on phones without its NPU version (Snapdragon 8 Gen 3 has one; first NPU use downloads about 450 MB)', use: 'Second opinion to Mel-Band RoFormer Kim; smaller download.' },
-      mdx_kim2:   { g: 0, n: 'Kim Vocal 2', sz: '64 MB', rec: 'vocals', pro: 'clearest vocals', con: 'slower than Lite, instrumental less clean', use: 'Best for an acapella. For the instrumental use Inst HQ 5.' },
-      mdx_voc:    { g: 0, n: 'Voc FT', sz: '67 MB', pro: 'clean vocals, also in the browser', con: 'older than Kim Vocal 2', use: 'Use over Lite for quality; Kim Vocal 2 (app) is clearer.' },
-      mdx_lite:   { g: 0, n: 'MDX Lite', sz: '30 MB', pro: 'tiny, balanced', con: 'softer, older', use: 'Smallest decent model. Inst HQ 5 is cleaner for about twice the size.' },
-      mdx_kara:   { g: 0, n: 'Karaoke 1 (lead only)', sz: '30 MB', pro: 'removes the lead, keeps backing vocals', con: 'only for karaoke', use: 'Older: Karaoke 2 is cleaner. Smaller download.' },
-      rofo_kara:  { g: 0, n: 'Karaoke RoFormer (lead only)', sz: '116 MB', pro: 'the cleanest karaoke split here: removes the lead, keeps backing vocals', con: 'slow on phones without its NPU version (Snapdragon 8 Gen 3 has one)', use: 'Best karaoke when you can wait; Karaoke 2 is the quick one.' },
-      mdx_kara2:  { g: 0, n: 'Karaoke 2 (lead only)', sz: '53 MB', pro: 'newer, cleaner than Karaoke 1, removes the lead and keeps backing vocals', con: 'only for karaoke', use: 'Use over Karaoke 1. The Vocals stem is the lead singer on their own.' },
-      rofo_derev: { g: 4, n: 'Dereverb RoFormer', sz: '470 MB', pro: 'removes reverb better than Reverb HQ, also reverb that is the same in both speakers', con: 'made for vocals (also partly splits vocals from music); big; slow on phones without its NPU version', use: 'Best on a Vocals stem. Gives No reverb (the voice without reverb) and Reverb (the reverb removed).' },
-      mdx_reverb: { g: 4, n: 'Reverb HQ', sz: '67 MB', pro: 'takes the reverb out of a song or a vocal stem', con: 'misses reverb that is the same in both speakers (mono)', use: 'Gives No reverb (the song without reverb) and Reverb (the reverb that was removed).' },
-      rofo_crowd: { g: 4, n: 'Crowd RoFormer', sz: '470 MB', pro: 'removes applause and cheering better than Crowd HQ 1', con: 'big; slow on phones without its NPU version', use: 'Live recordings when you can wait. Gives No crowd (the recording) and Crowd (the crowd that was removed).' },
-      rofo_denoise:{ g: 4, n: 'Denoise RoFormer', sz: '470 MB', pro: 'removes hiss, hum and background noise', con: 'made for vocals; big; slow on phones without its NPU version', use: 'Best on a Vocals stem or a voice recording. Gives No noise (the cleaned sound) and Noise (the noise removed).' },
-      rofo_mf:    { g: 5, n: 'Male / female voices', sz: '270 MB', pro: 'splits a duet or choir into the male and the female voices', con: 'only for vocals (run it on a Vocals stem); cannot split voices that take turns, only ones singing together; trained on Chinese pop; slow on phones without its NPU version', use: 'Split a song first (Kim Vocal 2 or a RoFormer), then run this on its Vocals.' },
-      vr_deecho:  { g: 4, n: 'De-Echo Normal', sz: '127 MB', pro: 'takes out echo (repeats of the voice), keeps the voice natural', con: 'made for vocals; nothing above 17.5 kHz is processed', use: 'On a Vocals stem with echo. Gives No echo (the voice without echo) and Echo (the echo removed).' },
+      spleeter2:  { g: 0, n: 'Spleeter 2 stems', sz: '80 MB', pro: 'the fastest here; runs on any phone and in the browser', con: 'the vocals bleed into the music and sound muddy', use: 'Only when speed is all that matters. In the app, Inst HQ 5 is smaller and far cleaner.' },
+      mdx_insthq5:{ g: 0, n: 'Inst HQ 5', sz: '59 MB', rec: 'instrumentals', pro: 'small, quick on most phones, clean instrumental and vocals; the newest Inst HQ', con: 'two stems only', use: 'The first pick for karaoke tracks and acapellas.' },
+      mdx_insthq4:{ g: 0, n: 'Inst HQ 4', sz: '59 MB', pro: 'clean instrumental, small', con: 'an older version of Inst HQ 5 at the same size', use: 'Inst HQ 5 does the same job a little better.' },
+      mdx_insthq: { g: 0, n: 'Inst HQ 3', sz: '64 MB', pro: 'clean instrumental', con: 'the oldest and biggest Inst HQ', use: 'Inst HQ 5 is smaller and newer.' },
+      mdx_kiminst:{ g: 0, n: 'Kim Inst', sz: '67 MB', pro: 'clean instrumental with a different character from Inst HQ 5', con: 'a little bigger than Inst HQ 5', use: 'A second try when Inst HQ 5 leaves artifacts on a song.' },
+      rofo_kim:   { g: 0, n: 'Mel-Band RoFormer Kim', sz: '470 MB', pro: 'the cleanest vocals and instrumental here (a RoFormer, a newer kind of model than MDX-Net)', con: 'big download; ' + NPU, use: 'When quality matters more than time. Kim Vocal 2 and Inst HQ 5 are much quicker.' },
+      mdx23c:     { g: 0, n: 'MDX23C InstVoc HQ', sz: '225 MB', pro: 'nearly as clean as the RoFormers and about 3x quicker than them on the CPU', con: 'still a minute or more per song on the CPU; Snapdragon 8 Gen 3 phones run it on the NPU', use: 'The middle ground: cleaner than Kim Vocal 2, quicker than Mel-Band RoFormer Kim.' },
+      rofo_viperx:{ g: 0, n: 'BS-RoFormer ViperX 1297', sz: '350 MB', pro: 'very clean vocals; trained differently from Kim, so it makes different mistakes', con: NPU + ' (its NPU version is another ~450 MB)', use: 'A second opinion when Mel-Band RoFormer Kim leaves music in the vocals or cuts part of the voice.' },
+      mdx_kim2:   { g: 0, n: 'Kim Vocal 2', sz: '64 MB', rec: 'vocals', pro: 'the clearest vocals of the small models, quick on most phones', con: 'its instrumental is less clean than Inst HQ 5', use: 'A quick acapella. For the instrumental, use Inst HQ 5.' },
+      mdx_voc:    { g: 0, n: 'Voc FT', sz: '67 MB', pro: 'clean vocals; also runs in the browser', con: 'older and a little less clear than Kim Vocal 2', use: 'The cleanest vocals in the browser. In the app, Kim Vocal 2 is clearer.' },
+      mdx_lite:   { g: 0, n: 'MDX Lite', sz: '30 MB', pro: 'the smallest decent model, quick', con: 'softer and older than the others', use: 'When storage is tight. Inst HQ 5 is cleaner for twice the size.' },
+      mdx_kara:   { g: 0, n: 'Karaoke 1 (lead only)', sz: '30 MB', pro: 'removes the lead singer and keeps the backing vocals; small', con: 'older and less clean than Karaoke 2', use: 'Karaoke 2 is cleaner for a slightly bigger download.' },
+      rofo_kara:  { g: 0, n: 'Karaoke RoFormer (lead only)', sz: '116 MB', pro: 'the cleanest karaoke split here: removes the lead singer, keeps the backing vocals', con: NPU, use: 'The best karaoke track when you can wait. Karaoke 2 is the quick one.' },
+      mdx_kara2:  { g: 0, n: 'Karaoke 2 (lead only)', sz: '53 MB', pro: 'removes the lead singer and keeps the backing vocals; quick, cleaner than Karaoke 1', con: 'made for karaoke only', use: 'Quick karaoke tracks. Its Vocals stem is the lead singer alone.' },
+      rofo_derev: { g: 4, n: 'Dereverb RoFormer', sz: '470 MB', pro: 'removes reverb better than Reverb HQ, including reverb that is the same in both speakers', con: 'made for vocals; big; ' + NPU, use: 'Best on a Vocals stem. Gives No reverb (the voice without it) and Reverb (what was removed).' },
+      mdx_reverb: { g: 4, n: 'Reverb HQ', sz: '67 MB', pro: 'takes reverb out of a whole song or a vocal stem; small and quick', con: 'misses reverb that is the same in both speakers (mono)', use: 'Gives No reverb (the song without it) and Reverb (what was removed).' },
+      rofo_crowd: { g: 4, n: 'Crowd RoFormer', sz: '470 MB', pro: 'removes applause and cheering better than Crowd HQ 1', con: 'big; ' + NPU, use: 'Live recordings when you can wait. Gives No crowd (the recording) and Crowd (what was removed).' },
+      rofo_denoise:{ g: 4, n: 'Denoise RoFormer', sz: '470 MB', pro: 'removes hiss, hum and background noise', con: 'made for vocals; big; ' + NPU, use: 'Best on a Vocals stem or a voice recording. Gives No noise (the cleaned sound) and Noise (what was removed).' },
+      rofo_mf:    { g: 5, n: 'Male / female voices', sz: '270 MB', pro: 'splits a duet or choir into the male and the female voices', con: 'vocals only; splits voices singing together, not ones taking turns; trained on Chinese pop; ' + NPU, use: 'Split a song first (Kim Vocal 2 or a RoFormer), then run this on its Vocals.' },
+      vr_deecho:  { g: 4, n: 'De-Echo Normal', sz: '127 MB', pro: 'takes out echo (repeats of the voice) and keeps the voice natural', con: 'made for vocals; nothing above 17.5 kHz is cleaned', use: 'On a Vocals stem with echo. Gives No echo (the voice without it) and Echo (what was removed).' },
       vr_deecho_a:{ g: 4, n: 'De-Echo Aggressive', sz: '127 MB', pro: 'removes more echo than Normal', con: 'can thin the voice a little', use: 'When Normal leaves echo in.' },
-      vr_dereverb:{ g: 4, n: 'DeEcho-DeReverb', sz: '223 MB', pro: 'removes echo and reverb together', con: 'made for vocals; slower than De-Echo', use: 'On a Vocals stem with a big room sound. Gives No echo or reverb, and Echo and reverb (what was removed). The RoFormer dereverb is cleaner on reverb alone.' },
-      vr_bve:     { g: 5, n: 'Lead / backing vocals (BVE)', sz: '223 MB', pro: 'splits the lead singer from the backing vocals and harmonies', con: 'for vocals only: run it on a Vocals stem', use: 'Split a song first, then run this on its Vocals: Lead is the main singer, Backing the harmonies.' },
-      mdx_crowd:  { g: 4, n: 'Crowd HQ 1', sz: '59 MB', pro: 'removes audience noise from live recordings', con: 'live recordings only', use: 'Live recordings. Gives No crowd (the recording) and Crowd (the crowd that was removed).' },
-      scnet:      { g: 1, n: 'SCNet', sz: '13 MB', pro: 'tiny download', con: 'weaker than Demucs, not much faster', use: 'Only if storage is very tight.' },
-      demucs4s:   { g: 1, n: 'Demucs 4 stems, small', sz: '166 MB', rec: '4 stems', pro: 'best 4 stems here, best bass, runs on the Snapdragon NPU, same quality as the big file', con: 'bigger download', use: 'Use over the 316 MB file: identical output, half the download.' },
-      demucs4:    { g: 1, n: 'Demucs 4 stems', sz: '316 MB', pro: 'proven, best bass', con: 'biggest download', use: 'Skip it: the small Demucs gives the same result.' },
-      rofo_conf:  { g: 1, n: 'BS Conformer', sz: '160 MB + 250 MB NPU', pro: 'same family as Mega and SW, about as clean as Demucs FT at a quarter of the download, runs on the Snapdragon NPU', con: 'new, not yet tried on your phone; no piano or guitar stems', use: 'A clean 4-stem split when Demucs FT is too big or too slow.' },
-      dft4:       { g: 1, n: 'Demucs FT', sz: '660 MB', pro: 'the fine-tuned Demucs: cleaner vocals and a little cleaner drums, bass and other than Demucs', con: 'four times the work of Demucs (slow on phones without its NPU version), biggest download', use: 'When quality matters more than time. Instrumental is the song minus the FT vocals.' },
-      spleeter4:  { g: 1, n: 'Spleeter 4 stems', sz: '79 MB', pro: 'quick, runs in the browser', con: 'watery, lots of bleed', use: 'Older. In the app Demucs is much cleaner.' },
-      mdx4_b:     { g: 1, n: 'MDX-Net B, 4 stems', sz: '110 MB', pro: 'quick, 4 separate small models', con: '2021 quality, more bleed', use: 'Older. Demucs is cleaner.' },
-      mdx4_a:     { g: 1, n: 'MDX-Net A, 4 stems', sz: '119 MB', pro: 'longer context than B, a bit smoother', con: '2021 quality, slower than B', use: 'Older. Use Demucs.' },
-      spleeter5:  { g: 2, n: 'Spleeter 5 stems', sz: '~100 MB', rec: 'quick piano', pro: 'separate piano, much quicker than Demucs', con: 'more bleed, no guitar, new and untested', use: 'Quick piano stem. App only.' },
-      mega:       { g: 2, n: 'Mega (53 instruments)', sz: '66 MB + 25 MB per instrument', pro: 'instruments no other model here separates: strings, brass, woodwinds, sax, synth, organ, harmonica and 40 more, each downloaded on its own', con: 'each instrument a bit weaker than a model made for it (its guitar scores 8.25 against SW\u2019s 9.01 on MVSep); the \u201cAll\u201d tracks overlap the others', use: 'For instruments the other models lump into Other.' },
-      rofo6:      { g: 2, n: 'BS-RoFormer SW', sz: '360 MB + 640 MB NPU', pro: 'cleanest 6 stems here, much better piano and guitar than Demucs, runs on the Snapdragon NPU', con: 'big download, new (first NPU run on your phone)', use: 'Try it first for piano, guitar or a clean full split.' },
-      drumkit:    { g: 2, n: 'Drum kit (DrumSep)', sz: '~330 MB', rec: 'drum parts', pro: 'splits the drums into kick, snare, cymbals and toms, plus the usual 4 stems', con: 'toms are the weakest part; the drum split adds time (less on phones with its NPU version)', use: 'For drummers and remixes. Shares its Demucs download with Demucs 4 stems, small.' },
-      demucs6:    { g: 2, n: 'Demucs 6 stems', sz: '316 MB', rec: 'piano and guitar', pro: 'piano and guitar, cleaner than Spleeter', con: 'those two stems are weaker, big download', use: 'Pick it only when you need piano or guitar.' },
+      vr_dereverb:{ g: 4, n: 'DeEcho-DeReverb', sz: '223 MB', pro: 'removes echo and reverb in one go', con: 'made for vocals; slower than De-Echo', use: 'On a Vocals stem with a big room sound. For reverb alone, Dereverb RoFormer is cleaner.' },
+      vr_bve:     { g: 5, n: 'Lead / backing vocals (BVE)', sz: '223 MB', pro: 'splits the lead singer from the backing vocals and harmonies', con: 'vocals only: run it on a Vocals stem', use: 'Split a song first, then run this on its Vocals: Lead is the main singer, Backing the harmonies.' },
+      mdx_crowd:  { g: 4, n: 'Crowd HQ 1', sz: '59 MB', pro: 'removes audience noise from live recordings; small and quick', con: 'for live recordings only; less clean than Crowd RoFormer', use: 'Gives No crowd (the recording) and Crowd (what was removed).' },
+      scnet:      { g: 1, n: 'SCNet', sz: '13 MB', pro: 'the smallest 4-stem download here', con: 'less clean than Demucs and usually no faster', use: 'Only if storage is very tight. Demucs 4 stems, small is the better 4-stem pick.' },
+      demucs4s:   { g: 1, n: 'Demucs 4 stems, small', sz: '166 MB', rec: '4 stems', pro: 'clean 4 stems with strong bass; the same result as the 316 MB file; also runs in the browser', con: 'slower on phones without its NPU version (Snapdragon 8 Gen 3 has one)', use: 'The usual 4-stem pick.' },
+      demucs4:    { g: 1, n: 'Demucs 4 stems', sz: '316 MB', pro: 'the original Demucs file', con: 'twice the download of the small file, for the same stems', use: 'Pick Demucs 4 stems, small instead.' },
+      rofo_conf:  { g: 1, n: 'BS Conformer', sz: '160 MB', pro: 'about as clean as Demucs FT at a quarter of its download; same family as SW and Mega', con: 'no piano or guitar; ' + NPU + ' (NPU version +250 MB)', use: 'A clean 4-stem split when Demucs FT is too big or too slow.' },
+      dft4:       { g: 1, n: 'Demucs FT', sz: '660 MB', pro: 'the fine-tuned Demucs: cleaner vocals and slightly cleaner drums, bass and other', con: 'four networks, so four times the work of Demucs; the biggest download', use: 'When quality matters more than time. Its Instrumental is the song minus its vocals.' },
+      spleeter4:  { g: 1, n: 'Spleeter 4 stems', sz: '79 MB', pro: 'quick; runs in the browser', con: 'watery sound, lots of bleed', use: 'Older. Demucs is much cleaner.' },
+      mdx4_b:     { g: 1, n: 'MDX-Net B, 4 stems', sz: '110 MB', pro: 'quick: four small models, one per stem', con: '2021 quality, more bleed than Demucs', use: 'Older. Demucs is cleaner.' },
+      mdx4_a:     { g: 1, n: 'MDX-Net A, 4 stems', sz: '119 MB', pro: 'hears longer stretches than B, so a bit smoother', con: '2021 quality, slower than B', use: 'Older. Demucs is cleaner.' },
+      spleeter5:  { g: 2, n: 'Spleeter 5 stems', sz: '~100 MB', rec: 'quick piano', pro: 'a piano stem, much quicker than Demucs 6 or SW', con: 'more bleed; no guitar stem', use: 'A quick piano stem. BS-RoFormer SW gives a much cleaner one.' },
+      mega:       { g: 2, n: 'Mega (53 instruments)', sz: '66 MB + 25 MB each', pro: 'instruments no other model here separates (strings, brass, woodwinds, sax, synth, organ, harmonica and 40 more), each downloaded on its own', con: 'each instrument a bit weaker than a model made for it (its guitar scores 8.25 against SW\u2019s 9.01 on MVSep); the \u201cAll\u201d tracks overlap the others; ' + NPU, use: 'For instruments the other models lump into Other.' },
+      rofo6:      { g: 2, n: 'BS-RoFormer SW', sz: '360 MB', pro: 'the cleanest 6 stems here, with far better piano and guitar than Demucs 6', con: 'big download; ' + NPU + ' (NPU version +640 MB)', use: 'The first pick for piano, guitar or a clean full split.' },
+      drumkit:    { g: 2, n: 'Drum kit (DrumSep)', sz: '~330 MB', rec: 'drum parts', pro: 'splits the drums into kick, snare, cymbals and toms, plus the usual 4 stems', con: 'toms are the weakest part; the drum split adds time, less on Snapdragon 8 Gen 3 phones (NPU)', use: 'For drummers and remixes. Shares its Demucs download with Demucs 4 stems, small.' },
+      demucs6:    { g: 2, n: 'Demucs 6 stems', sz: '316 MB', pro: 'piano and guitar stems, cleaner than Spleeter; also runs in the browser', con: 'its piano and guitar are weaker than its other stems; big download', use: 'In the app, BS-RoFormer SW is much cleaner. This one also works in the browser.' },
       hyb4_fast:  { g: 3, n: 'Voc FT + MDX-Net B', sz: '148 MB', pro: 'clean vocals plus quick stems', con: 'drums and bass are 2021 quality', use: 'For 4 stems, Demucs is cleaner.' },
-      hyb4:       { g: 3, n: 'Kim Vocal 2 + Demucs', sz: '380 MB', pro: 'best vocals and best bass together', con: 'slowest, biggest', use: 'When quality matters more than time.' },
-      hyb6:       { g: 3, n: 'Kim Vocal 2 + Demucs 6', sz: '380 MB', pro: 'best vocals plus piano and guitar', con: 'slowest, biggest', use: 'When you need piano or guitar and clean vocals.' }
+      hyb4:       { g: 3, n: 'Kim Vocal 2 + Demucs', sz: '380 MB', pro: 'clear vocals and strong bass together', con: 'two models one after the other: slow, big', use: 'When you want Kim Vocal 2\u2019s vocals with Demucs\u2019 other stems. BS Conformer is a one-model alternative.' },
+      hyb6:       { g: 3, n: 'Kim Vocal 2 + Demucs 6', sz: '380 MB', pro: 'clear vocals plus piano and guitar', con: 'two models one after the other: slow, big', use: 'When you need piano or guitar and clean vocals. BS-RoFormer SW does both in one model.' }
     };
     const MODEL_GROUPS = ['Vocals and instrumental (2 stems)', '4 stems (drums, bass, other, vocals)', 'Piano and more stems', 'Best vocals + stems (two models, slow)', 'Clean up a recording (noise, reverb, echo, crowd)', 'Split a vocal (lead and backing, male and female)'];
-    (function modelList() {
-      if (!document.getElementById('ppv-ml-css')) {
-        const c = document.createElement('style'); c.id = 'ppv-ml-css';
-        c.textContent = '#ppv-ml{max-height:44vh;overflow:auto;margin:8px -2px 0;padding:0 2px;-webkit-overflow-scrolling:touch}' +
-          '#ppv-ml .ml-h{margin:10px 0 4px;font:700 10.5px Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim,#8b8c93)}#ppv-ml .ml-h:first-child{margin-top:0}' +
-          '#ppv-ml .ml-i{display:block;margin:0 0 5px;padding:8px 10px;border:1px solid var(--line,#2b2d35);border-radius:12px;background:transparent;color:var(--text,#e8e8ea);cursor:pointer;text-align:left;font:12px/1.35 Inter,system-ui,sans-serif}' +
-          '#ppv-ml .ml-i.on{border-color:var(--accent,#6ee7d0);background:color-mix(in srgb,var(--accent,#6ee7d0) 10%,transparent)}' +
-          '#ppv-ml .ml-t{display:flex;align-items:center;gap:6px}#ppv-ml .ml-t b{font-size:13px;font-weight:650;flex:1;min-width:0}' +
-          '#ppv-ml .ml-sz{font-size:11px;color:var(--text-dim,#8b8c93);font-variant-numeric:tabular-nums}' +
-          '#ppv-ml .ml-rec{font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--accent,#6ee7d0);color:#06231d}' +
-          '#ppv-ml .ml-p{margin-top:2px}#ppv-ml .ml-p span{color:var(--accent,#6ee7d0)}#ppv-ml .ml-p em{font-style:normal;color:#f08a8d}' +
-          '#ppv-ml .ml-u{margin-top:2px;color:var(--text-dim,#8b8c93);font-size:11.5px}';
-        document.head.appendChild(c);
-      }
-      const box = document.createElement('div'); box.id = 'ppv-ml'; box.setAttribute('role', 'radiogroup');
-      const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-      const ids = [...sel.options].map(o => o.value);
-      let html = '';
-      MODEL_GROUPS.forEach((gn, g) => {
-        const rows = ids.filter(id => (MODEL_INFO[id] ? MODEL_INFO[id].g : 0) === g);
-        if (!rows.length) return;
-        html += '<div class="ml-h">' + gn + '</div>' + rows.map(id => {
-          const m = MODEL_INFO[id] || { n: MODELS[id].label, sz: '', pro: '', con: '', use: '' };
-          return '<div class="ml-i" role="radio" tabindex="0" data-m="' + id + '"><div class="ml-t"><b>' + esc(m.n) + '</b>' + (m.rec ? '<span class="ml-rec">★ ' + esc(m.rec) + '</span>' : '') + '<span class="ml-sz">' + esc(m.sz) + '</span></div>' +
-            (m.pro || m.con ? '<div class="ml-p"><span>+ ' + esc(m.pro) + '</span> &nbsp;<em>− ' + esc(m.con) + '</em></div>' : '') + (m.use ? '<div class="ml-u">' + esc(m.use) + '</div>' : '') + '</div>';
-        }).join('');
-      });
-      box.innerHTML = html;
-      const pick = id => { if (sel.value === id) return; sel.value = id; sel.onchange && sel.onchange(); };
-      box.addEventListener('click', e => { const r = e.target.closest('.ml-i'); if (r) pick(r.dataset.m); });
-      box.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('ml-i')) { e.preventDefault(); pick(e.target.dataset.m); } });
-      sel.style.display = 'none'; sel.insertAdjacentElement('afterend', box);
-      window.__ppvSyncModelList = () => { box.querySelectorAll('.ml-i').forEach(r => { const on = r.dataset.m === sel.value; r.classList.toggle('on', on); r.setAttribute('aria-checked', on ? 'true' : 'false'); }); };
-      window.__ppvSyncModelList();
-      const cur = box.querySelector('.ml-i.on'); if (cur) setTimeout(() => { try { cur.scrollIntoView({ block: 'nearest' }); } catch (e) {} }, 0);
-    })();
+    if (window.ppPickList) window.ppPickList(sel, { info: MODEL_INFO, groups: MODEL_GROUPS, id: 'ppv-ml' });   // without it (an older page) the drop-down stays
+    window.__ppvSyncModelList = () => { if (sel.__ppPick) sel.__ppPick.sync(); };
     b.onclick = () => { p.style.display = p.style.display === 'block' ? 'none' : 'block'; if (p.style.display === 'block') { mas.opened(); document.getElementById('ppv-mfloat').style.display = 'none'; } refresh(); };
     $('#ppv-del').onclick = async () => { const mega = sel.value === 'mega'; await deleteModel(sel.value); if (mega) ls('ppvMegaInst', ''); status('Deleted.'); refresh(); };   // Mega: the shared part and every instrument
     let splitting = false;
