@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c, mega (MVSep Mega: trunk + 53 instrument heads), conf (BS Conformer 4 stems)'
+        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c, mega (MVSep Mega: trunk + 53 instrument heads), conf (BS Conformer 4 stems), bandit (BandIt v2: speech, music, effects)'
         default: '["kara","melvoc","melderev"]'
       release:
         description: 'Pre-release to publish to (must match the file addresses in MODELS)'
@@ -47,12 +47,18 @@ jobs:
             mdx23c)   url=https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/MDX23C-8KFFT-InstVoc_HQ.ckpt; size=448101203; out=mdx23c_instvoc_hq.onnx ;;
             mega)     url=https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.21/mvsep_mega_model_bs_roformer_53_stems_v1.ckpt; size=1368919887; out=- ;;
             conf)     url=https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.18/fused_model_bs_conformer_sdr_9.18.ckpt; size=149464276; out=bsconf_4stem.onnx ;;
+            bandit)   url='https://zenodo.org/records/12701995/files/checkpoint-multi.ckpt?download=1'; size=-; md5=fea2868787551b0cff36cfcf7c3622a3; out=bandit_v2_dme.onnx ;;
             *) echo "unknown model ${{ matrix.model }}"; exit 2 ;;
           esac
           curl -fsSL --retry 4 -o w.ckpt "$url"
-          [ "$(stat -c %s w.ckpt)" = "$size" ] || { echo "w.ckpt: unexpected size $(stat -c %s w.ckpt), want $size"; exit 1; }
+          if [ "$size" = - ]; then echo "$md5  w.ckpt" | md5sum -c -   # BandIt v2: Zenodo gives its files' MD5
+          else [ "$(stat -c %s w.ckpt)" = "$size" ] || { echo "w.ckpt: unexpected size $(stat -c %s w.ckpt), want $size"; exit 1; }; fi
           mkdir -p dist
           if [ "${{ matrix.model }}" = mdx23c ]; then python tools/npu/mdx23c_export.py w.ckpt "dist/$out" 256   # MDX23C: the app's MDX-Net path
+          elif [ "${{ matrix.model }}" = bandit ]; then   # BandIt v2: checked against the authors' own model code, and on a test mix of librosa's example clips
+            pip install -q librosa==0.10.2.post1
+            git clone -q https://github.com/kwatcharasupat/bandit-v2 /tmp/bandit-v2 && git -C /tmp/bandit-v2 checkout -q d5563d9031e95fdaa3e5a73d5020b9a0df61adb6
+            BANDIT_AUDIO=1 python tools/npu/bandit_export.py w.ckpt 751 "dist/$out" /tmp/bandit-v2
           elif [ "${{ matrix.model }}" = mega ]; then   # MVSep Mega in parts, so each instrument downloads on its own: mega_trunk.onnx + mega_<instrument>.onnx
             python tools/npu/rofo_export.py w.ckpt 256 npu.onnx dist/mega_trunk.onnx mega-trunk
             for i in $(python -c "import sys; sys.path.insert(0, 'tools/npu'); from rofo_export import MEGA; print(' '.join(MEGA))"); do
