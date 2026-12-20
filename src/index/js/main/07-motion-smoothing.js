@@ -18,6 +18,7 @@
 
   function memcUpdateUI(){
     memcModeBtns.forEach(b => b.classList.toggle('toggled', b.dataset.memcMode === memcMode));
+    const ms = document.getElementById('memc-mode-select'); if (ms && ms.value !== memcMode){ ms.value = memcMode; if (ms.__ppPick) ms.__ppPick.sync(); }
     const pl = document.getElementById('memc-pill-label');
     if (pl) pl.textContent = memcMode === 'blend' ? 'Simple' : memcMode === 'motion' ? 'Advanced' : memcMode === 'ultra' ? 'Ultra' : 'Off';
   }
@@ -1917,6 +1918,24 @@
     refreshVideoDelayState();
   }
   memcModeBtns.forEach(b => b.addEventListener('click', () => setMemcMode(b.dataset.memcMode)));
+  // The modes as a list with what each is good at (window.ppPickList, the same list as the AI pickers). A hidden <select>
+  // stands in for the four buttons, which stay in the page (hidden) for anything that clicks them.
+  (function(){
+    const first = document.querySelector('[data-memc-mode]'), row = first && first.parentElement;
+    if (!row || !window.ppPickList) return;
+    const MEMC_INFO = {
+      off:    { n: 'Off', pro: 'the video plays as it was made, with no extra frame of delay', con: '24 and 30 fps video can look juddery on a fast screen', use: 'When you like the original look, or to save battery.' },
+      blend:  { n: 'Simple', pro: 'light on the GPU: works on almost any phone', con: 'blends neighbouring frames, so fast motion looks soft or doubled rather than smooth', use: 'Older or low-power phones.' },
+      motion: { n: 'Advanced', pro: 'tracks motion between frames, so pans and movement look smooth', con: 'needs a stronger GPU; fast or busy motion can warp around edges', use: 'Most recent phones. The strength slider trades smoothness against artifacts.' },
+      ultra:  { n: 'Ultra', pro: 'finer motion tracking in both directions, with cleaner edges around moving objects', con: 'the heaviest mode: needs a strong GPU and uses the most battery', use: 'Recent high-end phones.' }
+    };
+    const sel = document.createElement('select'); sel.id = 'memc-mode-select'; sel.setAttribute('aria-label', 'Motion smoothing mode');
+    sel.innerHTML = Object.keys(MEMC_INFO).map(k => '<option value="' + k + '">' + MEMC_INFO[k].n + '</option>').join('');
+    sel.value = memcMode;
+    row.after(sel); row.style.display = 'none';
+    window.ppPickList(sel, { info: MEMC_INFO, max: 'none' });
+    sel.addEventListener('change', () => setMemcMode(sel.value));
+  })();
 
   function memcUpdateSliders(){
     memcThreshEl.value = memcMaxIn; memcOutEl.value = memcOutFps;
