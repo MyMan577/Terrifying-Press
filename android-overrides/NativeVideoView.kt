@@ -128,6 +128,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
 
     // ---- shared (written on main, read on GL) ----
     @Volatile private var view = ViewParams()
+    @Volatile private var plx = floatArrayOf(0f, 0f, 1f)   // tilt parallax: dx, dy (pixels), zoom (setParallax)
     @Volatile private var aspect = 16f / 9f
     @Volatile private var frameW = 1
     @Volatile private var frameH = 1
@@ -178,6 +179,18 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         if (p == view) return
         view = p
         requestRender()
+    }
+
+    /**
+     * Tilt parallax (the page's Video parallax switch): an extra offset in pixels and zoom on top of the view, so the
+     * picture drifts with the phone's tilt inside its own box. While smoothing/enhancing plays, the display loop draws
+     * every refresh anyway and picks it up; otherwise the last frame is drawn again (no new decode or enhance pass).
+     */
+    fun setParallax(dx: Float, dy: Float, s: Float) {
+        val p = plx
+        if (p[0] == dx && p[1] == dy && p[2] == s) return
+        plx = floatArrayOf(dx, dy, s.coerceIn(1f, 1.5f))
+        if (!(E.wanted() && playing)) requestRender()
     }
 
     fun setMemc(c: MemcConfig) {
@@ -459,8 +472,9 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
             "cover" -> if (w / h > a) { dw = w; dh = w / a } else { dh = h; dw = h * a }
             else -> if (w / h > a) { dh = h; dw = h * a } else { dw = w; dh = w / a }
         }
-        dw *= v.sx; dh *= v.sy
-        val cx = w / 2f + v.tx; val cy = h / 2f + v.ty
+        val pp = plx
+        dw *= v.sx * pp[2]; dh *= v.sy * pp[2]
+        val cx = w / 2f + v.tx + pp[0]; val cy = h / 2f + v.ty + pp[1]
         val x0 = (cx - dw / 2f) / w * 2f - 1f; val x1 = (cx + dw / 2f) / w * 2f - 1f
         val yT = 1f - (cy - dh / 2f) / h * 2f; val yB = 1f - (cy + dh / 2f) / h * 2f
         pos.position(0); pos.put(floatArrayOf(x0, yB, x1, yB, x0, yT, x1, yT)); pos.position(0)

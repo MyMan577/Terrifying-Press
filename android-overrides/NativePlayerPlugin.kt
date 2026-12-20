@@ -952,6 +952,15 @@ class NativePlayerPlugin : Plugin() {
         call.resolve()
     }
 
+    /** Tilt parallax for native video: offset in device pixels and a zoom, on top of the view (page's Video parallax). */
+    @PluginMethod
+    fun setVideoParallax(call: PluginCall) {
+        val dx = (call.getDouble("dx") ?: 0.0).toFloat(); val dy = (call.getDouble("dy") ?: 0.0).toFloat()
+        val s = (call.getDouble("s") ?: 1.0).toFloat()
+        main.post { MainActivity.playerView?.setParallax(dx, dy, s) }
+        call.resolve()
+    }
+
     /**
      * Motion smoothing and the Bluetooth picture delay for native video, as the page's menu sets them.
      * The renderer reports back through the "memc" event (input fps, bypass, failure, extra delay).
