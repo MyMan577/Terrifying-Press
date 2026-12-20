@@ -11,8 +11,8 @@
 //    reacts to it, and a frame needs no layout and no repaint. The shine and the shadow are pre-drawn layers that slide.
 //  - Everything on screen moves: every panel, bar, sheet, menu and overlay is a plate found automatically (the
 //    outermost positioned box that holds nothing pinned to the screen), and the items listed below sit at their own
-//    depths on top of their plate. Kept still: the video picture (unless Video parallax is on), subtitles, the
-//    tutorial, the loading screen and a running game; everything holds still while you type in a box.
+//    depths on top of their plate. Kept still: a game while it is played and the tutorial's highlights; the video
+//    picture moves with its own Video parallax switch.
 //  - Only what is on screen moves (IntersectionObserver), and at most a set number of elements at a time.
 //  - The sensor only stores a target. Drawing happens once per display frame (requestAnimationFrame) through a spring
 //    with a slight overshoot, and stops completely once everything is still.
@@ -56,6 +56,7 @@
     ['body:not(.pl-video) #viz', -0.5, 0],
     ['body:not(.pl-video) #art-ring', 1.6, 7, 'sheen shadow'],
     ['#np-title, #np-artist, #np-format', 0.6, 0],
+    ['#subtitle-overlay', 0.45, 0],
     ['#play-btn', 0.8, 0],
     ['#transport > button', 0.5, 0],
     ['#seek-row', 0.35, 0],
@@ -113,7 +114,9 @@
   // outer box, so a plate must be positioned itself and must not hold anything pinned to the screen (position:fixed,
   // found from the style sheets), a frame (a game) or anything that has to stay still. Where a box does hold one, its
   // children are tried instead.
-  var STILL = '#video-wrap, #subtitle-overlay, #pp-tut, #pp-loader, #pp-game, iframe, video';   // never move, nor what holds them
+  // never move as a plate, nor what holds them: a game while it is played and the tutorial (its highlights sit on what
+  // they point at). The video picture and the layers drawn over it move only with the Video parallax switch.
+  var STILL = '#pp-tut, #pp-game, iframe, video, #video-delay-canvas, #memc-canvas';
   var SKIP = STILL + ', script, style, link, template, audio, .plx-sheen, .plx-shadow';
   var PLATE = ['', 0.3, 0, 'plate'], PLATE_FIXED = ['', 0.5, 0, 'plate'];
   var fixedSel = null, sheetsN = -1, plates = [], platesAt = 0;
@@ -272,15 +275,12 @@
   }
   function kick(){ if (!raf && active.length && (listening || dragging || x || y || vx || vy)) raf = requestAnimationFrame(frame); }
 
-  var prevF = 0, slow = 0, quick = 0, ema = 16.7, lastMs = 0, typing = false;
-  document.addEventListener('focusout', function(){ if (typing){ typing = false; setTimeout(kick, 50); } }, true);
+  var prevF = 0, slow = 0, quick = 0, ema = 16.7, lastMs = 0;
   var K = 140, C = 2 * 0.62 * Math.sqrt(140);   // spring: quick, with a slight overshoot
   function frame(t){
     raf = 0;
     var ms = prevF ? t - prevF : 16.7; prevF = t;
     if (held && !dragging){ prevF = 0; return; }   // a finger is down: hold still (it picks up again on release)
-    var ae = document.activeElement;              // typing in a box: hold still
-    if (ae && (ae.tagName === 'TEXTAREA' || ae.isContentEditable || (ae.tagName === 'INPUT' && /^(text|search|email|url|tel|password|number|)$/.test(ae.type || '')))){ prevF = 0; typing = true; return; }
     var dt = Math.min(ms, 50) / 1000;
     for (var s = dt; s > 1e-6; s -= 1 / 120){     // the spring, in small steps for stability
       var h = Math.min(s, 1 / 120);
