@@ -1,7 +1,8 @@
 // ===================== Settings > Layout: the music player's layout =====================
-// A tile for each layout (Disc, then everything in window.PPLayouts), the chosen layout's ready-made looks, and its
-// own options. It reads and writes the same choices as Layout studio (window.PPStudio, saved in 'ppStudioV1'), so the
-// two always agree: a change in one shows in the other. The Layout group (pp-settings-groups.js) holds this section
+// A drawn tile for each layout (Disc, then everything in window.PPLayouts), a drawing of the player as it is now with
+// the chosen layout's ready-made looks, and its own options by part, each choice drawn (pp-blueprint.js). It reads
+// and writes the same choices as Layout studio (window.PPStudio, saved in 'ppStudioV1'), so the two always agree: a
+// change in one shows in the other. The Layout group (pp-settings-groups.js) holds this section
 // together with the other layout settings (Retro layout, Thumbnails, Headers).
 (function(){
   'use strict';
@@ -49,29 +50,45 @@
     document.addEventListener('click', function(e){ if (e.target.closest('#sidebar-pane-settings')) setTimeout(check, 1200); }, true);
   })();
   function render(){ try { render0(); } catch(e){ console.warn('[layout settings]', e); bodyEl.innerHTML = ''; ppLayLog('Music player layout section failed: ' + ((e && e.stack) || e)); } }
+  var partTab = '';
   function render0(){
     var S = St(); if (!S){ bodyEl.innerHTML = ''; return; }
-    var cur = S.val('aud', 'mode') || 'classic';
-    var tiles = layouts().map(function(l){
-      return '<button type="button" class="pls-tile' + (l.id === cur ? ' on' : '') + '" data-pls-mode="' + esc(l.id) + '" aria-pressed="' + (l.id === cur) + '">' +
-        S.sketch(l.sk) + '<b>' + esc(l.name) + '</b><small>' + esc(l.note) + '</small></button>';
+    var B = window.PPBlueprint && window.PPBlueprint.can('aud') && S.all ? window.PPBlueprint : null;
+    var cur = S.val('aud', 'mode') || 'classic', all = layouts(), me = all.find(function(l){ return l.id === cur; }) || all[0] || { name:'', note:'' };
+    // each layout as a drawing of the player with that layout's own choices
+    var tiles = all.map(function(l){
+      var pic = B ? B.draw('aud', S.all('aud', { mode:l.id }), null, 'ls-sk') : '';
+      return '<button type="button" class="pls-tile' + (l.id === cur ? ' on' : '') + '" data-pls-mode="' + esc(l.id) + '" aria-pressed="' + (l.id === cur) + '" title="' + esc(l.note) + '">' +
+        (pic || S.sketch(l.sk)) + '<b>' + esc(l.name) + '</b></button>';
     }).join('');
     // the chosen layout's looks: the presets that set it (Disc: those that set no layout)
     var pre = S.preset('aud'), looks = S.presets('aud').filter(function(p){ return (p.v.mode || 'classic') === cur; });
-    var looksHTML = looks.length > 1 ? '<div class="ls-opt"><label>Ready-made looks</label><div class="ls-presets">' + looks.map(function(p){
-      return '<button type="button" class="ls-pre' + (p.id === pre ? ' on' : '') + '" data-pls-pre="' + esc(p.id) + '">' + S.sketch(p.sk || []) + '<span>' + esc(p.name) + '</span></button>'; }).join('') + '</div></div>' : '';
-    // the options only this layout has (the ones it adds, plus the shared title ones it uses)
+    var looksHTML = looks.length > 1 ? '<div class="pls-looks-h">Ready-made looks</div><div class="pls-looks">' + looks.map(function(p){
+      return '<button type="button" class="ls-pre' + (p.id === pre ? ' on' : '') + '" data-pls-pre="' + esc(p.id) + '" aria-pressed="' + (p.id === pre) + '">' + (S.preDraw ? S.preDraw('aud', p) : S.sketch(p.sk || [])) + '<span>' + esc(p.name) + '</span></button>'; }).join('') + '</div>' : '';
+    // the player as it is now, with its name and looks beside it
+    var big = B ? B.draw('aud', S.all('aud'), null, 'pls-big') : '';
+    var head = '<div class="pls-now">' + (big ? '<div class="pls-big-wrap">' + big + '</div>' : '') +
+      '<div class="pls-now-t"><b>' + esc(me.name) + '</b><small>' + esc(me.note) + '</small>' + looksHTML + '</div></div>';
+    // the options only this layout has, by part (an option of the layout's own that only counts with another choice
+    // counts only then)
     var L = ((window.PPLayouts && window.PPLayouts.list) || []).find(function(x){ return x.id === cur; });
-    var own = L ? (L.opts || []).map(function(o){ return o.k; }) : [];
-    var opts = [];
-    S.opts('aud').forEach(function(p){ p.opts.forEach(function(o){ if (own.indexOf(o.k) >= 0) opts.push(o); }); });
-    var optsHTML = opts.map(function(o){
-      var v = S.val('aud', o.k);
+    var own = L ? (L.opts || []).filter(function(o){ return !o.when || Object.keys(o.when).every(function(k){ return S.val('aud', k) === o.when[k]; }); }) : [];
+    var parts = [];
+    own.forEach(function(o){ var p = parts.find(function(x){ return x.name === (o.part || 'Layout'); }); if (!p){ p = { name:o.part || 'Layout', opts:[] }; parts.push(p); } p.opts.push(o); });
+    if (!parts.some(function(p){ return p.name === partTab; })) partTab = parts.length ? parts[0].name : '';
+    var tabs = parts.length > 1 ? '<div class="pls-tabs" role="tablist">' + parts.map(function(p){
+      return '<button type="button" role="tab" data-pls-tab="' + esc(p.name) + '" aria-selected="' + (p.name === partTab) + '"' + (p.name === partTab ? ' class="on"' : '') + '>' + esc(p.name) + '<i>' + p.opts.length + '</i></button>'; }).join('') + '</div>' : '';
+    var shownPart = parts.find(function(p){ return p.name === partTab; });
+    var optsHTML = shownPart ? shownPart.opts.map(function(o){
+      var v = S.val('aud', o.k), btn = function(c){ return 'data-pls-k="' + esc(o.k) + '" data-pls-v="' + esc(c) + '"'; };
+      if (B) return B.seg('aud', o, v, { btn:btn });
       return '<div class="ls-opt"><label>' + esc(o.label) + '</label><div class="ls-seg">' + o.c.map(function(c){
-        return '<button type="button" data-pls-k="' + esc(o.k) + '" data-pls-v="' + esc(c[0]) + '"' + (c[0] === v ? ' class="on"' : '') + '>' + esc(c[1]) + '</button>'; }).join('') + '</div></div>';
-    }).join('');
-    bodyEl.innerHTML = '<div class="pls-tiles">' + tiles + '</div>' + looksHTML + optsHTML +
+        return '<button type="button" ' + btn(c[0]) + (c[0] === v ? ' class="on"' : '') + '>' + esc(c[1]) + '</button>'; }).join('') + '</div></div>';
+    }).join('') : '';
+    var top = bodyEl.querySelector('.pls-tiles'), sx = top ? top.scrollLeft : 0;
+    bodyEl.innerHTML = '<div class="pls-tiles">' + tiles + '</div>' + head + tabs + (optsHTML ? '<div class="pls-opts">' + optsHTML + '</div>' : '') +
       '<div class="pls-foot"><button type="button" class="settings-toggle-btn" data-pls-studio="1">Every part of the player…</button></div>';
+    var nt = bodyEl.querySelector('.pls-tiles'); if (nt && sx) nt.scrollLeft = sx;
   }
   sec.addEventListener('click', function(e){
     var S = St(), b; if (!S) return;
@@ -82,6 +99,7 @@
       return;
     }
     if ((b = e.target.closest('[data-pls-pre]'))){ S.usePreset('aud', b.dataset.plsPre); return; }
+    if ((b = e.target.closest('[data-pls-tab]'))){ partTab = b.dataset.plsTab; render(); return; }
     if ((b = e.target.closest('[data-pls-k]'))){ S.setOpt('aud', b.dataset.plsK, b.dataset.plsV); return; }
     if (e.target.closest('[data-pls-studio]')){
       // the studio's sheet for the music player, over the player itself when a song is loaded
