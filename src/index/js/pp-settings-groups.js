@@ -137,7 +137,9 @@
     var hid=A0.hide||[], every=pane.querySelectorAll('.settings-section');
     // Credits can never be hidden (the licences require them to stay available), even if an older version saved it as hidden.
     for(var j=0;j<every.length;j++){ var on=hid.indexOf(key(every[j]))>=0&&every[j].id!=='credits-section'; if(every[j].classList.contains('ls-sec-hidden')!==on)every[j].classList.toggle('ls-sec-hidden',on); }
+    var cr=document.getElementById('credits-section');   // the group holding Credits never folds it away (pp-layout-studio.css)
     GROUPS.forEach(function(g){
+      var hc=!!cr&&cards[g[0]].contains(cr); if(wraps[g[0]].classList.contains('pp-sg-credits')!==hc)wraps[g[0]].classList.toggle('pp-sg-credits',hc);
       var has=!!cards[g[0]].querySelector('.settings-section, #ppv-smartset');
       wraps[g[0]].hidden=!has;
       var r=list.querySelector('[data-go="'+g[0]+'"]'); if(r&&r.hidden===has)r.hidden=!has;
