@@ -424,6 +424,7 @@
     var g = GAMES.filter(function(x){ return x.id === id; })[0];
     if (!g || current) return;
     current = g;
+    if (g.id === 'campaign') ctSyncOff();   // the game itself syncs while it is open
     view.innerHTML = '';
     var load = document.createElement('div');
     load.className = 'ppg-load';
@@ -470,7 +471,9 @@
     if (window.__ppHub) window.__ppHub.sessionEnd();
     view.classList.remove('open');
     view.innerHTML = '';   // unloads the game and its sound
+    var wasCampaign = current && current.id === 'campaign';
     frame = null; current = null;
+    if (wasCampaign) setTimeout(ctSyncOn, 3000);
     document.body.classList.remove('pp-gaming');
     slowApp(false);
     gameMode(false);
@@ -488,6 +491,28 @@
     if (e.key !== 'Escape') return;
     if (current) closeGame(); else if (grid.classList.contains('open')) closeGrid();
   });
+
+  // ---- Campaign Table's Google sync keeps running while Press Play is open ----
+  // Once a Campaign Table doc or deck is linked to Google Docs or Slides, the game leaves the flag ct_gsync.
+  // Then a hidden copy of the game runs in the background, so edits still go to Google and Google edits
+  // still come back while the game is closed. It stops while the game is open (the game syncs then) and
+  // while Settings, Privacy & internet has "Campaign Table online" off.
+  var ctSync = null;
+  function ctSyncWanted(){
+    try { if (localStorage.getItem('ct_gsync') !== '1') return false; } catch(e){ return false; }
+    try { return !window.ppNet || window.ppNet.ok('campaign'); } catch(e){ return true; }
+  }
+  function ctSyncOn(){
+    if (ctSync || (current && current.id === 'campaign') || !ctSyncWanted()) return;
+    var f = document.createElement('iframe');
+    f.src = 'games/campaign/index.html?bg=1';
+    f.title = 'Campaign Table Google sync'; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true');
+    f.style.cssText = 'position:fixed;left:-20px;top:-20px;width:10px;height:10px;opacity:0;border:0;pointer-events:none;z-index:-1';
+    document.body.appendChild(f); ctSync = f;
+  }
+  function ctSyncOff(){ if (ctSync){ ctSync.remove(); ctSync = null; } }
+  setTimeout(ctSyncOn, 10000);
+  setInterval(function(){ if (ctSync && !ctSyncWanted()) ctSyncOff(); else ctSyncOn(); }, 60000);
 
   // ---- slow the app's own animation loops while a game runs ----
   // The game frame has its own requestAnimationFrame and is not affected.

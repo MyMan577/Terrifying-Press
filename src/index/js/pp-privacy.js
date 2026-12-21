@@ -14,7 +14,7 @@
     songauto: { key: 'ppNetSongAuto', def: '0', label: 'Background song lookup', hosts: [] },
     lyauto:   { key: 'ppvLyAuto',     def: '0', label: 'Background lyrics fetching', hosts: [] },
     play:     { key: 'ppNetPlay',     def: '1', label: 'Playing games together', hosts: [/(^|\.)peerjs\.com$/] },
-    // Campaign Table (a game) checks this itself, in its own frame: accounts and shared tables through Firebase
+    // Campaign Table (a game) checks this itself, in its own frame: accounts and shared tables through Firebase, and its Google Docs and Slides sync
     campaign: { key: 'ppNetCampaign', def: '1', label: 'Campaign Table online', hosts: [] }
   };
   var offline = function(){ return get('ppNetOffline') === '1'; };
