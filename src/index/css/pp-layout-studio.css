@@ -100,8 +100,12 @@
     content:''; position:absolute; left:0; right:0; top:50%; height:12px; margin-top:-6px; pointer-events:none;
     background:linear-gradient(to right, var(--accent) var(--seek-pct,0%), var(--line) var(--seek-pct,0%));
     -webkit-mask:var(--pp-wave) repeat-x 0 50%/16px 12px; mask:var(--pp-wave) repeat-x 0 50%/16px 12px;
+    animation:pp-wave-flow 1.4s linear infinite paused;   /* the wave flows along while a song plays and holds still when paused */
   }
-  body.player-layout[data-pl-player]:is(:not(.pl-video)[data-lsa-wave="wavy"], .pl-video[data-lsv-wave="wavy"]) #seek{ background:none; height:14px; }
+  body.player-layout[data-pl-player]:is(:not(.pl-video)[data-lsa-wave="wavy"], .pl-video[data-lsv-wave="wavy"]) #seek-wrap.pl-live::before{ animation-play-state:running; }
+  @keyframes pp-wave-flow{ to{ -webkit-mask-position:16px 50%; mask-position:16px 50%; } }
+  @media (prefers-reduced-motion:reduce){ body.player-layout[data-pl-player] #seek-wrap::before{ animation:none !important; } }
+  body.player-layout[data-pl-player]:is(:not(.pl-video)[data-lsa-wave="wavy"], .pl-video[data-lsv-wave="wavy"]) #seek{ background:none; height:14px; position:relative; z-index:1; }   /* the thumb rides on top of the wave */
   /* times under the bar, or none */
   body.player-layout[data-pl-player]:is(:not(.pl-video)[data-lsa-times="below"], .pl-video[data-lsv-times="below"]) #seek-row{ flex-wrap:wrap; row-gap:0; }
   body.player-layout[data-pl-player]:is(:not(.pl-video)[data-lsa-times="below"], .pl-video[data-lsv-times="below"]) #seek-row > #seek-wrap{ order:-1; flex:0 0 100%; }

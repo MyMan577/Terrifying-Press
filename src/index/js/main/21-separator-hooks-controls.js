@@ -318,6 +318,7 @@
   function updatePlayIcon(){
     if (window.ppWake) ppWake();   // restart the heartbeat if it was parked while hidden and idle
     playBtn.classList.toggle('is-playing', !!isPlaying);
+    const sw = document.getElementById('seek-wrap'); if (sw) sw.classList.toggle('pl-live', !!isPlaying);   // the Wavy bar flows while a song plays
     playBtn.title = isPlaying ? 'Pause' : 'Play';
     playBtn.setAttribute('aria-label', isPlaying ? 'Pause' : 'Play');
   }
