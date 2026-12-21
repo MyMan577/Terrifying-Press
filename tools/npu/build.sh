@@ -200,6 +200,19 @@ parakeet() {  # parakeet <short name> <output file> <pieces> <frames>: Parakeet 
   rm -f "$n.prep.onnx"
   SEPCTX=1 SPLIT_BY=weights pieces "$n" "$2" "$3"
 }
+bandit() {  # bandit <short name> <output file> <pieces>: BandIt v2 (Netflix; CC BY-SA 4.0) written for the NPU by bandit_export.py: its
+  # bidirectional GRUs step by step (the NPU has no GRU op), 16-bit-safe norms, 256-frame pieces. The app's CPU file comes from rofo-models.yml.
+  if later; then pieces "$1" "$2" x; return; fi
+  local n=$1
+  fetch "$n.ckpt" https://huggingface.co/jsoncx/bandit-v2/resolve/main/checkpoint-multi.ckpt 446680129   # the authors' checkpoint-multi.ckpt:
+  echo "fea2868787551b0cff36cfcf7c3622a3  $n.ckpt" | md5sum -c -                                         # the MD5 Zenodo lists for it
+  BANDIT_NPU=1 $P "$here/bandit_export.py" "$n.ckpt" 256 "$n.onnx"
+  rm -f "$n.ckpt"
+  $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
+  $P "$here/opset20.py" "$n.basic.onnx" "$n.npu.onnx"
+  $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
+  SEPCTX=1 pieces "$n" "$2" "$3"   # by node count: the GRU steps are most of the nodes and few of the weights
+}
 HF=https://huggingface.co/Myman577/Splitter/resolve/main
 case "${1:-all}" in
   scnet)       scnet  scs  https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx 12900277 scnet.v75.qnn.onnx ;;
@@ -220,6 +233,8 @@ case "${1:-all}" in
   # MVSep Mega in parts (named rofo_* so npu-models.yml installs torch for them): the trunk, and six jobs of up to 9 heads (53 instruments)
   rofo_mega_trunk) mega trunk ;;
   rofo_mega_h[0-5]) mega "${1#rofo_mega_}" ;;
+  # BandIt v2 (speech, music, effects; named rofo_* so the workflows install torch): NPU file next to the app's CPU file on rofo-cpu-1
+  rofo_bandit) bandit bdt bandit_v2_dme.v75.qnn.onnx 8 ;;
   mdx23c)      mdx23c m23 https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/MDX23C-8KFFT-InstVoc_HQ.ckpt 448101203 mdx23c_instvoc_hq.v75.qnn.onnx ;;
   # 8-bit weights and 16-bit activations for the four middle pieces (most of the weights, about half the work); the first and last
   # pieces, which take and give the raw spectrogram, stay 16-bit float: 8-bit there put audible noise into quiet passages.

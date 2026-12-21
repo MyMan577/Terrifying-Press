@@ -20,7 +20,8 @@ NB, EMB, MLP, NF = 64, 128, 512, 1025
 
 def musical_bands(fs=48000, nfft=2048, n_bands=64):
     """bandit-v2's MusicalBandsplitSpecification (musical_filterbank, scale 'constant'): band (start, end) bins and per-bin weights."""
-    from librosa import hz_to_midi, midi_to_hz
+    hz_to_midi = lambda f: 12 * (np.log2(np.asanyarray(f)) - np.log2(440.0)) + 69   # librosa's, written out (no librosa needed)
+    midi_to_hz = lambda n: 440.0 * (2.0 ** ((np.asanyarray(n) - 69.0) / 12.0))
     n_freqs = nfft // 2 + 1
     f_min, f_max = fs / nfft, fs / 2
     nfft2 = 2 * (n_freqs - 1)
@@ -133,32 +134,71 @@ class Bandit(nn.Module):
         self.ncol = c; K = max(len(p) for p in pos)
         self.idx = torch.tensor([[p[k] if k < len(p) else c for p in pos] for k in range(K)], dtype=torch.long)
 
+    npu = False   # True: the Snapdragon NPU's form (gru_steps, safe_ln, no tensor above rank 4); same maths
+
+    def ln(self, x, g, b):
+        if not self.npu: return nn.functional.layer_norm(x, (x.shape[-1],), g, b, 1e-5)
+        # the NPU works in 16-bit floats (max 65504): a raw spectrogram or the residual stream squared overflows them, so each row
+        # is divided by its largest value first (a LayerNorm gives the same for any scale, up to its eps)
+        # (written out so that eps scales with it: (sqrt(eps) / m)^2, which may underflow to 0 but never overflows)
+        m = x.abs().amax(-1, keepdim=True).clamp_min(1e-4)
+        y = x / m
+        d = y - y.mean(-1, keepdim=True)
+        e = (math.sqrt(1e-5) / m) ** 2
+        y = d * torch.rsqrt((d * d).mean(-1, keepdim=True) + e)
+        if g is not None: y = y * g + b
+        return y
+
+    def gru_steps(self, j, y):
+        """nn.GRU (bidirectional, batch first) written out step by step, both directions in one batched MatMul per step, as the
+        NPU has no GRU op. y [B, S, 128] -> [B, S, 512] (forward then backward, as nn.GRU)."""
+        g, H = self.rnn[j], 256
+        B, S, _ = y.shape
+        Wi = torch.cat([g.weight_ih_l0, g.weight_ih_l0_reverse], 0).t()          # [128, 2 * 768]
+        bi = torch.cat([g.bias_ih_l0, g.bias_ih_l0_reverse], 0)
+        bh = [g.bias_hh_l0, g.bias_hh_l0_reverse]
+        bi = bi + torch.cat([torch.cat([b[:2 * H], torch.zeros(H, dtype=y.dtype)]) for b in bh])  # the r and z parts of the hidden bias join the input's
+        R = torch.stack([g.weight_hh_l0.t(), g.weight_hh_l0_reverse.t()])[None]   # [1, 2, 256, 768]
+        bn = torch.stack([bh[0][2 * H:], bh[1][2 * H:]])[None, :, None, :]       # [1, 2, 1, 256]
+        xp = (y @ Wi + bi).reshape(B, S, 2, 3 * H)                                # all steps' input parts at once
+        rev = torch.arange(S - 1, -1, -1)
+        xs = torch.stack([xp[:, :, 0], xp[:, rev, 1]], 0).permute(2, 0, 1, 3)     # [S, 2, B, 768]: step t, backward at S - 1 - t
+        xrz, xn = xs[..., :2 * H].split(1, 0), xs[..., 2 * H:].split(1, 0)        # S pieces each [1, 2, B, .]
+        h = torch.zeros(1, 2, B, H, dtype=y.dtype); outs = []
+        for t in range(S):
+            hr = h @ R
+            rz = torch.sigmoid(xrz[t] + hr[..., :2 * H])
+            n = torch.tanh(xn[t] + rz[..., :H] * (hr[..., 2 * H:] + bn))
+            h = n + rz[..., H:] * (h - n)
+            outs.append(h)
+        o = torch.cat(outs, 0)                                                    # [S, 2, B, H]
+        return torch.cat([o[:, 0], o[rev, 1]], -1).transpose(0, 1)                # [B, S, 512]
+
     def forward(self, X):
         T = self.T
         x = X.reshape(T, NF, 2, 2).permute(2, 0, 1, 3) * (1.0 / math.sqrt(768.0))   # [ch, T, f, re/im], torchaudio's "window" norm
         z = []
         for i, (s, e) in enumerate(self.specs):
-            xb = x[:, :, s:e, :].reshape(2, T, 2 * (e - s))
-            xb = nn.functional.layer_norm(xb, (xb.shape[-1],), self.ln_g[i], self.ln_b[i], 1e-5)
+            xb = self.ln(x[:, :, s:e, :].reshape(2, T, 2 * (e - s)), self.ln_g[i], self.ln_b[i])
             z.append(xb @ self.fc_w[i] + self.fc_b[i])
         z = torch.stack(z, 1)                                                     # [ch, band, T, emb]
         for j in range(16):
             B0, U, A_, E = z.shape
-            y = nn.functional.layer_norm(z, (E,), self.rn_g[j], self.rn_b[j], 1e-5).reshape(B0 * U, A_, E)
-            y = self.rnn[j](y)[0].reshape(B0, U, A_, 512)
+            y = self.ln(z, self.rn_g[j], self.rn_b[j]).reshape(B0 * U, A_, E)
+            y = (self.gru_steps(j, y) if self.npu else self.rnn[j](y)[0]).reshape(B0, U, A_, 512)
             z = (y @ self.rfc_w[j] + self.rfc_b[j] + z).transpose(1, 2)
-        n = nn.functional.layer_norm(z, (EMB,), None, None, 1e-5)               # [ch, band, T, emb]
+        n = self.ln(z, None, None)                                                # [ch, band, T, emb]
         h = torch.tanh(n @ self.w1[None] + self.b1[None])                        # [ch, band, T, 3 * 512]
         outs = []
         for i in range(NB):
             hb = h[:, i].reshape(2 * T, 3, MLP).transpose(0, 1)                   # [3, ch * T, 512]
             o = hb @ self.w2[i] + self.b2[i]                                      # [3, ch * T, 4 bw]
             k = 2 * self.bw[i]
-            outs.append((o[..., :k] * torch.sigmoid(o[..., k:])).reshape(3, 2, T, self.bw[i], 2))
-        m = torch.cat(outs + [torch.zeros(3, 2, T, 1, 2)], 3)                     # [3, ch, T, cols + 1, re/im]
-        y = m[:, :, :, self.idx[0]]
-        for k in range(1, self.idx.shape[0]): y = y + m[:, :, :, self.idx[k]]   # [3, ch, T, f, re/im]
-        return y.permute(0, 2, 3, 1, 4).reshape(1, 3, T, NF * 4)
+            outs.append((o[..., :k] * torch.sigmoid(o[..., k:])).reshape(6, T, self.bw[i], 2))
+        m = torch.cat(outs + [torch.zeros(6, T, 1, 2, dtype=h.dtype)], 2)                        # [stem * ch, T, cols + 1, re/im]
+        y = m[:, :, self.idx[0]]
+        for k in range(1, self.idx.shape[0]): y = y + m[:, :, self.idx[k]]      # [stem * ch, T, f, re/im]
+        return y.reshape(3, 2, T * NF, 2).permute(0, 2, 1, 3).reshape(1, 3, T, NF * 4)
 
 
 def reference(repo, W, check=True):
@@ -282,6 +322,21 @@ if __name__ == '__main__':
     if repo:
         r = reference(repo, W); e = rel(y, ref_masks(r, X, T).numpy()); del r
         print('rewrite vs the authors\' model: rel rms err %.2e' % e); assert e < 1e-4
+    if os.environ.get('BANDIT_NPU'):   # the NPU form (build.sh bandit): step-by-step GRUs, safe norms; fp32, which the converter takes to 16 bits
+        m.npu = True
+        with torch.no_grad(): y2 = m(X).numpy(); e = rel(y2, y)
+        print('NPU form vs the GRU form: rel rms err %.2e' % e); assert e < 1e-4
+        with torch.no_grad():   # the same in 16-bit floats, as the NPU computes: nothing may overflow
+            import copy; y3 = copy.deepcopy(m).half()(X.half()).float().numpy()
+        e = rel(y3, y); print('NPU form in 16-bit floats vs fp32: rel rms err %.2e' % e); assert np.isfinite(y3).all() and e < 5e-2
+        with torch.no_grad():
+            torch.onnx.export(m, (X,), out_app, input_names=['spec'], output_names=['masks'], opset_version=17, do_constant_folding=True, dynamo=False)
+        import onnxruntime as ort
+        so = ort.SessionOptions(); so.enable_cpu_mem_arena = False
+        sess = ort.InferenceSession(out_app, so, providers=['CPUExecutionProvider'])
+        e = rel(sess.run(None, {'spec': X.numpy()})[0], y); del sess
+        print(out_app, 'rel rms err vs torch %.2e' % e, os.path.getsize(out_app), 'bytes'); assert e < 1e-4
+        sys.exit(0)
     tmp = out_app + '.fp32.onnx'
     with torch.no_grad():
         torch.onnx.export(m, (X,), tmp, input_names=['spec'], output_names=['masks'], opset_version=17, do_constant_folding=True, dynamo=False)
