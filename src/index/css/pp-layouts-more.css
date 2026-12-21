@@ -19,12 +19,19 @@
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport .pill-btn svg{ width:17px; height:17px; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport .pill-btn::after{ content:attr(data-lbl); font-size:12.5px; font-weight:600; white-space:nowrap; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport .pill-btn:is(.active,.toggled,[aria-pressed="true"]){ background:color-mix(in srgb, var(--accent) 26%, transparent) !important; border-color:color-mix(in srgb, var(--accent) 60%, transparent) !important; }
-  /* Turntable: round hardware-style buttons, like the knobs on a deck */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport{ gap:6px !important; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport .pill-btn{ width:38px !important; height:38px !important; flex:0 0 38px !important; border-radius:50% !important;
-    background:radial-gradient(circle at 35% 30%, #4a4b50, #26272b) !important; box-shadow:inset 0 1px 0 rgba(255,255,255,.12), 0 3px 8px rgba(0,0,0,.45); }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport .pill-btn svg{ width:18px; height:18px; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport .pill-btn:is(.active,.toggled,[aria-pressed="true"]){ box-shadow:inset 0 1px 0 rgba(255,255,255,.12), 0 0 0 2px var(--accent), 0 3px 8px rgba(0,0,0,.45); }
+  /* Turntable: a see-through strip across the top, like the row widgets: plain icons with their names, scrolled sideways */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport{ gap:4px !important; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; overscroll-behavior-x:contain; scroll-snap-type:x proximity; touch-action:pan-x;
+    background:none !important; border:0 !important; box-shadow:none !important;
+    -webkit-mask:linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); mask:linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport::-webkit-scrollbar{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport .pill-btn{ flex:0 0 auto !important; width:auto !important; min-width:58px; max-width:none !important; height:52px !important; padding:0 6px; flex-direction:column; gap:4px !important;
+    background:none !important; border:0 !important; box-shadow:none !important; scroll-snap-align:start; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport .pill-btn svg{ width:22px; height:22px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport .pill-btn::after{ content:attr(data-lbl); font-size:11px; line-height:1; opacity:.75; white-space:nowrap; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport #speed-btn::after{ content:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport #speed-btn > span{ display:inline !important; font-size:12px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport .pill-btn:is(.active,.toggled,[aria-pressed="true"]){ color:var(--accent) !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport > div:not([style*="contents"]){ flex:0 0 auto !important; width:auto !important; max-width:none !important; }
   /* the main buttons in a bar, in three sections: shuffle | previous, play, next | repeat */
   body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tbar="bar"] #transport{
     background:rgba(255,255,255,.08); border-radius:calc(22px*var(--ui-round,1)); padding:0 !important; overflow:hidden; gap:0 !important; justify-content:space-between !important; }
@@ -85,7 +92,7 @@
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]{ --tt-label:.46; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"][data-lsa-deck-label="l"]{ --tt-label:.6; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"][data-lsa-deck-label="s"]{ --tt-label:.36; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #main::before{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]:is([data-lsa-deck-bg="grey"], [data-lsa-deck-bg="dark"], [data-lsa-deck-bg="cover"]) #main::before{
     content:""; position:fixed; inset:0; z-index:0; pointer-events:none;
     background:radial-gradient(120% 80% at 50% 30%, #57585c, #2b2c30 70%, #1d1e21); }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"][data-lsa-deck-bg="dark"] #main::before{ background:radial-gradient(110% 80% at 50% 30%, #1f1f24, #0b0b0e 75%); }
@@ -152,10 +159,10 @@
   /* Turntable: a row of knobs across the top, under the top bar (upright); sideways they stay in the column */
   @media not all and (max-height:480px) and (orientation:landscape){
     body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport{
-      position:fixed !important; z-index:72; top:calc(var(--cv-t) + 52px); left:var(--cv-l); right:var(--cv-r); width:auto !important; justify-content:center !important; flex-wrap:wrap; }
-    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #main{ padding-top:calc(var(--cv-t) + 104px) !important; }
+      position:fixed !important; z-index:72; top:calc(var(--cv-t) + 50px); left:0; right:0; width:auto !important; justify-content:safe center !important; flex-wrap:nowrap !important; padding:0 calc(var(--cv-r) + 6px) 0 calc(var(--cv-l) + 6px); }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #main{ padding-top:calc(var(--cv-t) + 110px) !important; }
     body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #viz-wrap{
-      width:min(82vw, calc(100dvh - var(--cv-t) - 124px - var(--cv-ctl-h, 220px) - var(--cv-b))) !important; }
+      width:min(82vw, calc(100dvh - var(--cv-t) - 130px - var(--cv-ctl-h, 220px) - var(--cv-b))) !important; }
   }
   /* Pill text: icons only, or names only, in any layout */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tname="icon"] #extra-transport .pill-btn::after{ content:none !important; }
@@ -170,3 +177,14 @@
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #viz-wrap #ppv-acc{ top:8px !important; right:8px !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport .pill-btn > span{ display:none !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport #speed-btn > span{ display:inline !important; }
+  /* Big cover's background (app's own unless chosen): a deep shade of the cover's colour, or nearly black */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) #art-backdrop{
+    display:block; position:fixed; inset:0; z-index:0; pointer-events:none; background:color-mix(in srgb, var(--art-c1, #3a1b20) 30%, #08080a); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"][data-lsa-big-shade="dark"] #art-backdrop{ background:color-mix(in srgb, var(--art-c1, #3a1b20) 12%, #060607); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) #art-backdrop > i{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) #dc-widget{ z-index:71; }
+  /* Up next: round the cover is the app's background unless the blurred cover is chosen */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"]:not([data-lsa-next-card="blur"]) #viz-wrap #art-ring::before{ display:none !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"]:not([data-lsa-next-card="blur"]) #viz-wrap #art-ring{ background:transparent !important; }
+  /* a button in a wrapper (A-B with its menu) grows with its name, like the others */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video):is([data-lsa-mode="next"], [data-lsa-tname="name"]) #extra-transport > div:not([style*="contents"]){ flex:0 0 auto !important; width:auto !important; max-width:none !important; }

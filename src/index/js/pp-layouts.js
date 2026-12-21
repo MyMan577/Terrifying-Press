@@ -56,14 +56,14 @@
   L.add({
     id:'big', name:'Big cover', base:'art', ownTitle:true,
     note:'A big cover at the top, on a colour taken from it',
-    fixed:{ 'art-bg':'solid', 'art-room':'top', 'art-glow':'off' },
+    fixed:{ 'art-room':'top', 'art-glow':'off' },
     replaces:['title', 'cover', 'shape', 'panel'],
     sk:[[0,0,36,60,0,'a'],[2,4,32,30,2,'t'],[8,37,20,3,1,'t'],[10,41,16,2,1],[3,46,30,1,1,'t'],[2,50,32,7,3,'c']],
     presets:[
       { id:'std', name:'Big cover', v:{ talign:'center', tbar:'bar', tpos:'above', times:'below' } }
     ],
     opts:[
-      { part:'Layout', k:'big-shade', label:'Background', c:[['deep','Deep cover colour'],['dark','Nearly black']] }
+      { part:'Layout', k:'big-shade', label:'Background', c:[['app','App background'],['deep','Deep cover colour'],['dark','Nearly black']] }
     ]
   });
 
@@ -78,7 +78,8 @@
       { id:'std', name:'Up next', v:{ sedge:'edge', spread:'center', play:'ring' } }
     ],
     opts:[
-      { part:'Layout', k:'next-n', label:'Songs shown', c:[['2','Two'],['1','One'],['3','Three']] }
+      { part:'Layout', k:'next-n', label:'Songs shown', c:[['2','Two'],['1','One'],['3','Three']] },
+      { part:'Cover', k:'next-card', label:'Round the cover', c:[['plain','App background'],['blur','The cover, blurred']] }
     ]
   });
 
@@ -92,7 +93,7 @@
       { id:'std', name:'Turntable', v:{ talign:'center', tpos:'above', play:'ring', lq:'row' } }
     ],
     opts:[
-      { part:'Layout', k:'deck-bg', label:'Background', c:[['grey','Soft grey'],['dark','Dark'],['cover','Cover colour']] },
+      { part:'Layout', k:'deck-bg', label:'Background', c:[['app','App background'],['grey','Soft grey'],['dark','Dark'],['cover','Cover colour']] },
       { part:'Cover', k:'deck-arm', label:'Tonearm', c:[['on','Shown'],['off','Hidden']] },
       { part:'Cover', k:'deck-spin', label:'Record', c:[['spin','Turns while playing'],['still','Still']] },
       { part:'Cover', k:'deck-label', label:'Label size', c:[['m','Medium'],['l','Large'],['s','Small']] }
