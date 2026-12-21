@@ -310,7 +310,8 @@
   function sgTitle(g){ var t = g.querySelector(':scope > .pp-sg-title'); return t ? t.textContent.trim() : ''; }
   function settingsDom(){
     var root = document.getElementById('pp-sg-root'); if (!root) return;
-    var s = byId.set, fold = val(s, 'fold') === 'on', jump = val(s, 'jump') === 'on';
+    // Folding only belongs to the long list: in the menu a group's heading is just its title, and tapping it must not hide the group.
+    var s = byId.set, fold = val(s, 'fold') === 'on' && val(s, 'nav') === 'list', jump = val(s, 'jump') === 'on';
     var groups = Array.prototype.slice.call(root.querySelectorAll(':scope > .pp-sg'));
     groups.forEach(function(g){ g.classList.toggle('ls-folded', fold && !!folded[sgTitle(g)]); });
     var bar = document.getElementById('ls-jump');
@@ -329,7 +330,7 @@
       return;
     }
     var t = e.target.closest && e.target.closest('#pp-sg-root > .pp-sg > .pp-sg-title');
-    if (t && val(byId.set, 'fold') === 'on'){
+    if (t && val(byId.set, 'fold') === 'on' && val(byId.set, 'nav') === 'list'){
       var grp = t.parentNode, name = sgTitle(grp), now = !grp.classList.contains('ls-folded');
       grp.classList.toggle('ls-folded', now);
       if (now) folded[name] = 1; else delete folded[name];
