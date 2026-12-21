@@ -359,8 +359,9 @@
     if (!track) return;
     applyMarquee(container, track.scrollWidth - container.clientWidth);
   }
-  // Rests on the start (2 s), slides to the end at an even ~26 px/s, rests there (1.5 s), fades out, comes back at
-  // the start and fades in. The old CSS loop rested only at the end and slid straight back past the start.
+  // Rests on the start (1.2 s), slides to the end at an even ~70 px/s, rests there (1 s), fades out, comes back at
+  // the start and fades in. (It was 26 px/s with 2 s and 1.5 s rests: a long title took far too long to read.)
+  // A tap on the player's title or artist shows both in full at once (below).
   const marqueeCalm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   function applyMarquee(container, overflow){
     const track = container.querySelector('.marquee-track');
@@ -369,7 +370,7 @@
       container.classList.add('marquee-active');
       if (track.__mq && track.__mqKey === key && track.__mq.playState !== 'idle') return;   // same title: keep its place
       if (track.__mq) track.__mq.cancel();
-      const hold0 = 2000, move = Math.max(1500, distance / 26 * 1000), hold1 = 1500, fade = 320;
+      const hold0 = 1200, move = Math.max(900, distance / 70 * 1000), hold1 = 1000, fade = 260;
       const total = hold0 + move + hold1 + fade * 2;
       let t = 0; const at = (ms) => (t += ms) / total;
       const end = 'translateX(-' + distance + 'px)';
@@ -390,6 +391,61 @@
       if (track && track.__mq){ track.__mq.cancel(); track.__mq = null; }
     }
   }
+
+  window.setupMarquee = setupMarquee;   // Layout studio re-measures after a text size change
+
+  // The player's artist line scrolls like the title when it is too long for its place. Everything that sets the
+  // artist writes plain text into it, so the text is put back into a scrolling track each time it changes.
+  (function(){
+    const a = document.getElementById('np-artist'); if (!a) return;
+    a.classList.add('marquee');
+    let due = 0;
+    const wrap = () => {
+      const tr = a.firstChild;
+      if (!(a.childNodes.length === 1 && tr.nodeType === 1 && tr.classList.contains('marquee-track'))){
+        const txt = a.textContent; a.innerHTML = '<span class="marquee-track">' + escapeHtml(txt) + '</span>';
+      }
+      cancelAnimationFrame(due); due = requestAnimationFrame(() => setupMarquee(a));
+    };
+    new MutationObserver(wrap).observe(a, { childList: true, characterData: true, subtree: true });
+    wrap();
+    // the player opening, turning sideways or changing layout changes the room the title and artist have
+    let rs = 0;
+    const again = () => { clearTimeout(rs); rs = setTimeout(() => { ['np-title', 'np-artist'].forEach(id => { const x = document.getElementById(id); if (x) setupMarquee(x); }); }, 150); };
+    window.addEventListener('resize', again);
+    new MutationObserver(again).observe(document.body, { attributes: true, attributeFilter: ['data-pl-player', 'data-lsa-mode', 'data-lsa-title', 'class'] });
+  })();
+
+  // A tap on the player's title or artist: the whole title and artist in a card under them, without waiting for the
+  // scroll. Another tap anywhere, or a few seconds, closes it. Not while a layout is being edited (taps pick parts there).
+  (function(){
+    const card = document.createElement('div'); card.id = 'np-full'; card.hidden = true; card.setAttribute('role', 'status');
+    document.body.appendChild(card);
+    let timer = 0;
+    const hide = () => { clearTimeout(timer); card.hidden = true; card.classList.remove('on'); };
+    document.addEventListener('click', e => {
+      const t = e.target;
+      if (!card.hidden && !(t.closest && t.closest('#np-title, #np-artist'))){ hide(); return; }
+      const hit = t.closest && t.closest('#np-title, #np-artist'); if (!hit) return;
+      const b = document.body;
+      if (b.classList.contains('ls-open') || b.classList.contains('pw-editing') || !b.hasAttribute('data-pl-player')) return;
+      if (!card.hidden){ hide(); return; }
+      const title = (document.getElementById('np-title').textContent || '').trim(), artist = (document.getElementById('np-artist').textContent || '').trim();
+      if (!title || title === 'No track selected') return;
+      card.innerHTML = '<b>' + escapeHtml(title) + '</b>' + (artist && artist !== '-' ? '<span>' + escapeHtml(artist) + '</span>' : '');
+      card.hidden = false;
+      const r = document.getElementById('np-title').getBoundingClientRect(), ra = document.getElementById('np-artist').getBoundingClientRect();
+      const bottom = Math.max(r.bottom, ra.height ? ra.bottom : 0), top = r.top, vh = window.innerHeight;
+      const h = card.offsetHeight;
+      const y = bottom + 8 + h < vh - 8 ? bottom + 8 : Math.max(8, top - 8 - h);
+      card.style.top = Math.round(y) + 'px';
+      requestAnimationFrame(() => card.classList.add('on'));
+      clearTimeout(timer); timer = setTimeout(hide, Math.min(9000, 3500 + (title.length + artist.length) * 40));
+    }, true);
+    window.addEventListener('resize', hide);
+    // the phone's Back arrives as Escape: it closes the card first, before the player
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !card.hidden){ hide(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  })();
 
   function escapeHtml(s){
     const d = document.createElement('div');
