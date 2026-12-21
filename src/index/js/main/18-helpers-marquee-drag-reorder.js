@@ -416,15 +416,19 @@
     new MutationObserver(again).observe(document.body, { attributes: true, attributeFilter: ['data-pl-player', 'data-lsa-mode', 'data-lsa-title', 'class'] });
   })();
 
-  // A tap on the player's title or artist: the whole title and artist in a card under them, without waiting for the
-  // scroll. Another tap anywhere, or a few seconds, closes it. Not while a layout is being edited (taps pick parts there).
+  // A tap on the player's title or artist (the words themselves, in every layout, music or video): the whole title and
+  // artist in a card under them, without waiting for the scroll. A very long title wraps; past about half the screen
+  // the card scrolls on its own. A tap outside it, Back, or a few seconds closes it; touching the card keeps it open.
+  // Not while a layout is being edited (taps pick parts there).
   (function(){
     const card = document.createElement('div'); card.id = 'np-full'; card.hidden = true; card.setAttribute('role', 'status');
     document.body.appendChild(card);
     let timer = 0;
     const hide = () => { clearTimeout(timer); card.hidden = true; card.classList.remove('on'); };
+    card.addEventListener('pointerdown', () => clearTimeout(timer));   // reading or scrolling it: it stays until a tap outside
     document.addEventListener('click', e => {
       const t = e.target;
+      if (!card.hidden && card.contains(t)){ e.stopPropagation(); return; }
       if (!card.hidden && !(t.closest && t.closest('#np-title, #np-artist'))){ hide(); return; }
       const hit = t.closest && t.closest('#np-title, #np-artist'); if (!hit) return;
       const b = document.body;
@@ -433,14 +437,14 @@
       const title = (document.getElementById('np-title').textContent || '').trim(), artist = (document.getElementById('np-artist').textContent || '').trim();
       if (!title || title === 'No track selected') return;
       card.innerHTML = '<b>' + escapeHtml(title) + '</b>' + (artist && artist !== '-' ? '<span>' + escapeHtml(artist) + '</span>' : '');
-      card.hidden = false;
+      card.hidden = false; card.scrollTop = 0;
       const r = document.getElementById('np-title').getBoundingClientRect(), ra = document.getElementById('np-artist').getBoundingClientRect();
       const bottom = Math.max(r.bottom, ra.height ? ra.bottom : 0), top = r.top, vh = window.innerHeight;
       const h = card.offsetHeight;
-      const y = bottom + 8 + h < vh - 8 ? bottom + 8 : Math.max(8, top - 8 - h);
+      const y = Math.min(bottom + 8 + h < vh - 8 ? bottom + 8 : Math.max(8, top - 8 - h), Math.max(8, vh - h - 8));
       card.style.top = Math.round(y) + 'px';
       requestAnimationFrame(() => card.classList.add('on'));
-      clearTimeout(timer); timer = setTimeout(hide, Math.min(9000, 3500 + (title.length + artist.length) * 40));
+      clearTimeout(timer); timer = setTimeout(hide, Math.min(15000, 3500 + (title.length + artist.length) * 45));
     }, true);
     window.addEventListener('resize', hide);
     // the phone's Back arrives as Escape: it closes the card first, before the player
