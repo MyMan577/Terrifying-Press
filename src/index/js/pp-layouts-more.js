@@ -87,7 +87,11 @@
     if (body.getAttribute('data-lsa-mode') !== 'deck') return;
     var sk = $('seek'), mx = sk ? +sk.max || 0 : 0, p = mx > 0 ? Math.max(0, Math.min(1, (+sk.value - (+sk.min || 0)) / (mx - (+sk.min || 0)))) : -1;
     body.classList.toggle('tt-cued', p >= 0);
-    var R = deckR(); if (p >= 0) body.style.setProperty('--tt-arm', armFor(R[0] - (R[0] - R[1]) * p).toFixed(2) + 'deg');
+    var R = deckR();
+    // the angle goes on the arm alone, and only when it moves: a custom property set on <body> restyles and lays out the
+    // whole page, and each layout made the scrolled quick-buttons strip snap again, so it twitched twice a second
+    var arm = document.querySelector('.tt-arm');
+    if (p >= 0 && arm){ var deg = armFor(R[0] - (R[0] - R[1]) * p).toFixed(2) + 'deg'; if (arm.style.getPropertyValue('--tt-arm') !== deg) arm.style.setProperty('--tt-arm', deg); }
     var im = $('art-img'); body.classList.toggle('tt-noart', !(im && im.style.display !== 'none' && im.naturalWidth > 0 && im.getAttribute('src')));
   }
   // The grooves, one per turn of the record at 33 1/3 rpm (1.8 s a turn), cut evenly from the first groove (r 47.5) to the
