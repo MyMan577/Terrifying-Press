@@ -101,6 +101,8 @@
           sk:[[0,0,36,60,0,'c'],[3,40,30,2,1,'a'],[5,45,6,6,3,'t'],[14,44,8,8,4,'a'],[25,45,6,6,3,'t'],[6,55,24,2,1]] }
       ],
       parts:[
+        { name:'Layout', opts:[
+          { k:'vlay', label:'Layout', c:[['music','The music player’s layout'],['full','Always full screen']] }] },
         { name:'Behind the controls', opts:[
           { k:'bg', label:'Background', c:[['fade','Soft fade'],['bar','Solid bar'],['glass','Frosted card'],['none','Nothing']] }] },
         { name:'Top bar', opts:[
@@ -544,7 +546,7 @@
   var PART_EL = {
     aud: { 'Layout':{ sel:['#main'], wrap:true }, 'Title & artist':{ sel:['#now-playing'] }, 'Cover':{ sel:['#viz-wrap'] }, 'Seek bar':{ sel:['#seek-row'] }, 'Main buttons':{ sel:['#transport'] },
            'Tools & volume':{ sel:['#extra-transport', '#controls-footer'] }, 'Controls panel':{ sel:['#controls-col'], wrap:true } },
-    vid: { 'Behind the controls':{ sel:['#controls-col'], wrap:true }, 'Top bar':{ sel:['#now-playing', '#video-tools'] }, 'Seek bar':{ sel:['#seek-row'] },
+    vid: { 'Layout':{ sel:['#video-wrap'], wrap:true }, 'Behind the controls':{ sel:['#controls-col'], wrap:true }, 'Top bar':{ sel:['#now-playing', '#video-tools'] }, 'Seek bar':{ sel:['#seek-row'] },
            'Main buttons':{ sel:['#transport'] }, 'Tools & volume':{ sel:['#extra-transport', '#controls-footer'] } },
     lib: { 'Rows':{ sel:['#playlist'], wrap:true }, 'Thumbnail':{ sel:['#playlist .track-thumb'], first:true }, 'Text & buttons':{ sel:['#playlist .track-info', '#playlist .track-num'], first:true },
            'Top of the list':{ sel:['#action-row', '#search-row', '#playlist-view-row', '#browse-row', '#ppv-libhost', '#ppv-savedhost'] } },

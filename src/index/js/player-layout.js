@@ -1439,8 +1439,13 @@
     body.classList.add('pl-kick');
     requestAnimationFrame(() => requestAnimationFrame(() => body.classList.remove('pl-kick')));
   }
+  // A video in a music layout (Layout studio > Video > Layout): with the player open and any layout but Disc, the video
+  // takes the cover's place in that layout (pp-video-layouts.js) instead of the full-screen video page. Disc keeps the
+  // full-screen page: it is Disc's look for a video. Closed, the player behaves as before.
+  const vlayWanted = () => { const m = body.getAttribute('data-lsa-mode'); return !!m && m !== 'classic' && body.getAttribute('data-lsv-vlay') !== 'full' && body.hasAttribute('data-pl-player'); };
   function syncVideoMode(){
-    const v = on && getComputedStyle(videoWrap).display !== 'none';
+    const shown = on && getComputedStyle(videoWrap).display !== 'none', vl = shown && vlayWanted(), v = shown && !vl;
+    body.classList.toggle('pl-vlay', vl);
     body.classList.toggle('pl-video', v);
     if (!v){ hideUi(); }
     else if (body.hasAttribute('data-pl-player')){ showUi(); kickVideoLayer(); }
@@ -1450,6 +1455,7 @@
   const menuOv = document.getElementById('menu-overlay');
   if (menuOv) new MutationObserver(kickVideoLayer).observe(menuOv, { attributes:true, attributeFilter:['style', 'class'] });
   new MutationObserver(syncVideoMode).observe(videoWrap, { attributes:true, attributeFilter:['style'] });
+  new MutationObserver(syncVideoMode).observe(body, { attributes:true, attributeFilter:['data-lsa-mode', 'data-lsv-vlay', 'data-pl-player'] });
   window.__ppTap = () => {
     if (!isVideoMode()) return false;
     showUi();            // a tap only shows / keeps the controls; it never hides them

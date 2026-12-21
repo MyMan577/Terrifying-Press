@@ -1,0 +1,81 @@
+  /* ===================== A video in the music layouts (pp-video-layouts.js places it) =====================
+     body.pl-vlay: a video plays in any music layout but Disc (Layout studio > Video > Layout). The layout is laid out as for
+     a song, its cover box taking the picture's shape, and the video lies exactly on that box (--vl-x/y/w/h). The doubled
+     .player-layout weighs these over the layouts' own rules. */
+  body.player-layout.player-layout[data-pl-player].pl-vlay #viz-wrap{ display:flex !important; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #viz-wrap :is(#viz, #viz-gl, #viz-front, #lyrics-overlay, #to-video-btn){ display:none !important; }
+  /* the cover under the picture is never seen: only its card (Square card, Fill the room) and its glow round it */
+  body.player-layout.player-layout[data-pl-player].pl-vlay:not([data-lsa-mode="deck"]) #viz-wrap #art-ring > :is(#art-img, #art-fallback){ visibility:hidden !important; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay:not([data-lsa-mode="deck"]) #viz-wrap{ scale:none !important; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay:not([data-lsa-mode="deck"]) #viz-wrap #art-ring{ background:transparent !important; }
+
+  body.player-layout.player-layout[data-pl-player].pl-vlay #video-wrap{
+    display:block; position:fixed !important; inset:auto !important;
+    left:var(--vl-x, 50%) !important; top:var(--vl-y, 50%) !important; width:var(--vl-w, 0px) !important; height:var(--vl-h, 0px) !important;
+    max-width:none !important; max-height:none !important; min-width:0; min-height:0; margin:0 !important; flex:none !important;
+    z-index:3; border:none !important; border-radius:var(--vl-r, 0px) !important; overflow:hidden; background:#000;
+    clip-path:var(--vl-clip, none); box-shadow:0 24px 60px -24px rgba(0,0,0,.9);
+    transition:left .4s cubic-bezier(.2,.8,.2,1), top .4s cubic-bezier(.2,.8,.2,1), width .4s cubic-bezier(.2,.8,.2,1), height .4s cubic-bezier(.2,.8,.2,1), clip-path .4s cubic-bezier(.2,.8,.2,1);
+  }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #video-wrap :is(#video-el, #video-delay-canvas, #memc-canvas){
+    width:100%; height:100%; max-width:none; max-height:none; object-fit:contain; border-radius:0;
+  }
+  /* Circle: a video is never cut to a circle; it keeps its own shape, with rounded corners */
+  body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-base="art"][data-lsa-art-frame="circle"]{ --art-car:var(--art-ar, 1); --art-r:calc(26px*var(--ui-round,1)); }
+  body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-base="art"][data-lsa-art-frame="circle"] #viz-wrap #art-ring{ box-shadow:0 26px 60px -22px rgba(0,0,0,.85) !important; }
+
+  /* the video tools (subtitles, filters, picture-in-picture, snapshot...) leave the picture for a row of their own under
+     the title (moved into the controls by pp-video-layouts.js) */
+  body.player-layout.player-layout[data-pl-player].pl-vlay #controls-col > #video-tools{
+    position:static !important; inset:auto !important; translate:none !important; transform:none !important;
+    order:0; flex:0 0 100%; width:100%; display:flex; flex-wrap:nowrap; justify-content:center; align-items:center; gap:2px;
+    margin:0 0 6px; padding:0; opacity:1; pointer-events:auto; background:none; border:none; box-shadow:none; z-index:auto;
+  }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #controls-col > #video-tools > div:has(> #snap-btn){ display:flex; gap:2px; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #controls-col > #video-tools .video-tool-btn{
+    width:38px; height:38px; background:transparent; border-color:transparent; border-radius:calc(10px*var(--ui-round,1)); color:var(--text);
+  }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #controls-col > #video-tools .video-tool-btn svg{ width:21px; height:21px; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #controls-col > #video-tools .video-tool-btn.toggled{ color:var(--accent); }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #controls-col > #video-tools :is(#subtitle-dropdown, #filter-dropdown, #pip-dropdown){ top:auto; bottom:calc(100% + 8px); }
+
+  /* with the phone's own video renderer the page is see-through over the picture: the backdrops painted under the
+     whole page leave a hole there (--vl-hole), or they would cover the picture */
+  html.pp-native-video body.player-layout[data-pl-player].pl-vlay #art-backdrop,
+  html.pp-native-video body.player-layout[data-pl-player].pl-vlay #main::before{ clip-path:var(--vl-hole, none); }
+
+  /* the disc clicker's pull tab moves off the picture */
+  body.player-layout[data-pl-player].pl-vlay #dc-widget{ top:var(--vl-tab-y, 50%); }
+
+  /* sideways: a narrower column, so the picture gets more of the screen */
+  @media (max-height:480px) and (orientation:landscape){
+    body.player-layout.player-layout[data-pl-player].pl-vlay:not(.pl-video)[data-lsa-mode]{ --pl-lcol:clamp(260px, 33vw, 340px); --art-col:clamp(260px, 33vw, 340px); }
+    body.player-layout.player-layout[data-pl-player].pl-vlay #controls-col > #video-tools{ margin:0 0 2px; justify-content:flex-start; }
+  }
+
+  /* ---------------- Turntable with a video: the picture and the record, each in its own place ---------------- */
+  body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-mode="deck"] #main{ padding:0 !important; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-mode="deck"] #viz-wrap{
+    position:fixed !important; left:var(--vl-rx, -999px) !important; top:var(--vl-ry, 0px) !important;
+    width:var(--vl-rd, 0px) !important; height:var(--vl-rd, 0px) !important; aspect-ratio:auto; margin:0 !important; flex:none !important;
+    transition:left .4s cubic-bezier(.2,.8,.2,1), top .4s cubic-bezier(.2,.8,.2,1), width .4s cubic-bezier(.2,.8,.2,1), height .4s cubic-bezier(.2,.8,.2,1);
+  }
+  body.player-layout.player-layout[data-pl-player].pl-vlay.vl-norec[data-lsa-mode="deck"] #viz-wrap{ display:none !important; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-mode="deck"] #video-wrap{ box-shadow:0 18px 44px -18px rgba(0,0,0,.95), 0 0 0 1px rgba(255,255,255,.06); }
+  @media (max-height:480px) and (orientation:landscape){
+    /* the column holds the controls at its foot, and the record sits over them */
+    body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-mode="deck"] #controls-col{ align-content:center; }
+    /* the record heads the column, the title and artist beside it */
+    body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-mode="deck"] #controls-col > #now-playing{
+      min-height:var(--vl-rd0, 0px); padding-left:calc(var(--vl-rd0, 0px) + 14px) !important; box-sizing:border-box;
+      display:flex !important; flex-direction:column; justify-content:center; text-align:left; margin-bottom:8px; }
+    body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-mode="deck"] #controls-col > #now-playing :is(#np-title, #np-artist){ text-align:left !important; }
+    body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-mode="deck"] #controls-col > #now-playing #np-title{ font-size:19px; }
+    body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-mode="deck"] #controls-col > #now-playing #np-title .marquee-track{ margin-inline:0; }
+  }
+
+  /* ---------------- the full-screen video page: the picture moved clear of the controls ---------------- */
+  body.player-layout.pl-video[data-pl-player].vl-placed #video-wrap{
+    inset:auto !important; left:var(--vl-x) !important; top:var(--vl-y) !important; width:var(--vl-w) !important; height:var(--vl-h) !important;
+    transition:top .3s ease, left .3s ease, width .3s ease, height .3s ease;
+  }
