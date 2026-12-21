@@ -1,5 +1,5 @@
   var BUILTIN_ORDER = ['title','games','tagline','playground','tabs','hero','chips','videos','audio','history'];
-  var NEW_ORDER = ['glance','newsongs','folders','folder','nowplaying','cover','seekbar','upnext','queue','queuecard','queuestrip','lyrics','singalong','stems','viz','volume','speed','trackinfo','stack','action','shufpl','mood','shortcuts','search','eq','sleeper','alarm','bookmarks','practice','level','sotd','onthisday','recap','bloopy','pet','game','guess','taptempo',
+  var NEW_ORDER = ['glance','newsongs','folders','phonefolders','folder','mostplayed','mostheard','rediscover','nowplaying','cover','seekbar','upnext','queue','queuecard','queuestrip','lyrics','singalong','stems','viz','volume','speed','trackinfo','stack','action','shufpl','mood','shortcuts','search','eq','sleeper','alarm','bookmarks','practice','level','sotd','onthisday','recap','bloopy','pet','game','guess','taptempo',
                    'clock','world','greeting','countdown','calendar','dayprog','stopwatch','focus','battery','todo','tally','dice','breathe','text','rotate','drawing','image','slides','stats','storage',
                    'recent','most','random','cont','genre','playlist','playlists','pltiles','tagchips','setting','setsec','spacer','divider'];
 
@@ -470,7 +470,7 @@
       ['playlist', 'Your songs & videos', '#sidebar-pane-playlist > #playlist', E, '#sidebar-pane-playlist > #found-row']],
     'set-top': [
       ['set-level', 'Level', '#sidebar-pane-settings > #ppxp-badge-slot'], ['sg-play', 'Playback', SGS('play')], ['sg-lib', 'Library & playlists', SGS('lib')],
-      ['sg-look', 'Appearance & layout', SGS('look'), E], ['sg-data', 'Backup & storage', SGS('data')], ['sg-dl', 'Downloads', SGS('dl')],
+      ['sg-look', 'Appearance', SGS('look'), E], ['sg-layout', 'Layout', SGS('layout')], ['sg-data', 'Backup & storage', SGS('data')], ['sg-dl', 'Downloads', SGS('dl')],
       ['sg-fun', 'Rewards & games', SGS('fun')], ['sg-credits', 'Credits', SGS('credits'), E], ['set-smart', 'Smart playlists', '#sidebar-pane-settings > #ppv-smartset']],
     'pend-top': [
       ['pd-head', 'Header', PG + ' > .ppp-h'], ['pd-sw', 'Alarms / Pomodoro switch', PG + ' > .ppd-sw', E],
@@ -562,8 +562,9 @@
     var defs = SCREEN_PARTS[zone]; if (!defs) return;
     var fresh = !L.zones[zone], z = L.zones[zone] || (L.zones[zone] = []);
     L.pmig = L.pmig || {};
+    var keys = defs.map(function(d){ return d[0]; }), made = false;
     if (fresh || !L.pmig[zone]){
-      var keys = defs.map(function(d){ return d[0]; });
+      made = true;
       if (zone === 'set-top'){
         var old = (L.order || {}).settings || [], grp = keys.filter(function(k){ return k.indexOf('sg-') === 0; });
         grp = old.filter(function(k){ return grp.indexOf(k) >= 0; }).concat(grp.filter(function(k){ return old.indexOf(k) < 0; }));
@@ -573,16 +574,28 @@
       } else keys.forEach(function(k){ z.push({ id:uid(), type:'part', o:{ key:k } }); });
       L.pmig[zone] = 1;
     }
-    // one of each part; unknown ones dropped; an essential that went missing comes back where it normally sits
+    // one of each part; unknown ones dropped; an essential that went missing comes back where it normally sits, and so
+    // does a part added to the app after this list was made (it was never removed, the list just predates it: the
+    // Layout group of Settings, added later, stayed hidden on phones whose list was older)
     var seen = {};
     for (var i = 0; i < z.length; i++){ var it = z[i]; if (it.type !== 'part') continue;
       var k = it.o && it.o.key; if (!partDef(zone, k) || seen[k]){ z.splice(i, 1); i--; } else seen[k] = 1; }
+    L.pknown = L.pknown || {};
+    var known = made ? keys : (L.pknown[zone] || keysBefore(zone));
     defs.forEach(function(d, di){
-      if (!d[3] || seen[d[0]] || partWhere(zone, d[0])) return;   // an essential that is on another screen is not missing
+      if (seen[d[0]] || partWhere(zone, d[0])) return;   // a part that is on another screen is not missing
+      if (!d[3] && known.indexOf(d[0]) >= 0) return;    // one the user took off stays off
       var at = z.length;
       for (var j = di + 1; j < defs.length; j++){ var f = z.findIndex(function(x){ return x.type === 'part' && x.o.key === defs[j][0]; }); if (f >= 0){ at = f; break; } }
       z.splice(at, 0, { id:uid(), type:'part', o:{ key:d[0] } }); seen[d[0]] = 1;
     });
+    L.pknown[zone] = keys;
+  }
+  // The parts each screen had before the app kept a note of them (L.pknown): a part not in here is newer than any
+  // list made before then, so an older list without it never had the chance to show it.
+  function keysBefore(zone){
+    var later = { 'set-top': ['sg-layout'] }[zone] || [];
+    return (SCREEN_PARTS[zone] || []).map(function(d){ return d[0]; }).filter(function(k){ return later.indexOf(k) < 0; });
   }
   var partCss = {};
   function partStyle(zone, css){
@@ -598,7 +611,7 @@
   var partRaf = 0, partMarked = [], partSel = null, subTimer = 0, subDrag = null;
   var PART_GEAR = {
     playlist:['lib', 'Rows'], 'action-row':['lib', 'Top of the list'], 'search-row':['lib', 'Top of the list'],
-    'sg-play':['set', 'Groups'], 'sg-lib':['set', 'Groups'], 'sg-look':['set', 'Groups'], 'sg-data':['set', 'Groups'], 'sg-dl':['set', 'Groups'], 'sg-fun':['set', 'Groups'], 'sg-credits':['set', 'Groups']
+    'sg-play':['set', 'Groups'], 'sg-lib':['set', 'Groups'], 'sg-look':['set', 'Groups'], 'sg-layout':['set', 'Groups'], 'sg-data':['set', 'Groups'], 'sg-dl':['set', 'Groups'], 'sg-fun':['set', 'Groups'], 'sg-credits':['set', 'Groups']
   };
   // The things inside parts. id(el): what it is kept by; hidden(id) / setHidden(id, on); move(el, target, after).
   var SA_KEY = 'ppSettingsArrV1';
@@ -655,7 +668,7 @@
     var zone = partZone(); if (!zone) return '';
     var have = (L.zones[zone] || []).filter(function(x){ return x.type === 'part'; }).map(function(x){ return x.o.key; });
     var back = SCREEN_PARTS[zone].filter(function(d){ return have.indexOf(d[0]) < 0; }), ess = SCREEN_PARTS[zone].filter(function(d){ return d[3]; });
-    if (zone === 'set-top') ess = ess.concat([['', 'Customize (in Appearance & layout)']]);
+    if (zone === 'set-top') ess = ess.concat([['', 'Customize (in Appearance)']]);
     return (back.length ? '<div class="pw-sh-h">Put back parts of ' + esc(sessionName(editing)) + '</div><div class="pw-add-grid">' + back.map(function(d){
       var at = partWhere(zone, d[0]);
       return '<button type="button" class="pw-add-tile" data-part-back="' + esc(d[0]) + '">' + svg('plus') + '<span><b>' + esc(d[1]) + '</b><small>' + (at ? 'Now on ' + esc(zoneLabel(at)) : 'Removed from this screen') + '</small></span></button>'; }).join('') + '</div>' : '') +
@@ -1374,7 +1387,7 @@
 
   var ZNAMES = { home:'Home', player:'Above the controls', 'player-top':'Top of the player', video:'Over the video', playlists:'Top of Playlists', library:'Top of the Library',
     'lib-mid':'In the list', 'pls-mid':'Among your playlists', settings:'Settings', 'set-top':'Top of Settings', 'set-play':'After Playback', 'set-lib':'After Library & playlists',
-    'set-look':'After Appearance & layout', 'set-data':'After Backup & storage', 'set-fun':'After Rewards & games', ring:'the ringing screen', 'pend-top':'Pendulum' };
+    'set-look':'After Appearance', 'set-data':'After Backup & storage', 'set-fun':'After Rewards & games', ring:'the ringing screen', 'pend-top':'Pendulum' };
   function zoneName(z){ return ZNAMES[z] || ((pageById(z.slice(5)) || {}).name || 'Page'); }
   function sessionName(ed){ return ed === 'player' ? 'the player' : ed === 'video' ? 'the video overlay' : ed === 'library' ? 'the Library' : ed === 'playlists' ? 'Playlists' : ed === 'settings' ? 'Settings' : ed === 'pendulum' ? 'Pendulum' : zoneName(ed); }
   function currentZoneOnScreen(){ var K = kit(); return rsOn() ? 'ring' : openPageId === POMO_ID ? 'pendulum' : openPageId ? 'page:' + openPageId : body.hasAttribute('data-pl-player') ? (body.classList.contains('pl-video') ? 'video' : 'player') : K && K.view() === 'playlists' ? 'playlists' : K && K.view() === 'library' ? 'library' : K && K.view() === 'settings' ? 'settings' : 'home'; }
@@ -2005,7 +2018,7 @@
   };
   applyHide();
   // The Customize button lives in the player's \u2630 menu, which Home and Settings don't show. This card in
-  // Settings > Appearance & layout is the way in from anywhere.
+  // Settings > Appearance is the way in from anywhere.
   function settingsEntry(){
     var pane = document.getElementById('sidebar-pane-settings');
     if (!pane || document.getElementById('pw-customize-section')) return;

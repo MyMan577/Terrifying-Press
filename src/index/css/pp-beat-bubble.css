@@ -38,7 +38,9 @@
     -webkit-mask:var(--bb-wave,var(--pp-wave)) repeat-x 0 50%/var(--bb-wl,16px) var(--bb-wht,12px); mask:var(--bb-wave,var(--pp-wave)) repeat-x 0 50%/var(--bb-wl,16px) var(--bb-wht,12px);
   }
   body[data-bb-bar="wavy"] .bb-seek{ background:none; height:14px; }
-  body[data-bb-flow="on"] .bb-card.bb-playing .bb-seekwrap::before{ animation:bb-flow 1.4s linear infinite; }
+  /* the wave flows while a song plays (on unless turned off in the studio); paused, it holds still where it is */
+  body[data-bb-bar="wavy"]:not([data-bb-flow="off"]) .bb-seekwrap::before{ animation:bb-flow 1.4s linear infinite paused; }
+  body[data-bb-bar="wavy"]:not([data-bb-flow="off"]) .bb-card.bb-playing .bb-seekwrap::before{ animation-play-state:running; }
   @keyframes bb-flow{ to{ -webkit-mask-position:var(--bb-wl,16px) 50%; mask-position:var(--bb-wl,16px) 50%; } }
   /* a custom thickness, thumb or fill: the slider is drawn by hand (a track line behind a see-through slider) */
   body[data-bb-prog] .bb-seekwrap{ min-height:24px; }
@@ -72,7 +74,7 @@
   .bb-row [data-for="play-btn"]{ order:var(--bb-o-play-btn,0); } .bb-row [data-for="next-btn"]{ order:var(--bb-o-next-btn,0); }
   .bb-row [data-for="repeat-btn"]{ order:var(--bb-o-repeat-btn,0); }
   .bb-ex [data-ex="speed"]{ order:var(--bb-o-speed,0); } .bb-ex [data-ex="sleep"]{ order:var(--bb-o-sleep,0); } .bb-ex [data-ex="queue"]{ order:var(--bb-o-queue,0); }
-  @media (prefers-reduced-motion:reduce){ body[data-bb-flow="on"] .bb-card.bb-playing .bb-seekwrap::before{ animation:none; } }
+  @media (prefers-reduced-motion:reduce){ body[data-bb-bar="wavy"] .bb-seekwrap::before{ animation:none !important; } }
 
   /* ---------------- the studio sheet ---------------- */
   #bbs{ position:fixed; inset:0; z-index:9000; display:flex; align-items:flex-end; justify-content:center; background:rgba(0,0,0,.35); }

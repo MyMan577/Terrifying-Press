@@ -143,9 +143,18 @@
   ['extra-transport', 'transport'].forEach(function(id){
     var bar = document.getElementById(id); if (!bar || !bar.animate) return;
     var seen = null, queued = false;
+    // measured from the bar itself, so the bar moving as a whole doesn't count, and in the bar's scrolled content, so
+    // scrolling a strip (Turntable, Up next) doesn't count either: before, a scroll between two checks read as every pill
+    // having moved, each was thrown back and slid in again, and the strip jumped about while it was being scrolled.
+    // A wrapper drawn as display:contents (Video fit & zoom) has no box of its own, so its buttons are measured instead.
     function snap(){
-      var m = new Map(), b = bar.getBoundingClientRect();   // measured from the bar itself, so the bar moving as a whole doesn't count
-      for (var i = 0; i < bar.children.length; i++){ var c = bar.children[i]; if (!c.offsetWidth) continue; var r = c.getBoundingClientRect(); m.set(c, [r.left - b.left, r.top - b.top]); }
+      var m = new Map(), b = bar.getBoundingClientRect(), sx = bar.scrollLeft, sy = bar.scrollTop;
+      function add(c){ var r = c.getBoundingClientRect(); m.set(c, [r.left - b.left + sx, r.top - b.top + sy]); }
+      for (var i = 0; i < bar.children.length; i++){
+        var c = bar.children[i];
+        if (c.offsetWidth) add(c);
+        else if (getComputedStyle(c).display === 'contents') for (var j = 0; j < c.children.length; j++){ if (c.children[j].offsetWidth) add(c.children[j]); }
+      }
       return m;
     }
     function run(){
@@ -243,7 +252,7 @@
   // and while the clip grows the page under the player (the Library) shows through and covers the video. Videos there
   // rise like they do from the mini-player instead.
   function nativeVideoShown(){
-    try { return body.classList.contains('pl-video') && !!(window.PPNative && PPNative.enabled && PPNative.nativeVideoSetting && PPNative.nativeVideoSetting()); } catch(e){ return false; }
+    try { return (body.classList.contains('pl-video') || body.classList.contains('pl-vlay')) && !!(window.PPNative && PPNative.enabled && PPNative.nativeVideoSetting && PPNative.nativeVideoSetting()); } catch(e){ return false; }
   }
   function morphPlayer(opening){
     if (!mainEl || !mainEl.animate || !motionOk()) return;

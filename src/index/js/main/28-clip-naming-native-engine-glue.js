@@ -511,6 +511,8 @@
   const ppOpenPref = () => { try { const v = localStorage.getItem(PP_OPEN_KEY); return v === 'keep' || v === 'remove' ? v : 'ask'; } catch(e){ return 'ask'; } };
   let ppOpened = null, ppOpenAsking = false;          // ppOpened: { ids: dbIds added just to play them, seen: the player showed one }
   const ppFindUri = uri => tracks.findIndex(t => t.nativeUri && (t.nativeUri === uri || PPNative.sameUri(t.nativeUri, uri)));
+  // Home's Phone folders widget: play files straight from a folder on the phone (added as opened files, kept if wanted)
+  window.__ppOpenDevice = entries => ppOpenExternal(entries);
   async function ppOpenExternal(entries){
     entries = (entries || []).filter(e => e && e.uri); if (!entries.length) return;
     await ppAddChain;                                   // a scan adding files right now: let it finish, so nothing is added twice

@@ -11,7 +11,8 @@
     ['video','Video & subtitles','film','Video player, frame drops, subtitle styling'],
     ['gest','Gestures & controls','hand','Taps, holds and swipes on the player'],
     ['lib','Library & playlists','list','New files, playlists, loudness'],
-    ['look','Appearance & layout','brush','Theme, layout, tab bar'],
+    ['look','Appearance','brush','Theme, colours, fonts, Customize'],
+    ['layout','Layout','layers','Music player layout, Retro layout, thumbnails, headers'],
     ['ai','Smart features','spark','AI tagging, lyrics, summaries, Bloopy'],
     ['priv','Privacy & internet','shield','Offline mode and everything that goes online'],
     ['notif','Notifications','bell','Reminders, rewards and streaks'],
@@ -31,7 +32,8 @@
     box:'<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/>',
     down:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
     star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
-    info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>'};
+    info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+    layers:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/><path d="M3 17.5l9 5 9-5" opacity=".55"/>'};
   var svg=function(n){ return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||'')+'</svg>'; };
   var root=null,home=null,list=null,search=null,empty=null,cards={},wraps={};
 
@@ -90,7 +92,8 @@
     if(id==='pp-extras-section')return 'dl';
     if(id==='peq-section'||id==='geq31-section')return 'play';
     if(id==='storage-section'||id==='progress-section')return 'data';
-    if(id==='thumbs-section'||id==='tab-headers-section'||id==='ppb-section'||id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section'||/^Tab bar/.test(lab)||/^Sharper artwork/.test(ft))return 'look';
+    if(id==='player-layouts-section'||id==='home-layouts-section'||id==='thumbs-section'||id==='tab-headers-section'||/^Retro layout/.test(ft))return 'layout';
+    if(id==='ppb-section'||id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section'||/^Tab bar/.test(lab)||/^Sharper artwork/.test(ft))return 'look';
     return 'fun';
   }
 
@@ -116,6 +119,8 @@
     }
     var ax=document.getElementById('pp-extras-section');   // Add-ons lead the Downloads card
     if(ax&&ax.parentNode===cards.dl&&cards.dl.firstElementChild!==ax&&!((A0.order||{}).dl||[]).length)cards.dl.insertBefore(ax,cards.dl.firstElementChild);
+    var lo=document.getElementById('player-layouts-section');   // the player's layout leads the Layout card
+    if(lo&&lo.parentNode===cards.layout&&cards.layout.firstElementChild!==lo&&!((A0.order||{}).layout||[]).length)cards.layout.insertBefore(lo,cards.layout.firstElementChild);
     var cz=document.getElementById('pw-customize-section');   // Customize leads the Appearance card
     if(cz&&cz.parentNode===cards.look&&cards.look.firstElementChild!==cz&&!((A0.order||{}).look||[]).length)cards.look.insertBefore(cz,cards.look.firstElementChild);
     // the user's order inside each group: only moved when it differs, so this never sets off another pass
@@ -132,7 +137,9 @@
     var hid=A0.hide||[], every=pane.querySelectorAll('.settings-section');
     // Credits can never be hidden (the licences require them to stay available), even if an older version saved it as hidden.
     for(var j=0;j<every.length;j++){ var on=hid.indexOf(key(every[j]))>=0&&every[j].id!=='credits-section'; if(every[j].classList.contains('ls-sec-hidden')!==on)every[j].classList.toggle('ls-sec-hidden',on); }
+    var cr=document.getElementById('credits-section');   // the group holding Credits never folds it away (pp-layout-studio.css)
     GROUPS.forEach(function(g){
+      var hc=!!cr&&cards[g[0]].contains(cr); if(wraps[g[0]].classList.contains('pp-sg-credits')!==hc)wraps[g[0]].classList.toggle('pp-sg-credits',hc);
       var has=!!cards[g[0]].querySelector('.settings-section, #ppv-smartset');
       wraps[g[0]].hidden=!has;
       var r=list.querySelector('[data-go="'+g[0]+'"]'); if(r&&r.hidden===has)r.hidden=!has;

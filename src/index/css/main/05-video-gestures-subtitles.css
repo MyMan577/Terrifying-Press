@@ -437,9 +437,11 @@
   html.pp-native-video #pp-ass-layer, html.pp-native-video .gesture-flash, html.pp-native-video #fps-counter{ pointer-events:none !important; }
   #subtitle-overlay.dragging span.on{ cursor:grabbing; }
   /* Subtitle style controls (scale, outline, shadow, background, line spacing, weight) */
-  #subtitle-overlay span{ font-size:calc(16px * var(--sub-scale,1)); line-height:var(--sub-lh,1.4); font-weight:var(--sub-weight,400); background:rgba(0,0,0,var(--sub-bg,.7)); text-shadow:var(--sub-ts,none); }
-  #subtitle-overlay.size-s span{ font-size:calc(13px * var(--sub-scale,1)); }
-  #subtitle-overlay.size-l span{ font-size:calc(20px * var(--sub-scale,1)); }
+  /* --sub-k grows the text with the picture (pp-video-layouts.js): a film filling the screen sideways gets bigger lines
+     than the same film in a strip upright, as on a TV */
+  #subtitle-overlay span{ font-size:calc(16px * var(--sub-scale,1) * var(--sub-k,1)); line-height:var(--sub-lh,1.4); font-weight:var(--sub-weight,400); background:rgba(0,0,0,var(--sub-bg,.7)); text-shadow:var(--sub-ts,none); }
+  #subtitle-overlay.size-s span{ font-size:calc(13px * var(--sub-scale,1) * var(--sub-k,1)); }
+  #subtitle-overlay.size-l span{ font-size:calc(20px * var(--sub-scale,1) * var(--sub-k,1)); }
   #subtitle-dropdown input[type=range]{ width:100%; }
   #subtitle-dropdown select{ flex:1; min-width:0; padding:6px 4px; background:var(--bg); border:1px solid var(--line); color:var(--text-dim); border-radius:calc(6px*var(--ui-round,1)); font-size:11px; }
   /* Transcript sheet: tap a line to jump, Mark two lines to fix sync and drift */

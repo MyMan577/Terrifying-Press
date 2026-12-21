@@ -51,7 +51,7 @@
       RNG('thick', 'Thickness', 2, 14, 1, 4, 'px'),
       RNG('wh', 'Wave height', 2, 12, 1, 6, 'px', { bar:'wavy' }),
       RNG('wl', 'Wave length', 8, 44, 1, 16, 'px', { bar:'wavy' }),
-      SEG('flow', 'Wave flows while playing', [['off','Off'],['on','On']], { bar:'wavy' }),
+      SEG('flow', 'Wave flows while playing', [['on','On'],['off','Off']], { bar:'wavy' }),
       SEG('thumb', 'Thumb', [['dot','Dot'],['pill','Pill'],['none','None']]),
       SEG('fill', 'Fill colour', [['accent','Accent'],['text','White'],['cover','From the cover art']])] },
     { id:'info', name:'Info', opts:[
@@ -159,8 +159,8 @@
     var wavy = get('bar') === 'wavy', wh = get('wh'), wl = get('wl'), th = Math.max(2, get('thick') - 1);
     if (wavy){ var t = waveTile(wl, wh, th); sv('--bb-wave', t.url); sv('--bb-wl', wl + 'px'); sv('--bb-wht', t.H + 'px'); }
     else { sv('--bb-wave', null); sv('--bb-wl', null); sv('--bb-wht', null); }
-    // a hand-drawn bar is needed once thickness, thumb, fill or the wave's size changes
-    attr('data-bb-prog', (get('thick') !== OPT.thick.def || get('thumb') !== 'dot' || get('fill') !== 'accent' || get('flow') === 'on' || wh !== OPT.wh.def || wl !== OPT.wl.def) ? '1' : '');
+    // a hand-drawn bar is needed once thickness, thumb, fill or the wave's size changes, and for a flowing wave (its thumb then sits on top of the wave)
+    attr('data-bb-prog', (get('thick') !== OPT.thick.def || get('thumb') !== 'dot' || get('fill') !== 'accent' || (wavy && get('flow') === 'on') || wh !== OPT.wh.def || wl !== OPT.wl.def) ? '1' : '');
     var hide = list('hide', TEXTS.concat(BTNS)); attr('data-bb-hide', hide.join(' '));
     var ex = list('ex', EXTRAS); attr('data-bb-ex', ex.join(' '));
     attr('data-bb-inf', list('inf', INFO).join(' '));
@@ -238,7 +238,83 @@
     return two(best.getHours()) + ':' + two(best.getMinutes()) + ' · in ' + (h >= 24 ? Math.floor(h / 24) + 'd ' + (h % 24) + 'h' : h ? h + 'h ' + (m % 60) + 'm' : m + 'm');
   }
   function sleepText(){ var s = document.getElementById('sleep-label'), t = s ? s.textContent.trim() : ''; return !t || /^sleep( timer)?$/i.test(t) ? 'Sleep off' : t; }
-  var batt = null; try { if (navigator.getBattery) navigator.getBattery().then(function(b){ batt = b; }, function(){}); } catch(e){}
+  var batt = null; try { if (navigator.getBattery) navigator.getBattery().then(function(b){ batt = b; battWatch(b); }, function(){}); } catch(e){}
+  // Battery time left / until full, worked out from how fast this phone's level really moves. The WebView's own chargingTime
+  // and dischargingTime come from one instant current reading (on Samsung often in the wrong unit, or Infinity), so they were
+  // off by hours. Every level the app sees is kept for two days as [first seen, level %, charging 0/1, last seen]; a step's
+  // moment is taken as halfway between the last sighting of the old level and the first sighting of the new one, so time
+  // the app spent closed still counts. The rate is the change over about the last hour in the same state (plugged or not),
+  // and rates learned from earlier steps (fading over time) fill in while the current stretch is still short. Charging is
+  // learned in two bands, below and from 80%, because phones charge the last 20% much more slowly.
+  var BLOG = 'ppBattLog', BRATE = 'ppBattRate', BH = 3600000;
+  function bGet(k, d){ try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch(e){ return d; } }
+  function bPut(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+  function bWhen(log, i){ return i > 0 ? (log[i - 1][3] + log[i][0]) / 2 : log[i][0]; }   // when the level became log[i]
+  // learned rates: per kind ('d' on battery, 'c' charging below 80%, 'c2' charging from 80%) total % and total hours, fading
+  function bLearn(kind, dl, dh){
+    if (!(dl > 0) || !(dh > 0) || dh > 6) return;                 // a step that took over 6 h says nothing reliable
+    var r = bGet(BRATE, {}), o = r[kind] || { l: 0, h: 0 };
+    o.l = o.l * 0.97 + dl; o.h = o.h * 0.97 + dh; r[kind] = o; bPut(BRATE, r);
+  }
+  function bNote(){
+    if (!batt) return;
+    var now = Date.now(), lv = Math.round(batt.level * 1000) / 10, ch = batt.charging ? 1 : 0, log = bGet(BLOG, []), n = log.length, last = log[n - 1];
+    if (last && last[1] === lv && last[2] === ch) { if (now - last[3] < 60000) return; last[3] = now; }
+    else {
+      log.push([now, lv, ch, now]); n++;
+      // a real step (same state on both sides, moving the right way, and the step before it known too): learn its pace
+      var a = log[n - 3], b = log[n - 2];
+      if (a && b && a[2] === ch && b[2] === ch && (ch ? lv > b[1] && b[1] > a[1] : lv < b[1] && b[1] < a[1])) {
+        var dh = (bWhen(log, n - 1) - bWhen(log, n - 2)) / BH;
+        bLearn(ch ? (b[1] >= 80 ? 'c2' : 'c') : 'd', Math.abs(lv - b[1]), dh);
+      }
+    }
+    while (log.length && (log.length > 400 || now - log[0][3] > 48 * BH)) log.shift();
+    bPut(BLOG, log);
+  }
+  function battWatch(b){
+    ['levelchange', 'chargingchange'].forEach(function(ev){ b.addEventListener(ev, bNote); });
+    document.addEventListener('visibilitychange', function(){ if (!document.hidden) bNote(); });
+    setInterval(bNote, 5 * 60000); bNote();
+  }
+  function bLearned(kind){ var o = bGet(BRATE, {})[kind]; return o && o.h >= 0.25 && o.l >= 2 ? o.l / o.h : 0; }
+  // { rate: % an hour (0 = not known yet), ms: time left or until full, src: 'now' | 'learned' | 'mix' }
+  function battEstimate(){
+    if (!batt) return null;
+    bNote();
+    var now = Date.now(), ch = batt.charging ? 1 : 0, lv = Math.round(batt.level * 1000) / 10, log = bGet(BLOG, []), n = log.length;
+    if (ch && lv >= 100) return { rate: 0, ms: 0, src: 'now' };
+    // the stretch in the current state, moving one way only (a jump the other way means it was charged or drained unseen)
+    var s = n - 1;
+    while (s > 0 && log[s - 1][2] === ch && (ch ? log[s - 1][1] <= log[s][1] : log[s - 1][1] >= log[s][1]) && log[s][0] - log[s - 1][3] < 24 * BH) s--;
+    var meas = 0, dl = 0;
+    if (n - 1 - s >= 2) {                                         // at least two steps after the stretch began (its first step's moment is unknown)
+      var b = n - 1, t1 = bWhen(log, b), a = s + 1;
+      while (a < b - 1 && t1 - bWhen(log, a + 1) >= BH) a++;       // the last hour, so a change in use shows within minutes...
+      while (a > s + 1 && Math.abs(log[b][1] - log[a][1]) < 4) a--; // ...but at least a 4% change when the stretch has it
+      var t0 = bWhen(log, a), step = (t1 - t0) / Math.max(1, b - a);
+      dl = Math.abs(log[b][1] - log[a][1]);
+      // the time already spent on the current level counts once it is longer than a usual step (the phone went quiet)
+      var span = Math.max(t1 - t0, now - t0 - step);
+      if (dl >= 2 && span >= 5 * 60000) meas = dl / (span / BH);
+    }
+    var kind = ch ? (lv >= 80 ? 'c2' : 'c') : 'd', learned = bLearned(kind), src = 'now', r = meas;
+    if (meas && learned) { var w = Math.min(1, dl / 6); r = meas * w + learned * (1 - w); src = w < 1 ? 'mix' : 'now'; }
+    else if (!meas) { r = learned; src = 'learned'; }
+    if (!r && ch && kind === 'c2' && bLearned('c')) { r = bLearned('c') * 0.45; src = 'learned'; }
+    if (!r) return { rate: 0, ms: 0, src: '' };
+    var hours;
+    if (!ch) hours = lv / r;
+    else if (lv >= 80) hours = (100 - lv) / r;
+    else {                                                        // to 80% at the measured pace, then the slower last stretch
+      var r2 = bLearned('c2') || r * 0.45;
+      hours = (80 - lv) / r + 20 / r2;
+    }
+    // never a wild number: past 4 days on battery (or a day charging) it only says it is that long or more
+    var cap = ch ? 24 : 96;
+    return { rate: r, ms: Math.min(hours, cap) * BH, src: src, over: hours > cap };
+  }
+  function bFmt(ms){ var m = Math.round(ms / 60000); return m >= 2880 ? Math.round(m / 1440) + ' days' : m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm'; }
   function battText(){ return batt ? Math.round(batt.level * 100) + '%' + (batt.charging ? ' charging' : '') : ''; }
   function leftText(card, pv){
     if (pv) return '2:14 left';
@@ -398,11 +474,17 @@
     run: function(id, ctx){ try { runAct(id, ctx); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); } },
     qaPaint: function(box){ qaPaint(box); qaState(box); },
     infoToggle: function(){ return infoToggle(); }, openPanel: function(id){ openPanel(id); }, infoPage: function(d, c){ return infoPage(d, c); }, infoFlip: function(c){ return flipSide(c ? +c.dataset.s || 0 : 0, 1); }, infoCellAt: function(x, y){ return cellAt(x, y); },
-    // Hold on one side of the info opens that side's card; hold on the middle (where a swipe up goes to Up next) is left to the Beat Bubble.
+    // Hold on the info opens the card of the pill under the finger (the nearer one in the middle); holding the song part of the mini player opens the Beat Bubble.
     infoHold: function(x, y){
       var slot = slotEl(); if (!slot || !shown.length) return false;
-      var r = slot.getBoundingClientRect(), f = r.width ? (x - r.left) / r.width : .5, pills = slot.querySelectorAll('.bbi-pill'), p;
-      if (pills.length > 1){ if (f > .4 && f < .6) return false; p = pills[f < .5 ? 0 : 1]; } else p = pills[0];
+      // The pill under the finger, stacked or side by side. A hold always opens a pill's card: the middle of the filled bar
+      // (which cellAt leaves to the swipe up to Up next) and the gap between pills go to the nearer pill.
+      var pills = slot.querySelectorAll('.bbi-pill'), p = pills.length === 1 ? pills[0] : null;
+      if (!p){ var hit = document.elementFromPoint(x, y); p = hit && hit.closest ? hit.closest('.bbi-pill') : null; if (p && !slot.contains(p)) p = null; }
+      if (!p) p = cellAt(x, y);
+      if (!p && pills.length){
+        var best = 1e9; pills.forEach(function(q){ var b = q.getBoundingClientRect(), dd = Math.hypot(x - (b.left + b.right) / 2, y - (b.top + b.bottom) / 2); if (dd < best){ best = dd; p = q; } });
+      }
       if (!p || !PTITLE[p.dataset.a]) return false;
       buzz(); openPanel(p.dataset.a, p.dataset.s); return true;
     }, infoOwnsSwipe: function(){ return islOn() && (!infoHidden || kept()) && body.classList.contains('bb-info-on'); }, infoSwipeDown: function(){ return infoSwipeDown(); },
@@ -535,7 +617,7 @@
       else if (a === 'reset'){ S = { _m:1 }; changed(); }
       else if (a === 'try'){
         if (!document.body.classList.contains('pl-has-track') && get('idle') !== 'on' && !list('inf', INFO).length){ toast('Play something first, or turn on an Info item, then try the bubble.'); return; }
-        if (!window.__ppBubble){ toast('The bubble needs the phone layout (Settings > Appearance).'); return; }
+        if (!window.__ppBubble){ toast('The bubble needs the phone layout (Settings > Layout: turn Retro layout off).'); return; }
         tryBack = true; closeSheet(); window.__ppBubble.show();
       }
       return;
@@ -741,19 +823,13 @@
     buzz(); islTick(); return true;
   }
   function pin(s, id){ var o = 1 - s; if (shown.length > 1 && shown[o] === id) manual[o] = shown[s]; manual[s] = id; }
-  // Which info a finger is on. In the filled bar the outer thirds are the two sides; the middle belongs to the queue flip.
+  // Which info a finger is on: the bubble that is showing under it. Only a press on no bubble at all (outside them, or in the
+  // gap between two) is "none", and a swipe up from there goes to Up next. (The middle third of the filled bar used to count as
+  // none even with a bubble showing under the finger, so a hold or swipe there did the mini player's own thing.)
   function cellAt(x, y){
     var slot = slotEl(); if (!slot || !shown.length) return null;
-    var pills = slot.querySelectorAll('.bbi-pill'), r = slot.getBoundingClientRect();
-    if (pills.length > 1 && r.width){   // two sides: the outer parts are the sides, the middle (the divider) is not a side, in the filled bar and the compact one
-      var horiz = getComputedStyle(slot).flexDirection === 'row';
-      if (horiz){ var fx = (x - r.left) / r.width; if (fx > .38 && fx < .62) return null; return pills[fx < .5 ? 0 : 1]; }
-    }
-    if (getComputedStyle(slot).flexDirection === 'row'){
-      var f = r.width ? (x - r.left) / r.width : .5; if (f > .38 && f < .62) return null;
-      return pills[f < .5 ? 0 : Math.min(1, pills.length - 1)] || null;
-    }
-    var el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('.bbi-pill') : null;
+    var el = document.elementFromPoint(x, y), p = el && el.closest ? el.closest('.bbi-pill') : null;
+    return p && slot.contains(p) ? p : null;
   }
   function islTick(){
     var slot = slotEl();
@@ -898,9 +974,13 @@
     if (id === 'vol') return '<input type="range" class="bbx-rng" data-live="vol" min="0" max="100" step="1" aria-label="Volume"><div class="bbx-row">' + [0, 25, 50, 75, 100].map(function(x){ return pb(x + '%', 'vo|set|' + x); }).join('') + '</div><div class="bbx-row">' + pb('-10', 'vo|-10') + pb('Mute', 'vo|mute') + pb('+10', 'vo|10') + '</div>';
     if (id === 'battery'){
       if (!batt) return '<p class="bbx-note">The phone does not share its battery here.</p>';
-      var lv = Math.round(batt.level * 100), ft = batt.charging ? batt.chargingTime : batt.dischargingTime;
-      return '<div class="bbx-big">' + lv + '%</div><div class="bbx-prog"><i style="width:' + lv + '%"></i></div><div class="bbx-stats">' + stat('state', batt.charging ? 'Charging' : 'On battery') + stat(batt.charging ? 'until full' : 'time left', isFinite(ft) && ft > 0 ? fmin(ft * 1000) : 'Working it out') + '</div>' +
-        '<p class="bbx-note">It keeps updating while this is open.</p>';
+      var lv = Math.round(batt.level * 100), est = battEstimate(), full = batt.charging && lv >= 100;
+      var when = full ? 'Charged' : est && est.rate ? (est.over ? 'over ' : est.src === 'learned' ? 'about ' : '') + bFmt(est.ms) : 'Estimating\u2026';
+      return '<div class="bbx-big">' + lv + '%</div><div class="bbx-prog"><i style="width:' + lv + '%"></i></div><div class="bbx-stats">' + stat('state', batt.charging ? 'Charging' : 'On battery') + stat(batt.charging ? 'until full' : 'time left', when) +
+        (est && est.rate && !full ? stat(batt.charging ? 'charging pace' : 'use right now', (est.rate < 10 ? Math.round(est.rate * 10) / 10 : Math.round(est.rate)) + '% an hour') : '') + '</div>' +
+        '<p class="bbx-note">' + (full ? 'It keeps updating while this is open.' : !est || !est.rate ? 'Measured from how fast your battery really ' + (batt.charging ? 'fills' : 'drops') + '. It shows a time once the level has moved 2%.'
+          : est.src === 'learned' ? 'From how fast your battery ' + (batt.charging ? 'charged' : 'drained') + ' before; it switches to the current pace once the level has moved 2%.'
+          : 'From how fast your battery has really ' + (batt.charging ? 'charged' : 'drained') + ' lately. It keeps updating while this is open.') + '</p>';
     }
     if (id === 'job'){
       var ks = Object.keys(JOBS);
@@ -963,7 +1043,12 @@
   function openPanel(id, s){
     panelSide = +s || 0;
     if (!PTITLE[id]) return; panelAt = Date.now(); var el = panelRootEl(); panelId = id; panelCtl = '\u0000'; el.hidden = false;
-    el.querySelector('.bbx-title').textContent = PTITLE[id]; plog('panel OPEN ' + id + ' side=' + panelSide); panelTick(true);
+    el.querySelector('.bbx-title').textContent = PTITLE[id]; panelTick(true);
+    // log what is really on screen, a frame later: asked to open is not the same as showing
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){
+      var c = el.querySelector('.bbx-card'), b = c && c.getBoundingClientRect(), vis = !el.hidden && panelId === id && b && b.height > 0 && b.bottom > 0 && b.top < innerHeight;
+      plog(vis ? 'panel ' + id + ' showing' : 'Info card for ' + (PTITLE[id] || id) + ' did not show (' + (el.hidden || panelId !== id ? 'it closed again at once' : 'off screen or no height') + ')', !vis);
+    }); });
     // Opened by a hold: the finger is still down, so the scrim is under it. Keep the scrim from seeing that press (or its release / click)
     // until the finger is up and a moment has passed, so the same press can never close the card it just opened.
     var scrim = el.querySelector('.bbx-scrim'), t0 = panelAt;
@@ -975,7 +1060,8 @@
       setTimeout(function(){ if (panelAt === t0 && scrim.style.pointerEvents === 'none' && Date.now() - lastDown > 700) back(); }, 1500);   // safety: never leave it dead
     }
   }
-  function plog(m){ try { if (window.ppErrorLog) window.ppErrorLog.add('hold', m, 'panel'); } catch(e){} }
+  // The error log is for errors: the step-by-step trace of a hold goes there only with localStorage ppHoldDebug = '1'.
+  function plog(m, fail){ try { if (window.ppErrorLog && (fail || localStorage.getItem('ppHoldDebug') === '1')) window.ppErrorLog.add('hold', m, 'panel'); } catch(e){} }
   function closePanel(){
     if (panelRoot && !panelRoot.hidden){ var st = ''; try { st = String(new Error().stack || '').split('\n').slice(2, 5).map(function(x){ return x.trim().replace(/^at\s+/, ''); }).join(' < '); } catch(e){} plog('panel CLOSED after ' + (Date.now() - panelAt) + 'ms by: ' + st); }
     if (panelRoot) panelRoot.hidden = true; panelId = ''; panelCtl = '';
@@ -985,7 +1071,7 @@
     if (!panelRoot || panelRoot.hidden || !panelId) return;
     // Same rule as the info itself (islTick, flipSide): hidden info still shows while the bar is "kept" (the info face, or nothing playing),
     // so a hidden flag alone must not close a panel opened from a pill that is on screen.
-    var why = get('island') !== 'on' ? 'info bubbles are off' : (infoHidden && !kept()) ? 'info is hidden' : body.hasAttribute('data-pl-player') ? 'full player is open' : body.classList.contains('bb-open') ? 'the Beat Bubble is open' : '';
+    var why = !islOn() ? 'info bubbles are off' : (infoHidden && !kept()) ? 'info is hidden' : body.hasAttribute('data-pl-player') ? 'full player is open' : body.classList.contains('bb-open') ? 'the Beat Bubble is open' : '';
     if (why){ plog('panelTick closing because ' + why); closePanel(); return; }
     var a = actNow(panelId), el = panelRoot, ic = el.querySelector('.bbx-ic'), val = el.querySelector('.bbx-val'), det = el.querySelector('.bbx-det');
     var icon = a ? chipIcon(a.ic) : '', v = a ? a.val : '', d = a ? a.det : '';

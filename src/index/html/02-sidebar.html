@@ -244,11 +244,18 @@
       <div class="settings-section" id="thumbs-section">
         <div class="settings-section-label">Thumbnails</div>
         <div class="settings-row-sub" style="margin:-4px 0 8px;">The shape and size of song and video pictures on Home, in lists, widgets, the mini player and the queue.</div>
-        <div class="memc-mode-row" id="thumb-shape-seg">
-          <button type="button" class="memc-mode-btn" data-th="auto" title="Each picture keeps its own shape">Auto</button>
-          <button type="button" class="memc-mode-btn" data-th="square">Square</button>
-          <button type="button" class="memc-mode-btn" data-th="wide" title="16:9">Wide</button>
-          <button type="button" class="memc-mode-btn" data-th="round">Round</button>
+        <div class="memc-mode-row th-shapes" id="thumb-shape-seg">
+          <button type="button" class="memc-mode-btn" data-th="auto" title="Each picture keeps its own shape"><i class="ths ths-auto" aria-hidden="true"><b></b><b></b></i>Auto</button>
+          <button type="button" class="memc-mode-btn" data-th="square"><i class="ths ths-square" aria-hidden="true"><b></b></i>Square</button>
+          <button type="button" class="memc-mode-btn" data-th="wide" title="16:9"><i class="ths ths-wide" aria-hidden="true"><b></b></i>Wide</button>
+          <button type="button" class="memc-mode-btn" data-th="round"><i class="ths ths-round" aria-hidden="true"><b></b></i>Round</button>
+        </div>
+        <div class="th-prev" id="thumb-preview" aria-hidden="true">
+          <div class="th-prev-rows">
+            <div class="th-prev-row"><i class="th-sq"></i><span><b></b><s></s></span></div>
+            <div class="th-prev-row"><i class="th-wd"></i><span><b></b><s></s></span></div>
+          </div>
+          <div class="th-prev-cards"><i class="th-wd"></i><i class="th-sq"></i><i class="th-wd"></i></div>
         </div>
         <div id="thumb-size-row" style="margin-top:12px;">
           <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--text);margin-bottom:4px;"><span>Thumbnail size</span><span id="thumb-size-value" style="color:var(--text-dim)">100%</span></div>

@@ -57,5 +57,5 @@
     pane.appendChild(sec);
   }
   build();
-  // Settings groups (pp-settings-groups.js) picks the section up and files it under Appearance & layout.
+  // Settings groups (pp-settings-groups.js) picks the section up and files it under Appearance.
 })();

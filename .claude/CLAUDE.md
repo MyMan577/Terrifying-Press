@@ -42,6 +42,8 @@ Android-only features (ExoPlayer, VLC, the NPU, notifications, alarms) switch th
   - A new part under `src/index/` must be added to `src/index.html`; `assemble.py` fails on a part nothing includes.
 - `android-overrides/native-bridge.js` is the copy that ships: the workflow overwrites `www/native-bridge.js` with it. Edit that one, and keep `www/native-bridge.js` identical to it.
 - `android-overrides/` holds the native Android code. The workflow copies it into the generated Capacitor project.
+- Music player layouts: Disc (the disc and visualizer) is the app's own; every other layout is an entry in `src/index/js/pp-layouts.js` (`PPLayouts.add`), with its look in its own CSS file (every rule under `body[data-lsa-mode="<id>"]`) and any run-time code in its own script (Artwork: `pp-layout-art.css` / `pp-layout-art.js`). Layout studio and Settings > Layout read the list, so a new layout needs no changes there. Name its option keys `<id>-...`. Check new layouts upright and sideways, in fullscreen, and with the studio open on them.
+  The visualizer in those layouts is `pp-layout-viz.js` / `pp-layout-viz.css`: its own canvas in the room round the cover (Disc's `#viz` stays off there), drawing Bars, Blocks or Pulse; the picker hides the other styles in them.
 - `www/CREDITS.txt` is Settings > Credits (shown at the very bottom): every library, model, font, service and tool the app uses, who made it, why it is used, and the licence texts. Add an entry whenever something new is used, and the licence text in Part 2 if that licence is not there yet.
 - The signing key is `android-overrides/pp.keystore.enc`, unlocked in CI by the `KEYSTORE_FILE_PASSWORD` secret. Never commit a plain keystore.
 

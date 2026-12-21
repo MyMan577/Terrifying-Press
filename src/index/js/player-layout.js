@@ -10,6 +10,12 @@
   const miniNext = document.getElementById('pl-mini-next');
   const miniPrev = document.getElementById('pl-mini-prev');
   const miniFill = document.querySelector('#pl-mini-prog i');
+  // Stop the animations this script started on an element and everything in it. CSS animations and transitions are left
+  // alone: cancelling one stops it for good (until its name changes), which froze the Beat Bubble's flowing wavy bar.
+  const stopScriptAnims = el => el.getAnimations({ subtree:true }).forEach(x => {
+    if ((window.CSSAnimation && x instanceof CSSAnimation) || (window.CSSTransition && x instanceof CSSTransition)) return;
+    x.cancel();
+  });
   const miniArt = document.getElementById('pl-mini-art');
   const miniArtImg = miniArt.querySelector('img');
   const backBtn = document.getElementById('pl-back');
@@ -452,7 +458,7 @@
     const card = q('.bb-card'), scrim = q('.bb-scrim');
     let closing = false, quick = false;
     let guard = 0, closeGuard = 0;   // two timers: the open one must never clear the close one (Back within 0.7 s left the bubble stuck)
-    const settle = () => { clearTimeout(guard); wrap.getAnimations({ subtree:true }).forEach(x => x.cancel()); card.style.overflow = ''; };
+    const settle = () => { clearTimeout(guard); stopScriptAnims(wrap); card.style.overflow = ''; };
     const done = () => { clearTimeout(closeGuard); settle(); card.hidden = false; wrap.hidden = true; closing = false; document.body.classList.remove('bb-open'); if (!document.body.classList.contains('pl-has-track')) bbBringBack(); if (BB() && BB().closed) BB().closed(); };
     function hide(){
       if (wrap.hidden || closing) return;
@@ -570,7 +576,7 @@
       let fin = false;
       const finish = () => {
         if (fin) return; fin = true;
-        growClean(); wrap.getAnimations({ subtree: true }).forEach(x => x.cancel());
+        growClean(); stopScriptAnims(wrap);
         if (!open){ done(); return; }
         live(true);
         try { history.pushState({ ppBubble: 1 }, ''); } catch(e){}
@@ -601,14 +607,17 @@
   // Swipe the mini-player sideways to skip: left for the next song, right for the previous one. Drag it down and it
   // follows your finger, fading as it goes. Let go far enough (or flick it) and it slides off: playback pauses and the
   // bar stays hidden until something plays again. Short of that it springs back with a small overshoot. Hold it to expand. Dragged up, it flips over to Up next (pp-queue.js). A drag never counts as a tap.
-  { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [], holdT = 0, held = false, onInfo = false, infoSwipe = 0, infoCell = null, growing = false;
+  { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [], holdT = 0, held = false, onInfo = false, infoSwipe = 0, infoCell = null, growing = false, ox = 0, oy = 0, roll = false, res = '';
     // Swipe up grows the Beat Bubble (Customize > Beat Bubble > Island), unless the swipe belongs to something else:
     // a side of the info, the info face, or the flipped Up next side.
     const growOk = () => !!(BB() && BB().grow && BB().grow()) && !infoCell && document.body.classList.contains('pl-has-track') &&
       !document.body.classList.contains('pl-info-face') && !(window.__ppQueueBoard && window.__ppQueueBoard.flipped()) && PPHoldWheel.allowed('bubble');
-    // Hold diagnostics: every step of a press on the mini player goes to the error log (Settings > copy), so a hold that only buzzes can be traced.
+    // Hold trace: each step of a press on the mini player, for tracing a hold that misbehaves (off unless ppHoldDebug is set, below).
     let t0 = 0, dWhere = '';
-    const HL = m => { try { if (window.ppErrorLog) window.ppErrorLog.add('hold', '+' + Math.round(performance.now() - t0) + 'ms ' + m, 'mini'); } catch(err){} };
+    // The error log is for errors: this step-by-step trace goes there only with localStorage ppHoldDebug = '1'. A hold on a
+    // showing info bubble that opened nothing is a real failure and is always logged (holdFail).
+    const HL = m => { try { if (window.ppErrorLog && localStorage.getItem('ppHoldDebug') === '1') window.ppErrorLog.add('hold', '+' + Math.round(performance.now() - t0) + 'ms ' + m, 'mini'); } catch(err){} };
+    const holdFail = m => { try { if (window.ppErrorLog) window.ppErrorLog.add('hold', m, 'mini'); } catch(err){} };
     mini.addEventListener('contextmenu', e => { HL('contextmenu (blocked) on ' + dWhere); e.preventDefault(); });
     mini.style.touchAction = 'none';
     const band = (d, lim) => Math.sign(d) * lim * (1 - 1 / (Math.abs(d) / lim * 0.6 + 1));   // ~lim px at most
@@ -629,27 +638,39 @@
       if (!e.target.closest('button')) holdT = setTimeout(() => {
         if (down && !locked){
           held = true; const r = !!(onInfo && window.ppBB.infoHold && window.ppBB.infoHold(sx, sy));
-          HL('HOLD fired at ' + Math.round(sx) + ',' + Math.round(sy) + ' onInfo=' + onInfo + ' cell=' + (infoCell ? infoCell.dataset.a + '/s' + infoCell.dataset.s : 'none') + ' infoHold=' + r + (r ? ' (panel opened)' : ' -> bubble.show()'));
-          if (!r && PPHoldWheel.allowed('bubble')) bubble.show();   // Settings > Hold gestures > Beat Bubble pop-up
+          const bb = !r && PPHoldWheel.allowed('bubble');
+          HL('HOLD fired at ' + Math.round(sx) + ',' + Math.round(sy) + ' onInfo=' + onInfo + ' cell=' + (infoCell ? infoCell.dataset.a + '/s' + infoCell.dataset.s : 'none') + ' -> ' + (r ? 'info card' : bb ? 'Beat Bubble' : 'nothing (Beat Bubble pop-up is off in Hold gestures)'));
+          res = r ? 'info card' : bb ? 'Beat Bubble' : 'nothing';
+          if (!r && onInfo && infoCell) holdFail('Hold on the ' + infoCell.dataset.a + ' info bubble opened ' + (bb ? 'the Beat Bubble' : 'nothing') + ' instead of its card');
+          if (bb) bubble.show();   // Settings > Hold gestures > Beat Bubble pop-up
         } else HL('HOLD timer fired but skipped: down=' + down + ' locked=' + locked);
       }, PPTouch.HOLD_MS);
       onInfo = !!(e.target.closest('#pl-mini-info') && window.ppBB && window.ppBB.infoOwnsSwipe && window.ppBB.infoOwnsSwipe()); infoSwipe = 0; infoCell = onInfo && window.ppBB.infoCellAt ? window.ppBB.infoCellAt(e.clientX, e.clientY) : null;   // a sideways swipe that starts on the info shows other info; the finger's side is remembered for a swipe up
-      down = true; locked = false; sx = e.clientX; sy = e.clientY; trail = [[performance.now(), e.clientX, e.clientY]];
+      down = true; locked = false; sx = ox = e.clientX; sy = oy = e.clientY; roll = false; res = ''; trail = [[performance.now(), e.clientX, e.clientY]];
       if (onInfo) HL('press on info: ' + dWhere + ' type=' + e.pointerType + ' cell=' + (infoCell ? infoCell.dataset.a : 'none (middle)'));
     });
     mini.addEventListener('pointermove', e => {
       if (!down || held) return;
       const dx = e.clientX - sx, dy = e.clientY - sy, now = performance.now();
       trail.push([now, e.clientX, e.clientY]); while (trail.length > 2 && now - trail[0][0] > 100) trail.shift();   // the last 0.1 s, for the flick speed
-      if (!locked && onInfo && Math.abs(dx) > Math.abs(dy)){
-        if (PPTouch.moved(0, 0, dx, dy)){ if (holdT) HL('hold cancelled: sideways move dx=' + Math.round(dx) + ' dy=' + Math.round(dy)); clearTimeout(holdT); infoSwipe = dx < 0 ? 1 : -1; }
+      // A thumb pressing down on the info rolls 10-25 px as it lands, in the first 70 ms or so (the hold log showed holds lost
+      // to it as "drag started"). In the first 150 ms on the info, a move of under 32 px in all only moves the point the finger is
+      // measured from, so the hold, a tap and a real swipe still read the same. A quick release after it still counts as a drag (end).
+      if (!locked && onInfo && now - t0 < 150 && Math.hypot(dx, dy) < 32 && PPTouch.moved(ox, oy, e.clientX, e.clientY)){
+        if (!roll) HL('landing roll ignored dx=' + Math.round(dx) + ' dy=' + Math.round(dy) + ' (still a hold)');
+        roll = true; ox = e.clientX; oy = e.clientY; return;
+      }
+      const mx = e.clientX - ox, my = e.clientY - oy;   // the move since the finger settled
+      if (!locked && onInfo && Math.abs(mx) > Math.abs(my)){
+        if (PPTouch.moved(0, 0, mx, my)){ if (holdT) HL('sideways swipe started dx=' + Math.round(dx) + ' dy=' + Math.round(dy) + ': not a hold'); clearTimeout(holdT); holdT = 0; infoSwipe = mx < 0 ? 1 : -1; }
         return;
       }
       if (!locked){
-        if (!PPTouch.moved(0, 0, dx, dy)) return;   // a tap that wobbles a little is still a tap
-        locked = true; if (onInfo) HL('hold cancelled: drag started dx=' + Math.round(dx) + ' dy=' + Math.round(dy)); clearTimeout(holdT); try { mini.setPointerCapture(e.pointerId); } catch(err){}
+        if (!PPTouch.moved(0, 0, mx, my)) return;   // a tap that wobbles a little is still a tap
+        locked = true; if (onInfo) HL('drag started dx=' + Math.round(dx) + ' dy=' + Math.round(dy) + ': not a hold'); clearTimeout(holdT); holdT = 0; try { mini.setPointerCapture(e.pointerId); } catch(err){}
         mini.style.transition = 'none';
         growing = dy < 0 && Math.abs(dy) > Math.abs(dx) && growOk() && bubble.growStart();
+        if (growing && onInfo) HL('swipe up -> the Beat Bubble grows out under the finger');
       }
       if (growing){ bubble.growTo(-dy); return; }
       const o = offset(dx, dy); show(o[0], o[1]);
@@ -687,20 +708,23 @@
     };
     const end = e => {
       clearTimeout(holdT);
-      if (onInfo && (performance.now() - t0 > 250 || (e && e.type === 'pointercancel'))) HL('end: ' + (e ? e.type : 'none') + ' held=' + held + ' down=' + down + ' locked=' + locked);
+      const info = onInfo, ms = Math.round(performance.now() - t0);
+      // what a press on the info finally did, so the log says what happened and not only what was meant to
+      const out = what => { if (info) HL('result after ' + ms + 'ms (' + (e ? e.type : 'none') + '): ' + what); };
       if (!down) return; down = false;
       const cell = infoCell; infoCell = null;
       if (growing){
         growing = false; clickBlock = performance.now() + 350;
         const a = trail[0], z = trail[trail.length - 1], dt = Math.max(16, z[0] - a[0]), fresh = performance.now() - z[0] < 80;
         bubble.growEnd(e && e.type === 'pointerup' && fresh ? (z[2] - a[2]) / dt : (e && e.type === 'pointerup' ? 0 : 99));
-        return;
+        out('Beat Bubble grow let go (it opens past 40 % or on a flick)'); return;
       }
-      if (held){ held = false; clickBlock = performance.now() + 350; return; }
-      if (infoSwipe && !locked){ const d = infoSwipe; infoSwipe = 0; clickBlock = performance.now() + 350; if (e && e.type === 'pointerup') window.ppBB.infoPage(d, cell); return; }
-      if (!locked) return;
+      if (held){ held = false; clickBlock = performance.now() + 350; out('hold: ' + (res || 'nothing')); return; }
+      if (infoSwipe && !locked){ const d = infoSwipe; infoSwipe = 0; clickBlock = performance.now() + 350; const ok = !!(e && e.type === 'pointerup' && window.ppBB.infoPage(d, cell)); out(ok ? 'sideways swipe: showed other info' : 'sideways swipe: nothing else to show'); return; }
+      if (!locked && roll && e && e.type === 'pointerup' && PPTouch.moved(sx, sy, e.clientX, e.clientY)) locked = true;   // let go during the landing roll: read as the drag it was before
+      if (!locked){ out('tap (opens the player)'); return; }
       clickBlock = performance.now() + 350;       // the click that follows a drag must not open the player
-      if (!e || e.type !== 'pointerup'){ springBack(); return; }
+      if (!e || e.type !== 'pointerup'){ springBack(); out('cancelled by the system, sprang back'); return; }
       const dx = e.clientX - sx, dy = e.clientY - sy, o = offset(dx, dy), side = Math.abs(dx) > Math.abs(dy);
       const a = trail[0], z = trail[trail.length - 1], dt = Math.max(16, z[0] - a[0]), fresh = performance.now() - z[0] < 80;
       const vx = fresh ? (z[1] - a[1]) / dt : 0, vy = fresh ? (z[2] - a[2]) / dt : 0;
@@ -711,25 +735,25 @@
       if (cell && !side && (dy < -34 || (vy < -PPTouch.FLICK && dy < -16)) && window.ppBB.infoFlip(cell)){
         mini.style.transition = 'none'; mini.style.transform = ''; mini.style.opacity = '';
         requestAnimationFrame(() => { mini.style.transition = ''; });
-        return;
+        out('swipe up: flipped that info'); return;
       }
       if (!side && document.body.classList.contains('pl-info-face') && (dy < -34 || (vy < -PPTouch.FLICK && dy < -16))){
         mini.style.transition = 'none'; mini.style.transform = ''; mini.style.opacity = '';
         requestAnimationFrame(() => { mini.style.transition = ''; });
-        document.body.classList.remove('pl-info-face'); return;
+        document.body.classList.remove('pl-info-face'); out('swipe up: back to the player'); return;
       }
       // Swipe up: flip over to Up next, or back to the player when already flipped. Swipe down on the flipped side flips back too.
       if (QB && !side && (dy < -34 || (vy < -PPTouch.FLICK && dy < -16))){
         mini.style.transition = 'none'; mini.style.transform = ''; mini.style.opacity = '';
         requestAnimationFrame(() => { mini.style.transition = ''; });
         // Swipe up cycles (a song playing): player -> Up next -> the short info bar (what shows with no song) -> player.
-        if (QB.flipped()){ QB.flip(false); document.body.classList.add('pl-info-face'); return; }
-        QB.miniUp();
+        if (QB.flipped()){ QB.flip(false); document.body.classList.add('pl-info-face'); out('swipe up: info face'); return; }
+        QB.miniUp(); out('swipe up: Up next');
         return;
       }
       if (QB && !side && QB.flipped() && (far || flick)){ springBack(); QB.flip(false); return; }
       if (!side && (far || flick) && window.ppBB && window.ppBB.infoSwipeDown && window.ppBB.infoSwipeDown()){ springBack(); return; }   // the info bubbles go first
-      if (!(far || flick)) springBack(); else if (side) skip(dx < 0); else dismiss(o[0], o[1]);
+      if (!(far || flick)){ springBack(); out('short drag: sprang back'); } else if (side){ skip(dx < 0); out('swipe: skipped song'); } else { dismiss(o[0], o[1]); out('swipe down: dismissed'); }
     };
     mini.addEventListener('pointerup', end);
     mini.addEventListener('pointercancel', end);
@@ -1267,7 +1291,7 @@
         // shrink back into the mini-player (kept hidden until it is there)
         selBar.style.display = 'block'; body.classList.add('bb-morph');
         bbFade(selBar, 1, 0, 110);
-        bbMorph(selBar, sb0, mb1, 260, BB_IN, () => { selBar.style.display = ''; body.classList.remove('bb-morph'); selBar.getAnimations({ subtree:true }).forEach(x => x.cancel()); });
+        bbMorph(selBar, sb0, mb1, 260, BB_IN, () => { selBar.style.display = ''; body.classList.remove('bb-morph'); stopScriptAnims(selBar); });
       }
       homeEl.querySelectorAll('.sel').forEach(el => el.classList.remove('sel')); return;
     }
@@ -1439,8 +1463,13 @@
     body.classList.add('pl-kick');
     requestAnimationFrame(() => requestAnimationFrame(() => body.classList.remove('pl-kick')));
   }
+  // A video in a music layout (Layout studio > Video > Layout): with the player open and any layout but Disc, the video
+  // takes the cover's place in that layout (pp-video-layouts.js) instead of the full-screen video page. Disc keeps the
+  // full-screen page: it is Disc's look for a video. Closed, the player behaves as before.
+  const vlayWanted = () => { const m = body.getAttribute('data-lsa-mode'); return !!m && m !== 'classic' && body.getAttribute('data-lsv-vlay') !== 'full' && body.hasAttribute('data-pl-player'); };
   function syncVideoMode(){
-    const v = on && getComputedStyle(videoWrap).display !== 'none';
+    const shown = on && getComputedStyle(videoWrap).display !== 'none', vl = shown && vlayWanted(), v = shown && !vl;
+    body.classList.toggle('pl-vlay', vl);
     body.classList.toggle('pl-video', v);
     if (!v){ hideUi(); }
     else if (body.hasAttribute('data-pl-player')){ showUi(); kickVideoLayer(); }
@@ -1450,6 +1479,7 @@
   const menuOv = document.getElementById('menu-overlay');
   if (menuOv) new MutationObserver(kickVideoLayer).observe(menuOv, { attributes:true, attributeFilter:['style', 'class'] });
   new MutationObserver(syncVideoMode).observe(videoWrap, { attributes:true, attributeFilter:['style'] });
+  new MutationObserver(syncVideoMode).observe(body, { attributes:true, attributeFilter:['data-lsa-mode', 'data-lsv-vlay', 'data-pl-player'] });
   window.__ppTap = () => {
     if (!isVideoMode()) return false;
     showUi();            // a tap only shows / keeps the controls; it never hides them

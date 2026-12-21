@@ -469,6 +469,7 @@
       '</details>' +
       '<div id="ppv-mega" style="display:none"></div>' +
       '<div id="ppv-stems"></div>' +
+      '<div id="ppv-custbox" style="display:none"></div>' +
       '<div id="ppv-voc"><details class="ppv-sec-d"><summary>Vocal clean-up</summary><div style="margin-top:6px">Mute vocal gaps</div><select id="ppv-gate"><option value="0">Off</option><option value="1">Gentle</option><option value="2">Normal</option><option value="3">Strong</option></select><details class="ppv-more"><summary>More</summary><div class="ppv-note">Silences leftover noise between sung lines, soft piano or drums in a solo too. That sound goes to the instrumental.</div></details>' +
       '<label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-agree"> Keep only real vocals (AI check)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">After the split, AIs listen to the Vocals stem 2 seconds at a time and judge voice or instrument, helped by how loud each stem is and the synced lyrics. Parts with no voice move to Instrumental / Other, and you are told what moved. Parts they are unsure of are listed for you to keep or cut.</div></details></details></div>' +
       '<div id="ppv-spl" style="margin-top:8px"><details class="ppv-sec-d"><summary>Model tuning</summary>Strength: <span id="ppv-sv">1</span><input id="ppv-sl" type="range" min="1" max="4" step="0.5" value="1" style="width:100%"><div style="opacity:.6;font-size:11px">Higher = less bleed, more watery</div><div style="margin-top:8px">Quality</div><select id="ppv-q"><option value="0">Standard</option><option value="1">Better (~1.3x time)</option><option value="2">Best (2 passes, ~2.7x time)</option></select></details></div>' +
@@ -717,6 +718,65 @@
       $('#ppv-c-thn').textContent = (navigator.hardwareConcurrency || '?') + ' cores. Auto uses up to 4 fast ones.';
       Object.values(cEl).forEach(e => { e.onchange = cSave; }); cEl.rest.oninput = cSave; syncCust(); showLv(); }
     const picked = () => [...p.querySelectorAll('#ppv-stems input:checked')].map(i => i.value);
+    // ---- Custom stems: tracks the person builds by picking which separated stems go into them (several per split). Each is mixed
+    // from those stems and saved as an extra track, besides the stems ticked above. Saved per model (the stems differ between models).
+    const custLoad = id => { try { const a = JSON.parse(ls('ppvCustomStems_' + id) || '[]'); return Array.isArray(a) ? a.filter(c => c && c.name && Array.isArray(c.parts)) : []; } catch (e) { return []; } };
+    const custSave = (id, a) => ls('ppvCustomStems_' + id, JSON.stringify(a));
+    const custActive = id => { const names = stemNames(id); return custLoad(id).filter(c => c.on !== false).map(c => ({ name: c.name, parts: c.parts.filter(n => names.includes(n)) })).filter(c => c.parts.length); };
+    const cs = { name: '', parts: [] };
+    const custBtn = document.createElement('label'); custBtn.className = 'ppv-c'; custBtn.style.cursor = 'pointer';   // a pill like the stem ticks, always the last one in their row
+    let custOpen = false;
+    function custMenu() {
+      const box = $('#ppv-custbox'), btn = custBtn, id = sel.value, list = custLoad(id), names = stemNames(id);
+      btn.textContent = '+Custom' + (list.some(c => c.on !== false) ? ' (' + list.filter(c => c.on !== false).length + ')' : '');
+      box.style.display = custOpen ? 'block' : 'none'; if (!custOpen) return;
+      cs.parts = cs.parts.filter(n => names.includes(n));
+      box.textContent = '';
+      const mk = (tag, txt, css) => { const e = document.createElement(tag); if (txt) e.textContent = txt; if (css) e.style.cssText = css; return e; };
+      box.appendChild(mk('div', 'Pick what goes into a track and it is mixed from those stems, saved as an extra track besides the ones you tick. Make as many as you like.', 'font-size:12px;opacity:.7;margin:8px 0'));
+      list.forEach((c, i) => {
+        const row = mk('div', '', 'display:flex;align-items:center;gap:8px;margin:6px 0'), lab = mk('label', '', 'flex:1'), cb = mk('input');
+        lab.className = 'ppv-c'; cb.type = 'checkbox'; cb.checked = c.on !== false;
+        cb.onchange = () => { const a = custLoad(id); if (a[i]) { a[i].on = cb.checked; custSave(id, a); } custMenu(); };
+        lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + c.name + ': ' + c.parts.join(' + ')));
+        const del = mk('button', 'Delete', 'width:auto;margin:0;padding:4px 12px'); del.className = 'ppv-sec';
+        del.onclick = () => { const a = custLoad(id); a.splice(i, 1); custSave(id, a); custMenu(); };
+        row.appendChild(lab); row.appendChild(del); box.appendChild(row);
+      });
+      box.appendChild(mk('div', 'New custom stem', 'margin-top:10px;font-weight:600'));
+      const nm = mk('input', '', 'width:100%;box-sizing:border-box;margin-top:6px'); nm.type = 'text'; nm.placeholder = 'Name (optional)'; nm.value = cs.name; nm.oninput = () => { cs.name = nm.value; };
+      box.appendChild(nm);
+      box.appendChild(mk('div', 'Put these in the track:', 'margin-top:8px'));
+      if (!names.length) box.appendChild(mk('div', 'This model gives no stems to pick from.', 'font-size:12px;opacity:.7'));
+      names.forEach(n => {
+        const lab = mk('label', '', 'display:block'), cb = mk('input'); lab.className = 'ppv-c'; cb.type = 'checkbox'; cb.checked = cs.parts.includes(n);
+        cb.onchange = () => { cs.parts = cb.checked ? cs.parts.concat(n) : cs.parts.filter(x => x !== n); };
+        lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + n)); box.appendChild(lab);
+      });
+      const add = mk('button', 'Add custom stem', 'margin-top:8px'); add.className = 'ppv-sec';
+      add.onclick = () => {
+        if (!cs.parts.length) { status('Tick at least one stem to put in the custom stem.'); return; }
+        const a = custLoad(id), taken = n => names.includes(n) || a.some(c => c.name === n);
+        let name = (cs.name || '').replace(/[\\/:*?"<>|]+/g, '_').trim() || ('Custom ' + (a.length + 1));
+        if (taken(name)) { let k = 2; while (taken(name + ' ' + k)) k++; name += ' ' + k; }
+        a.push({ name, parts: cs.parts.slice(), on: true }); custSave(id, a); cs.name = ''; cs.parts = []; custMenu();
+      };
+      box.appendChild(add);
+    }
+    custBtn.onclick = () => { custOpen = !custOpen; custMenu(); };
+    // Mixes one custom stem from the stems the split produced (res), padding the shorter ones with silence. Returns an encoded stem.
+    async function custMix(c, res) {
+      let L = null, R = null;
+      for (const nm of c.parts) {
+        const e = res[nm]; if (!e) continue;
+        const u = URL.createObjectURL(e.blob || encode(e).blob); let d;
+        try { d = await decode(u); } finally { URL.revokeObjectURL(u); }
+        if (!L || d[0].length > L.length) { const L2 = new Float32Array(d[0].length), R2 = new Float32Array(d[0].length); if (L) { L2.set(L); R2.set(R); } L = L2; R = R2; }
+        for (let i = 0; i < d[0].length; i++) { L[i] += d[0][i]; R[i] += d[1][i]; }
+      }
+      if (!L) throw new Error('none of its stems came out');
+      return encode([L, R]);
+    }
     async function refresh() {
       const lo = !!LV();
       if (window.__ppvSyncModelList) window.__ppvSyncModelList();   // the list follows the (hidden) select
@@ -724,11 +784,12 @@
       const id = sel.value, names = stemNames(id);
       let saved = (ls('ppvStems_' + id) || 'Vocals,Instrumental').split(',').map(n => outName(id, n));
       if (!saved.some(n => names.includes(n))) saved = names.slice();
-      $('#ppv-voc').style.display = names.includes('Vocals') ? '' : 'none';   // mute vocal gaps and the vocal check only work on a Vocals stem
+      $('#ppv-voc').style.display = (names.includes('Vocals') || (MODELS[id].kind === 'mega' && names.includes('All vocals'))) ? '' : 'none';   // mute vocal gaps and the vocal check only work on a Vocals stem
       $('#ppv-stems').innerHTML = names.map(n => '<label class="ppv-c"><input type="checkbox" value="' + n + '"' + (saved.includes(n) ? ' checked' : '') + '> ' + n + '</label>').join('');
       $('#ppv-stems').querySelectorAll('input').forEach(i => i.onchange = () => ls('ppvStems_' + id, picked().join(',')));
+      $('#ppv-stems').appendChild(custBtn);   // after the stem ticks, so it is always the last pill
       $('#ppv-spl').style.display = MODELS[id].kind === 'spleeter' ? 'block' : 'none';
-      megaMenu();
+      megaMenu(); custMenu();
       const have = await haveModel(id); $('#ppv-del').style.display = have ? 'block' : 'none';
       if (!go.disabled && Date.now() > holdUntil) status(have ? 'Ready' : 'Model not downloaded yet (one time).');
     }
@@ -837,9 +898,9 @@
       if (NATIVE) NP.keepAlive({ on: true }).catch(() => {});
       try {
         if (LV() && LV().wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
-        const id = sel.value, want = picked();
+        const id = sel.value, want = picked(), cust = custActive(id), engWant = [...new Set(want.concat(...cust.map(c => c.parts)))];
         if (!t) throw new Error('Play or select a track first.');
-        if (!want.length) throw new Error(id === 'mega' && !megaPicked().length ? 'Download at least one instrument in the Mega list first.' : 'Tick at least one stem.');
+        if (!engWant.length) throw new Error(id === 'mega' && !megaPicked().length ? 'Download at least one instrument in the Mega list first.' : 'Tick at least one stem.');
         await downloadModel(id, status, !!(LV() && LV().blob));
         let maskNote = '', judgedNative = false;
         const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
@@ -901,9 +962,9 @@
         };
         status('Decoding audio…');
         let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo', 'vr', 'mega'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
-        const chk = agree.checked && stemNames(id).includes('Vocals');    // no vocal check for models that give no Vocals (clean-up, lead/backing...)
-        const mask = null, nmask = null, wantJ = chk && !want.includes('Vocals') ? want.concat('Vocals') : want;
-        const res = await run(id, pcm, pcm ? wantJ : want, { judge: chk && !pcm ? ((u, r) => { judgedNative = true; return judge(u, r); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked, w8: NATIVE && nnc.checked && w8c.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
+        const chk = agree.checked && (stemNames(id).includes('Vocals') || (MODELS[id].kind === 'mega' && stemNames(id).includes('All vocals')));    // no vocal check for models that give no Vocals (clean-up, lead/backing...)
+        const mask = null, nmask = null, wantJ = chk && !engWant.includes('Vocals') ? engWant.concat('Vocals') : engWant;
+        const res = await run(id, pcm, pcm ? wantJ : engWant, { judge: chk && !pcm ? ((u, r) => { judgedNative = true; return judge(u, r); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked, w8: NATIVE && nnc.checked && w8c.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
         pcm = null;
         if (chk && !judgedNative && res.Vocals) {               // in-page engines: judge the finished Vocals, then move the cut parts
           const toUrl = e => URL.createObjectURL(e.blob || encode(e).blob);
@@ -918,6 +979,13 @@
           res.Vocals = encode(V); for (const [n, c] of ex) res[n] = encode(c);
           if (!want.includes('Vocals')) delete res.Vocals;
         }
+        const custDone = [];
+        if (cust.length) {
+          status('Making custom stems…'); await tick();
+          for (const c of cust) { try { res[c.name] = await custMix(c, res); custDone.push(c.name); } catch (e) { console.warn('custom stem failed', e); maskNote += ' Custom stem ' + c.name + ' failed (' + errText(e) + ').'; } }
+          for (const n of engWant) if (!want.includes(n)) delete res[n];   // only needed for the custom stems
+        }
+        const outW = want.concat(custDone);
         const files = []; let vidFail = 0;
         // The Android engines' WAV is about 7x smaller as MP3. All stems start encoding at once, in background threads.
         const encd = {}, frac = {}; let lastPct = -1, muxing = false;
@@ -925,8 +993,8 @@
         status('Encoding…'); await tick();
         // Stems that came out silent (an instrument the song doesn't have) are not saved, unless every stem is silent.
         const enc0 = {}, silent = [];
-        for (const n of want) { if (res[n]) { enc0[n] = res[n].blob ? res[n] : encode(res[n]); delete res[n]; } }
-        let keepN = want.filter(n => enc0[n]);
+        for (const n of outW) { if (res[n]) { enc0[n] = res[n].blob ? res[n] : encode(res[n]); delete res[n]; } }
+        let keepN = outW.filter(n => enc0[n]);
         if (skipSil.checked && keepN.length > 1) {
           for (const n of keepN) { try { if (await stemSilent(enc0[n].blob)) silent.push(n); } catch (e) { console.warn('silence check failed', e); } }
           if (silent.length < keepN.length) { keepN = keepN.filter(n => !silent.includes(n)); silent.forEach(n => delete enc0[n]); }

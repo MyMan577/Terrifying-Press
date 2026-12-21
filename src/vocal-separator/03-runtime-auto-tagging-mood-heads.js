@@ -174,7 +174,7 @@
       } else if (m.kind === 'demucs') out = await NP.separate(Object.assign({ kind: 'demucs', model: id, sources: m.sources }, base));
       else if (m.kind === 'scnet') out = await NP.separate(Object.assign({ kind: 'scnet', model: id }, base));
       else if (m.kind === 'rofo') out = await NP.separate(Object.assign({ kind: 'rofo', model: id }, m.hop ? { hop: m.hop, sources: m.sources, swap: !!m.swap } : {}, m.sr ? { sr: m.sr } : {}, m.cpu ? { cpu: true } : {}, base));
-      else if (m.kind === 'mega') out = await NP.separate(Object.assign({ kind: 'mega', model: id, sources: W.map(n => n === 'Instrumental' ? 'mega_vocal' : 'mega_' + MEGA_INST.find(k => megaName(k) === n)) }, base));   // one head per wanted track
+      else if (m.kind === 'mega') out = await NP.separate(Object.assign({ kind: 'mega', model: id, sources: W.map(n => { const k = (n === 'Instrumental' || n === 'Vocals') ? 'vocal' : MEGA_INST.find(k => megaName(k) === n); if (!k) throw new Error('Mega has no track called ' + n); return 'mega_' + k; }) }, base));   // one head per wanted track
       else if (m.kind === 'vr') out = await NP.separate(Object.assign({ kind: 'vr', model: id, vr: m.vr, invert: !!m.invert, sstem: m.sstem || (m.invert ? 'Vocals' : 'Instrumental'), ostem: m.ostem || (m.invert ? 'Instrumental' : 'Vocals') }, base));
       else if (m.kind === 'multi') out = await NP.separate(Object.assign({ kind: 'multi', passes: m.passes.map(p => p.kind === 'drumsep'
           ? { kind: 'drumsep', model: p.key, stems: p.stems }
@@ -230,6 +230,11 @@
   const outName = (id, n) => { const o = MODELS[id] && MODELS[id].out; return (o && o[n]) || n; };
   const engName = (id, n) => { const o = MODELS[id] && MODELS[id].out; if (o) for (const k in o) if (o[k] === n) return k; return n; };
   async function run(id, pcm, wanted, opts, status, onProgress) {
+    if (MODELS[id] && MODELS[id].kind === 'mega') {                    // Mega's All vocals head is the engine's Vocals, so clean-up (mute gaps, vocal check) works on it
+      const r = await runEngine(id, pcm, [...new Set(wanted.map(n => n === 'All vocals' ? 'Vocals' : n))], opts, status, onProgress);
+      const o = {}; for (const k in r) o[k === 'Vocals' ? 'All vocals' : k] = r[k];
+      return o;
+    }
     if (!(MODELS[id] && MODELS[id].out)) return runEngine(id, pcm, wanted, opts, status, onProgress);
     const res = await runEngine(id, pcm, [...new Set(wanted.map(n => engName(id, n)))], Object.assign({}, opts, { judge: null, gate: 0, mask: null, nmask: null }), status, onProgress);
     const out = {}; for (const k in res) out[outName(id, k)] = res[k];
