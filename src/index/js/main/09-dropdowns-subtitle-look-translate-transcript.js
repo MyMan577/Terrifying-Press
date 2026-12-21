@@ -252,7 +252,7 @@
       subtitleOverlay.classList.remove('size-s','size-l');
       if (subtitleSize === 's') subtitleOverlay.classList.add('size-s');
       if (subtitleSize === 'l') subtitleOverlay.classList.add('size-l');
-      saveSettings();
+      saveSettings(); subtitleOrient.keep();
     });
   });
   subtitlePosRow.querySelectorAll('button').forEach(btn => {
@@ -261,9 +261,46 @@
       btn.classList.add('active');
       subtitlePos = btn.dataset.pos;
       applySubtitlePos();
-      saveSettings();
+      saveSettings(); subtitleOrient.keep();
     });
   });
+
+  // Upright and sideways each keep their own subtitle spot and size. Before, there was one of each: a line dragged into
+  // place sideways (the spot is kept as a share of the picture) landed somewhere else upright, and turning the phone
+  // back never brought either one back. Now each way up remembers what was last set in it, and turning the phone puts
+  // that back. A way up that was never set starts from the other one's.
+  const subtitleOrient = (function(){
+    const KEY = 'ppSubtitleByOrient';
+    // the screen's own orientation where there is one: the window alone turns "sideways" when the keyboard opens
+    const way = () => { const t = screen.orientation && screen.orientation.type; return t ? (t.indexOf('landscape') === 0 ? 'land' : 'port') : (window.innerWidth > window.innerHeight ? 'land' : 'port'); };
+    let mem = {}; try { mem = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ mem = {}; }
+    let cur = mem.last === 'land' || mem.last === 'port' ? mem.last : way();   // the way up the saved settings were last set in
+    const save = () => { mem.last = cur; try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+    const keep = () => { mem[cur] = { p: subtitlePos, x: subtitleX, y: subtitleY, z: subtitleSize }; save(); };
+    function setSize(z){
+      subtitleSize = z;
+      subtitleOverlay.classList.remove('size-s','size-l');
+      if (z === 's') subtitleOverlay.classList.add('size-s');
+      if (z === 'l') subtitleOverlay.classList.add('size-l');
+      subtitleSizeRow.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.size === z));
+    }
+    function turn(){
+      const now = way(); if (now === cur) return;
+      if (!mem[cur]) mem[cur] = { p: subtitlePos, x: subtitleX, y: subtitleY, z: subtitleSize };
+      cur = now;
+      const m = mem[now];
+      if (m && (m.p === 'top' || m.p === 'bottom' || m.p === 'custom')){
+        subtitlePos = m.p;
+        if (isFinite(+m.x) && isFinite(+m.y)){ subtitleX = +m.x; subtitleY = +m.y; }
+        if (m.z === 's' || m.z === 'm' || m.z === 'l') setSize(m.z);
+      }
+      applySubtitlePos(); save(); saveSettings();
+    }
+    window.addEventListener('resize', () => setTimeout(turn, 60));
+    window.addEventListener('orientationchange', () => setTimeout(turn, 160));
+    setTimeout(turn, 1500);   // opened the other way up from where the saved settings were set
+    return { keep };
+  })();
 
   // Where the picture sits inside the video box (which also holds the black bars), as fractions of that box.
   function subtitlePicRect(){
@@ -343,7 +380,7 @@
       subtitleOverlay.classList.remove('dragging');
       subtitleX = +subtitleX.toFixed(4);
       subtitleY = +subtitleY.toFixed(4);
-      saveSettings();
+      saveSettings(); subtitleOrient.keep();
     };
     subtitleText.addEventListener('pointerup', end);
     subtitleText.addEventListener('pointercancel', end);

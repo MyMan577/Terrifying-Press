@@ -252,7 +252,7 @@
   // and while the clip grows the page under the player (the Library) shows through and covers the video. Videos there
   // rise like they do from the mini-player instead.
   function nativeVideoShown(){
-    try { return body.classList.contains('pl-video') && !!(window.PPNative && PPNative.enabled && PPNative.nativeVideoSetting && PPNative.nativeVideoSetting()); } catch(e){ return false; }
+    try { return (body.classList.contains('pl-video') || body.classList.contains('pl-vlay')) && !!(window.PPNative && PPNative.enabled && PPNative.nativeVideoSetting && PPNative.nativeVideoSetting()); } catch(e){ return false; }
   }
   function morphPlayer(opening){
     if (!mainEl || !mainEl.animate || !motionOk()) return;

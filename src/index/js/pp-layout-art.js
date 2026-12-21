@@ -20,12 +20,14 @@
   function hasPic(){ return img.style.display !== 'none' && img.naturalWidth > 0 && !!img.getAttribute('src'); }
   function shape(){
     var r = 1;
-    if (hasPic()){
+    // a video in the layout (pp-video-layouts.js): the box takes the picture's own shape, burned-in bars left out
+    if (body.classList.contains('pl-vlay') && window.PPVideoFit) r = PPVideoFit.aspect() || 1;
+    else if (hasPic()){
       var c = window.PPThumbs && PPThumbs.trim ? PPThumbs.trim(img) : null;
       r = img.naturalWidth * (c ? c.w : 1) / (img.naturalHeight * (c ? c.h : 1));
       if (!(r > 0)) r = 1;
-      r = Math.max(0.5, Math.min(2.4, r));
     }
+    r = Math.max(0.5, Math.min(2.4, r));
     body.style.setProperty('--art-ar', r.toFixed(4));
     body.style.setProperty('--art-sq', Math.min(r, 1).toFixed(4));   // Square card: never wider than tall
     body.classList.toggle('art-wide', r > 1.15); body.classList.toggle('art-tall', r < 0.87);
