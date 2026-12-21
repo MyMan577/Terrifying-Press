@@ -311,8 +311,23 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
 <style id="pp-layout-studio-css">
 @@include index/css/pp-layout-studio.css@@
 </style>
+<!-- Music player layouts other than Disc: the list Layout studio and Settings > Layout read -->
+<script id="pp-layouts">
+@@include index/js/pp-layouts.js@@
+</script>
 <script id="pp-layout-studio">
 @@include index/js/pp-layout-studio.js@@
+</script>
+<!-- Music player layout: Artwork -->
+<style id="pp-layout-art-css">
+@@include index/css/pp-layout-art.css@@
+</style>
+<script id="pp-layout-art">
+@@include index/js/pp-layout-art.js@@
+</script>
+<!-- Settings > Layout: the music player's layout, from the same choices as Layout studio -->
+<script id="pp-layout-settings">
+@@include index/js/pp-layout-settings.js@@
 </script>
 <!-- Queue: Up next on the back of the mini player, and the queue board (saved queues and presets) -->
 <style id="pp-queue-css">

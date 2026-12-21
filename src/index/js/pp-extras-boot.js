@@ -1,4 +1,4 @@
-/* Add-ons: levels, games and the disc clicker are optional extras (Settings, Appearance & layout, Add-ons; pp-extras.js).
+/* Add-ons: levels, games and the disc clicker are optional extras (Settings, Appearance, Add-ons; pp-extras.js).
    Runs in <head>, right after pp-installed and before anything else saves, so it can tell a new install from a phone that
    already used Press Play:
      new install            all three start off (the app opens as just the player)

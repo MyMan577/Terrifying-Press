@@ -179,6 +179,68 @@
     }
   }
 
+  /* ================= sideways music player: side by side =================
+     The cover (and visualizer) as tall as the screen on the left, everything else in one column on the right:
+     title and artist, the seek bar, the play buttons, then the tools and the volume. Before, a small disc sat in the
+     middle, the tools ran down a rail on the left and the seek bar spanned the bottom, leaving most of the screen empty.
+     The doubled .player-layout outweighs the sideways rules above (shared with video, which keeps them) and the
+     studio's. The Artwork layout (pp-layout-art.css) uses this column too, and only moves and sizes it. */
+  @media (max-height:480px) and (orientation:landscape){
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video){ --pl-lcol:min(46vw, 460px); --pl-ltop:calc(var(--cv-t) + 46px); }
+    body.player-layout.player-layout.immersive[data-pl-player]:not(.pl-video){ --pl-lcol:0px; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #main{
+      flex-direction:row; justify-content:center; align-items:center; overflow:hidden;
+      padding:var(--pl-ltop) calc(var(--pl-lcol) + var(--cv-r) + 16px) var(--cv-b) calc(var(--cv-l) + 24px);
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #viz-wrap{
+      /* 90% of the height: the visualizer's bars reach out past the box */
+      width:min(calc((100dvh - var(--pl-ltop) - var(--cv-b)) * .9), calc(100vw - var(--pl-lcol) - var(--cv-l) - var(--cv-r) - 48px));
+      height:min(calc((100dvh - var(--pl-ltop) - var(--cv-b)) * .9), calc(100vw - var(--pl-lcol) - var(--cv-l) - var(--cv-r) - 48px));
+      max-width:none; max-height:none; margin:0; flex:0 0 auto;
+    }
+    /* the column */
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #controls-col{
+      left:auto; right:var(--cv-r); top:var(--pl-ltop); bottom:var(--cv-b); width:var(--pl-lcol);
+      padding:0; box-sizing:border-box; flex-direction:row; flex-wrap:wrap; align-content:center; justify-content:flex-start; row-gap:4px;
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #now-playing{
+      position:static; order:0; flex:0 0 100%; width:100%; height:auto; display:block; margin:0 0 10px; padding:0 2px;
+      pointer-events:auto; text-align:left; box-sizing:border-box;
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #now-playing #np-title{ font-size:var(--art-tsz, 21px); font-weight:750; line-height:1.2; letter-spacing:-.015em; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #now-playing #np-artist{ display:block; font-size:13.5px; margin-top:3px; opacity:.75; text-align:left; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #seek-row{ order:1; flex:0 0 100%; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #transport{
+      order:2; flex:0 0 100%; height:54px; justify-content:space-between; padding:0 4px; box-sizing:border-box; margin:0;
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #transport #play-btn{ width:52px; height:52px; flex-basis:52px; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #transport #play-btn svg{ width:34px !important; height:34px !important; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #extra-transport{
+      position:static; order:3; left:auto; top:auto; bottom:auto; flex:1 1 auto; min-width:0; height:var(--cv-row);
+      flex-direction:row; flex-wrap:nowrap; align-items:center; justify-content:flex-start; gap:0; overflow:visible;
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #extra-transport > :not([data-item-wrapper="cast"]){ flex:0 1 38px; min-width:0; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #extra-transport .pill-btn{ width:100%; max-width:38px; height:38px; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #extra-transport .pill-btn svg{ width:20px; height:20px; }
+    /* the tools' menus open upward again, not to the right of a rail */
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #extra-transport :is(#speed-dropdown, #ab-dropdown, #sleep-dropdown){
+      left:0; right:auto; top:auto; bottom:calc(100% + 8px);
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #controls-footer{
+      order:4; flex:0 1 130px; min-width:90px; height:var(--cv-row); margin:0 0 0 6px; padding:0; border:none;
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #vol-row{ width:100%; display:flex; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #vol-row #volume{ flex:1 1 auto; width:auto; min-width:0; }
+    /* the studio's own-row choices also hold sideways now that there is a column for them */
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tools="center"] #extra-transport{ flex:0 0 100%; justify-content:space-between; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-vol="row"] #controls-footer,
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tools="off"] #controls-footer{ flex:1 1 100%; margin-left:0; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-talign="center"] #now-playing :is(#np-title, #np-artist){ text-align:center; }
+    /* the studio's panel choices, as a panel round the column */
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video):is([data-lsa-panel="card"], [data-lsa-panel="glass"]) #controls-col{
+      padding:12px 14px; border-radius:calc(22px*var(--ui-round,1)); }
+  }
+
   /* ================= upright ================= */
   @media not all and (max-height:480px) and (orientation:landscape){
     body.player-layout.pl-video[data-pl-player]{ --cv-fade:220px; }

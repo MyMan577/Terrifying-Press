@@ -535,7 +535,7 @@
       else if (a === 'reset'){ S = { _m:1 }; changed(); }
       else if (a === 'try'){
         if (!document.body.classList.contains('pl-has-track') && get('idle') !== 'on' && !list('inf', INFO).length){ toast('Play something first, or turn on an Info item, then try the bubble.'); return; }
-        if (!window.__ppBubble){ toast('The bubble needs the phone layout (Settings > Appearance).'); return; }
+        if (!window.__ppBubble){ toast('The bubble needs the phone layout (Settings > Layout: turn Retro layout off).'); return; }
         tryBack = true; closeSheet(); window.__ppBubble.show();
       }
       return;
