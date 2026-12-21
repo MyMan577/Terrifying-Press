@@ -225,9 +225,22 @@ final class Accel {
     }
 
     // Time spent this split, for the result line ("loading 9 s, model 180 s, …"): reset by the plugin at the start of a split.
+    // Wall-clock time, not the sum of every thread's runs: the worker pools run several pieces at once, and adding each run's
+    // own time up counted the same seconds two to four times (the model line could read longer than the whole split).
+    // model = time while at least one piece is running; loading = time while a model loads and nothing runs. Together they
+    // never exceed the split.
     static volatile long loadNanos = 0, runNanos = 0;
-    private static int loadDepth = 0;
-    static void resetTimes() { loadNanos = 0; runNanos = 0; }
+    private static final Object CLK = new Object();
+    private static int runsActive = 0, loadsActive = 0;
+    private static long clkSince = System.nanoTime();
+    private static void clk(int dRun, int dLoad) {
+        synchronized (CLK) {
+            long now = System.nanoTime();
+            if (runsActive > 0) runNanos += now - clkSince; else if (loadsActive > 0) loadNanos += now - clkSince;
+            clkSince = now; runsActive = Math.max(0, runsActive + dRun); loadsActive = Math.max(0, loadsActive + dLoad);
+        }
+    }
+    static void resetTimes() { synchronized (CLK) { loadNanos = 0; runNanos = 0; clkSince = System.nanoTime(); } }
 
     static Sess wrap(OrtSession s) {
         Sess x = REG.get(s);
@@ -708,10 +721,9 @@ final class Accel {
         final String wk = warmKey(key, f, wantNnapi);
         Sess w = takeWarm(wk);
         if (w != null) return w;
-        final long t0 = System.nanoTime();
-        loadDepth++;
+        clk(0, 1);
         try { Sess s = open0(env, key, f, wantNnapi, shape, tune); s.warmKey = wk; s.wanted = wantNnapi; return s; }
-        finally { if (--loadDepth == 0) loadNanos += System.nanoTime() - t0; }
+        finally { clk(0, -1); }
     }
 
     private static Sess open0(OrtEnvironment env, String key, File f, boolean wantNnapi, long[] shape, boolean tune) throws Exception {
@@ -772,10 +784,9 @@ final class Accel {
         final String wk = warmKey("demucs:" + key, f, wantNpu);
         Sess w = takeWarm(wk);
         if (w != null) return w;
-        final long t0 = System.nanoTime();
-        loadDepth++;
+        clk(0, 1);
         try { Sess s = openDemucs0(env, key, f, wantNpu, seg, tune); s.warmKey = wk; s.wanted = wantNpu; return s; }
-        finally { if (--loadDepth == 0) loadNanos += System.nanoTime() - t0; }
+        finally { clk(0, -1); }
     }
 
     private static Sess openDemucs0(OrtEnvironment env, String key, File f, boolean wantNpu, int seg, boolean tune) throws Exception {
@@ -974,14 +985,15 @@ final class Accel {
 
     static OrtSession.Result run(OrtEnvironment env, Sess x, FloatBuffer in, long[] dims) throws Exception {
         final boolean wasNn = x.nn, first = !x.told;
-        final long t0 = System.currentTimeMillis(), t0n = System.nanoTime();
+        final long t0 = System.currentTimeMillis();
         final OrtSession.Result r;
+        clk(1, 0);
         try { r = run0(env, x, in, dims); }
         catch (Exception e) {
             if (!x.failTold) { x.failTold = true; x.told = true; told(x, x.accel(), -1, e.getMessage() != null ? e.getMessage() : e.toString(), true, false); }
             throw e;
         }
-        finally { runNanos += System.nanoTime() - t0n; }
+        finally { clk(-1, 0); }
         lastRunAccel = x.accel();   // x.nn is the session that just ran this piece, after any fallback inside run0
         if (first || wasNn != x.nn) {
             x.told = true;
