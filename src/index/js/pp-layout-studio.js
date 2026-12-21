@@ -66,10 +66,12 @@
           sk:[[9,8,18,18,4],[7,32,22,3,1,'t'],[11,36,14,2,1],[3,43,30,1,1,'a'],[13,48,10,8,4,'t']] }
       ],
       parts:[
+        { name:'Layout', opts:[
+          { k:'mode', label:'Layout', c:[['classic','Disc']] }] },
         { name:'Title & artist', opts:[
           { k:'title', label:'Where', c:[['bar','In the top bar'],['flow','Above the controls'],['hide','Hidden']] },
-          { k:'talign', label:'Line up', c:[['left','Left'],['center','Centre']], when:{ title:'flow' } },
-          { k:'tsize', label:'Size', c:[['m','Medium'],['s','Small'],['l','Large'],['xl','Huge']], when:{ title:'flow' } }] },
+          { k:'talign', label:'Line up', c:[['left','Left'],['center','Centre']], when:function(v){ return v('title') === 'flow' || laysTitle(v('mode')); } },
+          { k:'tsize', label:'Size', c:[['m','Medium'],['s','Small'],['l','Large'],['xl','Huge']], when:function(v){ return v('title') === 'flow' || laysTitle(v('mode')); } }] },
         { name:'Cover', opts:[
           { k:'cover', label:'Size', c:[['l','Large'],['s','Small'],['m','Medium'],['xl','Edge to edge'],['off','Hidden']] },
           { k:'shape', label:'Shape', c:[['disc','Disc'],['circle','Full circle'],['round','Rounded'],['square','Square'],['squircle','Squircle'],['leaf','Leaf'],['arch','Arch'],['hexagon','Hexagon']] }] },
@@ -187,6 +189,33 @@
           { k:'desc', label:'Descriptions', c:[['short','Two lines, More for the rest'],['full','In full'],['off','Hidden']] }] }
       ] }
   ];
+  // ---------- player layouts (pp-layouts.js) ----------
+  // Classic is the music player as it always was. Every other layout comes from window.PPLayouts: it adds itself to
+  // the Layout part's choices, its presets to the music player's presets, and its own options to the parts it names.
+  // Its options only count while it is the chosen layout, and the Classic options it 'replaces' only count while it
+  // is not. Nothing here names a layout, so adding one is just a new entry in that list.
+  var LAYS = (window.PPLayouts && window.PPLayouts.list) || [];
+  function layOf(id){ return LAYS.find(function(l){ return l.id === id; }) || null; }
+  function laysTitle(mode){ var l = layOf(mode); return !!(l && l.ownTitle); }
+  (function(){
+    var aud = SURF[0], modeOpt = aud.parts[0].opts[0];
+    LAYS.forEach(function(l){
+      modeOpt.c.push([l.id, l.name]);
+      (l.presets || []).forEach(function(p){ aud.presets.push({ id:l.id + ':' + p.id, name:p.name, v:Object.assign({ mode:l.id }, p.v || {}), sk:p.sk || l.sk || [] }); });
+      (l.opts || []).forEach(function(o){
+        var part = aud.parts.find(function(x){ return x.name === (o.part || 'Layout'); });
+        if (!part){ part = { name:o.part, opts:[] }; aud.parts.push(part); }
+        part.opts.push({ k:o.k, label:o.label, c:o.c, when:{ mode:l.id } });
+      });
+    });
+    // a Classic option a layout replaces counts only while that layout is not on
+    aud.parts.forEach(function(p){ p.opts.forEach(function(o){
+      var by = LAYS.filter(function(l){ return (l.replaces || []).indexOf(o.k) >= 0; }).map(function(l){ return l.id; });
+      if (!by.length) return;
+      var w = o.when;
+      o.when = function(v){ return by.indexOf(v('mode')) < 0 && (!w || (typeof w === 'function' ? w(v) : Object.keys(w).every(function(k){ return v(k) === w[k]; }))); };
+    }); });
+  })();
   var byId = {}; SURF.forEach(function(s){ byId[s.id] = s; s.opt = {}; s.parts.forEach(function(p){ p.opts.forEach(function(o){ s.opt[o.k] = o; }); }); });
 
   function vals(s){ var v = S[s.id]; return v && typeof v === 'object' ? v : {}; }
@@ -197,10 +226,17 @@
     if (v === o.c[0][0] || !o.c.some(function(c){ return c[0] === v; })) delete cur[k]; else cur[k] = v;
     if (Object.keys(cur).length) S[s.id] = cur; else delete S[s.id];
   }
+  // An option with a 'when' only counts while that holds (the disc's shape in Full cover, Full cover's backdrop in
+  // Classic): it stays saved but sets nothing on the page, so switching back brings it back as it was.
+  function shown(s, o){
+    if (!o.when) return true;
+    if (typeof o.when === 'function') return !!o.when(function(k){ return val(s, k); });
+    return Object.keys(o.when).every(function(k){ var w = o.when[k], v = val(s, k); return Array.isArray(w) ? w.indexOf(v) >= 0 : v === w; });
+  }
   function presetOf(s){
     var cur = vals(s);
     var p = s.presets.find(function(p){
-      var keys = Object.keys(s.opt);
+      var keys = Object.keys(s.opt).filter(function(k){ return shown(s, s.opt[k]); });
       return keys.every(function(k){ return (p.v[k] || s.opt[k].c[0][0]) === val(s, k); });
     });
     return p ? p.id : (Object.keys(cur).length ? 'custom' : s.presets[0].id);
@@ -212,12 +248,13 @@
       var any = false;
       Object.keys(s.opt).forEach(function(k){
         var v = val(s, k), name = 'data-' + s.attr + '-' + k;
-        if (v !== s.opt[k].c[0][0]){ any = true; if (body.getAttribute(name) !== v) body.setAttribute(name, v); }
+        if (v !== s.opt[k].c[0][0] && shown(s, s.opt[k])){ any = true; if (body.getAttribute(name) !== v) body.setAttribute(name, v); }
         else body.removeAttribute(name);
       });
       if (any) body.setAttribute('data-' + s.attr, ''); else body.removeAttribute('data-' + s.attr);
     });
     settingsDom();
+    try { window.dispatchEvent(new CustomEvent('ppstudio')); } catch(e){}   // Settings > Layout follows
     // the controls change height: let the player re-measure, and anything sized to the window re-fit
     requestAnimationFrame(function(){ window.dispatchEvent(new Event('resize')); });
   }
@@ -450,7 +487,7 @@
   // Where each part is on the screen: the elements it changes. wrap: it holds other parts (its tag goes on the left).
   // first: only the first one on screen is outlined (a row's thumbnail), though a tap on any of them opens it.
   var PART_EL = {
-    aud: { 'Title & artist':{ sel:['#now-playing'] }, 'Cover':{ sel:['#viz-wrap'] }, 'Seek bar':{ sel:['#seek-row'] }, 'Main buttons':{ sel:['#transport'] },
+    aud: { 'Layout':{ sel:['#main'], wrap:true }, 'Title & artist':{ sel:['#now-playing'] }, 'Cover':{ sel:['#viz-wrap'] }, 'Seek bar':{ sel:['#seek-row'] }, 'Main buttons':{ sel:['#transport'] },
            'Tools & volume':{ sel:['#extra-transport', '#controls-footer'] }, 'Controls panel':{ sel:['#controls-col'], wrap:true } },
     vid: { 'Behind the controls':{ sel:['#controls-col'], wrap:true }, 'Top bar':{ sel:['#now-playing', '#video-tools'] }, 'Seek bar':{ sel:['#seek-row'] },
            'Main buttons':{ sel:['#transport'] }, 'Tools & volume':{ sel:['#extra-transport', '#controls-footer'] } },
@@ -555,10 +592,6 @@
     var v = val(s, o.k);
     return '<div class="ls-opt"><label>' + esc(o.label) + '</label><div class="ls-seg" data-k="' + o.k + '">' + o.c.map(function(c){
       return '<button type="button" data-v="' + c[0] + '"' + (c[0] === v ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + esc(c[1]) + '</button>'; }).join('') + '</div></div>';
-  }
-  function shown(s, o){
-    if (!o.when) return true;
-    return Object.keys(o.when).every(function(k){ var w = o.when[k], v = val(s, k); return Array.isArray(w) ? w.indexOf(v) >= 0 : v === w; });
   }
   function orderHTML(s){
     var W = window.PPWidgets, A = W && W.arrange; if (!s.order || !A) return '';
@@ -724,10 +757,16 @@
     if (it.d.part){ var i = byId[cur].parts.findIndex(function(p){ return p.name === it.d.part; }); if (i >= 0) openPart(i); return; }
     curItem = it; openSheet('item', itemName(it.el), itemHTML(it));
   }
+  // the music player's presets: the chosen layout's own looks first, then the others
+  function looksFirst(sf){
+    if (sf.id !== 'aud') return sf.presets;
+    var m = val(sf, 'mode'), mine = function(p){ return (p.v.mode || 'classic') === m; };
+    return sf.presets.filter(mine).concat(sf.presets.filter(function(p){ return !mine(p); }));
+  }
   function presetsHTML(){
     var sf = byId[cur], p = presetOf(sf);
     return '<div class="ls-pname">' + esc(sf.title) + (p === 'custom' ? ' <em>· your own mix</em>' : '') + '</div>' +
-      '<div class="ls-presets">' + sf.presets.map(function(x){
+      '<div class="ls-presets">' + looksFirst(sf).map(function(x){
         return '<button type="button" class="ls-pre' + (x.id === p ? ' on' : '') + '" data-pre="' + x.id + '">' + sketch(x.sk) + '<span>' + esc(x.name) + '</span></button>'; }).join('') + '</div>' +
       '<div class="ls-foot"><button type="button" data-ls="reset"' + (S[sf.id] || (S.spots && S.spots[sf.id]) ? '' : ' disabled') + '>Back to the normal ' + esc(sf.title.toLowerCase()) + '</button></div>';
   }
@@ -872,7 +911,7 @@
       cur = K && K.playerOpen() ? (body.classList.contains('pl-video') ? 'vid' : 'aud') : K && K.view() === 'library' ? 'lib' : K && K.view() === 'playlists' ? 'pls' : K && K.view() === 'settings' ? 'set' : 'aud';
     }
     var ov = document.getElementById('customize-modal-overlay'); if (ov) ov.classList.remove('open');
-    if (!body.classList.contains('player-layout')){ toast('The layout studio needs the phone layout (Settings > Appearance).'); }
+    if (!body.classList.contains('player-layout')){ toast('The layout studio needs the phone layout (Settings > Layout: turn Retro layout off).'); }
     if (window.PPWidgets && window.PPWidgets.stopEdit) window.PPWidgets.stopEdit();
     open = true; undoS = []; bar.hidden = false; body.classList.add('ls-open', 'ls-editing');
     enterScreen(); applySpots();
@@ -939,7 +978,16 @@
     openSheet('look', byId[id].title + ': look', lookHTML());
   }
   window.PPStudio = { lookSheet: lookSheet, open: openStudio, close: close, apply: apply, partSheet: partSheet, get: function(){ return JSON.parse(JSON.stringify(S)); },
-    set: function(id, v){ if (!byId[id]) return; if (v && typeof v === 'object' && Object.keys(v).length) S[id] = v; else delete S[id]; save(); apply(); } };
+    set: function(id, v){ if (!byId[id]) return; if (v && typeof v === 'object' && Object.keys(v).length) S[id] = v; else delete S[id]; save(); apply(); },
+    // one option at a time, for Settings > Layout: its choices, whether it counts now, its value, and setting it
+    // (through the studio's undo, so Undo in the studio still takes it back)
+    opts: function(id){ var s = byId[id]; return s ? s.parts.map(function(p){ return { name:p.name, opts:p.opts.filter(function(o){ return shown(s, o); }) }; }) : []; },
+    val: function(id, k){ var s = byId[id]; return s && s.opt[k] ? val(s, k) : null; },
+    setOpt: function(id, k, v){ var s = byId[id]; if (!s || !s.opt[k]) return; remember(); setVal(s, k, v); change(); },
+    preset: function(id){ var s = byId[id]; return s ? presetOf(s) : null; },
+    presets: function(id){ var s = byId[id]; return s ? s.presets : []; },
+    usePreset: function(id, pid){ var s = byId[id], pr = s && s.presets.find(function(x){ return x.id === pid; }); if (!pr) return; remember(); if (Object.keys(pr.v).length) S[s.id] = Object.assign({}, pr.v); else delete S[s.id]; change(); },
+    sketch: sketch };
 
   apply();
   // The studio's own screen is retired: its choices live in Edit layout (the Look button), so no ways in are added.
