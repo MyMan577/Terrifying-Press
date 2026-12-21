@@ -188,7 +188,7 @@
 
   // Settings > Layout: the home layouts, and the Video and Music tabs
   var hlSec = null;
-  function hlRender(){ try { hlRender0(); } catch(e){ console.warn('[home layouts]', e); } }
+  function hlRender(){ try { hlRender0(); } catch(e){ console.warn('[home layouts]', e); if (window.__ppLayLog) window.__ppLayLog('Home layout section failed: ' + ((e && e.stack) || e)); } }
   function hlRender0(){
     var pane = document.getElementById('sidebar-pane-settings'); if (!pane) return;
     if (!hlSec){

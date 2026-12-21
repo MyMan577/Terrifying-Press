@@ -23,7 +23,32 @@
     var L = (window.PPLayouts && window.PPLayouts.list) || [];
     return mode ? mode.c.map(function(c){ var d = L.find(function(x){ return x.id === c[0]; }); return { id:c[0], name:c[1], note:d ? d.note : 'The disc, with the visualizer round it', sk:d && d.sk ? d.sk : DISC_SK }; }) : [];
   }
-  function render(){ try { render0(); } catch(e){ console.warn('[layout settings]', e); bodyEl.innerHTML = ''; } }
+  function ppLayLog(t){ try { if (window.ppErrorLog) window.ppErrorLog.add('layout settings', String(t).slice(0, 1500)); } catch(x){} }
+  window.__ppLayLog = ppLayLog;
+  // Each time Settings opens: if the page or the Layout sections come up empty, note what was there (Settings > Error log).
+  (function(){
+    var last = 0;
+    function check(){
+      try {
+        var p = document.getElementById('sidebar-pane-settings'); if (!p) return;
+        var ids = ['player-layouts-section', 'home-layouts-section', 'thumbs-section', 'tab-headers-section'].map(function(id){
+          var el = document.getElementById(id); if (!el) return id + ': missing';
+          var r = el.getBoundingClientRect(), par = el.parentElement;
+          return id + ': in ' + (par ? (par.id || par.className || par.tagName) : 'nothing') + ', ' + Math.round(r.height) + 'px' + (el.offsetParent ? '' : ', not shown') + ', ' + el.innerText.length + ' chars';
+        });
+        var txt = p.innerText.trim().length, kids = p.children.length;
+        var bad = txt < 50 || ids.some(function(x){ return / missing|, 0 chars/.test(x); });
+        if (!bad || Date.now() - last < 20000) return;
+        last = Date.now();
+        ppLayLog('Settings looked empty or incomplete. Page: ' + kids + ' parts, ' + txt + ' chars; view ' + document.body.getAttribute('data-pl-view') +
+          '; retro ' + !document.body.classList.contains('player-layout') + '. ' + ids.join('; '));
+      } catch(e){ ppLayLog('Settings check failed: ' + e); }
+    }
+    new MutationObserver(function(){ if (document.body.getAttribute('data-pl-view') === 'settings') setTimeout(check, 1200); })
+      .observe(document.body, { attributes:true, attributeFilter:['data-pl-view'] });
+    document.addEventListener('click', function(e){ if (e.target.closest('#sidebar-pane-settings')) setTimeout(check, 1200); }, true);
+  })();
+  function render(){ try { render0(); } catch(e){ console.warn('[layout settings]', e); bodyEl.innerHTML = ''; ppLayLog('Music player layout section failed: ' + ((e && e.stack) || e)); } }
   function render0(){
     var S = St(); if (!S){ bodyEl.innerHTML = ''; return; }
     var cur = S.val('aud', 'mode') || 'classic';
