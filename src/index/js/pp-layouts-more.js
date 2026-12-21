@@ -25,6 +25,7 @@
         if (W && W.jump) W.jump(i);
       });
       ($('main') || body).appendChild(list);
+      if ('ResizeObserver' in window) new ResizeObserver(function(){ if (!list.hidden) body.style.setProperty('--pl-next-h', list.offsetHeight + 'px'); }).observe(list);
     }
     list.hidden = false;
     var A = window.__ppApi, W = (A && A.w) || (window.__ppQueue && window.__ppQueue.w), n = +(body.getAttribute('data-lsa-next-n') || 2);

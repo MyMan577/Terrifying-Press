@@ -66,8 +66,11 @@
       if (Math.max(c.t - f.t, f.b - c.b, c.l - f.l, f.r - c.r) < 22) kind = 'row';
     }
     if (kind === 'row'){
-      var gap = f.b - c.b;
+      var gap = f.b - c.b, gapUp = c.t - f.t, vid = body.classList.contains('pl-vlay');
       if (gap >= 40){ var h = Math.min(gap - 14, 96); row = { base:c.b + 8 + h, h:h, over:false }; }
+      // a video lies on the cover box: the row never goes over it, so with no room under it, it goes above
+      else if (vid && gapUp >= 40){ var h2 = Math.min(gapUp - 14, 96); row = { base:c.t - 8, h:h2, over:false }; }
+      else if (vid) kind = 'rect';
       else row = { base:c.b - Math.max(8, Math.min(H * 0.03, 16)), h:Math.min(H * 0.22, 92), over:true };
     }
     // the canvas is the room, placed in the cover box's own coordinates

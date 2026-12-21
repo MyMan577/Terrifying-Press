@@ -448,7 +448,7 @@
           if (smN) shownN = hzN != null ? Math.min(st.outFps || hzN, hzN) : (st.outFps || null);
           else if (srcN != null) shownN = hzN != null ? Math.min(srcN * rate, hzN) : srcN * rate;
         }
-        if (!full){ compact(shownN, hzN, null); return; }
+        if (!full || window.__ppFpsShort){ compact(shownN, hzN, null); return; }
         el.classList.remove('compact');
         const fN = v => v == null ? '--' : v.toFixed(1);
         let modeN = 'native renderer';
@@ -492,7 +492,7 @@
         const a = dropHist[0], b = dropHist[dropHist.length - 1];
         if (b.w > a.w) dRate = Math.max(0, (b.d - a.d) * 1000 / (b.w - a.w));
       }
-      if (!full){ compact(shown, hz, dRate); return; }
+      if (!full || window.__ppFpsShort){ compact(shown, hz, dRate); return; }
       el.classList.remove('compact');
       const overScreen = src != null && hz != null && src > hz + 1.5;
       const f1 = v => v == null ? '--' : v.toFixed(1);
