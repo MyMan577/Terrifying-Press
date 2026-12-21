@@ -140,6 +140,7 @@ class Bandit(nn.Module):
         if self.peak is not None: self.peak[k] = max(self.peak.get(k, 0.0), float(t.abs().max()))
         return t
 
+    steps = False   # True: the GRUs step by step in torch (gru_steps); the ONNX file gets them from gru_unroll.py
     npu = False   # True: the Snapdragon NPU's form (gru_steps, safe_ln, no tensor above rank 4); same maths
 
     def ln(self, x, g, b):
@@ -192,7 +193,7 @@ class Bandit(nn.Module):
         for j in range(16):
             B0, U, A_, E = z.shape
             y = self.ln(z, self.rn_g[j], self.rn_b[j]).reshape(B0 * U, A_, E)
-            y = (self.gru_steps(j, y) if self.npu else self.rnn[j](y)[0]).reshape(B0, U, A_, 512)
+            y = (self.gru_steps(j, y) if self.steps else self.rnn[j](y)[0]).reshape(B0, U, A_, 512)
             z = self.trk('residual', y @ self.rfc_w[j] + self.rfc_b[j] + z).transpose(1, 2)
         n = self.ln(z, None, None)                                                # [ch, band, T, emb]
         h = torch.tanh(self.trk('mask hidden', n @ self.w1[None] + self.b1[None]))                        # [ch, band, T, 3 * 512]
@@ -330,7 +331,7 @@ if __name__ == '__main__':
         r = reference(repo, W); e = rel(y, ref_masks(r, X, T).numpy()); del r
         print('rewrite vs the authors\' model: rel rms err %.2e' % e); assert e < 1e-4
     if os.environ.get('BANDIT_NPU'):   # the NPU form (build.sh bandit): step-by-step GRUs, safe norms; fp32, which the converter takes to 16 bits
-        m.npu = True
+        m.npu = m.steps = True
         with torch.no_grad(): y2 = m(X).numpy(); e = rel(y2, y)
         print('NPU form vs the GRU form: rel rms err %.2e' % e); assert e < 1e-4
         if os.environ.get('BANDIT_FP16'):   # the same in 16-bit floats, as the NPU computes (slow on older torch's CPU half maths)
@@ -343,8 +344,14 @@ if __name__ == '__main__':
         with torch.no_grad(): m(X * 30)
         where, peak = max(m.peak.items(), key=lambda kv: kv[1]); m.peak = None
         print('largest value in the NPU form on a loud input: %.1f (%s)' % (peak, where)); assert peak < 20000
+        # exported with the GRU ops (a small graph, quick to export), then written out step by step by gru_unroll.py
+        m.steps = False
+        tmp = out_app + '.gru.onnx'
         with torch.no_grad():
-            torch.onnx.export(m, (X,), out_app, input_names=['spec'], output_names=['masks'], opset_version=17, do_constant_folding=True, dynamo=False)
+            torch.onnx.export(m, (X,), tmp, input_names=['spec'], output_names=['masks'], opset_version=17, do_constant_folding=True, dynamo=False)
+        import subprocess
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gru_unroll.py'), tmp, out_app], check=True)
+        os.remove(tmp)
         import onnxruntime as ort
         so = ort.SessionOptions(); so.enable_cpu_mem_arena = False
         sess = ort.InferenceSession(out_app, so, providers=['CPUExecutionProvider'])
