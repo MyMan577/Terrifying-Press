@@ -2,11 +2,15 @@ package com.pressplay.media;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.database.Cursor;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.webkit.MimeTypeMap;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -14,10 +18,16 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.zip.CRC32;
+
+import org.json.JSONObject;
 
 /**
  * Streams a big export (the library backup .zip) straight into Download/Press Play.
@@ -165,5 +175,119 @@ public class BackupPlugin extends Plugin {
         if (out != null) { try { out.close(); } catch (Throwable ignored) { } out = null; }
         if (uri != null) { try { getContext().getContentResolver().delete(uri, null, null); } catch (Throwable ignored) { } uri = null; }
         written = 0;
+    }
+
+    // ---------- Download track: one library file, byte for byte ----------
+    /**
+     * Copies a song or video into Download/Press Play under its own file name, with nothing changed in it. extras are small files
+     * that go next to it under the same name ({ end: ".lrc", what, data: base64, cover }): a cover that is already inside the
+     * file is left out. Runs on its own thread and apart from the backup above, so either can run while the other does.
+     * Resolves { name, location, bytes, kept, failed } (kept and failed: the extras' "what", joined with |).
+     */
+    @PluginMethod
+    public void saveFile(final PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) { call.reject("this needs Android 10 or newer"); return; }
+        new Thread(() -> {
+            try {
+                final String u = call.getString("uri");
+                String name = call.getString("name", "");
+                if (name == null || name.isEmpty()) name = displayName(u == null ? null : Uri.parse(u));
+                if (name == null || name.isEmpty()) name = call.getString("fallback", "track");
+                long[] n = new long[1];
+                Uri saved;
+                InputStream in = open(u);
+                if (in == null) throw new IllegalStateException("its file could not be opened");
+                try { saved = put(name, in, sizeOf(u), n); } finally { try { in.close(); } catch (Throwable ignored) { } }
+
+                String real = displayName(saved);          // "Song (1).flac" when there is a Song.flac already
+                if (real == null || real.isEmpty()) real = name;
+                int dot = real.lastIndexOf('.');
+                String base = dot > 0 ? real.substring(0, dot) : real;
+                StringBuilder kept = new StringBuilder(), failed = new StringBuilder();
+                JSArray extras = call.getArray("extras", new JSArray());
+                for (int i = 0; extras != null && i < extras.length(); i++) {
+                    JSONObject x = extras.optJSONObject(i);
+                    if (x == null) continue;
+                    try {
+                        byte[] b = Base64.decode(x.optString("data"), Base64.NO_WRAP);
+                        if (x.optBoolean("cover") && Arrays.equals(b, coverIn(u))) continue;
+                        put(base + x.optString("end"), new ByteArrayInputStream(b), b.length, new long[1]);
+                        kept.append(x.optString("what")).append('|');
+                    } catch (Throwable e) { failed.append(x.optString("what")).append('|'); }
+                }
+                JSObject o = new JSObject();
+                o.put("name", real);
+                o.put("location", REL);
+                o.put("bytes", n[0]);
+                o.put("kept", kept.toString());
+                o.put("failed", failed.toString());
+                call.resolve(o);
+            } catch (Throwable e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : e.toString());
+            }
+        }, "pp-save-track").start();
+    }
+
+    /** Writes one file into Download/Press Play. expect: how long it has to be, or -1. A copy that comes out short is deleted. */
+    private Uri put(String name, InputStream in, long expect, long[] count) throws Exception {
+        ContentResolver r = getContext().getContentResolver();
+        String ext = name.lastIndexOf('.') >= 0 ? name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT) : "";
+        // The type Android itself gives this extension: with any other one MediaStore adds a second extension to the name
+        String mime = ext.isEmpty() ? null : MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+        ContentValues cv = new ContentValues();
+        cv.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        cv.put(MediaStore.MediaColumns.MIME_TYPE, mime != null ? mime : "application/octet-stream");
+        cv.put(MediaStore.MediaColumns.RELATIVE_PATH, REL);
+        cv.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri to = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+        if (to == null) throw new IllegalStateException("Android did not make the file");
+        try {
+            long n = 0;
+            OutputStream o = r.openOutputStream(to);
+            if (o == null) throw new IllegalStateException("Android did not open the new file");
+            try {
+                byte[] buf = new byte[1 << 20];
+                int k;
+                while ((k = in.read(buf)) > 0) { o.write(buf, 0, k); n += k; }
+                o.flush();
+            } finally { o.close(); }
+            if (n == 0 || (expect >= 0 && n != expect)) throw new IllegalStateException("the copy came out incomplete");
+            count[0] = n;
+            cv.clear();
+            cv.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            r.update(to, cv, null, null);
+            return to;
+        } catch (Throwable e) {
+            try { r.delete(to, null, null); } catch (Throwable ignored) { }
+            throw e;
+        }
+    }
+
+    private String displayName(Uri u) {
+        if (u == null) return null;
+        if (u.getScheme() == null || "file".equals(u.getScheme())) return u.getLastPathSegment();
+        try (Cursor c = getContext().getContentResolver().query(u, new String[]{ MediaStore.MediaColumns.DISPLAY_NAME }, null, null, null)) {
+            return c != null && c.moveToFirst() ? c.getString(0) : null;
+        } catch (Throwable e) { return null; }
+    }
+
+    private long sizeOf(String u) {
+        try {
+            if (u.startsWith("/")) return new File(u).length();
+            if (u.startsWith("file://")) return new File(Uri.parse(u).getPath()).length();
+            try (android.content.res.AssetFileDescriptor d = getContext().getContentResolver().openAssetFileDescriptor(Uri.parse(u), "r")) {
+                return d == null ? -1 : d.getLength();   // -1 when unknown
+            }
+        } catch (Throwable e) { return -1; }
+    }
+
+    /** The picture inside the file, as it is stored there. */
+    private byte[] coverIn(String u) {
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(getContext(), u.startsWith("/") ? Uri.fromFile(new File(u)) : Uri.parse(u));
+            return r.getEmbeddedPicture();
+        } catch (Throwable e) { return null; }
+        finally { try { r.release(); } catch (Throwable ignored) { } }
     }
 }
