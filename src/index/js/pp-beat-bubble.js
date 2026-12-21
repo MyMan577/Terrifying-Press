@@ -51,7 +51,7 @@
       RNG('thick', 'Thickness', 2, 14, 1, 4, 'px'),
       RNG('wh', 'Wave height', 2, 12, 1, 6, 'px', { bar:'wavy' }),
       RNG('wl', 'Wave length', 8, 44, 1, 16, 'px', { bar:'wavy' }),
-      SEG('flow', 'Wave flows while playing', [['off','Off'],['on','On']], { bar:'wavy' }),
+      SEG('flow', 'Wave flows while playing', [['on','On'],['off','Off']], { bar:'wavy' }),
       SEG('thumb', 'Thumb', [['dot','Dot'],['pill','Pill'],['none','None']]),
       SEG('fill', 'Fill colour', [['accent','Accent'],['text','White'],['cover','From the cover art']])] },
     { id:'info', name:'Info', opts:[
@@ -159,8 +159,8 @@
     var wavy = get('bar') === 'wavy', wh = get('wh'), wl = get('wl'), th = Math.max(2, get('thick') - 1);
     if (wavy){ var t = waveTile(wl, wh, th); sv('--bb-wave', t.url); sv('--bb-wl', wl + 'px'); sv('--bb-wht', t.H + 'px'); }
     else { sv('--bb-wave', null); sv('--bb-wl', null); sv('--bb-wht', null); }
-    // a hand-drawn bar is needed once thickness, thumb, fill or the wave's size changes
-    attr('data-bb-prog', (get('thick') !== OPT.thick.def || get('thumb') !== 'dot' || get('fill') !== 'accent' || get('flow') === 'on' || wh !== OPT.wh.def || wl !== OPT.wl.def) ? '1' : '');
+    // a hand-drawn bar is needed once thickness, thumb, fill or the wave's size changes, and for a flowing wave (its thumb then sits on top of the wave)
+    attr('data-bb-prog', (get('thick') !== OPT.thick.def || get('thumb') !== 'dot' || get('fill') !== 'accent' || (wavy && get('flow') === 'on') || wh !== OPT.wh.def || wl !== OPT.wl.def) ? '1' : '');
     var hide = list('hide', TEXTS.concat(BTNS)); attr('data-bb-hide', hide.join(' '));
     var ex = list('ex', EXTRAS); attr('data-bb-ex', ex.join(' '));
     attr('data-bb-inf', list('inf', INFO).join(' '));
@@ -401,8 +401,12 @@
     // Hold on one side of the info opens that side's card; hold on the middle (where a swipe up goes to Up next) is left to the Beat Bubble.
     infoHold: function(x, y){
       var slot = slotEl(); if (!slot || !shown.length) return false;
-      var r = slot.getBoundingClientRect(), f = r.width ? (x - r.left) / r.width : .5, pills = slot.querySelectorAll('.bbi-pill'), p;
-      if (pills.length > 1){ if (f > .4 && f < .6) return false; p = pills[f < .5 ? 0 : 1]; } else p = pills[0];
+      // The pill under the finger. Two pills sit side by side in the filled bar but stacked in the normal one; reading only
+      // left / right of the slot sent a hold on the middle of a stacked pill to the bubble (or nowhere), so ask cellAt, which knows both.
+      var pills = slot.querySelectorAll('.bbi-pill'), p = pills.length === 1 ? pills[0] : cellAt(x, y);
+      if (!p && pills.length > 1 && getComputedStyle(slot).flexDirection !== 'row'){   // the gap between stacked pills: the nearer one
+        var best = 1e9; pills.forEach(function(q){ var b = q.getBoundingClientRect(), dd = Math.abs(y - (b.top + b.bottom) / 2); if (dd < best){ best = dd; p = q; } });
+      }
       if (!p || !PTITLE[p.dataset.a]) return false;
       buzz(); openPanel(p.dataset.a, p.dataset.s); return true;
     }, infoOwnsSwipe: function(){ return islOn() && (!infoHidden || kept()) && body.classList.contains('bb-info-on'); }, infoSwipeDown: function(){ return infoSwipeDown(); },
@@ -985,7 +989,7 @@
     if (!panelRoot || panelRoot.hidden || !panelId) return;
     // Same rule as the info itself (islTick, flipSide): hidden info still shows while the bar is "kept" (the info face, or nothing playing),
     // so a hidden flag alone must not close a panel opened from a pill that is on screen.
-    var why = get('island') !== 'on' ? 'info bubbles are off' : (infoHidden && !kept()) ? 'info is hidden' : body.hasAttribute('data-pl-player') ? 'full player is open' : body.classList.contains('bb-open') ? 'the Beat Bubble is open' : '';
+    var why = !islOn() ? 'info bubbles are off' : (infoHidden && !kept()) ? 'info is hidden' : body.hasAttribute('data-pl-player') ? 'full player is open' : body.classList.contains('bb-open') ? 'the Beat Bubble is open' : '';
     if (why){ plog('panelTick closing because ' + why); closePanel(); return; }
     var a = actNow(panelId), el = panelRoot, ic = el.querySelector('.bbx-ic'), val = el.querySelector('.bbx-val'), det = el.querySelector('.bbx-det');
     var icon = a ? chipIcon(a.ic) : '', v = a ? a.val : '', d = a ? a.det : '';

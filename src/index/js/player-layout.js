@@ -10,6 +10,12 @@
   const miniNext = document.getElementById('pl-mini-next');
   const miniPrev = document.getElementById('pl-mini-prev');
   const miniFill = document.querySelector('#pl-mini-prog i');
+  // Stop the animations this script started on an element and everything in it. CSS animations and transitions are left
+  // alone: cancelling one stops it for good (until its name changes), which froze the Beat Bubble's flowing wavy bar.
+  const stopScriptAnims = el => el.getAnimations({ subtree:true }).forEach(x => {
+    if ((window.CSSAnimation && x instanceof CSSAnimation) || (window.CSSTransition && x instanceof CSSTransition)) return;
+    x.cancel();
+  });
   const miniArt = document.getElementById('pl-mini-art');
   const miniArtImg = miniArt.querySelector('img');
   const backBtn = document.getElementById('pl-back');
@@ -452,7 +458,7 @@
     const card = q('.bb-card'), scrim = q('.bb-scrim');
     let closing = false, quick = false;
     let guard = 0, closeGuard = 0;   // two timers: the open one must never clear the close one (Back within 0.7 s left the bubble stuck)
-    const settle = () => { clearTimeout(guard); wrap.getAnimations({ subtree:true }).forEach(x => x.cancel()); card.style.overflow = ''; };
+    const settle = () => { clearTimeout(guard); stopScriptAnims(wrap); card.style.overflow = ''; };
     const done = () => { clearTimeout(closeGuard); settle(); card.hidden = false; wrap.hidden = true; closing = false; document.body.classList.remove('bb-open'); if (!document.body.classList.contains('pl-has-track')) bbBringBack(); if (BB() && BB().closed) BB().closed(); };
     function hide(){
       if (wrap.hidden || closing) return;
@@ -570,7 +576,7 @@
       let fin = false;
       const finish = () => {
         if (fin) return; fin = true;
-        growClean(); wrap.getAnimations({ subtree: true }).forEach(x => x.cancel());
+        growClean(); stopScriptAnims(wrap);
         if (!open){ done(); return; }
         live(true);
         try { history.pushState({ ppBubble: 1 }, ''); } catch(e){}
@@ -1267,7 +1273,7 @@
         // shrink back into the mini-player (kept hidden until it is there)
         selBar.style.display = 'block'; body.classList.add('bb-morph');
         bbFade(selBar, 1, 0, 110);
-        bbMorph(selBar, sb0, mb1, 260, BB_IN, () => { selBar.style.display = ''; body.classList.remove('bb-morph'); selBar.getAnimations({ subtree:true }).forEach(x => x.cancel()); });
+        bbMorph(selBar, sb0, mb1, 260, BB_IN, () => { selBar.style.display = ''; body.classList.remove('bb-morph'); stopScriptAnims(selBar); });
       }
       homeEl.querySelectorAll('.sel').forEach(el => el.classList.remove('sel')); return;
     }
