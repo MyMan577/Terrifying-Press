@@ -25,6 +25,8 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <!-- "All files access": the Home layouts list every folder on the phone and can delete files in them. Asked for when one is picked. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <!-- Game link codes: two phones connect by scanning each other's QR code. Asked for only when a player scans. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Talking to Bloopy (mic button and wake word). Asked for only when listening is switched on and used. -->

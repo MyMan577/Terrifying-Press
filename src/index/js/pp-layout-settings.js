@@ -23,7 +23,8 @@
     var L = (window.PPLayouts && window.PPLayouts.list) || [];
     return mode ? mode.c.map(function(c){ var d = L.find(function(x){ return x.id === c[0]; }); return { id:c[0], name:c[1], note:d ? d.note : 'The disc, with the visualizer round it', sk:d && d.sk ? d.sk : DISC_SK }; }) : [];
   }
-  function render(){
+  function render(){ try { render0(); } catch(e){ console.warn('[layout settings]', e); bodyEl.innerHTML = ''; } }
+  function render0(){
     var S = St(); if (!S){ bodyEl.innerHTML = ''; return; }
     var cur = S.val('aud', 'mode') || 'classic';
     var tiles = layouts().map(function(l){
