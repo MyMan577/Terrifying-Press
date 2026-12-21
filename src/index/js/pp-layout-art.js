@@ -12,8 +12,8 @@
   bd.innerHTML = '<i class="ab-img"></i><i class="ab-tint"></i><i class="ab-shade"></i>';
   main.insertBefore(bd, main.firstChild);
   var abImg = bd.firstChild;
-  var on = function(){ return body.getAttribute('data-lsa-mode') === 'art'; };
-  var shown = function(){ return on() && body.hasAttribute('data-pl-player') && !body.classList.contains('pl-video'); };
+  var on = function(){ var m = body.getAttribute('data-lsa-mode'); return !!m && m !== 'classic'; };   // every layout but Disc uses the cover's colours
+  var shown = function(){ return body.getAttribute('data-lsa-base') === 'art' && body.hasAttribute('data-pl-player') && !body.classList.contains('pl-video'); };
 
   // ---- the picture: its shape and its colours ----
   var lastSrc = '';
