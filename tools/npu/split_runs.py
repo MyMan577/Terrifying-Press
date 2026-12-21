@@ -97,11 +97,20 @@ for k,n in enumerate(g.node):
         if k in CUTS and runs[-1]: runs.append([])
         if not runs[-1]: order.append(("npu",len(runs)-1))
         runs[-1].append(n)
+# each run's nodes by position (non-CPU nodes fill the runs in order), and who reads each tensor: comparing nodes as protobufs
+# ("n not in r") made this quadratic, and BandIt's 35k nodes ran for over half an hour on a runner
+it=(kk for kk,n in enumerate(g.node) if not oncpu(n))
+members=[{next(it) for _ in r} for r in runs]
+used_by={}
+for kk,n in enumerate(g.node):
+    for i in n.input:
+        if i: used_by.setdefault(i,set()).add(kk)
+gout={o.name for o in g.output}
 for k,r in enumerate(runs):
     if not r: continue
     made={o for n in r for o in n.output}
     ins=sorted({i for n in r for i in n.input if i and i not in made and i not in init})
-    later={i for n in g.node if n not in r for i in n.input}|{o.name for o in g.output}
+    later={i for i in made if used_by.get(i,set())-members[k]}|gout
     outs=sorted({o for o in made if o in later})
     sub=e.extract_model(ins,outs); onnx.save(sub,f"{base}_r{k}.onnx")
     plan.append({"run":k,"ins":ins,"outs":outs,"nodes":len(r)})
