@@ -423,7 +423,7 @@
   body.player-layout.pl-video[data-pl-player] .ls-tb{ right:calc(var(--cv-r, 12px) + 44px); }
   body.player-layout[data-pl-player] .ls-tb .ls-spot{ width:40px; height:40px; background:transparent; border:none; border-radius:calc(10px*var(--ui-round,1)); }
   body.player-layout[data-pl-player] .ls-tb .ls-spot svg{ filter:drop-shadow(0 1px 3px rgba(0,0,0,.9)); }
-  body.player-layout[data-pl-player]:not(.pl-video) #now-playing{ right:calc(var(--cv-r, 12px) + 92px + var(--ls-tb-aud, 0) * 44px); }
+  body.player-layout[data-pl-player]:not(.pl-video) #now-playing{ right:calc(var(--cv-r, 12px) + 92px + (var(--ls-tb-aud, 0) + var(--pl-tb-own, 0)) * 44px); }
   body.player-layout.pl-video[data-pl-player] #now-playing{ right:calc(var(--cv-r, 12px) + 168px + var(--ls-tb-vid, 0) * 44px); }
   /* right edge on a video */
   body.player-layout.pl-video[data-pl-player] .ls-rail{

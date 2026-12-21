@@ -115,9 +115,31 @@
     [r0, r1].forEach(function(r){ g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2); g.stroke(); });
   }
   setInterval(function(){ trace(); if (body.getAttribute('data-lsa-mode') === 'deck') grooves(); }, 500);
+  // CC (captions and lyrics) and Back to video sit in the top bar, left of fullscreen and of any buttons the studio put
+  // there, in every music layout: on the cover's corners they covered the record, the picture and each other. They go
+  // back on the cover box when the player is closed, on a video, or on the classic page.
+  var own;
+  function topCount(){
+    var n = 0; [].forEach.call(own.children, function(b){ if (getComputedStyle(b).display !== 'none') n++; });
+    var np = $('now-playing'); if (np && np.style.getPropertyValue('--pl-tb-own') !== String(n)) np.style.setProperty('--pl-tb-own', n);
+  }
+  function topBtns(){
+    var vw = $('viz-wrap'), want = body.classList.contains('player-layout') && body.hasAttribute('data-pl-player') && !body.classList.contains('pl-video');
+    if (!own){ own = document.createElement('div'); own.id = 'pl-tb-own'; body.appendChild(own); }
+    ['to-video-btn', 'ppv-acc'].forEach(function(id){
+      var b = $(id), host = want ? own : vw; if (!b || !host) return;
+      if (b.parentNode !== host) host.appendChild(b);
+      if (!b.__ppTb && window.MutationObserver){ b.__ppTb = 1; new MutationObserver(topCount).observe(b, { attributes:true, attributeFilter:['style'] }); }
+    });
+    topCount();
+  }
+  if (window.MutationObserver){
+    new MutationObserver(topBtns).observe(body, { attributes:true, attributeFilter:['class', 'data-pl-player'] });
+    var vwo = $('viz-wrap'); if (vwo) new MutationObserver(function(){ if ($('ppv-acc') && $('ppv-acc').parentNode === vwo) topBtns(); }).observe(vwo, { childList:true });
+  }
   var qv = -1;
   function tick(){
-    names(); deck(); lq();
+    names(); deck(); lq(); topBtns();
     var v = window.__ppQueue && window.__ppQueue.version ? window.__ppQueue.version() : 0;
     if (v !== qv || body.getAttribute('data-lsa-mode') === 'next'){ qv = v; upNext(); }
   }
