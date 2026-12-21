@@ -417,6 +417,9 @@ final class Accel {
         {"mdx23c.onnx", "224370793", "SM8650", "npu-prebuilt-6/mdx23c_instvoc_hq.v75.qnn.onnx"},
         // BS Conformer (4 stems; app and NPU file on rofo-cpu-1, build.sh rofo_conf): six pieces, 256 frames, as SW and ViperX (253 MB)
         {"rofo_conf.onnx", "158183343", "SM8650", "rofo-cpu-1/bsconf_4stem.v75.qnn.onnx"},
+        // BandIt v2 (speech, music, effects; app and NPU file on rofo-cpu-1, build.sh rofo_bandit): its GRUs written out step by step,
+        // eight pieces, 256 frames (2.7 s at 48 kHz); the app's CPU file takes 751. Phones without this file never try the NPU (cpu flag).
+        {"bandit.onnx", "74410127", "SM8650", "rofo-cpu-1/bandit_v2_dme.v75.qnn.onnx"},
         {"dft_vocals.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_vocals.v75.qnn.onnx"},
         {"dft_drums.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_drums.v75.qnn.onnx"},
         {"dft_bass.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_bass.v75.qnn.onnx"},

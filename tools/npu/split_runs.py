@@ -2,7 +2,6 @@
 # equal pieces by graph order (big graphs compile far faster in pieces). Tensors crossing a cut (skip connections too) become
 # piece inputs/outputs, renamed b0, b1, ... so the NPU graphs keep their names. Usage: split_runs.py <in.onnx> <base> [N]
 import sys, json, onnx
-from onnx.utils import Extractor
 src, base = sys.argv[1], sys.argv[2]; CPU={"LSTM"}
 import os, re
 # CPU_NODES (a regex on node names): more nodes kept on the CPU, e.g. attention whose scores pass the 16-bit float range (DrumSep)
@@ -87,7 +86,7 @@ for n in g.node:
 for v in list(g.input)+list(g.output)+list(g.value_info):
     if v.name in ren: v.name=ren[v.name]
 onnx.save(m,base+"_renamed.onnx")
-m=onnx.load(base+"_renamed.onnx"); g=m.graph; e=Extractor(m)
+m=onnx.load(base+"_renamed.onnx"); g=m.graph
 plan=[]
 # rebuild runs on renamed graph
 runs=[[]]; order=[]
@@ -97,13 +96,33 @@ for k,n in enumerate(g.node):
         if k in CUTS and runs[-1]: runs.append([])
         if not runs[-1]: order.append(("npu",len(runs)-1))
         runs[-1].append(n)
+# each run's nodes by position (non-CPU nodes fill the runs in order), and who reads each tensor: comparing nodes as protobufs
+# ("n not in r") made this quadratic, and BandIt's 35k nodes ran for over half an hour on a runner
+it=(kk for kk,n in enumerate(g.node) if not oncpu(n))
+members=[{next(it) for _ in r} for r in runs]
+used_by={}
+for kk,n in enumerate(g.node):
+    for i in n.input:
+        if i: used_by.setdefault(i,set()).add(kk)
+gout={o.name for o in g.output}
+# a piece as its own model: its nodes (in order), the tensors it reads and gives (with their shapes), the weights it uses. Linear
+# in the graph's size; onnx's Extractor took minutes per piece on BandIt with the pure-Python protobuf the converter's onnx pins.
+vi={v.name:v for v in list(g.value_info)+list(g.input)+list(g.output)}
+inits={t.name:t for t in g.initializer}
+def extract(ks,ins,outs):
+    nodes=[g.node[kk] for kk in ks]
+    need={i for n in nodes for i in n.input if i in inits}
+    inner={o for n in nodes for o in n.output}-set(outs)
+    gr=onnx.helper.make_graph(nodes,g.name,[vi[i] for i in ins],[vi[o] for o in outs],[inits[t] for t in sorted(need)],
+                              value_info=[vi[t] for t in sorted(inner) if t in vi])
+    return onnx.helper.make_model(gr,opset_imports=m.opset_import,ir_version=m.ir_version,producer_name=m.producer_name)
 for k,r in enumerate(runs):
     if not r: continue
     made={o for n in r for o in n.output}
     ins=sorted({i for n in r for i in n.input if i and i not in made and i not in init})
-    later={i for n in g.node if n not in r for i in n.input}|{o.name for o in g.output}
+    later={i for i in made if used_by.get(i,set())-members[k]}|gout
     outs=sorted({o for o in made if o in later})
-    sub=e.extract_model(ins,outs); onnx.save(sub,f"{base}_r{k}.onnx")
+    sub=extract(sorted(members[k]),ins,outs); onnx.save(sub,f"{base}_r{k}.onnx")
     plan.append({"run":k,"ins":ins,"outs":outs,"nodes":len(r)})
 json.dump({"order":order,"runs":plan},open(base+"_plan.json","w"),indent=0)
 print(len(plan),"NPU runs,",len(cpu),"CPU ops; run sizes",[p["nodes"] for p in plan])
