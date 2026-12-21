@@ -171,7 +171,10 @@
       }
     } else {
       // the column (pp-video-layouts.css narrows it): the record over the controls, as big as fits
-      var L = { x: 12 + (parseFloat(getComputedStyle(body).getPropertyValue('--cv-l')) || 0), y: top, w: cc.left - 16, h: H - top - 10 };
+      // clear of the disc clicker's pull tab on the left edge, when it is there
+      var tb = shown($('dc-tab')) && rect($('dc-tab')), x0 = 12 + (parseFloat(getComputedStyle(body).getPropertyValue('--cv-l')) || 0);
+      if (tb && tb.left < 6) x0 = Math.max(x0, tb.right + 8);
+      var L = { x: x0, y: top, w: cc.left - 16, h: H - top - 10 };
       L.w = Math.max(80, L.w - L.x);
       // the record's room at the head of the column, beside the title (pp-video-layouts.css makes the title that tall)
       var np = rect($('now-playing')), dc = Math.round(Math.min(132, cc.width * .42));
