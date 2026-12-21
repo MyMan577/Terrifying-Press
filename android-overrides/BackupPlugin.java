@@ -182,6 +182,8 @@ public class BackupPlugin extends Plugin {
      * Copies a song or video into Download/Press Play under its own file name, with nothing changed in it. extras are small files
      * that go next to it under the same name ({ end: ".lrc", what, data: base64, cover }): a cover that is already inside the
      * file is left out. Runs on its own thread and apart from the backup above, so either can run while the other does.
+     * cue = { start, end (seconds), title, artist, album, albumArtist, composer, genre, year, track, disc, cover, art }: the song is
+     * one part of a whole-album file (CUE sheet), so only that part is saved, with those tags, still lossless (SongCutter).
      * Resolves { name, location, bytes, kept, failed } (kept and failed: the extras' "what", joined with |).
      */
     @PluginMethod
@@ -189,20 +191,28 @@ public class BackupPlugin extends Plugin {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) { call.reject("this needs Android 10 or newer"); return; }
         new Thread(() -> {
             try {
-                final String u = call.getString("uri");
+                String given = call.getString("uri");
+                final String u = given == null ? null : given.split("#pp-cue=")[0];      // the page's own mark on songs of a CUE sheet
+                final JSObject cue = call.getObject("cue");
                 String name = call.getString("name", "");
                 if (name == null || name.isEmpty()) name = displayName(u == null ? null : Uri.parse(u));
                 if (name == null || name.isEmpty()) name = call.getString("fallback", "track");
                 long[] n = new long[1];
                 Uri saved;
-                InputStream in = open(u);
+                File part = null;
+                if (cue != null) {
+                    part = File.createTempFile("song", ".part", getContext().getCacheDir());
+                    try { name = stem(call.getString("fallback", "track")) + "." + cutSong(u, cue, part); }
+                    catch (Throwable e) { part.delete(); throw e; }
+                }
+                InputStream in = part != null ? new FileInputStream(part) : open(u);
                 if (in == null) throw new IllegalStateException("its file could not be opened");
-                try { saved = put(name, in, sizeOf(u), n); } finally { try { in.close(); } catch (Throwable ignored) { } }
+                try { saved = put(name, in, part != null ? part.length() : sizeOf(u), n); }
+                finally { try { in.close(); } catch (Throwable ignored) { } if (part != null) part.delete(); }
 
                 String real = displayName(saved);          // "Song (1).flac" when there is a Song.flac already
                 if (real == null || real.isEmpty()) real = name;
-                int dot = real.lastIndexOf('.');
-                String base = dot > 0 ? real.substring(0, dot) : real;
+                String base = stem(real);
                 StringBuilder kept = new StringBuilder(), failed = new StringBuilder();
                 JSArray extras = call.getArray("extras", new JSArray());
                 for (int i = 0; extras != null && i < extras.length(); i++) {
@@ -226,6 +236,30 @@ public class BackupPlugin extends Plugin {
                 call.reject(e.getMessage() != null ? e.getMessage() : e.toString());
             }
         }, "pp-save-track").start();
+    }
+
+    private static String stem(String n) { int dot = n.lastIndexOf('.'); return dot > 0 ? n.substring(0, dot) : n; }
+
+    /** Writes one song of an album file to part; returns its extension. */
+    private String cutSong(String u, JSObject cue, File part) throws Exception {
+        SongCutter.Tags t = new SongCutter.Tags();
+        t.title = cue.optString("title"); t.artist = cue.optString("artist"); t.album = cue.optString("album"); t.albumArtist = cue.optString("albumArtist");
+        t.composer = cue.optString("composer"); t.genre = cue.optString("genre"); t.year = cue.optString("year"); t.track = cue.optString("track"); t.disc = cue.optString("disc");
+        String own = cue.optString("cover"), art = cue.optString("art");
+        if (!own.isEmpty()) { t.cover = Base64.decode(own, Base64.NO_WRAP); t.ownCover = true; }
+        else t.cover = coverIn(u);
+        if (t.cover == null && !art.isEmpty()) {
+            File f = new File(art.startsWith("file://") ? Uri.parse(art).getPath() : art);
+            if (f.length() > 0 && f.length() < 20_000_000) try (FileInputStream in = new FileInputStream(f)) {
+                byte[] b = new byte[(int) f.length()]; int n = 0, k;
+                while (n < b.length && (k = in.read(b, n, b.length - n)) > 0) n += k;
+                if (n == b.length) t.cover = b;
+            } catch (Exception ignored) { }
+        }
+        try (FileInputStream in = u.startsWith("/") || u.startsWith("file://") ? (FileInputStream) open(u)
+                : new android.os.ParcelFileDescriptor.AutoCloseInputStream(getContext().getContentResolver().openFileDescriptor(Uri.parse(u), "r"))) {
+            return SongCutter.cut(in.getChannel(), part, cue.optDouble("start", 0), cue.optDouble("end", 0), t);
+        }
     }
 
     /** Writes one file into Download/Press Play. expect: how long it has to be, or -1. A copy that comes out short is deleted. */
