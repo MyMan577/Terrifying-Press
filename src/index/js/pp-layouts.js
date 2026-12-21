@@ -97,6 +97,7 @@
       { part:'Cover', k:'deck-arm', label:'Tonearm', c:[['on','Shown'],['off','Hidden']] },
       { part:'Cover', k:'deck-trace', label:'Needle', c:[['follow','Moves in as the song plays'],['fixed','Stays on the first groove']], when:{ 'deck-arm':'on' } },
       { part:'Cover', k:'deck-spin', label:'Record', c:[['spin','Turns while playing'],['still','Still']] },
+      { part:'Cover', k:'deck-art', label:'Label', c:[['cover','The song’s cover'],['plain','Always a plain label']] },
       { part:'Cover', k:'deck-label', label:'Label size', c:[['m','Real record size'],['l','Large'],['s','Small']] }
     ]
   });
