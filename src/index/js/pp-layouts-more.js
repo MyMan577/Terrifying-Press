@@ -87,7 +87,11 @@
     if (body.getAttribute('data-lsa-mode') !== 'deck') return;
     var sk = $('seek'), mx = sk ? +sk.max || 0 : 0, p = mx > 0 ? Math.max(0, Math.min(1, (+sk.value - (+sk.min || 0)) / (mx - (+sk.min || 0)))) : -1;
     body.classList.toggle('tt-cued', p >= 0);
-    var R = deckR(); if (p >= 0) body.style.setProperty('--tt-arm', armFor(R[0] - (R[0] - R[1]) * p).toFixed(2) + 'deg');
+    var R = deckR();
+    // the angle goes on the arm alone, and only when it moves: a custom property set on <body> restyles and lays out the
+    // whole page, and each layout made the scrolled quick-buttons strip snap again, so it twitched twice a second
+    var arm = document.querySelector('.tt-arm');
+    if (p >= 0 && arm){ var deg = armFor(R[0] - (R[0] - R[1]) * p).toFixed(2) + 'deg'; if (arm.style.getPropertyValue('--tt-arm') !== deg) arm.style.setProperty('--tt-arm', deg); }
     var im = $('art-img'); body.classList.toggle('tt-noart', !(im && im.style.display !== 'none' && im.naturalWidth > 0 && im.getAttribute('src')));
   }
   // The grooves, one per turn of the record at 33 1/3 rpm (1.8 s a turn), cut evenly from the first groove (r 47.5) to the
@@ -111,9 +115,31 @@
     [r0, r1].forEach(function(r){ g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2); g.stroke(); });
   }
   setInterval(function(){ trace(); if (body.getAttribute('data-lsa-mode') === 'deck') grooves(); }, 500);
+  // CC (captions and lyrics) and Back to video sit in the top bar, left of fullscreen and of any buttons the studio put
+  // there, in every music layout: on the cover's corners they covered the record, the picture and each other. They go
+  // back on the cover box when the player is closed, on a video, or on the classic page.
+  var own;
+  function topCount(){
+    var n = 0; [].forEach.call(own.children, function(b){ if (getComputedStyle(b).display !== 'none') n++; });
+    var np = $('now-playing'); if (np && np.style.getPropertyValue('--pl-tb-own') !== String(n)) np.style.setProperty('--pl-tb-own', n);
+  }
+  function topBtns(){
+    var vw = $('viz-wrap'), want = body.classList.contains('player-layout') && body.hasAttribute('data-pl-player') && !body.classList.contains('pl-video');
+    if (!own){ own = document.createElement('div'); own.id = 'pl-tb-own'; body.appendChild(own); }
+    ['to-video-btn', 'ppv-acc'].forEach(function(id){
+      var b = $(id), host = want ? own : vw; if (!b || !host) return;
+      if (b.parentNode !== host) host.appendChild(b);
+      if (!b.__ppTb && window.MutationObserver){ b.__ppTb = 1; new MutationObserver(topCount).observe(b, { attributes:true, attributeFilter:['style'] }); }
+    });
+    topCount();
+  }
+  if (window.MutationObserver){
+    new MutationObserver(topBtns).observe(body, { attributes:true, attributeFilter:['class', 'data-pl-player'] });
+    var vwo = $('viz-wrap'); if (vwo) new MutationObserver(function(){ if ($('ppv-acc') && $('ppv-acc').parentNode === vwo) topBtns(); }).observe(vwo, { childList:true });
+  }
   var qv = -1;
   function tick(){
-    names(); deck(); lq();
+    names(); deck(); lq(); topBtns();
     var v = window.__ppQueue && window.__ppQueue.version ? window.__ppQueue.version() : 0;
     if (v !== qv || body.getAttribute('data-lsa-mode') === 'next'){ qv = v; upNext(); }
   }
