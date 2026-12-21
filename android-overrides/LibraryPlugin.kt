@@ -362,6 +362,10 @@ class LibraryPlugin : Plugin() {
                     try {
                         r.setDataSource(context, uri)
                         r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.takeIf { it.isNotBlank() }?.let { o.put("album", it) }
+                        // what the file itself says, to tell which tags were edited in the library (Download track)
+                        r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }?.let { o.put("title", it) }
+                        (r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST) ?: r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST))
+                            ?.takeIf { it.isNotBlank() }?.let { o.put("artist", it) }
                         extraTags(r, o)
                     } catch (_: Exception) {
                     } finally { try { r.release() } catch (_: Exception) {} }
