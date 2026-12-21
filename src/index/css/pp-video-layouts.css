@@ -43,6 +43,20 @@
   }
   html.pp-native-video body.player-layout[data-pl-player].pl-vlay #vl-amb{ clip-path:var(--vl-ahole, none); }
 
+  /* sideways the video tools sit in the top bar, left of its own buttons (pp-video-layouts.js sets its right end) */
+  #vl-tb{ display:none; }
+  body.player-layout[data-pl-player].pl-vlay > #vl-tb:has(> #video-tools){
+    display:flex; position:fixed; z-index:76; top:var(--cv-t, 6px); height:40px; align-items:center; pointer-events:none; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools{
+    position:static !important; inset:auto !important; translate:none !important; transform:none !important; display:flex; flex-wrap:nowrap; align-items:center; gap:0;
+    margin:0; padding:0; opacity:1; pointer-events:auto; background:none; border:none; box-shadow:none; z-index:auto; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools > div:has(> #snap-btn){ display:flex; gap:0; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools .video-tool-btn{
+    width:38px; height:38px; background:transparent; border-color:transparent; border-radius:calc(10px*var(--ui-round,1)); color:var(--text); }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools .video-tool-btn svg{ width:21px; height:21px; filter:drop-shadow(0 1px 3px rgba(0,0,0,.8)); }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools .video-tool-btn.toggled{ color:var(--accent); }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools :is(#subtitle-dropdown, #filter-dropdown, #pip-dropdown){ top:calc(100% + 8px); bottom:auto; }
+
   /* the frame counter, off the picture (pp-video-layouts.js picks the spot) */
   body.player-layout[data-pl-player] > #fps-counter.vl-fps{ position:fixed !important; right:auto !important; bottom:auto !important; z-index:78; translate:none; }
   /* a video with no artist: the layouts leave out the "Video" line */

@@ -46,7 +46,10 @@
     if (!W || !H || getComputedStyle(vw).display === 'none'){ hide(); return; }
     // the box unscaled (a beat may be scaling it): the scale is about its middle, so the middle holds
     var wr = vw.getBoundingClientRect(), mx = wr.left + wr.width / 2, my = wr.top + wr.height / 2;
-    var c = { l:mx - W / 2, t:my - H / 2, r:mx + W / 2, b:my + H / 2 };
+    var c = { l:mx - W / 2, t:my - H / 2, r:mx + W / 2, b:my + H / 2 }, wb = c;
+    // round a video the bars go round the picture itself, which can be smaller than the cover box (pp-video-layouts.js)
+    var pic = body.classList.contains('pl-vlay') && window.PPVideoFit && PPVideoFit.pic && PPVideoFit.pic();
+    if (pic && pic.w > 20 && pic.h > 20){ c = { l:pic.x, t:pic.y, r:pic.x + pic.w, b:pic.y + pic.h }; W = pic.w; H = pic.h; }
     var f = { l:0, t:0, r:window.innerWidth, b:window.innerHeight };
     var tb = box($('menu-btn')) || box($('immersive-btn')); f.t = tb ? tb.bottom + 4 : 50;
     // anything on the player page beside the cover bounds the room on that side
@@ -57,12 +60,23 @@
       else if (r.right <= c.l + 2) f.l = Math.max(f.l, r.right + 6);
       else if (r.left >= c.r - 2) f.r = Math.min(f.r, r.left - 6);
     });
+    // Turntable round a video: the bars round the record keep off the picture and the title beside the record
+    if (body.classList.contains('pl-vlay') && mode() === 'deck'){
+      var vp = window.PPVideoFit && PPVideoFit.picAny && PPVideoFit.picAny(), tt = box($('np-title'));
+      var obs = []; if (vp) obs.push({ left:vp.x, top:vp.y, right:vp.x + vp.w, bottom:vp.y + vp.h }); if (tt) obs.push(tt);
+      obs.forEach(function(r){
+        if (r.bottom <= c.t + 2) f.t = Math.max(f.t, r.bottom + 4);
+        else if (r.top >= c.b - 2) f.b = Math.min(f.b, r.top - 4);
+        else if (r.right <= c.l + 2) f.l = Math.max(f.l, r.right + 4);
+        else if (r.left >= c.r - 2) f.r = Math.min(f.r, r.left - 4);
+      });
+    }
     f.l = Math.min(f.l, c.l); f.t = Math.min(f.t, c.t); f.r = Math.max(f.r, c.r); f.b = Math.max(f.b, c.b);
     var m = mode(), rad = getComputedStyle(vw).borderTopLeftRadius || '0', kind, R = 0, row = null;
     var round = m === 'deck' || (/%$/.test(rad) && parseFloat(rad) >= 49) || parseFloat(rad) >= Math.min(W, H) / 2 - 1;
     if (m === 'deck'){ kind = 'ring'; R = W * 0.535 + 3; }              // outside the platter's rim (it sits 3.5% past the record)
     else if (round){ kind = 'ring'; R = Math.min(W, H) / 2 + 5; }
-    else if (m === 'big' || m === 'next') kind = 'row';
+    else if (m === 'big' || m === 'next' || pic) kind = 'row';     // round a video: a row in the band kept under it
     else {
       kind = 'rect';
       // no room on any side (the cover fills its room): a row over its foot instead
@@ -77,12 +91,12 @@
       else row = { base:c.b - Math.max(8, Math.min(H * 0.03, 16)), h:Math.min(H * 0.22, 92), over:true };
     }
     // the canvas is the room, placed in the cover box's own coordinates
-    var k = [kind, Math.round(f.l - c.l), Math.round(f.t - c.t), Math.round(f.r - f.l), Math.round(f.b - f.t), W, H, row && row.over].join(',');
+    var k = [kind, Math.round(f.l - wb.l), Math.round(f.t - wb.t), Math.round(f.r - f.l), Math.round(f.b - f.t), W, H, row && row.over].join(',');
     dpr = Math.min(2, window.devicePixelRatio || 1);
     if (k !== key){
       key = k;
       var s = cv.style;
-      s.left = Math.round(f.l - c.l) + 'px'; s.top = Math.round(f.t - c.t) + 'px';
+      s.left = Math.round(f.l - wb.l) + 'px'; s.top = Math.round(f.t - wb.t) + 'px';
       s.width = Math.round(f.r - f.l) + 'px'; s.height = Math.round(f.b - f.t) + 'px';
       cv.width = Math.round((f.r - f.l) * dpr); cv.height = Math.round((f.b - f.t) * dpr);
       cv.classList.toggle('pv-over', !!(row && row.over));
@@ -122,7 +136,9 @@
     if (P.kind === 'ring'){
       var R = P.R;
       return { at:function(u){ var a = -Math.PI / 2 + u * Math.PI * 2, x = Math.cos(a), y = Math.sin(a); return [P.cx + x * R, P.cy + y * R, x, y]; },
-        path:function(d){ ctx.beginPath(); ctx.arc(P.cx, P.cy, R + d, 0, Math.PI * 2); }, len:Math.PI * 2 * R, L0:Math.min(R * 0.34, 78) };
+        path:function(d){ ctx.beginPath(); ctx.arc(P.cx, P.cy, R + d, 0, Math.PI * 2); }, len:Math.PI * 2 * R,
+        // round a video the record is small (the picture has the room): longer bars, so they still read; room() keeps them on screen
+        L0:body.classList.contains('pl-vlay') ? Math.min(Math.max(R * 0.55, 36), 78) : Math.min(R * 0.34, 78) };
     }
     var ax = P.cw / 2 + g, ay = P.ch / 2 + g, rc = Math.min(Math.max(P.r + g, Math.min(ax, ay) * 0.22), Math.min(ax, ay));
     var sx = ax - rc, sy = ay - rc, q = Math.PI * rc / 2, segs = [2 * sx, q, 2 * sy, q, 2 * sx, q, 2 * sy, q], L = 4 * (sx + sy) + 4 * q;
