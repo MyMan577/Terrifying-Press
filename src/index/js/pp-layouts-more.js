@@ -45,16 +45,19 @@
     d.innerHTML = '<div class="tt-plat"></div><div class="tt-rec"></div>';
     var pin = document.createElement('div'); pin.className = 'tt-pin'; pin.setAttribute('aria-hidden', 'true');
     var arm = document.createElement('div'); arm.className = 'tt-arm'; arm.setAttribute('aria-hidden', 'true');
-    // one drawing on a 100x100 grid over the record: pivot at 92,9, needle on the outer grooves at 79,79
+    // one drawing on a 100x100 grid over the record. The pivot stands off the record at 99,6; the tube runs into the
+    // counterweight behind it and under a tapered headshell, whose needle rests on the outer grooves at 77,78.
     arm.innerHTML = '<svg viewBox="0 0 100 100" fill="none"><defs>' +
-      '<linearGradient id="tt-m" x1="0" x2="1"><stop offset="0" stop-color="#8e9197"/><stop offset=".45" stop-color="#f1f2f4"/><stop offset="1" stop-color="#7a7d83"/></linearGradient>' +
-      '<radialGradient id="tt-b" cx=".35" cy=".3"><stop offset="0" stop-color="#5a5c61"/><stop offset="1" stop-color="#1c1d20"/></radialGradient></defs>' +
-      '<circle cx="92" cy="9" r="8" fill="url(#tt-b)" stroke="#6d7075" stroke-width=".6"/>' +
-      '<rect x="93.2" y="-3.5" width="7" height="7.5" rx="1.6" transform="rotate(-30 96.7 .25)" fill="url(#tt-m)" stroke="#55575c" stroke-width=".4"/>' +
-      '<path d="M92 9 L89.5 64 Q89 70 85 73.5" stroke="#4a4c51" stroke-width="2.6" stroke-linecap="round" fill="none"/>' +
-      '<path d="M92 9 L89.5 64 Q89 70 85 73.5" stroke="url(#tt-m)" stroke-width="1.8" stroke-linecap="round" fill="none"/>' +
-      '<g transform="rotate(42 82 76.5)"><rect x="78" y="73" width="8" height="7" rx="1" fill="#26272b" stroke="#8d9096" stroke-width=".5"/><rect x="79.5" y="80" width="5" height="1.6" fill="#c9ccd1"/></g>' +
-      '<circle cx="92" cy="9" r="3" fill="url(#tt-m)" stroke="#3a3b3f" stroke-width=".5"/></svg>';
+      '<linearGradient id="tt-m" x1="0" x2="1"><stop offset="0" stop-color="#9da0a6"/><stop offset=".5" stop-color="#eef0f2"/><stop offset="1" stop-color="#8a8d93"/></linearGradient></defs>' +
+      '<circle cx="99" cy="6" r="4.4" fill="#1d1e21" stroke="#55575c" stroke-width=".35"/>' +
+      '<line x1="100.2" y1="1.4" x2="82" y2="71.8" stroke="#3c3e42" stroke-width="1.35" stroke-linecap="butt"/>' +
+      '<line x1="100.2" y1="1.4" x2="82" y2="71.8" stroke="url(#tt-m)" stroke-width=".85" stroke-linecap="butt"/>' +
+      '<g transform="translate(100.25 1.16) rotate(14.5)"><rect x="-2.1" y="-2.6" width="4.2" height="5" rx=".9" fill="url(#tt-m)" stroke="#4d4f54" stroke-width=".3"/></g>' +
+      '<circle cx="99" cy="6" r="1.7" fill="url(#tt-m)" stroke="#3a3b3f" stroke-width=".3"/>' +
+      '<g transform="translate(82 71.8) rotate(39)">' +
+        '<path d="M-.75 -1.2 L.75 -1.2 L1.45 1.6 L1.25 8 L-1.25 8 L-1.45 1.6 Z" fill="#2a2b2f" stroke="#a7aaaf" stroke-width=".3" stroke-linejoin="round"/>' +
+        '<path d="M1.4 2.6 q1.9 -.1 2.4 -1.5" stroke="#c9ccd1" stroke-width=".5" stroke-linecap="round" fill="none"/>' +
+        '<rect x="-.95" y="5.8" width="1.9" height="2.3" rx=".3" fill="#111214"/></g></svg>';
     vw.insertBefore(d, vw.firstChild); vw.appendChild(pin); vw.appendChild(arm);
   }
   // lyrics and queue as two buttons along the bottom (any layout, when chosen)
