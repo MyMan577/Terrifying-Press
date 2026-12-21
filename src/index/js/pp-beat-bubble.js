@@ -474,14 +474,16 @@
     run: function(id, ctx){ try { runAct(id, ctx); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); } },
     qaPaint: function(box){ qaPaint(box); qaState(box); },
     infoToggle: function(){ return infoToggle(); }, openPanel: function(id){ openPanel(id); }, infoPage: function(d, c){ return infoPage(d, c); }, infoFlip: function(c){ return flipSide(c ? +c.dataset.s || 0 : 0, 1); }, infoCellAt: function(x, y){ return cellAt(x, y); },
-    // Hold on one side of the info opens that side's card; hold on the middle (where a swipe up goes to Up next) is left to the Beat Bubble.
+    // Hold on the info opens the card of the pill under the finger (the nearer one in the middle); holding the song part of the mini player opens the Beat Bubble.
     infoHold: function(x, y){
       var slot = slotEl(); if (!slot || !shown.length) return false;
-      // The pill under the finger. Two pills sit side by side in the filled bar but stacked in the normal one; reading only
-      // left / right of the slot sent a hold on the middle of a stacked pill to the bubble (or nowhere), so ask cellAt, which knows both.
-      var pills = slot.querySelectorAll('.bbi-pill'), p = pills.length === 1 ? pills[0] : cellAt(x, y);
-      if (!p && pills.length > 1 && getComputedStyle(slot).flexDirection !== 'row'){   // the gap between stacked pills: the nearer one
-        var best = 1e9; pills.forEach(function(q){ var b = q.getBoundingClientRect(), dd = Math.abs(y - (b.top + b.bottom) / 2); if (dd < best){ best = dd; p = q; } });
+      // The pill under the finger, stacked or side by side. A hold always opens a pill's card: the middle of the filled bar
+      // (which cellAt leaves to the swipe up to Up next) and the gap between pills go to the nearer pill.
+      var pills = slot.querySelectorAll('.bbi-pill'), p = pills.length === 1 ? pills[0] : null;
+      if (!p){ var hit = document.elementFromPoint(x, y); p = hit && hit.closest ? hit.closest('.bbi-pill') : null; if (p && !slot.contains(p)) p = null; }
+      if (!p) p = cellAt(x, y);
+      if (!p && pills.length){
+        var best = 1e9; pills.forEach(function(q){ var b = q.getBoundingClientRect(), dd = Math.hypot(x - (b.left + b.right) / 2, y - (b.top + b.bottom) / 2); if (dd < best){ best = dd; p = q; } });
       }
       if (!p || !PTITLE[p.dataset.a]) return false;
       buzz(); openPanel(p.dataset.a, p.dataset.s); return true;
@@ -821,19 +823,13 @@
     buzz(); islTick(); return true;
   }
   function pin(s, id){ var o = 1 - s; if (shown.length > 1 && shown[o] === id) manual[o] = shown[s]; manual[s] = id; }
-  // Which info a finger is on. In the filled bar the outer thirds are the two sides; the middle belongs to the queue flip.
+  // Which info a finger is on: the bubble that is showing under it. Only a press on no bubble at all (outside them, or in the
+  // gap between two) is "none", and a swipe up from there goes to Up next. (The middle third of the filled bar used to count as
+  // none even with a bubble showing under the finger, so a hold or swipe there did the mini player's own thing.)
   function cellAt(x, y){
     var slot = slotEl(); if (!slot || !shown.length) return null;
-    var pills = slot.querySelectorAll('.bbi-pill'), r = slot.getBoundingClientRect();
-    if (pills.length > 1 && r.width){   // two sides: the outer parts are the sides, the middle (the divider) is not a side, in the filled bar and the compact one
-      var horiz = getComputedStyle(slot).flexDirection === 'row';
-      if (horiz){ var fx = (x - r.left) / r.width; if (fx > .38 && fx < .62) return null; return pills[fx < .5 ? 0 : 1]; }
-    }
-    if (getComputedStyle(slot).flexDirection === 'row'){
-      var f = r.width ? (x - r.left) / r.width : .5; if (f > .38 && f < .62) return null;
-      return pills[f < .5 ? 0 : Math.min(1, pills.length - 1)] || null;
-    }
-    var el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('.bbi-pill') : null;
+    var el = document.elementFromPoint(x, y), p = el && el.closest ? el.closest('.bbi-pill') : null;
+    return p && slot.contains(p) ? p : null;
   }
   function islTick(){
     var slot = slotEl();
@@ -1047,7 +1043,12 @@
   function openPanel(id, s){
     panelSide = +s || 0;
     if (!PTITLE[id]) return; panelAt = Date.now(); var el = panelRootEl(); panelId = id; panelCtl = '\u0000'; el.hidden = false;
-    el.querySelector('.bbx-title').textContent = PTITLE[id]; plog('panel OPEN ' + id + ' side=' + panelSide); panelTick(true);
+    el.querySelector('.bbx-title').textContent = PTITLE[id]; panelTick(true);
+    // log what is really on screen, a frame later: asked to open is not the same as showing
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){
+      var c = el.querySelector('.bbx-card'), b = c && c.getBoundingClientRect(), vis = !el.hidden && panelId === id && b && b.height > 0 && b.bottom > 0 && b.top < innerHeight;
+      plog(vis ? 'panel ' + id + ' showing' : 'Info card for ' + (PTITLE[id] || id) + ' did not show (' + (el.hidden || panelId !== id ? 'it closed again at once' : 'off screen or no height') + ')', !vis);
+    }); });
     // Opened by a hold: the finger is still down, so the scrim is under it. Keep the scrim from seeing that press (or its release / click)
     // until the finger is up and a moment has passed, so the same press can never close the card it just opened.
     var scrim = el.querySelector('.bbx-scrim'), t0 = panelAt;
@@ -1059,7 +1060,8 @@
       setTimeout(function(){ if (panelAt === t0 && scrim.style.pointerEvents === 'none' && Date.now() - lastDown > 700) back(); }, 1500);   // safety: never leave it dead
     }
   }
-  function plog(m){ try { if (window.ppErrorLog) window.ppErrorLog.add('hold', m, 'panel'); } catch(e){} }
+  // The error log is for errors: the step-by-step trace of a hold goes there only with localStorage ppHoldDebug = '1'.
+  function plog(m, fail){ try { if (window.ppErrorLog && (fail || localStorage.getItem('ppHoldDebug') === '1')) window.ppErrorLog.add('hold', m, 'panel'); } catch(e){} }
   function closePanel(){
     if (panelRoot && !panelRoot.hidden){ var st = ''; try { st = String(new Error().stack || '').split('\n').slice(2, 5).map(function(x){ return x.trim().replace(/^at\s+/, ''); }).join(' < '); } catch(e){} plog('panel CLOSED after ' + (Date.now() - panelAt) + 'ms by: ' + st); }
     if (panelRoot) panelRoot.hidden = true; panelId = ''; panelCtl = '';
