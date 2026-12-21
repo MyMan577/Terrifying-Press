@@ -82,6 +82,9 @@
       cv.classList.toggle('pv-over', !!(row && row.over));
     }
     cv.classList.add('on');
+    // where a row over the cover's foot starts (the captions keep above it: vocal-separator stLayout)
+    var rt = row && row.over ? String(Math.round(row.base - row.h)) : '';
+    if (cv.getAttribute('data-row-top') !== rt){ if (rt) cv.setAttribute('data-row-top', rt); else cv.removeAttribute('data-row-top'); }
     var ox = Math.round(f.l - c.l), oy = Math.round(f.t - c.t);
     P = { kind:kind, w:Math.round(f.r - f.l), h:Math.round(f.b - f.t),
       x:-ox, y:-oy, cw:W, ch:H, cx:-ox + W / 2, cy:-oy + H / 2, R:R,

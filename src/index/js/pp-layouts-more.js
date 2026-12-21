@@ -29,11 +29,14 @@
     list.hidden = false;
     var A = window.__ppApi, W = (A && A.w) || (window.__ppQueue && window.__ppQueue.w), n = +(body.getAttribute('data-lsa-next-n') || 2);
     var ids = W && W.upNext ? W.upNext(n) : [], tr = A && A.tracks ? A.tracks() : [];
-    var s = n + ':' + ids.join(',') + ':' + ids.map(function(i){ return tr[i] && tr[i].title; }).join('|');
+    // the cover as the page can show it (the song's own cover, or a frame of a video): the phone's file path
+    // (nativeArt) can't be loaded in the page, which drew broken pictures here
+    var arts = ids.map(function(i){ var t = tr[i]; try { return t && window.__ppThumbSrc ? window.__ppThumbSrc(t) || '' : ''; } catch(e){ return ''; } });
+    var s = n + ':' + ids.join(',') + ':' + ids.map(function(i){ return tr[i] && tr[i].title; }).join('|') + ':' + arts.map(function(a){ return a ? a.length + a.slice(-12) : ''; }).join(',');
     if (s === sig) return; sig = s;
-    list.innerHTML = '<div class="pn-h">Up next</div>' + (ids.length ? ids.map(function(i){
-      var t = tr[i] || {}, art = t.nativeArt || t.art || '';
-      return '<button type="button" class="pn-row" data-i="' + i + '">' + (art ? '<img alt="" loading="lazy" src="' + esc(art) + '">' : '<i></i>') +
+    list.innerHTML = '<div class="pn-h">Up next</div>' + (ids.length ? ids.map(function(i, k){
+      var t = tr[i] || {}, art = arts[k];
+      return '<button type="button" class="pn-row" data-i="' + i + '">' + (art ? '<img alt="" loading="lazy" src="' + esc(art) + '" onerror="this.replaceWith(document.createElement(\'i\'))">' : '<i></i>') +
         '<span><b>' + esc(t.title || 'Untitled') + '</b><small>' + esc(t.artist || '') + '</small></span></button>';
     }).join('') : '<div class="pn-none">Nothing after this song</div>');
     body.style.setProperty('--pl-next-h', list.offsetHeight + 'px');
