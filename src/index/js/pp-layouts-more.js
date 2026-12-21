@@ -38,7 +38,7 @@
     list.innerHTML = '<div class="pn-h">Up next</div>' + (ids.length ? ids.map(function(i, k){
       var t = tr[i] || {}, art = arts[k];
       return '<button type="button" class="pn-row" data-i="' + i + '">' + (art ? '<img alt="" loading="lazy" src="' + esc(art) + '" onerror="this.replaceWith(document.createElement(\'i\'))">' : '<i></i>') +
-        '<span><b>' + esc(t.title || 'Untitled') + '</b><small>' + esc(t.artist || '') + '</small></span></button>';
+        '<span><b>' + esc(t.title || 'Untitled') + '</b><small>' + esc(t.artist && t.artist !== 'Video' && t.artist !== 'Unknown artist' ? t.artist : '') + '</small></span></button>';   // a video with no artist reads "Video": left out
     }).join('') : '<div class="pn-none">Nothing after this song</div>');
     body.style.setProperty('--pl-next-h', list.offsetHeight + 'px');
   }

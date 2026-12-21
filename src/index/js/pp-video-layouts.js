@@ -128,6 +128,13 @@
   }
 
   // ---------------- 2. a music layout with a video ----------------
+  // the bars' band under the picture, when Visualizer > Show round videos is on (pp-layout-viz.js draws them there)
+  var VIZ_BAND = 70;
+  function vizRound(){
+    if (window.ppLite) return false;
+    var L = window.__ppVizLevels && window.__ppVizLevels();
+    return !!(L && L.video && L.style !== 'off');
+  }
   function layoutRadius(){
     var f = body.getAttribute('data-lsa-art-frame'), m = body.getAttribute('data-lsa-mode');
     if (m === 'next' || f === 'edge') return 0;
@@ -140,6 +147,26 @@
     var r = rect(ring); if (!r) return null;
     var room = body.getAttribute('data-lsa-art-room'), m = body.getAttribute('data-lsa-mode');
     var slot = { x:r.left, y:r.top, w:r.width, h:r.height };
+    // Visualizer > Show round videos: the bars stand in a row under the picture, so keep a band free for them there
+    // (the picture gives up a little height when the page leaves none)
+    // (the picture and its band move up into free room above first, and give up a little height only when there is none)
+    if (vizRound()){
+      var lim = innerHeight - 4, top = 0;
+      [$('pl-back'), $('menu-btn'), $('pl-tb-own'), $('vl-tb')].forEach(function(e){ var q = shown(e) && rect(e); if (q && q.top < innerHeight / 3) top = Math.max(top, q.bottom + 6); });
+      ['now-playing', 'controls-col', 'pl-next', 'extra-transport', 'pl-lq'].forEach(function(id){
+        var e = $(id), q = shown(e) && rect(e);
+        if (!q || q.left >= slot.x + slot.w - 2 || q.right <= slot.x + 2) return;
+        if (q.top >= slot.y + slot.h * .5) lim = Math.min(lim, q.top);
+        else if (q.bottom <= slot.y + slot.h * .5) top = Math.max(top, q.bottom + 6);
+      });
+      if (slot.y + slot.h > lim - VIZ_BAND){
+        var bx = nativeOn() ? { w:1, h:1 } : box(), fit = fitIn(slot.w, slot.h, frameAR() * bx.w / bx.h), room0 = lim - VIZ_BAND - top;
+        if (room0 >= fit.h){                                   // it fits: the picture and its band, in the middle of the free room
+          var y = top + (lim - top - fit.h - VIZ_BAND) / 2;
+          slot = { x:slot.x, y:Math.min(slot.y + (slot.h - fit.h) / 2, y), w:slot.w, h:fit.h };
+        } else if (room0 > fit.h * .55) slot = { x:slot.x, y:top, w:slot.w, h:room0 };
+      }
+    }
     // a card bigger than the picture (Square card, Fill the room, Up next): the picture sits whole in the middle of it,
     // on the blurred copy of itself the card draws
     var res = pictureAt(slot, (room === 'square' || room === 'fill') && m !== 'next' ? 0 : layoutRadius());
@@ -283,11 +310,21 @@
 
   // ---------------- the video tools: off the picture, into the controls ----------------
   var vt = $('video-tools'), vtHome = vt && vt.parentNode, vtNext = vt && vt.nextSibling;
+  // Upright they get a row under the title. Sideways the column has no height to spare (the quick pills fell off its
+  // foot and had to be scrolled to), while the top bar is long and nearly empty: they go there, left of fullscreen.
+  var vtBar = document.createElement('div'); vtBar.id = 'vl-tb'; body.appendChild(vtBar);
   function tools(){
     if (!vt) return;
     var want = body.hasAttribute('data-pl-player') && body.classList.contains('pl-vlay'), col = $('controls-col'), np = $('now-playing');
-    if (want && col && vt.parentNode !== col){ col.insertBefore(vt, np && np.parentNode === col ? np.nextSibling : col.firstChild); }
-    else if (!want && vt.parentNode !== vtHome){ vtHome.insertBefore(vt, vtNext && vtNext.parentNode === vtHome ? vtNext : null); }
+    if (want && LAND.matches){ if (vt.parentNode !== vtBar) vtBar.appendChild(vt); }
+    else if (want && col){ if (vt.parentNode !== col) col.insertBefore(vt, np && np.parentNode === col ? np.nextSibling : col.firstChild); }
+    else if (vt.parentNode !== vtHome){ vtHome.insertBefore(vt, vtNext && vtNext.parentNode === vtHome ? vtNext : null); }
+    // the bar's right end: left of the top bar's own buttons (fullscreen, menu, CC, Back to video)
+    if (vt.parentNode === vtBar){
+      var rx = innerWidth;
+      ['menu-btn', 'immersive-btn', 'pl-tb-own'].forEach(function(id){ var r = shown($(id)) && rect($(id)); if (r && r.top < 90 && r.width) rx = Math.min(rx, r.left); });
+      var rr = Math.round(innerWidth - rx + 6) + 'px'; if (vtBar.style.right !== rr) vtBar.style.right = rr;
+    }
   }
 
   // ---------------- the frame counter: a spot of its own, off the picture ----------------
@@ -311,7 +348,7 @@
     var W = innerWidth, H = innerHeight, P = { left:pic.x, top:pic.y, right:pic.x + pic.w, bottom:pic.y + pic.h };
     // what it must keep clear of
     var obs = [P];
-    ['pl-back', 'menu-btn', 'immersive-btn', 'pl-tb-own', 'pl-next', 'now-playing', 'pl-pin-btn', 'video-tools'].forEach(function(id){ var r = shown($(id)) && rect($(id)); if (r) obs.push(r); });
+    ['pl-back', 'menu-btn', 'immersive-btn', 'pl-tb-own', 'pl-next', 'now-playing', 'pl-pin-btn', 'video-tools', 'vl-tb'].forEach(function(id){ var r = shown($(id)) && rect($(id)); if (r) obs.push(r); });
     var cc = $('controls-col');
     [].forEach.call(cc ? cc.children : [], function(el){ var r = shown(el) && rect(el); if (r) obs.push(r); });
     var strip = $('extra-transport'), sr = shown(strip) && rect(strip); if (sr) obs.push(sr);
@@ -389,7 +426,9 @@
     fpsPlace(vl ? lastPic : full ? fullPic() : null);
     artistLine();
   }
-  window.PPVideoFit = { aspect:aspect, box:box, place:schedule };
+  // pic(): where the picture is on screen in a music layout (viewport px), or null
+  window.PPVideoFit = { aspect:aspect, box:box, place:schedule, pic:function(){ return body.classList.contains('pl-vlay') && body.getAttribute('data-lsa-mode') !== 'deck' ? lastPic : null; },
+    picAny:function(){ return body.classList.contains('pl-vlay') ? lastPic : null; } };
   // Subtitles grow with the picture: sized for a picture about 250px tall (a 16:9 video across a phone held upright), and
   // up to half as big again on a bigger one (the same video filling the screen sideways).
   var subK = '';
@@ -405,7 +444,7 @@
   var tick = 0;
   setInterval(function(){
     if (!body.hasAttribute('data-pl-player') || !(body.classList.contains('pl-vlay') || body.classList.contains('pl-video'))){ if (last !== '{}') { body.classList.remove('vl-placed'); setVars({}); } if (fpsKey || (fps && fps.parentNode === body)) fpsPlace(null); return; }
-    place(); subSize(); ambient(false); if (++tick % 4 === 0) coverPic(false);
+    tools(); place(); subSize(); ambient(false); if (++tick % 4 === 0) coverPic(false);
   }, 250);
   window.addEventListener('resize', schedule);
   window.addEventListener('ppstudio', function(){ coverPic(true); schedule(); });
