@@ -582,7 +582,7 @@
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (live) v3.spin += dt * 0.32; v3.sway += dt;
     const bassLv = st && st.has.bass ? st.bass : (vizLevel[0] + vizLevel[1] + vizLevel[2] + vizLevel[3]) / 4;
-    v3.lift += (pulse * 0.07 + bassLv * 0.03 - v3.lift) * Math.min(1, dt / 0.05);
+    v3.lift += ((vizThump ? pulse * 0.07 + bassLv * 0.03 : 0) - v3.lift) * Math.min(1, dt / 0.05);
     const T = v3.tilt, d2r = Math.PI / 180;
     const el = 0.54 + 0.04 * Math.sin(v3.sway * 0.17) + T.b * d2r * 0.3, az = 0.1 * Math.sin(v3.sway * 0.21) + T.g * d2r * 0.35;
     const Rc = 6.2, eye = [Rc * Math.cos(el) * Math.sin(az), Rc * Math.sin(el), Rc * Math.cos(el) * Math.cos(az)];
@@ -592,7 +592,7 @@
     // record
     gl.useProgram(P.disc.p); gl.bindBuffer(gl.ARRAY_BUFFER, v3.buf.quad); v3Attr(gl, P.disc, 'aP', 2, 8, 0);
     gl.uniformMatrix4fv(P.disc.u.uM, false, M);
-    gl.uniform1f(P.disc.u.uLift, v3.lift); gl.uniform1f(P.disc.u.uScale, 1 + pulse * 0.025);
+    gl.uniform1f(P.disc.u.uLift, v3.lift); gl.uniform1f(P.disc.u.uScale, 1 + (vizThump ? pulse * 0.025 : 0));
     gl.uniform1f(P.disc.u.uSpin, v3.spin); gl.uniform1f(P.disc.u.uBass, Math.min(1, bassLv * 1.2 + pulse * 0.5));
     gl.uniform1f(P.disc.u.uView, Math.PI / 2 + az * 2 + 0.6);
     const rim = (st && st.has.bass ? pal.bass : pal.acc).map(v => v / 255); gl.uniform3fv(P.disc.u.uRim, rim);

@@ -1,0 +1,14 @@
+  /* ===================== The visualizer in the music player layouts other than Disc (pp-layout-viz.js) =====================
+     #pl-viz sits in the cover box, spread over the room round the cover (the script sets its place and size), behind the
+     cover so the bars stand out from its edges; over it only when a row has to go over the cover's foot. */
+  #pl-viz{ display:none; }
+  body.player-layout[data-pl-player]:not(.pl-video) #viz-wrap > #pl-viz.on{
+    display:block; position:absolute; z-index:-1; pointer-events:none; max-width:none; max-height:none; margin:0; }
+  body.player-layout[data-pl-player]:not(.pl-video) #viz-wrap > #pl-viz.on.pv-over{ z-index:2; }
+  /* Visualizer settings in these layouts: only the styles they can draw, and no Disc-only choices */
+  #viz-layout-note{ display:none; }
+  body.player-layout[data-lsa-mode]:not([data-lsa-mode="classic"]) #viz-layout-note{ display:block; }
+  body.player-layout[data-lsa-mode]:not([data-lsa-mode="classic"]) #viz-style-seg button:is([data-v="wave"], [data-v="scope"], [data-v="disc3d"]),
+  body.player-layout[data-lsa-mode]:not([data-lsa-mode="classic"]) :is(#viz-pres-label, #viz-pres-seg, #viz-pres-note, #viz-tilt-row){ display:none !important; }
+  /* Cover thumps with the beat, off: Artwork's Breathes with the bass stays still too */
+  body.viz-no-thump #viz-wrap{ --art-motion-on:0 !important; }

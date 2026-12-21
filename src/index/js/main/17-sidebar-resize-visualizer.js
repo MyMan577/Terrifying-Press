@@ -153,6 +153,11 @@
   // below), and a kick gives them a push. vizSpinPh is how far round, in laps (0..1). Off: they stay put.
   let vizSpinOn = true, vizSpinPh = 0, vizSpinV = 0, vizSpinT = 0;
   try { vizSpinOn = localStorage.getItem('ppVizSpin') !== '0'; } catch(e){}
+  // Visualizer > Cover thumps with the beat: off keeps the cover still in every layout (no kick scale on the cover, no
+  // Breathes with the bass in Artwork, no swelling ring or 3D disc). body.viz-no-thump tells the layouts' CSS and scripts.
+  let vizThump = true;
+  try { vizThump = localStorage.getItem('ppVizThump') !== '0'; } catch(e){}
+  document.body.classList.toggle('viz-no-thump', !vizThump);
   function vizSpin(){
     const now = performance.now(), dts = Math.min(0.1, (now - (vizSpinT || now)) / 1000); vizSpinT = now;
     if (!vizSpinOn){ vizSpinPh = vizSpinV = 0; return; }
@@ -189,7 +194,9 @@
   (function(){
     const styleSeg = document.getElementById('viz-style-seg'), hapSeg = document.getElementById('viz-haptic-seg'), presSeg = document.getElementById('viz-pres-seg');
     const paint = () => {
-      styleSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === vizStyle));
+      // a layout other than Disc draws only some styles (pp-layout-viz.js): the one it actually draws is lit
+      const eff = window.PPLayoutViz ? PPLayoutViz.style(vizStyle) : vizStyle;
+      styleSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === eff));
       if (presSeg) presSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === vizPres));
       vizApplyPres();
       hapSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.v === hapticBass));
@@ -211,6 +218,12 @@
       paint();
     });
     { const spinTog = document.getElementById('viz-spin-toggle');
+      const thumpTog = document.getElementById('viz-thump-toggle');
+      if (thumpTog){ thumpTog.checked = vizThump; thumpTog.addEventListener('change', () => {
+        vizThump = thumpTog.checked; document.body.classList.toggle('viz-no-thump', !vizThump);
+        try { localStorage.setItem('ppVizThump', vizThump ? '1' : '0'); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
+        if (!vizThump) vizSetDiscScale(1);
+        vizIdle = false; }); }
       if (spinTog){ spinTog.checked = vizSpinOn; spinTog.addEventListener('change', () => { vizSpinOn = spinTog.checked; try { localStorage.setItem('ppVizSpin', vizSpinOn ? '1' : '0'); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); } vizIdle = false; }); } }
     hapSeg.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
@@ -219,6 +232,7 @@
       if (hapticBass && navigator.vibrate){ try { navigator.vibrate(hapticBass === 2 ? 30 : 14); } catch(x){} }   // feel what was picked
     });
     paint();
+    window.__ppVizPaint = paint;
     // Timing: only the native player can be shifted (the page's own analyser is already exactly on the sound).
     const trimRow = document.getElementById('viz-trim-row'), trim = document.getElementById('viz-trim'), trimVal = document.getElementById('viz-trim-value');
     if (trimRow && PPNative.enabled && PPNative.vizTrim){
@@ -270,10 +284,12 @@
     if (vizStyle === 'off') return false;
     const b = document.body;
     if (b.classList.contains('player-layout') && !b.hasAttribute('data-pl-player')) return false;
+    if (window.PPLayoutViz && PPLayoutViz.owns()) return false;   // Artwork, Big cover, Up next, Turntable draw their own (pp-layout-viz.js)
     return !document.hidden && vizWrap.offsetParent !== null && vizWrap.style.display !== 'none';
   }
-  // The levels the ring draws (32 bands, 0..1) and the kick, for the Visualiser widget. Read only, never changed by it.
-  window.__ppVizLevels = () => ({ bands: vizLevel, pulse: Math.min(1, vizPulse * vizSensitivity) });
+  // The levels the ring draws (32 bands, 0..1) and the kick, for the Visualiser widget and the layouts' own visualizer
+  // (pp-layout-viz.js), with the chosen style, Spin, and when the last beat landed (a rAF time). Read only, never changed.
+  window.__ppVizLevels = () => ({ bands: vizLevel, pulse: Math.min(1, vizPulse * vizSensitivity), style: vizStyle, spin: vizSpinOn, beatAt: vizBeatAt });
   let vizLast = 0, vizIdle = false, vizEverLive = false;
   function drawViz(ts){
     const vizLive = audioCtx && isPlaying && currentIndex !== -1;
@@ -287,7 +303,9 @@
     if ((!vizShown && !hapticOnly) || (vizIdle && !vizLive)){ vizLast = 0; setTimeout(() => requestAnimationFrame(drawViz), document.hidden ? 250 : 100); return; }
     requestAnimationFrame(drawViz);
     // 60 fps: smooth falls and peaks without paying for 120. Lite and Focus draw at 30 (the motion is time-based, so it moves the same).
-    if (ts - vizLast < (hapticOnly || window.ppSaver ? 30 : 15)) return;
+    // A layout's own visualizer (pp-layout-viz.js) is on screen though this canvas is not: full rate for it too.
+    const layoutWants = (window.__ppVizLayoutWant || 0) > performance.now() - 700;
+    if (ts - vizLast < ((hapticOnly && !layoutWants) || window.ppSaver ? 30 : 15)) return;
     const dt = vizLast ? Math.min(0.1, (ts - vizLast) / 1000) : 0.016;
     vizLast = ts;
 
@@ -361,7 +379,7 @@
     if (vizWave > 0){ vizWave += dt / 0.45; if (vizWave >= 1) vizWave = 0; }
     for (let i = vizWaves.length - 1; i >= 0; i--){ vizWaves[i] += dt / 0.7; if (vizWaves[i] >= 1) vizWaves.splice(i, 1); }
     const pulse = Math.min(1, vizPulse * vizSensitivity);
-    vizSetDiscScale(vizStyle === 'off' ? 1 : 1 + pulse * 0.05);   // the disc thumps with the kick
+    vizSetDiscScale(vizStyle === 'off' || !vizThump ? 1 : 1 + pulse * 0.05);   // the disc thumps with the kick (unless turned off)
 
     let maxLv = 0;
     for (let k = 0; k < VIZ_BANDS; k++) if (vizLevel[k] > maxLv) maxLv = vizLevel[k];
@@ -377,7 +395,7 @@
 
     // --- draw ---
     // The canvas is 20% larger than the ring box (see #viz), so the disc radius (0.36 of the box) is 0.30 here.
-    const baseR = S * 0.307 * (1 + pulse * 0.05) + S * 0.006;
+    const baseR = S * 0.307 * (1 + (vizThump ? pulse * 0.05 : 0)) + S * 0.006;
     const maxLen = S * 0.5 - baseR - S * 0.02;
     const [cr, cg, cb] = vizAccent(ts);
     const barW = Math.max(2, (Math.PI * 2 * baseR / (VIZ_BANDS * 2)) * 0.42);
@@ -498,7 +516,7 @@
       // The outline of the picture: its own shape (see vizFitArt), with rounded corners. The bars stand evenly all the way
       // round it, fanning out at the corners, and slowly travel round it (a kick gives them a push). Bass sits where the
       // two mirrored halves meet. No bar runs past the canvas, so nothing goes off the screen.
-      const ax = B * vizArtW / 2 * (1 + pulse * 0.05), ay = B * vizArtH / 2 * (1 + pulse * 0.05);
+      const th = vizThump ? 1 + pulse * 0.05 : 1, ax = B * vizArtW / 2 * th, ay = B * vizArtH / 2 * th;
       // the bars follow a rounder path than the cover's own corners, so they fan out evenly round each corner
       const rcov = Math.min(ax, ay) * 0.12, rc = Math.min(ax, ay) * 0.34, sx = ax - rc, sy = ay - rc, q = Math.PI * rc / 2;
       const segs = [2 * sx, q, 2 * sy, q, 2 * sx, q, 2 * sy, q], P = 4 * (sx + sy) + 4 * q;
