@@ -207,7 +207,8 @@
     hlSec.innerHTML = '<div class="settings-section-label">Home layout</div>' +
       '<div class="settings-row-sub" style="margin:-4px 0 10px">Home’s starting widgets and the look of the folders, shortcuts, mini player and tab bar. Change or add widgets afterwards as always; Undo brings back your old Home.</div>' +
       '<div class="pls-tiles">' + HOME_LOOKS.map(function(l){
-        return '<button type="button" class="pls-tile' + (l.id === cur ? ' on' : '') + '" data-hl="' + l.id + '" aria-pressed="' + (l.id === cur) + '">' + sk(l.sk) + '<b>' + esc(l.name) + '</b><small>' + esc(l.note) + '</small></button>'; }).join('') + '</div>' +
+        return '<button type="button" class="pls-tile' + (l.id === cur ? ' on' : '') + '" data-hl="' + l.id + '" aria-pressed="' + (l.id === cur) + '" title="' + esc(l.note) + '">' + sk(l.sk) + '<b>' + esc(l.name) + '</b><small>' + esc(l.note) + '</small></button>'; }).join('') + '</div>' +
+      (function(){ var me = HOME_LOOKS.find(function(l){ return l.id === cur; }); return me ? '<div class="pls-note"><b>' + esc(me.name) + '</b> · ' + esc(me.note) + '</div>' : ''; })() +
       '<div class="pls-foot" style="display:flex;gap:8px;flex-wrap:wrap">' + tog(HL_VID, 'Video') + tog(HL_MUS, 'Music') + '</div>';
   }
   // Thumbnail grid: a round play button over Home (Resume, or shuffle everything when nothing is loaded)

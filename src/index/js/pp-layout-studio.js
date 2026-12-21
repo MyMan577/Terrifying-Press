@@ -646,8 +646,26 @@
     if (open && cur === 'vid'){ var tap = function(){ if (window.__ppTap && body.classList.contains('pl-video')) window.__ppTap(); }; tap(); keepUi = setInterval(tap, 1500); }
   }
 
+  // every choice of a screen as it counts on the page (an option that does not count now gives its default), with
+  // some choices changed first (over), or with only those (fresh: a preset): what pp-blueprint.js draws
+  function allVals(id, over, fresh){
+    var s = byId[id]; if (!s) return null;
+    var saved = Object.assign({}, fresh ? {} : vals(s), over || {});
+    var vf = function(k){ var o = s.opt[k], v = saved[k]; return !o ? null : o.c.some(function(c){ return c[0] === v; }) ? v : o.c[0][0]; };
+    var r = {};
+    Object.keys(s.opt).forEach(function(k){
+      var o = s.opt[k], ok = !o.when || (typeof o.when === 'function' ? !!o.when(vf) :
+        Object.keys(o.when).every(function(w){ var x = o.when[w], v = vf(w); return Array.isArray(x) ? x.indexOf(v) >= 0 : v === x; }));
+      r[k] = ok ? vf(k) : o.c[0][0];
+    });
+    return r;
+  }
+  var BP = function(id){ var B = window.PPBlueprint; return B && B.can(id) ? B : null; };
+  // a preset's tile: a drawing of the screen with that preset's choices (its old sketch if that cannot be drawn)
+  function preDraw(id, pr){ var B = BP(id), d = B ? B.draw(id, allVals(id, pr.v, true), null, 'ls-sk') : ''; return d || sketch(pr.sk || []); }
   function seg(s, o){
-    var v = val(s, o.k);
+    var v = val(s, o.k), B = BP(s.id);
+    if (B) return B.seg(s.id, o, v, { wrap:' data-k="' + o.k + '"', btn:function(c){ return 'data-v="' + esc(c) + '"'; } });
     return '<div class="ls-opt"><label>' + esc(o.label) + '</label><div class="ls-seg" data-k="' + o.k + '">' + o.c.map(function(c){
       return '<button type="button" data-v="' + c[0] + '"' + (c[0] === v ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + esc(c[1]) + '</button>'; }).join('') + '</div></div>';
   }
@@ -825,7 +843,7 @@
     var sf = byId[cur], p = presetOf(sf);
     return '<div class="ls-pname">' + esc(sf.title) + (p === 'custom' ? ' <em>· your own mix</em>' : '') + '</div>' +
       '<div class="ls-presets">' + looksFirst(sf).map(function(x){
-        return '<button type="button" class="ls-pre' + (x.id === p ? ' on' : '') + '" data-pre="' + x.id + '">' + sketch(x.sk) + '<span>' + esc(x.name) + '</span></button>'; }).join('') + '</div>' +
+        return '<button type="button" class="ls-pre' + (x.id === p ? ' on' : '') + '" data-pre="' + x.id + '">' + preDraw(sf.id, x) + '<span>' + esc(x.name) + '</span></button>'; }).join('') + '</div>' +
       '<div class="ls-foot"><button type="button" data-ls="reset"' + (S[sf.id] || (S.spots && S.spots[sf.id]) ? '' : ' disabled') + '>Back to the normal ' + esc(sf.title.toLowerCase()) + '</button></div>';
   }
   // Text sizes for the screen being changed: one row per kind of text, each button shown at its own size.
@@ -841,8 +859,8 @@
   var TEXT_PARTS = { 'Title & artist':1, 'Top bar':1, 'Seek bar':1, 'Text & buttons':1, 'Your playlists':1, 'Rows':1, 'Groups':1 };
   function textLink(name){ return TEXT_PARTS[name] && TXT[cur] ? '<div class="ls-foot"><button type="button" data-lb="text">' + svg('type') + ' Text sizes</button></div>' : ''; }
   function arrangeHTML(){
-    var sf = byId[cur];
-    return orderHTML(sf) + (SPOTS[sf.id] ? menuButtonsHTML() + spotsHTML(sf.id) : '') +
+    var sf = byId[cur], B = BP(sf.id), pic = B && sf.id === 'aud' ? B.draw(sf.id, allVals(sf.id), null, 'ls-arr-pic') : '';
+    return (pic && orderHTML(sf) ? '<div class="ls-arr-now">' + pic + '<p class="ls-note">The player with the rows in this order. Move or hide a row and the drawing follows.</p></div>' : '') + orderHTML(sf) + (SPOTS[sf.id] ? menuButtonsHTML() + spotsHTML(sf.id) : '') +
       (sf.id === 'lib' ? midHTML('lib-mid', 'Widgets in the list', 'A row of widgets partway down your songs and videos: a clock, buttons, a Setting widget, anything.', [[0,'At the top'],[1,'After 1'],[3,'After 3'],[5,'After 5'],[10,'After 10'],[25,'After 25']]) : '') +
       (sf.id === 'pls' ? midHTML('pls-mid', 'Widgets among your playlists', 'Widgets between your playlists, in the list or the grid.', [[0,'Before the first'],[1,'After 1'],[2,'After 2'],[4,'After 4'],[8,'After 8']]) : '') +
       (sf.id === 'set' ? setZonesHTML() + sectionsHTML() : '');
@@ -1043,7 +1061,8 @@
     var sf = byId[cur];
     return (sf.presets && sf.presets.length ? presetsHTML() : '') + textHTML() +
       '<div class="pw-sh-h">Parts</div><div class="pw-tabs ls-screens">' + sf.parts.map(function(p, i){
-        return '<button type="button" class="pw-lp-row" data-part="' + i + '">' + svg('sliders') + '<b>' + esc(p.name) + '</b></button>'; }).join('') + '</div>' +
+        var B = BP(sf.id), k = p.opts[0] && p.opts[0].k, pic = B && k ? B.draw(sf.id, allVals(sf.id), k, 'ls-ppic') : '';
+        return '<button type="button" class="pw-lp-row' + (pic ? ' ls-prow' : '') + '" data-part="' + i + '">' + (pic || svg('sliders')) + '<b>' + esc(p.name) + '</b></button>'; }).join('') + '</div>' +
       (arrangeHTML() ? '<div class="ls-foot"><button type="button" data-lb="arrange">Order and spots</button></div>' : '');
   }
   function lookSheet(id){
@@ -1058,11 +1077,12 @@
     // (through the studio's undo, so Undo in the studio still takes it back)
     opts: function(id){ var s = byId[id]; return s ? s.parts.map(function(p){ return { name:p.name, opts:p.opts.filter(function(o){ return shown(s, o); }) }; }) : []; },
     val: function(id, k){ var s = byId[id]; return s && s.opt[k] ? val(s, k) : null; },
+    all: allVals,
     setOpt: function(id, k, v){ var s = byId[id]; if (!s || !s.opt[k]) return; remember(); setVal(s, k, v); change(); },
     preset: function(id){ var s = byId[id]; return s ? presetOf(s) : null; },
     presets: function(id){ var s = byId[id]; return s ? s.presets : []; },
     usePreset: function(id, pid){ var s = byId[id], pr = s && s.presets.find(function(x){ return x.id === pid; }); if (!pr) return; remember(); if (Object.keys(pr.v).length) S[s.id] = Object.assign({}, pr.v); else delete S[s.id]; change(); },
-    sketch: sketch };
+    sketch: sketch, preDraw: preDraw };
 
   apply();
   // The studio's own screen is retired: its choices live in Edit layout (the Look button), so no ways in are added.

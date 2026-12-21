@@ -254,7 +254,10 @@
   function wire(){
     var seg = document.getElementById('thumb-shape-seg'), sl = document.getElementById('thumb-size-slider'), val = document.getElementById('thumb-size-value');
     if (!seg || !sl) return;
-    var paint = function(){ seg.querySelectorAll('[data-th]').forEach(function(x){ x.classList.toggle('toggled', x.dataset.th === shape); x.setAttribute('aria-pressed', String(x.dataset.th === shape)); }); sl.value = size; if (val) val.textContent = size + '%'; };
+    var pv = document.getElementById('thumb-preview');
+    var paint = function(){ seg.querySelectorAll('[data-th]').forEach(function(x){ x.classList.toggle('toggled', x.dataset.th === shape); x.setAttribute('aria-pressed', String(x.dataset.th === shape)); }); sl.value = size; if (val) val.textContent = size + '%';
+      // the sample pictures under the buttons, in the chosen shape and size
+      if (pv){ pv.setAttribute('data-shape', shape); pv.style.setProperty('--ths', (size / 100).toFixed(2)); } };
     seg.addEventListener('click', function(e){ var x = e.target.closest('[data-th]'); if (!x) return; shape = x.dataset.th; lsSet(KEY_SHAPE, shape); apply(); paint(); });
     sl.addEventListener('input', function(){ size = +sl.value; lsSet(KEY_SIZE, String(size)); apply(); paint(); });
     paint();
