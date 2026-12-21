@@ -112,6 +112,16 @@
      is the menu's direct picker; here the Fit button cycles through the same choices. */
   body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport > :is([data-item-wrapper="framestep"], [data-item-wrapper="viewmode"]){ display:contents !important; }
   body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport #view-fit-select{ display:none; }
+  /* more plain icons than one line holds (Disc, Artwork, the full-screen video upright): as many lines as needed, the same
+     number on each, over the volume (pp-quickbar-fit in player-layout.js; how many lines there is room for: qbMeasure) */
+  body.player-layout.player-layout.player-layout[data-pl-player] #extra-transport.qb-lines{
+    flex:0 0 100% !important; flex-wrap:wrap; height:auto; justify-content:center !important; gap:4px 0; padding:1px 6px; box-sizing:border-box; }
+  body.player-layout.player-layout.player-layout[data-pl-player] #extra-transport.qb-lines > [data-item-wrapper="cast"]{ display:contents !important; }
+  body.player-layout.player-layout.player-layout[data-pl-player] #extra-transport.qb-lines > *,
+  body.player-layout.player-layout.player-layout[data-pl-player] #extra-transport.qb-lines > :is([data-item-wrapper="framestep"], [data-item-wrapper="viewmode"], [data-item-wrapper="cast"]) > .pill-btn{
+    flex:0 0 calc(100% / var(--qb-per)) !important; width:calc(100% / var(--qb-per)); max-width:none; min-width:0; }
+  body.player-layout.player-layout.player-layout[data-pl-player] #extra-transport.qb-lines > div > .pill-btn{ width:100%; max-width:none; }
+  body.player-layout.player-layout.player-layout[data-pl-player] #extra-transport.qb-lines ~ #controls-footer{ flex:1 1 100%; margin-left:6px; }
   /* speed shows its number instead of the clock, like "1x" */
   body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #speed-btn svg{ display:none; }
   body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #speed-btn > #speed-label{ display:block; font-size:15px; font-weight:700; }
@@ -159,6 +169,7 @@
       flex-direction:column; flex-wrap:wrap; align-content:flex-start; align-items:flex-start; justify-content:center; gap:2px 4px;
     }
     body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport > *{ flex:0 0 auto; }
+    body.player-layout.pl-video[data-pl-player] #extra-transport > [data-item-wrapper="cast"]{ display:contents !important; }   /* on the rail each of its two buttons is a place of its own */
     body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport .pill-btn{ width:38px; height:38px; }
     body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport .pill-btn svg{ width:22px; height:22px; }
     /* the rail's menus open to its right */
@@ -282,9 +293,13 @@
     }
 
     body.player-layout[data-pl-player]:not(.pl-video){ --cv-main-b:calc(var(--cv-b) + var(--cv-row) + 52px + 22px + 24px); }
+    /* the tools on more than one line: the disc keeps to the room above them */
+    body.player-layout.qb-tall[data-pl-player]:not(.pl-video):not([data-lsa]) #main{ padding-bottom:calc(var(--cv-ctl-h, 170px) + 18px); }
     body.player-layout[data-pl-player]:not(.pl-video) #viz-wrap{
       width:min(86vw, calc(100dvh - 260px)); height:min(86vw, calc(100dvh - 260px));
     }
+    body.player-layout.qb-tall[data-pl-player]:not(.pl-video):not([data-lsa]) #viz-wrap{
+      width:min(86vw, calc(100dvh - 88px - var(--cv-ctl-h, 170px))); height:min(86vw, calc(100dvh - 88px - var(--cv-ctl-h, 170px))); }
   }
 
   /* FPS readout: one short line by default ("60 fps · 120 Hz"); the full block is an option under the FPS counter setting. */

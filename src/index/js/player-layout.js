@@ -1599,6 +1599,9 @@
     raf = 0;
     const btns = [...row.querySelectorAll('.pill-btn, .view-sel')].filter(b => b.getClientRects().length && getComputedStyle(b).display !== 'none');
     const rowCs = getComputedStyle(row), gap = parseFloat(rowCs.columnGap) || 0;
+    const kind = rowCs.getPropertyValue('--qb-kind').trim();   // set by the layouts that place their buttons themselves (13-settings-menu-quick-bar...: qbMeasure)
+    const plain = !kind && rowCs.position !== 'fixed' && rowCs.flexDirection !== 'column';
+    if (!btns.length || !plain) lines(0);
     if (!btns.length || rowCs.position === 'fixed' || rowCs.flexDirection === 'column'){ row.classList.remove('qb-full'); return; }   // landscape rail, or nothing to place
     // Each button's full size is its slot (--qb-slot, CSS), not its width right now: on a crowded row the slots shrink,
     // and counting the shrunk widths would make the row look like it fits again and flip back and forth.
@@ -1607,6 +1610,20 @@
     const colCs = getComputedStyle(col);
     const room = col.clientWidth - (parseFloat(colCs.paddingLeft) || 0) - (parseFloat(colCs.paddingRight) || 0);
     row.classList.toggle('qb-full', need + FOOTER_MIN > room);
+    if (!plain) return;
+    // More plain icons than one line holds go on to more lines, the same number on each. Sideways the row shares its line
+    // with the volume (90px at least, and its margin) while its icons keep a size a thumb can hit.
+    const Q = window.__ppQuickBar, n = btns.length, side = LAND.matches; if (!Q || !Q.lines) return;
+    if (side && n * 32 + 100 <= room){ lines(0); return; }
+    const l = Q.lines(n, side ? room : room - 12, side ? 0 : 2);
+    lines(side || l.lines > 1 ? l.per : 0, l.lines);
+  }
+  const LAND = window.matchMedia('(max-height:480px) and (orientation:landscape)');
+  let linesNow = '';
+  function lines(per, n){
+    const k = per ? per + '/' + n : ''; if (k === linesNow) return; linesNow = k;
+    row.classList.toggle('qb-lines', !!per); document.body.classList.toggle('qb-tall', !!per && n > 1);
+    if (per) row.style.setProperty('--qb-per', per); else row.style.removeProperty('--qb-per');
   }
   const soon = () => { if (!raf) raf = requestAnimationFrame(fit); };
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(soon).observe(col);

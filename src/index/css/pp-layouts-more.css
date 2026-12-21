@@ -7,6 +7,10 @@
   body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tpos="above"] #controls-footer{ order:5 !important; flex:1 1 100% !important; margin:2px 0 0 !important; }
   body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tpos="above"] #vol-row{ width:100% !important; }
   /* ---- the quick pills (the tools row): each layout draws them its own way; Disc and Artwork keep plain icons ---- */
+  /* how each takes more buttons, for the bar's limit (qbMeasure): on more lines, or in a strip that scrolls sideways */
+  body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tname="name"] #extra-transport{ --qb-kind:scroll; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport{ --qb-kind:wrap; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video):is([data-lsa-mode="next"], [data-lsa-mode="deck"]) #extra-transport{ --qb-kind:scroll; }
   /* Big cover: icon with its name under it */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport{ height:auto !important; gap:0 !important; flex-wrap:wrap !important; row-gap:4px !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport .pill-btn{ flex:0 0 auto !important; height:48px !important; width:auto !important; max-width:none !important; min-width:46px; flex-direction:column; gap:3px !important; padding:0 2px; }
