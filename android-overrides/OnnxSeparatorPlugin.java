@@ -681,8 +681,8 @@ public class OnnxSeparatorPlugin extends Plugin {
      * kind "demucs": model, sources (model order). kind "sp4": prefix ("sp4_" or "sp4f_"), stems = wanted names. kind "mdx": model, nfft, dimF, dimT, comp, swap.
      * kind "scnet": model (SCNet spectrogram graph; stems from drums, bass, other, vocals).
      * kind "rofo": model (RoFormer mask graph), sources (default bass, drums, other, vocals, guitar, piano: BS-RoFormer SW), hop
-     * (STFT hop, default 512; Mel-Band RoFormer 441), sr (the model's sample rate, default 44100; BandIt v2 48000), cpu (no NPU
-     * version: CPU only). A 1-stem model's other output is the mix minus its stem; swap puts its stem
+     * (STFT hop, default 512; Mel-Band RoFormer 441), sr (the model's sample rate, default 44100; BandIt v2 48000), cpu (the NPU
+     * only through a ready-made file, never compiled on the phone). A 1-stem model's other output is the mix minus its stem; swap puts its stem
      * in Instrumental and the rest in Vocals (dereverb: Instrumental = the song without reverb).
      * kind "multi": passes = [{kind:"mdx", model, nfft, dimF, dimT, comp, stem} | {kind:"demucs", model, sources, stems:[names it supplies]}
      * | {kind:"drumsep", model, stems:[Kick, Snare, Cymbals, Toms]}]. A Demucs pass's "Instrumental" is its input minus its vocals.
@@ -859,11 +859,13 @@ public class OnnxSeparatorPlugin extends Plugin {
                 } else if ("rofo".equals(kind)) {
                     // RoFormer: BS-RoFormer SW (6 stems, NPU via its ready-made context, as for Demucs), or a 1-stem BS / Mel-Band RoFormer (CPU).
                     // sr: the model's own rate (BandIt v2: 48000): the song is resampled to it and each stem back to 44.1 kHz.
-                    // cpu: a model with no NPU version (BandIt v2's GRUs): the NPU is not tried, so nothing is compiled for it.
+                    // cpu: a model the phone itself can't compile for the NPU (BandIt v2's GRUs): the NPU is used only through its
+                    // ready-made file (Accel.PREBUILT, Snapdragon 8 Gen 3); other phones run it on the CPU and compile nothing.
                     final int rsr = call.getInt("sr", SpleeterNative.SR);
-                    final boolean rcpu = call.getBoolean("cpu", false), rnn = nnapi && !rcpu;
+                    final boolean rcpu = call.getBoolean("cpu", false);
                     File mf = modelFile(model);
                     if (!mf.exists()) throw new IOException("Model not downloaded: " + model);
+                    final boolean rnn = nnapi && (!rcpu || Accel.prebuilt(mf) != null);
                     if (rnn) npuNote(model, mf, nnapi);
                     Accel.Sess s;
                     try { s = Accel.open(env(), model, mf, rnn, new long[] {1, StemNative.RF_T, StemNative.RF_C}, tune); }
