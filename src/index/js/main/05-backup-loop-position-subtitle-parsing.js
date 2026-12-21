@@ -19,7 +19,7 @@
     'obby', 'obGen', 'anteup', 'kitchenRush', 'kitchenrush', 'uno-', 'lc-', 'crclash', 'ccDlc', 'ct_', 'ct-',
     'nebula', 'toque', 'wbChase', 'wbSpeed', 'wormz'];
   const PROGRESS_BACKUP_SKIP = [
-    /^ppvAccel_/,          // which processor ran a model fastest, measured on this phone
+    /^ppvAccel/,           // which processor ran a model fastest, measured on this phone
     /^ppErrorLog$/,        // problems the app ran into here
     /^ppNativeFolders$/, /^ppIgnoredUris$/, /^ppFoundV1$/,   // this phone's folders, their permissions and scan results
     /^pp_backup_speed$/,   // measured copy speed
@@ -42,9 +42,19 @@
     }
     return data;
   }
-  // Writes a backup's settings back. skip: keys to leave as they are. Returns how many were written.
-  function progressBackupApply(data, skip){
+  // Writes a backup's settings back. skip: keys to leave as they are. exact (backups from version 3 on, which
+  // hold every key): settings this phone has that the backup didn't are taken away too, so the app comes back
+  // exactly as it was. Older backups only list some keys, so they are written over what is here. Returns how many changed.
+  function progressBackupApply(data, skip, exact){
     let n = 0;
+    if (exact && data && typeof data === 'object'){
+      const gone = [];
+      for (let i = 0; i < localStorage.length; i++){
+        const key = localStorage.key(i);
+        if (key && progressBackupKey(key) && !(key in data) && !(skip && skip.includes(key))) gone.push(key);
+      }
+      gone.forEach(key => { try { localStorage.removeItem(key); n++; } catch(e){} });
+    }
     Object.keys(data || {}).forEach(key => {
       if (progressBackupKey(key) && typeof data[key] === 'string' && !(skip && skip.includes(key))){
         try { localStorage.setItem(key, data[key]); n++; } catch(e){ /* quota */ }
@@ -130,9 +140,27 @@
     }
     return n;
   }
-  // The settings file's contents (data: localStorage, stores: the text stores above).
+  // Settings the Android app keeps outside the page: Audio quality and decoding (hi-res, 16-bit upconvert,
+  // bit-perfect USB DAC, decoders). The browser version has none, and ignores them in a backup.
+  async function progressBackupNative(){
+    const out = {}, N = window.PPNative;
+    if (N && N.audioOptions && N.audioOptions.get){
+      try {
+        const o = await N.audioOptions.get();
+        if (o) out.audio = { hiRes: !!o.hiRes, up16: !!o.up16, bitPerfect: !!o.bitPerfect, adec: String(o.adec || 'auto'), vdec: String(o.vdec || 'auto') };
+      } catch(e){}
+    }
+    return out;
+  }
+  async function progressBackupNativeApply(nat){
+    const N = window.PPNative, a = nat && nat.audio;
+    if (!a || typeof a !== 'object' || !(N && N.audioOptions && N.audioOptions.set)) return 0;
+    const dec = v => (v === 'soft' || v === 'hard') ? v : 'auto';
+    try { await N.audioOptions.set({ hiRes: !!a.hiRes, up16: !!a.up16, bitPerfect: !!a.bitPerfect, adec: dec(a.adec), vdec: dec(a.vdec) }); return 1; } catch(e){ return 0; }
+  }
+  // The settings file's contents (data: localStorage, stores: the text stores above, native: the app's own settings).
   async function progressBackupPayload(){
-    return { version: 3, exportedAt: new Date().toISOString(), data: progressBackupData(), stores: await progressBackupStores() };
+    return { version: 3, exportedAt: new Date().toISOString(), data: progressBackupData(), stores: await progressBackupStores(), native: await progressBackupNative() };
   }
 
   async function exportProgressBackup(){
@@ -164,7 +192,8 @@
         const parsed = JSON.parse(reader.result);
         const data = parsed && typeof parsed.data === 'object' ? parsed.data : null;
         if (!data) throw new Error('Invalid backup file');
-        const restored = progressBackupApply(data) + await progressBackupStoresApply(parsed.stores);
+        const restored = progressBackupApply(data, null, parsed.version >= 3) + await progressBackupStoresApply(parsed.stores) +
+          await progressBackupNativeApply(parsed.native);
         if (restored === 0) throw new Error('Backup contains no recognized settings');
         showToast('Progress & settings restored. Reloading…');
         // Stop the disc clicker/portfolio/XP modules' own beforeunload

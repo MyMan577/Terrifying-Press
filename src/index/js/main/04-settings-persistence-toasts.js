@@ -692,16 +692,19 @@
       // Settings and progress from the same backup (newer backups carry them). The track and playlist lists were just
       // merged above, so those two are left alone. Applying needs a reload, so it asks first.
       if (zip.has('settings.json')){
-        let sdata = null, sstores = null;
+        let sdata = null, sstores = null, snative = null, sexact = false;
         try {
           const sj = JSON.parse(await zip.text('settings.json'));
           sdata = sj && typeof sj.data === 'object' ? sj.data : null;
           sstores = sj && typeof sj.stores === 'object' ? sj.stores : null;   // newer backups: Obby Builder levels, song summaries
+          snative = sj && typeof sj.native === 'object' ? sj.native : null;   // and the app's audio quality settings
+          sexact = !!(sj && sj.version >= 3);
         } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
         if (sdata && Object.keys(sdata).length && window.confirm('This backup also has your settings and progress (EQ, per-song settings, loops, XP, game saves and more). Restore those too? The app will reload.')){
           if (btn) btn.textContent = 'Restoring settings\u2026';
-          let n = progressBackupApply(sdata, [PLAYLIST_KEY, PLAYLISTS_KEY]);
+          let n = progressBackupApply(sdata, [PLAYLIST_KEY, PLAYLISTS_KEY], sexact);
           n += await progressBackupStoresApply(sstores);
+          n += await progressBackupNativeApply(snative);
           n += await restoreBackupByteStores(zip);
           if (n){
             showToast('Settings and progress restored. Reloading\u2026');
