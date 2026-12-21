@@ -474,16 +474,14 @@
     run: function(id, ctx){ try { runAct(id, ctx); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); } },
     qaPaint: function(box){ qaPaint(box); qaState(box); },
     infoToggle: function(){ return infoToggle(); }, openPanel: function(id){ openPanel(id); }, infoPage: function(d, c){ return infoPage(d, c); }, infoFlip: function(c){ return flipSide(c ? +c.dataset.s || 0 : 0, 1); }, infoCellAt: function(x, y){ return cellAt(x, y); },
-    // Hold on the info opens the card of the pill under the finger (the nearer one in the middle); holding the song part of the mini player opens the Beat Bubble.
+    // Hold on one side of the info opens that side's card; hold on the middle (where a swipe up goes to Up next) is left to the Beat Bubble.
     infoHold: function(x, y){
       var slot = slotEl(); if (!slot || !shown.length) return false;
-      // The pill under the finger, stacked or side by side. A hold always opens a pill's card: the middle of the filled bar
-      // (which cellAt leaves to the swipe up to Up next) and the gap between pills go to the nearer pill.
-      var pills = slot.querySelectorAll('.bbi-pill'), p = pills.length === 1 ? pills[0] : null;
-      if (!p){ var hit = document.elementFromPoint(x, y); p = hit && hit.closest ? hit.closest('.bbi-pill') : null; if (p && !slot.contains(p)) p = null; }
-      if (!p) p = cellAt(x, y);
-      if (!p && pills.length){
-        var best = 1e9; pills.forEach(function(q){ var b = q.getBoundingClientRect(), dd = Math.hypot(x - (b.left + b.right) / 2, y - (b.top + b.bottom) / 2); if (dd < best){ best = dd; p = q; } });
+      // The pill under the finger. Two pills sit side by side in the filled bar but stacked in the normal one; reading only
+      // left / right of the slot sent a hold on the middle of a stacked pill to the bubble (or nowhere), so ask cellAt, which knows both.
+      var pills = slot.querySelectorAll('.bbi-pill'), p = pills.length === 1 ? pills[0] : cellAt(x, y);
+      if (!p && pills.length > 1 && getComputedStyle(slot).flexDirection !== 'row'){   // the gap between stacked pills: the nearer one
+        var best = 1e9; pills.forEach(function(q){ var b = q.getBoundingClientRect(), dd = Math.abs(y - (b.top + b.bottom) / 2); if (dd < best){ best = dd; p = q; } });
       }
       if (!p || !PTITLE[p.dataset.a]) return false;
       buzz(); openPanel(p.dataset.a, p.dataset.s); return true;
