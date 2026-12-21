@@ -112,12 +112,13 @@
     background:radial-gradient(circle, #1a1a1c 0 70%, #2a2a2e 70.5% 95.5%, #8d9096 96%, #c9ccd1 97.5%, #6d7075 99%, transparent 100%);
     box-shadow:0 22px 50px -14px rgba(0,0,0,.85), 0 6px 14px rgba(0,0,0,.45); }
   /* the record: fine grooves, a few gaps between songs, a smooth run-out round the label */
-  .tt-rec{ position:absolute; inset:0; border-radius:50%;
+  /* the record: smooth lead-in at the rim and run-out by the label; the grooves between are drawn per song (.tt-gv) */
+  .tt-rec{ position:absolute; inset:0; border-radius:50%; overflow:hidden;
     background:
       radial-gradient(circle closest-side, transparent 0 calc(var(--tt-label)*100% + 1%), #08080a calc(var(--tt-label)*100% + 1.5%) calc(var(--tt-label)*100% + 5%), transparent calc(var(--tt-label)*100% + 5.5%)),
-      radial-gradient(circle closest-side, transparent 0 63.4%, #26262a 63.8% 64.6%, transparent 65%, transparent 77.4%, #26262a 77.8% 78.6%, transparent 79%, transparent 88.4%, #26262a 88.8% 89.5%, transparent 90%, transparent 96%, #060607 96.5% 100%),
-      repeating-radial-gradient(circle closest-side, #131315 0 .3%, #171719 .3% .6%),
+      radial-gradient(circle closest-side, transparent 0 96.4%, #060607 97% 100%),
       #121214; }
+  .tt-gv{ position:absolute; inset:0; width:100%; height:100%; display:block; }
   /* light on the vinyl: it stays put while the record turns under it */
   .tt-rec::after{ content:""; position:absolute; inset:0; border-radius:50%;
     background:conic-gradient(from -20deg, transparent 0 4%, rgba(255,255,255,.10) 9%, transparent 15%, transparent 50%, rgba(255,255,255,.07) 58%, transparent 64%);
