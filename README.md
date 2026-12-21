@@ -34,7 +34,7 @@ Press Play has a lot of settings, and most of them are things other players leav
 **Controls**
 - Assign your own actions to taps, swipes, pinches and other gestures on the video or the disc.
 - Add custom keyboard shortcuts, which override the defaults.
-- Download track (player menu, under Clip cutter, or Song info; it can go on the quick bar too) saves the whole song or video: the original file, byte for byte, under its own name. A cover, lyrics, subtitles or tags you changed in the app are saved next to it under the same name, so the file itself stays untouched.
+- Download track (player menu, under Clip cutter, or Song info; it can go on the quick bar too) saves the whole song or video: the original file, byte for byte, under its own name. A cover, lyrics, subtitles or tags you changed in the app are saved next to it under the same name, so the file itself stays untouched. A song that is one part of a whole-album file (CUE sheet) is saved on its own, with its own title, artist, track number and cover and nothing re-encoded: FLAC, WAV and AIFF are cut at the exact sample; MP3, M4A, Opus and Ogg Vorbis keep their original packets and tell the player where the song starts and ends.
 - Skip intros and outros automatically, with your own lengths, so long openings and endings do not get in the way.
 
 **Sound**
