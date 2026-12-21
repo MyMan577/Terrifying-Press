@@ -92,7 +92,7 @@
     if(id==='pp-extras-section')return 'dl';
     if(id==='peq-section'||id==='geq31-section')return 'play';
     if(id==='storage-section'||id==='progress-section')return 'data';
-    if(id==='player-layouts-section'||id==='thumbs-section'||id==='tab-headers-section'||/^Retro layout/.test(ft))return 'layout';
+    if(id==='player-layouts-section'||id==='home-layouts-section'||id==='thumbs-section'||id==='tab-headers-section'||/^Retro layout/.test(ft))return 'layout';
     if(id==='ppb-section'||id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section'||/^Tab bar/.test(lab)||/^Sharper artwork/.test(ft))return 'look';
     return 'fun';
   }
