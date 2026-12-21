@@ -633,4 +633,119 @@ class LibraryPlugin : Plugin() {
         } catch (_: Exception) {}
         call.resolve()
     }
+
+    // ---------- the phone's folders (Home layouts: Folders widget, "Phone folders") ----------
+    /** All files access ("Files and media: allow management of all files"): lets the app see and delete every media file. */
+    private fun allFilesOk(): Boolean =
+        if (Build.VERSION.SDK_INT >= 30) android.os.Environment.isExternalStorageManager()
+        else has(Manifest.permission.READ_EXTERNAL_STORAGE)
+
+    @PluginMethod
+    fun allFilesAccess(call: PluginCall) { call.resolve(JSObject().put("granted", allFilesOk())) }
+
+    /** Opens Android's "All files access" page for this app (resolves at once; the page checks again when the app comes back). */
+    @PluginMethod
+    fun requestAllFilesAccess(call: PluginCall) {
+        if (allFilesOk()) { call.resolve(JSObject().put("granted", true)); return }
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                val i = Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + context.packageName))
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); context.startActivity(i)
+            } catch (e: Exception) {
+                try { val i = Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); context.startActivity(i) } catch (_: Exception) {}
+            }
+            call.resolve(JSObject().put("granted", false).put("opened", true))
+        } else {
+            val a = MainActivity.instance
+            if (a == null) { call.resolve(JSObject().put("granted", allFilesOk())); return }
+            a.runOnUiThread { a.requestMediaAccess { call.resolve(JSObject().put("granted", allFilesOk())) } }
+        }
+    }
+
+    private val filesUri: Uri get() = MediaStore.Files.getContentUri("external")
+    private val pathCol: String get() = if (Build.VERSION.SDK_INT >= 29) MediaStore.MediaColumns.RELATIVE_PATH else MediaStore.MediaColumns.DATA
+    private val mediaSel = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (${MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO},${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO}) AND ${MediaStore.MediaColumns.SIZE} > 0"
+    /** The folder a row sits in: its relative path ("Download/Music") or, before Android 10, its parent directory. */
+    private fun folderOfRow(p: String?): String? {
+        if (p == null) return null
+        val f = if (Build.VERSION.SDK_INT >= 29) p else (File(p).parent ?: return null)
+        return f.trimEnd('/')
+    }
+
+    /** Every folder on the phone holding songs or videos: {path, name, audio, video, added}, newest first. */
+    @PluginMethod
+    fun deviceFolders(call: PluginCall) {
+        pool.execute {
+            try {
+                class F { var a = 0; var v = 0; var newest = 0L }
+                val map = LinkedHashMap<String, F>()
+                val cols = arrayOf(MediaStore.MediaColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE, pathCol, MediaStore.MediaColumns.DATE_ADDED)
+                context.contentResolver.query(filesUri, cols, mediaSel, null, "${MediaStore.MediaColumns.DATE_ADDED} DESC")?.use { c ->
+                    val iT = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MEDIA_TYPE)
+                    val iP = c.getColumnIndexOrThrow(pathCol)
+                    val iD = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
+                    while (c.moveToNext()) {
+                        val path = folderOfRow(c.getString(iP)) ?: continue
+                        if (path.isEmpty()) continue
+                        val f = map.getOrPut(path) { F() }
+                        if (c.getInt(iT) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO) f.v++ else f.a++
+                        f.newest = maxOf(f.newest, c.getLong(iD))
+                    }
+                }
+                val arr = JSArray()
+                for ((path, f) in map) arr.put(JSObject().put("path", path).put("name", path.substringAfterLast('/'))
+                    .put("audio", f.a).put("video", f.v).put("added", f.newest))
+                call.resolve(JSObject().put("folders", arr).put("all", allFilesOk()))
+            } catch (e: Exception) { call.reject(e.message ?: "could not list the folders") }
+        }
+    }
+
+    /** The songs and videos directly in one folder (path as deviceFolders gave it), newest first. */
+    @PluginMethod
+    fun folderFiles(call: PluginCall) {
+        val want = call.getString("path") ?: return call.reject("no folder")
+        pool.execute {
+            try {
+                val arr = JSArray()
+                val cols = arrayOf(MediaStore.MediaColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE, pathCol, MediaStore.MediaColumns.DISPLAY_NAME,
+                    MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_ADDED)
+                val sel: String; val args: Array<String>
+                if (Build.VERSION.SDK_INT >= 29) { sel = "$mediaSel AND $pathCol = ?"; args = arrayOf("$want/") }
+                else { sel = "$mediaSel AND $pathCol LIKE ?"; args = arrayOf("$want/%") }
+                context.contentResolver.query(filesUri, cols, sel, args, "${MediaStore.MediaColumns.DATE_ADDED} DESC")?.use { c ->
+                    val iId = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                    val iT = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MEDIA_TYPE)
+                    val iP = c.getColumnIndexOrThrow(pathCol)
+                    val iN = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                    val iM = c.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
+                    val iS = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+                    val iD = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
+                    while (c.moveToNext()) {
+                        if (folderOfRow(c.getString(iP)) != want) continue   // not files in folders inside it
+                        val video = c.getInt(iT) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+                        val base = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                        val name = c.getString(iN) ?: "file"
+                        arr.put(JSObject().put("uri", ContentUris.withAppendedId(base, c.getLong(iId)).toString()).put("name", name)
+                            .put("kind", if (video) "video" else "audio").put("ext", name.substringAfterLast('.', "").lowercase())
+                            .put("mime", c.getString(iM) ?: "").put("size", c.getLong(iS)).put("added", c.getLong(iD)).put("folder", want))
+                    }
+                }
+                call.resolve(JSObject().put("files", arr))
+            } catch (e: Exception) { call.reject(e.message ?: "could not read the folder") }
+        }
+    }
+
+    /** Deletes media files from the phone (needs All files access). Resolves {deleted}. */
+    @PluginMethod
+    fun deleteMedia(call: PluginCall) {
+        val list = call.data.optJSONArray("uris") ?: return call.resolve(JSObject().put("deleted", 0))
+        if (!allFilesOk()) return call.reject("All files access is off")
+        pool.execute {
+            var n = 0
+            for (k in 0 until list.length()) {
+                try { if (context.contentResolver.delete(Uri.parse(list.optString(k)), null, null) > 0) n++ } catch (_: Exception) {}
+            }
+            call.resolve(JSObject().put("deleted", n))
+        }
+    }
 }
