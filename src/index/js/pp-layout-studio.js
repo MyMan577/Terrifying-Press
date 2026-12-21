@@ -75,11 +75,16 @@
         { name:'Cover', opts:[
           { k:'cover', label:'Size', c:[['l','Large'],['s','Small'],['m','Medium'],['xl','Edge to edge'],['off','Hidden']] },
           { k:'shape', label:'Shape', c:[['disc','Disc'],['circle','Full circle'],['round','Rounded'],['square','Square'],['squircle','Squircle'],['leaf','Leaf'],['arch','Arch'],['hexagon','Hexagon']] }] },
-        { name:'Seek bar', opts:[SEEK, WAVE, TIMES] },
-        { name:'Main buttons', opts:[BTN, PLAY, SPREAD] },
+        { name:'Seek bar', opts:[SEEK, WAVE, TIMES,
+          { k:'sedge', label:'Width', c:[['inset','Inside the margins'],['edge','Edge to edge']] }] },
+        { name:'Main buttons', opts:[BTN, PLAY, SPREAD,
+          { k:'tbar', label:'Behind them', c:[['none','Nothing'],['bar','A bar, in sections']] }] },
         { name:'Tools & volume', opts:[
           { k:'tools', label:'Tools row', c:[['show','Beside the volume'],['center','Own row'],['off','Hidden']] },
-          { k:'vol', label:'Volume', c:[['inline','Beside the tools'],['row','Own row'],['off','Hidden']] }] },
+          { k:'tname', label:'Pill text', c:[['auto','As the layout draws them'],['icon','Icons only'],['name','Names only']] },
+          { k:'tpos', label:'Tools go', c:[['below','Under the play buttons'],['above','Above the seek bar']] },
+          { k:'vol', label:'Volume', c:[['inline','Beside the tools'],['row','Own row'],['off','Hidden']] },
+          { k:'lq', label:'Lyrics and queue', c:[['off','In the menu'],['row','Buttons along the bottom']] }] },
         { name:'Controls panel', opts:[
           { k:'panel', label:'Behind the controls', c:[['none','Nothing'],['fade','Dark fade'],['card','Card'],['glass','Frosted glass']] }] }
       ],
@@ -253,6 +258,11 @@
       });
       if (any) body.setAttribute('data-' + s.attr, ''); else body.removeAttribute('data-' + s.attr);
     });
+    // A layout built on another (Big cover and Up next on Artwork): the base's look, with some of its choices fixed.
+    // Attributes a layout fixes are set here, after the loop has cleared what does not count.
+    var lay = layOf(val(byId.aud, 'mode')), base = lay ? (lay.base || lay.id) : '';
+    if (base) body.setAttribute('data-lsa-base', base); else body.removeAttribute('data-lsa-base');
+    if (lay && lay.fixed) Object.keys(lay.fixed).forEach(function(k){ body.setAttribute('data-lsa-' + k, lay.fixed[k]); });
     settingsDom();
     try { window.dispatchEvent(new CustomEvent('ppstudio')); } catch(e){}   // Settings > Layout follows
     // the controls change height: let the player re-measure, and anything sized to the window re-fit
@@ -299,7 +309,8 @@
   // of the widget actions (skip 10 s, mute, sleep timer...). Saved as S.spots = { aud:{spot:value}, vid:{...} }.
   var SPOTS = {
     aud: [['tb1','Top bar, left of fullscreen'],['tb2','Top bar, further left'],['tl','Main row, far left (Shuffle)', 'shuffle-btn'],['tr','Main row, far right (Repeat)', 'repeat-btn'],
-          ['cl','Cover, bottom left'],['cr','Cover, bottom right']],
+          ['cl','Cover, bottom left'],['cr','Cover, bottom right'],['sl','Left of the seek bar'],['sr','Right of the seek bar'],
+          ['nl','Left of the title'],['nr','Right of the title']],
     vid: [['tb1','Top bar, left of the menu'],['tb2','Top bar, further left'],['tl','Main row, far left (Shuffle)', 'shuffle-btn'],['tr','Main row, far right (Repeat)', 'repeat-btn'],
           ['r1','Right edge, top'],['r2','Right edge, middle'],['r3','Right edge, bottom']]
   };
@@ -371,6 +382,12 @@
           hide.push(k + '-' + sp[0]);
         } else if (sp[0].indexOf('tb') === 0){ b = spotBtn(k, sp[0], v, ''); tb.appendChild(b); n[k]++; }
         else if (sp[0].charAt(0) === 'r'){ b = spotBtn(k, sp[0], v, ''); rail.appendChild(b); }
+        else if (sp[0] === 'sl' || sp[0] === 'sr' || sp[0] === 'nl' || sp[0] === 'nr'){
+          // beside the seek bar (outside the times) or beside the title: inside those rows, so they move with them
+          var host = document.getElementById(sp[0].charAt(0) === 's' ? 'seek-row' : 'now-playing'); if (!host) return;
+          b = spotBtn(k, sp[0], v, ' ls-side ls-side-' + sp[0]);
+          if (sp[0] === 'sl' || sp[0] === 'nl') host.insertBefore(b, host.firstChild); else host.appendChild(b);
+        }
         else if (cov){ b = spotBtn(k, sp[0], v, ' ls-cov-' + sp[0]); cov.appendChild(b); }
         if (b && empty){ b.classList.add('ls-spot-empty'); b.innerHTML = svg('plus'); b.setAttribute('aria-label', 'Empty spot: ' + sp[1]); spotEls.push(b); }
         else if (b){ spotSync(b); spotEls.push(b); }
