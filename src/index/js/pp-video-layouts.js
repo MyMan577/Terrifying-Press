@@ -98,7 +98,7 @@
   function setVars(v){
     var k = JSON.stringify(v); if (k === last) return; last = k;
     var s = body.style;
-    ['--vl-x', '--vl-y', '--vl-w', '--vl-h', '--vl-clip', '--vl-r', '--vl-hole', '--vl-rx', '--vl-ry', '--vl-rd', '--vl-rd0', '--vl-tab-y'].forEach(function(n){ s.removeProperty(n); });
+    ['--vl-x', '--vl-y', '--vl-w', '--vl-h', '--vl-clip', '--vl-r', '--vl-hole', '--vl-hole-v', '--vl-rx', '--vl-ry', '--vl-rd', '--vl-rd0', '--vl-tab-y', '--vl-ax', '--vl-ay', '--vl-aw', '--vl-ah', '--vl-ahole'].forEach(function(n){ s.removeProperty(n); });
     Object.keys(v).forEach(function(n){ s.setProperty(n, v[n]); });
     try { if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect(); } catch(e){}
   }
@@ -118,6 +118,11 @@
     // leave a hole there, or it would cover the picture
     var X1 = px(p.x), Y1 = px(p.y), X2 = px(p.x + p.w), Y2 = px(p.y + p.h);
     v['--vl-hole'] = 'polygon(evenodd, -50vw -50vh, 150vw -50vh, 150vw 150vh, -50vw 150vh, -50vw -50vh, ' + X1 + ' ' + Y1 + ', ' + X2 + ' ' + Y1 + ', ' + X2 + ' ' + Y2 + ', ' + X1 + ' ' + Y2 + ', ' + X1 + ' ' + Y1 + ')';
+    var vr = viz.getBoundingClientRect();
+    if (vr.width > 0 && body.getAttribute('data-lsa-mode') !== 'deck'){
+      var a1 = px(p.x - vr.left), b1 = px(p.y - vr.top), a2 = px(p.x + p.w - vr.left), b2 = px(p.y + p.h - vr.top);
+      v['--vl-hole-v'] = 'polygon(evenodd, -200% -200%, 300% -200%, 300% 300%, -200% 300%, -200% -200%, ' + a1 + ' ' + b1 + ', ' + a2 + ' ' + b1 + ', ' + a2 + ' ' + b2 + ', ' + a1 + ' ' + b2 + ', ' + a1 + ' ' + b1 + ')';
+    }
     lastPic = p;
     return { v:v, p:p };
   }
@@ -245,6 +250,37 @@
     img.style.display = 'block'; if (fb) fb.style.display = 'none';
   }
 
+  // ---------------- ambient light: the picture's own colours glowing into the room round it (Artwork, Big cover) ----------------
+  // A tiny copy of the frame (32 x 18), each new look blended over the last so colours drift rather than jump, drawn
+  // big and blurred behind the picture. Where the page can't read the frames (the phone's renderer) the cover picture
+  // (a frame taken earlier) is used instead.
+  var amb = document.createElement('canvas'); amb.id = 'vl-amb'; amb.width = 32; amb.height = 18; amb.setAttribute('aria-hidden', 'true');
+  var ambX = amb.getContext('2d'), ambT = 0, ambSrc = '';
+  (function(){ var bd = $('art-backdrop'), main = $('main'); if (main) main.insertBefore(amb, bd && bd.parentNode === main ? bd.nextSibling : main.firstChild); })();
+  function ambWanted(){ var m = body.getAttribute('data-lsa-mode'); return body.classList.contains('pl-vlay') && body.hasAttribute('data-pl-player') && (m === 'art' || m === 'big'); }
+  function ambient(force){
+    if (!ambWanted()) return;
+    var now = Date.now(); if (!force && now - ambT < 450) return; ambT = now;
+    try {
+      if (!nativeOn() && V.readyState >= 2 && V.videoWidth){
+        var b = box();
+        ambX.globalAlpha = force ? 1 : 0.3;
+        ambX.drawImage(V, b.x * V.videoWidth, b.y * V.videoHeight, b.w * V.videoWidth, b.h * V.videoHeight, 0, 0, 32, 18);
+      } else if (img.complete && img.naturalWidth && img.getAttribute('src') !== ambSrc){
+        ambSrc = img.getAttribute('src'); ambX.globalAlpha = 1; ambX.drawImage(img, 0, 0, 32, 18);
+      }
+    } catch(e){}
+  }
+  function ambPlace(p, v){
+    if (!ambWanted() || !p) return;
+    // the glow reaches out round the picture by half its size, and fades out (pp-video-layouts.css masks it)
+    var gx = Math.max(p.w * 0.5, 120), gy = Math.max(p.h * 0.75, 140), x = p.x - gx, y = p.y - gy, w = p.w + 2 * gx, h = p.h + 2 * gy;
+    v['--vl-ax'] = px(x); v['--vl-ay'] = px(y); v['--vl-aw'] = px(w); v['--vl-ah'] = px(h);
+    // a hole where the picture is, for the phone's renderer (see --vl-hole)
+    var a1 = px(p.x - x), b1 = px(p.y - y), a2 = px(p.x + p.w - x), b2 = px(p.y + p.h - y);
+    v['--vl-ahole'] = 'polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ' + a1 + ' ' + b1 + ', ' + a2 + ' ' + b1 + ', ' + a2 + ' ' + b2 + ', ' + a1 + ' ' + b2 + ', ' + a1 + ' ' + b1 + ')';
+  }
+
   // ---------------- the video tools: off the picture, into the controls ----------------
   var vt = $('video-tools'), vtHome = vt && vt.parentNode, vtNext = vt && vt.nextSibling;
   function tools(){
@@ -260,6 +296,7 @@
     var v = {};
     if (vl){
       v = (body.getAttribute('data-lsa-mode') === 'deck' ? deckPlace() : artPlace()) || {};
+      ambPlace(lastPic, v);
       // the disc clicker's pull tab on the left edge: moved off the picture, above or below it
       var tab = $('dc-tab'), pic = lastPic;
       if (tab && pic && pic.x < 30){
@@ -290,16 +327,16 @@
   var tick = 0;
   setInterval(function(){
     if (!body.hasAttribute('data-pl-player') || !(body.classList.contains('pl-vlay') || body.classList.contains('pl-video'))){ if (last !== '{}') { body.classList.remove('vl-placed'); setVars({}); } return; }
-    place(); subSize(); if (++tick % 4 === 0) coverPic(false);
+    place(); subSize(); ambient(false); if (++tick % 4 === 0) coverPic(false);
   }, 250);
   window.addEventListener('resize', schedule);
   window.addEventListener('ppstudio', function(){ coverPic(true); schedule(); });
   var seenKey = '';
   new MutationObserver(function(){
     var k = body.classList.contains('pl-vlay') + ':' + body.getAttribute('data-lsa-mode') + ':' + body.hasAttribute('data-pl-player') + ':' + body.classList.contains('pl-video');
-    if (k !== seenKey){ seenKey = k; tools(); coverPic(true); }
+    if (k !== seenKey){ seenKey = k; tools(); coverPic(true); ambSrc = ''; ambient(true); }
     schedule();
   }).observe(body, { attributes:true, attributeFilter:['class', 'data-pl-player', 'data-lsa-mode'] });
-  ['loadeddata', 'playing'].forEach(function(ev){ V.addEventListener(ev, function(){ setTimeout(function(){ coverPic(true); }, 400); }); });
+  ['loadeddata', 'playing'].forEach(function(ev){ V.addEventListener(ev, function(){ setTimeout(function(){ coverPic(true); ambSrc = ''; ambient(true); }, 400); }); });
   if ('ResizeObserver' in window){ var ro = new ResizeObserver(schedule); [viz, ring, $('controls-col')].forEach(function(el){ if (el) ro.observe(el); }); }
 })();

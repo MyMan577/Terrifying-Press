@@ -8,6 +8,13 @@
   body.player-layout.player-layout[data-pl-player].pl-vlay:not([data-lsa-mode="deck"]) #viz-wrap #art-ring > :is(#art-img, #art-fallback){ visibility:hidden !important; }
   body.player-layout.player-layout[data-pl-player].pl-vlay:not([data-lsa-mode="deck"]) #viz-wrap{ scale:none !important; }
   body.player-layout.player-layout[data-pl-player].pl-vlay:not([data-lsa-mode="deck"]) #viz-wrap #art-ring{ background:transparent !important; }
+  /* a video never thumps with the beat: the kick's scale goes on the cover box (art-ring), and the video lies on that box */
+  body.player-layout.player-layout[data-pl-player].pl-vlay:not([data-lsa-mode="deck"]) #viz-wrap #art-ring{ scale:none !important; }
+  /* Big cover: a wide video leaves much more room than a square cover, so it sits in the middle of the room above the
+     controls instead of up under the top bar, with the visualizer's row under it */
+  @media not all and (max-height:480px) and (orientation:landscape){
+    body.player-layout.player-layout[data-pl-player].pl-vlay:not(.pl-video)[data-lsa-base="art"][data-lsa-mode="big"] #main{ justify-content:center !important; }
+  }
 
   body.player-layout.player-layout[data-pl-player].pl-vlay #video-wrap{
     display:block; position:fixed !important; inset:auto !important;
@@ -23,6 +30,18 @@
   /* Circle: a video is never cut to a circle; it keeps its own shape, with rounded corners */
   body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-base="art"][data-lsa-art-frame="circle"]{ --art-car:var(--art-ar, 1); --art-r:calc(26px*var(--ui-round,1)); }
   body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-base="art"][data-lsa-art-frame="circle"] #viz-wrap #art-ring{ box-shadow:0 26px 60px -22px rgba(0,0,0,.85) !important; }
+
+  /* ambient light: the picture's colours glowing into the room round it (Artwork, Big cover). Above the backdrop, under
+     the cover box, so the visualizer's bars stand over it. */
+  #vl-amb{ display:none; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay:is([data-lsa-mode="art"], [data-lsa-mode="big"]) #vl-amb{
+    display:block; position:fixed; z-index:0; pointer-events:none;
+    left:var(--vl-ax, 0px); top:var(--vl-ay, 0px); width:var(--vl-aw, 0px); height:var(--vl-ah, 0px);
+    filter:blur(46px) saturate(1.5); opacity:.62;
+    -webkit-mask:radial-gradient(closest-side, #000 38%, rgba(0,0,0,.45) 66%, transparent); mask:radial-gradient(closest-side, #000 38%, rgba(0,0,0,.45) 66%, transparent);
+    transition:left .4s cubic-bezier(.2,.8,.2,1), top .4s cubic-bezier(.2,.8,.2,1), width .4s cubic-bezier(.2,.8,.2,1), height .4s cubic-bezier(.2,.8,.2,1);
+  }
+  html.pp-native-video body.player-layout[data-pl-player].pl-vlay #vl-amb{ clip-path:var(--vl-ahole, none); }
 
   /* the video tools (subtitles, filters, picture-in-picture, snapshot...) leave the picture for a row of their own under
      the title (moved into the controls by pp-video-layouts.js) */
@@ -43,6 +62,9 @@
      whole page leave a hole there (--vl-hole), or they would cover the picture */
   html.pp-native-video body.player-layout[data-pl-player].pl-vlay #art-backdrop,
   html.pp-native-video body.player-layout[data-pl-player].pl-vlay #main::before{ clip-path:var(--vl-hole, none); }
+  /* the cover box under the picture too (its own coordinates), so it isn't hidden: the visualizer round it and the
+     card behind it stay */
+  html.pp-native-video body.player-layout[data-pl-player].pl-vlay #viz-wrap{ clip-path:var(--vl-hole-v, none); }
 
   /* the disc clicker's pull tab moves off the picture */
   body.player-layout[data-pl-player].pl-vlay #dc-widget{ top:var(--vl-tab-y, 50%); }
