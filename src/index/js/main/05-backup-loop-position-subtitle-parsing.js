@@ -9,16 +9,23 @@
   // apply a restored snapshot is to write it to localStorage and reload,
   // rather than trying to live-patch a dozen independent closures.
   // Which keys: every key the app writes (by its name prefixes), so new settings are backed up without anyone
-  // having to remember to list them. Left out: things that only make sense on the phone that wrote them (hardware
-  // speed tests, folder permissions and scan results, the error log, update reminders).
+  // having to remember to list them. That includes the games and add-ons, whose saves use their own names
+  // (Obby Builder, Ante Up, Kitchen Rush, Last Card, Bastion Brawl, Campaign Table, Nebula Touch, Toque & Spear,
+  // Weapon Balls, Blob Barrage). Left out: things that only make sense on the phone that wrote them (hardware
+  // speed tests, folder permissions and scan results, the error log, update reminders, Campaign Table's device id,
+  // sync flag and PIN lock) and sign-ins (Campaign Table's Google link comes back with the Google account).
   // Older backups (a fixed list of 35 keys) restore the same way.
-  const PROGRESS_BACKUP_PREFIXES = ['player', 'pp', 'disc', 'ccGacha', 'dashcube', 'pgr'];
+  const PROGRESS_BACKUP_PREFIXES = ['player', 'pp', 'disc', 'ccGacha', 'dashcube', 'pgr',
+    'obby', 'obGen', 'anteup', 'kitchenRush', 'kitchenrush', 'uno-', 'lc-', 'crclash', 'ccDlc', 'ct_', 'ct-',
+    'nebula', 'toque', 'wbChase', 'wbSpeed', 'wormz'];
   const PROGRESS_BACKUP_SKIP = [
-    /^ppvAccel_/,          // which processor ran a model fastest, measured on this phone
+    /^ppvAccel/,           // which processor ran a model fastest, measured on this phone
     /^ppErrorLog$/,        // problems the app ran into here
     /^ppNativeFolders$/, /^ppIgnoredUris$/, /^ppFoundV1$/,   // this phone's folders, their permissions and scan results
     /^pp_backup_speed$/,   // measured copy speed
-    /^ppUpdateAt$/, /^ppUpdateLater$/                        // update reminders
+    /^ppUpdateAt$/, /^ppUpdateLater$/,                       // update reminders
+    /^ct_dev$/, /^ct_gsync$/, /^ct_plock$/,                  // Campaign Table: this phone's id, sync flag and PIN lock
+    /^ct_google/                                             // Campaign Table: Google sign-in and link
   ];
   function progressBackupKey(key){
     return PROGRESS_BACKUP_PREFIXES.some(p => key.startsWith(p)) && !PROGRESS_BACKUP_SKIP.some(r => r.test(key));
@@ -35,9 +42,19 @@
     }
     return data;
   }
-  // Writes a backup's settings back. skip: keys to leave as they are. Returns how many were written.
-  function progressBackupApply(data, skip){
+  // Writes a backup's settings back. skip: keys to leave as they are. exact (backups from version 3 on, which
+  // hold every key): settings this phone has that the backup didn't are taken away too, so the app comes back
+  // exactly as it was. Older backups only list some keys, so they are written over what is here. Returns how many changed.
+  function progressBackupApply(data, skip, exact){
     let n = 0;
+    if (exact && data && typeof data === 'object'){
+      const gone = [];
+      for (let i = 0; i < localStorage.length; i++){
+        const key = localStorage.key(i);
+        if (key && progressBackupKey(key) && !(key in data) && !(skip && skip.includes(key))) gone.push(key);
+      }
+      gone.forEach(key => { try { localStorage.removeItem(key); n++; } catch(e){} });
+    }
     Object.keys(data || {}).forEach(key => {
       if (progressBackupKey(key) && typeof data[key] === 'string' && !(skip && skip.includes(key))){
         try { localStorage.setItem(key, data[key]); n++; } catch(e){ /* quota */ }
@@ -46,16 +63,115 @@
     return n;
   }
 
-  function exportProgressBackup(){
+  // What the app keeps in IndexedDB rather than localStorage. text: plain records, carried in the settings
+  // (Obby Builder's own levels, song summaries). Campaign Table's pictures and files are bytes, so only the
+  // library backup .zip carries them. Each entry matches how its owner creates the store, because a restore
+  // may be the first to create it. Caches (models, Stem Jam charts, visualizer) are left out: they come back by themselves.
+  const PP_BACKUP_STORES = [
+    { db: 'obby_levels', store: 'levels', keyPath: 'id', text: true },
+    { db: 'ppSummariesDB', store: 'sums', keyPath: 'id', text: true },
+    { db: 'ct_images', store: 'im', keyPath: null, text: false }
+  ];
+  // Opens one of those databases. make false: only if it already exists (opening a missing one would create it
+  // empty, without its store, and break the game that owns it).
+  function ppBackupDb(s, make){
+    return new Promise(res => {
+      let r;
+      try { r = indexedDB.open(s.db, 1); } catch(e){ res(null); return; }
+      r.onupgradeneeded = () => {
+        if (!make){ try { r.transaction.abort(); } catch(e){} return; }
+        try { r.result.createObjectStore(s.store, s.keyPath ? { keyPath: s.keyPath } : undefined); } catch(e){}
+      };
+      r.onsuccess = () => {
+        const d = r.result;
+        if (!d.objectStoreNames.contains(s.store)){ d.close(); res(null); return; }
+        res(d);
+      };
+      r.onerror = r.onblocked = () => res(null);
+    });
+  }
+  // Every record of one store, as [key, value] pairs.
+  async function ppBackupStoreRead(s){
+    const d = await ppBackupDb(s, false);
+    if (!d) return [];
+    return new Promise(res => {
+      const out = [];
+      try {
+        const tx = d.transaction(s.store, 'readonly'), q = tx.objectStore(s.store).openCursor();
+        q.onsuccess = () => { const c = q.result; if (c){ out.push([c.key, c.value]); c.continue(); } };
+        tx.oncomplete = () => { d.close(); res(out); };
+        tx.onerror = tx.onabort = () => { d.close(); res(out); };
+      } catch(e){ d.close(); res(out); }
+    });
+  }
+  // Writes [key, value] pairs back. Returns how many were written.
+  async function ppBackupStoreWrite(s, pairs){
+    if (!pairs || !pairs.length) return 0;
+    const d = await ppBackupDb(s, true);
+    if (!d) return 0;
+    return new Promise(res => {
+      let n = 0;
+      try {
+        const tx = d.transaction(s.store, 'readwrite'), st = tx.objectStore(s.store);
+        pairs.forEach(([k, v]) => {
+          if (v == null || (s.keyPath && (typeof v !== 'object' || v[s.keyPath] == null))) return;
+          try { if (s.keyPath) st.put(v); else st.put(v, k); n++; } catch(e){}
+        });
+        tx.oncomplete = () => { d.close(); res(n); };
+        tx.onerror = tx.onabort = () => { d.close(); res(0); };
+      } catch(e){ d.close(); res(0); }
+    });
+  }
+  // The text stores, for the settings file: { 'obby_levels/levels': [[key, record], ...], ... }.
+  async function progressBackupStores(){
+    const out = {};
+    for (const s of PP_BACKUP_STORES){
+      if (!s.text) continue;
+      try { const pairs = await ppBackupStoreRead(s); if (pairs.length) out[s.db + '/' + s.store] = pairs; } catch(e){}
+    }
+    return out;
+  }
+  async function progressBackupStoresApply(stores){
+    let n = 0;
+    if (!stores || typeof stores !== 'object') return 0;
+    for (const s of PP_BACKUP_STORES){
+      const pairs = s.text && stores[s.db + '/' + s.store];
+      if (Array.isArray(pairs)) try { n += await ppBackupStoreWrite(s, pairs); } catch(e){}
+    }
+    return n;
+  }
+  // Settings the Android app keeps outside the page: Audio quality and decoding (hi-res, 16-bit upconvert,
+  // bit-perfect USB DAC, decoders). The browser version has none, and ignores them in a backup.
+  async function progressBackupNative(){
+    const out = {}, N = window.PPNative;
+    if (N && N.audioOptions && N.audioOptions.get){
+      try {
+        const o = await N.audioOptions.get();
+        if (o) out.audio = { hiRes: !!o.hiRes, up16: !!o.up16, bitPerfect: !!o.bitPerfect, adec: String(o.adec || 'auto'), vdec: String(o.vdec || 'auto') };
+      } catch(e){}
+    }
+    return out;
+  }
+  async function progressBackupNativeApply(nat){
+    const N = window.PPNative, a = nat && nat.audio;
+    if (!a || typeof a !== 'object' || !(N && N.audioOptions && N.audioOptions.set)) return 0;
+    const dec = v => (v === 'soft' || v === 'hard') ? v : 'auto';
+    try { await N.audioOptions.set({ hiRes: !!a.hiRes, up16: !!a.up16, bitPerfect: !!a.bitPerfect, adec: dec(a.adec), vdec: dec(a.vdec) }); return 1; } catch(e){ return 0; }
+  }
+  // The settings file's contents (data: localStorage, stores: the text stores above, native: the app's own settings).
+  async function progressBackupPayload(){
+    return { version: 3, exportedAt: new Date().toISOString(), data: progressBackupData(), stores: await progressBackupStores(), native: await progressBackupNative() };
+  }
+
+  async function exportProgressBackup(){
     const btn = document.getElementById('progress-export-btn');
     const originalLabel = btn ? btn.textContent : '';
     if (btn){ btn.disabled = true; btn.textContent = 'Preparing…'; }
     try {
       // Portfolio (and XP) stats are written to localStorage on a debounce; progressBackupData forces any pending
       // write out first so the export reflects what's actually on screen right now.
-      const data = progressBackupData();
-      if (Object.keys(data).length === 0){ showToast('Nothing to export yet.'); return; }
-      const payload = { version: 2, exportedAt: new Date().toISOString(), data };
+      const payload = await progressBackupPayload();
+      if (Object.keys(payload.data).length === 0 && Object.keys(payload.stores).length === 0){ showToast('Nothing to export yet.'); return; }
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       window.ppSaveBlob(blob, 'press-play-progress-backup-' + new Date().toISOString().slice(0,10) + '.json');
       showToast('Progress & settings exported.');
@@ -71,12 +187,13 @@
     const originalLabel = btn ? btn.textContent : '';
     if (btn){ btn.disabled = true; btn.textContent = 'Restoring…'; }
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const parsed = JSON.parse(reader.result);
         const data = parsed && typeof parsed.data === 'object' ? parsed.data : null;
         if (!data) throw new Error('Invalid backup file');
-        const restored = progressBackupApply(data);
+        const restored = progressBackupApply(data, null, parsed.version >= 3) + await progressBackupStoresApply(parsed.stores) +
+          await progressBackupNativeApply(parsed.native);
         if (restored === 0) throw new Error('Backup contains no recognized settings');
         showToast('Progress & settings restored. Reloading…');
         // Stop the disc clicker/portfolio/XP modules' own beforeunload

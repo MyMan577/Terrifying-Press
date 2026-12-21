@@ -415,7 +415,6 @@
 
   async function exportLibraryBackup(){
     const btn = document.getElementById('storage-export-btn');
-    if (tracks.length === 0){ showToast('Library is empty.'); return; }
     const originalLabel = btn ? btn.textContent : '';
     if (btn){ btn.disabled = true; btn.textContent = 'Preparing…'; }
     const C = window.Capacitor, BP = C && C.Plugins && C.Plugins.PPBackup;
@@ -478,8 +477,30 @@
       }
       if (btn) btn.textContent = 'Finishing…';
       await zip.add('manifest.json', new TextEncoder().encode(JSON.stringify({ version: 2, playlists, tracks: manifest }, null, 2)));
-      // Every setting and all progress too (per-song EQ, overrides, loops, subtitles, XP...), so one file restores everything.
-      try { await zip.add('settings.json', new TextEncoder().encode(JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), data: progressBackupData() }))); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      // Every setting and all progress too (per-song EQ, overrides, loops, subtitles, XP, game saves, Obby Builder levels,
+      // song summaries...), so one file restores everything.
+      try { await zip.add('settings.json', new TextEncoder().encode(JSON.stringify(await progressBackupPayload()))); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      // The byte stores (Campaign Table's pictures and files): stores/<db>.json lists each record, its bytes sit beside it.
+      let storeFiles = 0;
+      for (const st of PP_BACKUP_STORES){
+        if (st.text) continue;
+        try {
+          const pairs = await ppBackupStoreRead(st);
+          if (!pairs.length) continue;
+          const list = [];
+          for (const [k, v] of pairs){
+            if (typeof k !== 'string' || !v || !(v.b instanceof Blob)) continue;
+            if (btn) btn.textContent = 'Saving pictures and files ' + (list.length + 1) + '/' + pairs.length + '\u2026';
+            const file = 'stores/' + st.db + '/' + list.length + '.bin';
+            await zip.add(file, v.b);
+            const rec = { key: k, file, type: v.b.type || '' };
+            Object.keys(v).forEach(f => { if (f !== 'b' && (typeof v[f] === 'number' || typeof v[f] === 'string')) rec[f] = v[f]; });
+            list.push(rec); storeFiles++;
+            await backupPause(backupThrottleMs());
+          }
+          if (list.length) await zip.add('stores/' + st.db + '.json', new TextEncoder().encode(JSON.stringify({ version: 1, store: st.store, records: list })));
+        } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      }
       if (sz){
         const r = await sz.finish(); sz = null;
         if (window.PPNative && PPNative.hooks && PPNative.hooks.toast) PPNative.hooks.toast('Saved to ' + ((r && r.location) || 'Downloads'));
@@ -490,8 +511,9 @@
           if (btn) btn.textContent = phase === 'finish' ? 'Saving to device…' : 'Saving ' + Math.round(f * 100) + '%…';
         });
       }
-      const n = (k, w) => k + ' ' + w + (k === 1 ? '' : 's');
+      const n = (k, w, many) => k + ' ' + (k === 1 ? w : (many || w + 's'));
       showToast('Backup saved: ' + n(songs, 'file') + ', ' + n(arts, 'thumbnail') + (streams ? ', ' + n(streams, 'web stream') : '') +
+        (storeFiles ? ', ' + n(storeFiles, 'Campaign Table picture or file', 'Campaign Table pictures and files') : '') +
         (missing.length ? '. ' + n(missing.length, 'file') + ' could not be found: ' + missing.slice(0, 3).join(', ') + (missing.length > 3 ? '…' : '') : '.'),
         missing.length ? 'warn' : undefined);
     } catch(e){
@@ -580,6 +602,28 @@
     }
   }
 
+  // Puts the byte stores (Campaign Table's pictures and files) back from a library backup. Returns how many were written.
+  async function restoreBackupByteStores(zip){
+    let n = 0;
+    for (const st of PP_BACKUP_STORES){
+      if (st.text || !zip.has('stores/' + st.db + '.json')) continue;
+      try {
+        const idx = JSON.parse(await zip.text('stores/' + st.db + '.json'));
+        const pairs = [];
+        for (const r of (idx && Array.isArray(idx.records) ? idx.records : [])){
+          if (!r || typeof r.key !== 'string' || typeof r.file !== 'string' || !zip.has(r.file)) continue;
+          const raw = await zip.blob(r.file);
+          if (!raw) continue;
+          const v = { b: new Blob([raw], { type: r.type || '' }) };
+          Object.keys(r).forEach(f => { if (f !== 'key' && f !== 'file' && f !== 'type') v[f] = r[f]; });
+          pairs.push([r.key, v]);
+        }
+        n += await ppBackupStoreWrite(st, pairs);
+      } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    }
+    return n;
+  }
+
   async function importLibraryBackup(file){
     const btn = document.getElementById('storage-import-btn');
     const originalLabel = btn ? btn.textContent : '';
@@ -648,10 +692,20 @@
       // Settings and progress from the same backup (newer backups carry them). The track and playlist lists were just
       // merged above, so those two are left alone. Applying needs a reload, so it asks first.
       if (zip.has('settings.json')){
-        let sdata = null;
-        try { const sj = JSON.parse(await zip.text('settings.json')); sdata = sj && typeof sj.data === 'object' ? sj.data : null; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
-        if (sdata && Object.keys(sdata).length && window.confirm('This backup also has your settings and progress (EQ, per-song settings, loops, XP and more). Restore those too? The app will reload.')){
-          const n = progressBackupApply(sdata, [PLAYLIST_KEY, PLAYLISTS_KEY]);
+        let sdata = null, sstores = null, snative = null, sexact = false;
+        try {
+          const sj = JSON.parse(await zip.text('settings.json'));
+          sdata = sj && typeof sj.data === 'object' ? sj.data : null;
+          sstores = sj && typeof sj.stores === 'object' ? sj.stores : null;   // newer backups: Obby Builder levels, song summaries
+          snative = sj && typeof sj.native === 'object' ? sj.native : null;   // and the app's audio quality settings
+          sexact = !!(sj && sj.version >= 3);
+        } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+        if (sdata && Object.keys(sdata).length && window.confirm('This backup also has your settings and progress (EQ, per-song settings, loops, XP, game saves and more). Restore those too? The app will reload.')){
+          if (btn) btn.textContent = 'Restoring settings\u2026';
+          let n = progressBackupApply(sdata, [PLAYLIST_KEY, PLAYLISTS_KEY], sexact);
+          n += await progressBackupStoresApply(sstores);
+          n += await progressBackupNativeApply(snative);
+          n += await restoreBackupByteStores(zip);
           if (n){
             showToast('Settings and progress restored. Reloading\u2026');
             window.__ppSkipUnloadSave = true;
