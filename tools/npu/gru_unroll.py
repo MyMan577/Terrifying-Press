@@ -1,6 +1,6 @@
 # Writes every ONNX GRU node out step by step in plain ops (MatMul, Split, Add, Sigmoid, Tanh, Mul, Sub, Concat, Gather): the
-# Snapdragon NPU has no GRU op. Both directions of a bidirectional GRU share one batched MatMul per step; all steps' input parts
-# come from one MatMul before the loop. ONNX GRU semantics (gate order z, r, h; linear_before_reset 1, as torch exports); the
+# Snapdragon NPU has no GRU op. Both directions of a bidirectional GRU share one batched MatMul per step, which takes that step's
+# input and the state together. ONNX GRU semantics (gate order z, r, h; linear_before_reset 1, as torch exports); the
 # starting state must be zero (absent, or a zero constant / Expand of one); Y_h must be unused. No tensor above rank 4.
 # Usage: gru_unroll.py <in.onnx> <out.onnx>      (fixed shapes: the sequence length and batch are read from the graph)
 import sys, numpy as np, onnx
@@ -44,33 +44,38 @@ for n in g.node:
     D, H = W.shape[0], R.shape[2]
     S, Bt, I = shape[n.input[0]]
     assert S > 0 and Bt > 0, 'fixed shapes needed'
-    # input parts of every step at once: [S, B, D * 3H], with the hidden biases of z and r folded in
-    Wc = np.concatenate([W[d].T for d in range(D)], 1)                      # [I, D * 3H]
-    bc = np.concatenate([B[d, :3 * H] + np.concatenate([B[d, 3 * H:5 * H], np.zeros(H, np.float32)]) for d in range(D)])
-    xp = node('Add', [node('MatMul', [n.input[0], add_init(Wc.astype(np.float32), 'W')]), add_init(bc.astype(np.float32), 'b')])
-    xp = node('Reshape', [xp, add_init(np.array([S, Bt, D, 3 * H], np.int64), 'shape')])
+    # Each step reads its own input and the state together in one MatMul ([x, h] @ M, both directions batched), so no tensor of
+    # all steps' input parts (100 MB in 16 bits for BandIt) is kept alive across the loop: it made the NPU's memory for a piece too big.
+    # M per direction: rows for x then h; columns z, r (from x and h), the h gate's x part, the h gate's h part (r scales only that).
+    M = np.zeros((D, I + H, 4 * H), np.float32); bias = np.zeros((D, 4 * H), np.float32)
+    for d in range(D):
+        Wz, Wr, Wh = W[d, :H], W[d, H:2 * H], W[d, 2 * H:]
+        Rz, Rr, Rh = R[d, :H], R[d, H:2 * H], R[d, 2 * H:]
+        M[d, :I, :H], M[d, :I, H:2 * H], M[d, :I, 2 * H:3 * H] = Wz.T, Wr.T, Wh.T
+        M[d, I:, :H], M[d, I:, H:2 * H], M[d, I:, 3 * H:] = Rz.T, Rr.T, Rh.T
+        wb, rb = B[d, :3 * H], B[d, 3 * H:]
+        bias[d] = np.concatenate([wb[:H] + rb[:H], wb[H:2 * H] + rb[H:2 * H], wb[2 * H:], rb[2 * H:]])
     rev = add_init(np.arange(S - 1, -1, -1, dtype=np.int64), 'rev')
-    dirs = node('Split', [xp, add_init(np.ones(D, np.int64), 'ones')], D, axis=2) if D > 1 else [xp]
-    if D > 1: dirs = [dirs[0], node('Gather', [dirs[1], rev], axis=0)]    # the backward direction's step t is time S - 1 - t
-    xs = node('Transpose', [node('Concat', dirs, axis=2)], perm=[0, 2, 1, 3])   # [S, D, B, 3H]
-    xzr, xh = node('Split', [xs, add_init(np.array([2 * H, H], np.int64), 'zrh')], 2, axis=3)
+    ax0 = add_init(np.array([1], np.int64), 'ax1')
+    xs = [node('Unsqueeze', [n.input[0], ax0])]                                 # [S, 1, B, I]
+    if D > 1: xs.append(node('Unsqueeze', [node('Gather', [n.input[0], rev], axis=0), ax0]))   # backward: step t reads time S-1-t
+    xs = node('Concat', xs, axis=1) if D > 1 else xs[0]                        # [S, D, B, I]
     one = add_init(np.ones(S, np.int64), 'steps')
-    xzr = node('Split', [xzr, one], S, axis=0) if S > 1 else [xzr]
-    xh = node('Split', [xh, one], S, axis=0) if S > 1 else [xh]
-    Rt = add_init(np.stack([R[d].T for d in range(D)])[None].astype(np.float32), 'R')          # [1, D, H, 3H]
-    rbh = add_init(B[:, 5 * H:][None, :, None, :].astype(np.float32), 'rbh')                  # [1, D, 1, H]
-    s_zrh, s_zr = add_init(np.array([2 * H, H], np.int64), 'zrh'), add_init(np.array([H, H], np.int64), 'zr')
+    xs = node('Split', [xs, one], S, axis=0) if S > 1 else [xs]
+    Mi, bb = add_init(M[None], 'M'), add_init(bias[None, :, None, :], 'bias')   # [1, D, I + H, 4H], [1, D, 1, 4H]
+    s4, s2 = add_init(np.array([2 * H, H, H], np.int64), 'zrxh'), add_init(np.array([H, H], np.int64), 'zr')
     h = add_init(np.zeros((1, D, Bt, H), np.float32), 'h0')
     hs = []
     for t in range(S):
-        hzr, hh = node('Split', [node('MatMul', [h, Rt]), s_zrh], 2, axis=3)
-        z, r = node('Split', [node('Sigmoid', [node('Add', [xzr[t], hzr])]), s_zr], 2, axis=3)
-        c = node('Tanh', [node('Add', [xh[t], node('Mul', [r, node('Add', [hh, rbh])])])])
+        gz = node('Add', [node('MatMul', [node('Concat', [xs[t], h], axis=3), Mi]), bb])
+        zr, xh, hh = node('Split', [gz, s4], 3, axis=3)
+        z, r = node('Split', [node('Sigmoid', [zr]), s2], 2, axis=3)
+        c = node('Tanh', [node('Add', [xh, node('Mul', [r, hh])])])
         h = node('Add', [c, node('Mul', [z, node('Sub', [h, c])])])
         hs.append(h)
     Y = node('Concat', hs, axis=0) if S > 1 else hs[0]                         # [S, D, B, H], step order
     if D > 1:
-        yf, yb = node('Split', [Y, add_init(np.ones(D, np.int64), 'ones')], D, axis=1)
+        yf, yb = node('Split', [Y, add_init(np.ones(D, np.int64), 'ones')], D, axis=1)   # backward back in time order
         Y = node('Concat', [yf, node('Gather', [yb, rev], axis=0)], axis=1)
     new_nodes.append(helper.make_node('Identity', [Y], [n.output[0]], name=nm('y')))
     count += 1
