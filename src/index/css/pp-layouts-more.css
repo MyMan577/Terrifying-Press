@@ -192,7 +192,7 @@
   /* the needle follows the song: on the record whenever a song is loaded (playing or paused, like a real deck), creeping
      inward with the song and staying on the last groove at its end (pp-layouts-more.js works out the angle) */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]:not([data-lsa-deck-trace="fixed"]).tt-cued .tt-arm{ rotate:var(--tt-arm, 0deg); transition:rotate .55s linear; }
-  /* a song with no cover: a plain paper label, like any ordinary record */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"].tt-noart #viz-wrap #art-ring{
+  /* a song with no cover (or Label: always plain): a plain paper label, like any ordinary record */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]:is(.tt-noart, [data-lsa-deck-art="plain"]) #viz-wrap #art-ring{
     background:radial-gradient(circle closest-side, #a8322a 0 70%, #8e2a23 70.5% 72%, #a8322a 72.5% 93%, #7d241e 94% 100%) !important; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"].tt-noart #viz-wrap #art-ring > :is(#art-img, #art-fallback){ visibility:hidden !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]:is(.tt-noart, [data-lsa-deck-art="plain"]) #viz-wrap #art-ring > :is(#art-img, #art-fallback){ visibility:hidden !important; }
