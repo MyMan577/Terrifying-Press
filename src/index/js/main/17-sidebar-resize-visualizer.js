@@ -155,6 +155,10 @@
   try { vizSpinOn = localStorage.getItem('ppVizSpin') !== '0'; } catch(e){}
   // Visualizer > Cover thumps with the beat: off keeps the cover still in every layout (no kick scale on the cover, no
   // Breathes with the bass in Artwork, no swelling ring or 3D disc). body.viz-no-thump tells the layouts' CSS and scripts.
+  // Visualizer > Show round videos: in the music layouts a video takes the cover's place; the visualizer is drawn round
+  // it only when this is on (off by default). pp-layout-viz.js reads it from __ppVizLevels().video.
+  let vizVideo = false;
+  try { vizVideo = localStorage.getItem('ppVizVideo') === '1'; } catch(e){}
   let vizThump = true;
   try { vizThump = localStorage.getItem('ppVizThump') !== '0'; } catch(e){}
   document.body.classList.toggle('viz-no-thump', !vizThump);
@@ -218,6 +222,11 @@
       paint();
     });
     { const spinTog = document.getElementById('viz-spin-toggle');
+      const videoTog = document.getElementById('viz-video-toggle');
+      if (videoTog){ videoTog.checked = vizVideo; videoTog.addEventListener('change', () => {
+        vizVideo = videoTog.checked;
+        try { localStorage.setItem('ppVizVideo', vizVideo ? '1' : '0'); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
+        vizIdle = false; if (window.PPLayoutViz) PPLayoutViz.refresh(); }); }
       const thumpTog = document.getElementById('viz-thump-toggle');
       if (thumpTog){ thumpTog.checked = vizThump; thumpTog.addEventListener('change', () => {
         vizThump = thumpTog.checked; document.body.classList.toggle('viz-no-thump', !vizThump);
@@ -289,7 +298,7 @@
   }
   // The levels the ring draws (32 bands, 0..1) and the kick, for the Visualiser widget and the layouts' own visualizer
   // (pp-layout-viz.js), with the chosen style, Spin, and when the last beat landed (a rAF time). Read only, never changed.
-  window.__ppVizLevels = () => ({ bands: vizLevel, pulse: Math.min(1, vizPulse * vizSensitivity), style: vizStyle, spin: vizSpinOn, beatAt: vizBeatAt });
+  window.__ppVizLevels = () => ({ bands: vizLevel, pulse: Math.min(1, vizPulse * vizSensitivity), style: vizStyle, video: vizVideo, spin: vizSpinOn, beatAt: vizBeatAt });
   let vizLast = 0, vizIdle = false, vizEverLive = false;
   function drawViz(ts){
     const vizLive = audioCtx && isPlaying && currentIndex !== -1;

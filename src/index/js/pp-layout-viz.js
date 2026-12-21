@@ -8,7 +8,8 @@
 //   Big cover          a row of bars in the gap under the cover (over the cover's foot when there is no gap)
 //   Up next            a row over the foot of the cover card (it fills the room)
 // Only Bars, Blocks and Pulse (and Off) are drawn here: Wave, Scope and 3D disc need Disc's round cover, so the picker
-// hides them in these layouts and a saved one draws as Bars.
+// hides them in these layouts and a saved one draws as Bars. Round a video (body.pl-vlay) only with Visualizer >
+// Show round videos on (off by default).
 // Nothing here writes styles on the page per frame: the canvas is placed only when the room changes (checked twice a
 // second), and every frame only draws on it.
 (function(){
@@ -33,11 +34,13 @@
     var r = el.getBoundingClientRect();
     return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden' ? r : null;
   }
-  function hide(){ if (cv && cv.classList.contains('on')){ cv.classList.remove('on'); key = ''; } P = null; }
+  function hide(){ if (cv && cv.classList.contains('on')){ cv.classList.remove('on'); key = ''; } if (cv) cv.removeAttribute('data-row-top'); P = null; }
+  // round a video only with Visualizer > Show round videos (then the captions needn't keep clear of it either)
+  function videoOff(){ var L = window.__ppVizLevels && window.__ppVizLevels(); return body.classList.contains('pl-vlay') && !(L && L.video); }
 
   // ---- where it goes: the room round the cover, between the top bar, the controls and the screen's edges ----
   function place(){
-    if (!owns()){ hide(); return; }
+    if (!owns() || videoOff()){ hide(); return; }
     var vw = wrap(); if (!vw) return;
     var W = vw.offsetWidth, H = vw.offsetHeight;
     if (!W || !H || getComputedStyle(vw).display === 'none'){ hide(); return; }
@@ -158,7 +161,8 @@
   function playing(){ var b = $('play-btn'); return !!(b && b.classList.contains('is-playing')); }
   function wanted(){
     if (!P || document.hidden || !window.__ppVizLevels) return false;
-    var L = window.__ppVizLevels(); return !!L && L.style !== 'off';
+    var L = window.__ppVizLevels(); if (!L || L.style === 'off') return false;
+    return !body.classList.contains('pl-vlay') || !!L.video;      // round a video only with Visualizer > Show round videos
   }
   function frame(ts){
     raf = 0;
@@ -284,6 +288,7 @@
   function tick(){
     place(); repaint();
     var o = owns(); if (o !== lastOwn){ lastOwn = o; if (!o && ctx && cv) ctx.clearRect(0, 0, cv.width, cv.height); }
+    if (!raf && ctx && cv && !wanted()){ ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); }
     kick();
   }
   window.PPLayoutViz = { owns:owns, style:style, refresh:function(){ key = ''; tick(); } };
