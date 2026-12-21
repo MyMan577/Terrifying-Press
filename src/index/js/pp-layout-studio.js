@@ -766,13 +766,13 @@
   function menuButtonsHTML(){
     var Q = window.__ppQuickBar; if (!Q) return '';
     var list = Q.list(), onL = list.filter(function(x){ return x.on; });
-    return '<div class="ls-part"><div class="ls-pname">Buttons in the ☰ menu</div><p class="ls-note">Every button of the player’s menu. Turn one on to put it on the player’s quick bar (' + Q.used() + ' of ' + Q.max() + ' places used); off, it stays in the ☰ menu.</p>' +
+    return '<div class="ls-part"><div class="ls-pname">Buttons in the ☰ menu</div><p class="ls-note">Every button of the player’s menu. Turn one on to put it on the player’s quick bar (' + (Q.max() >= Q.all() ? 'every one fits in ' + esc(Q.where()) : Q.used() + ' of ' + Q.max() + ' places used in ' + esc(Q.where())) + '); off, it stays in the ☰ menu.</p>' +
       '<div class="ls-order">' + list.map(function(it){
         var j = onL.indexOf(it);
-        return '<div class="ls-orow ls-qbrow' + (it.on ? '' : ' ls-off') + '"><i class="ls-qbic">' + it.icon + '</i><span>' + esc(it.label) + (it.weight > 1 ? ' <small>(' + it.weight + ' places)</small>' : '') + '</span>' +
+        return '<div class="ls-orow ls-qbrow' + (it.on || it.wait ? '' : ' ls-off') + '"><i class="ls-qbic">' + it.icon + '</i><span>' + esc(it.label) + (it.weight > 1 ? ' <small>(' + it.weight + ' places)</small>' : '') + (it.wait ? ' <small>(no room in this layout)</small>' : '') + '</span>' +
           (it.on ? '<button type="button" class="ls-ic" data-qb-mv="' + it.id + '|-1" aria-label="Move ' + esc(it.label) + ' left"' + (j ? '' : ' disabled') + '>' + svg('up') + '</button>' +
             '<button type="button" class="ls-ic" data-qb-mv="' + it.id + '|1" aria-label="Move ' + esc(it.label) + ' right"' + (j < onL.length - 1 ? '' : ' disabled') + '>' + svg('down') + '</button>' : '') +
-          '<button type="button" class="ls-ic' + (it.on ? ' on' : '') + '" data-qb-tg="' + it.id + '" aria-label="' + (it.on ? 'Take ' + esc(it.label) + ' off the quick bar' : 'Put ' + esc(it.label) + ' on the quick bar') + '">' + svg('eye') + '</button></div>';
+          '<button type="button" class="ls-ic' + (it.on || it.wait ? ' on' : '') + '" data-qb-tg="' + it.id + '" aria-label="' + (it.on || it.wait ? 'Take ' + esc(it.label) + ' off the quick bar' : 'Put ' + esc(it.label) + ' on the quick bar') + '">' + svg('eye') + '</button></div>';
       }).join('') + '</div><div class="ls-foot"><button type="button" data-qb-reset="1">Menu order</button></div></div>';
   }
   function arrRow(gid, key, what){

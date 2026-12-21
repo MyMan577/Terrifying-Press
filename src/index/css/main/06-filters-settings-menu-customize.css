@@ -207,11 +207,12 @@
     cursor:pointer; white-space:nowrap; flex-shrink:0;
   }
   .qb-toggle input{ accent-color:var(--accent); cursor:pointer; }
-  /* Shown once 6 pills are already on the quick bar, on the remaining
-     unchecked options, so it's clear why they can't be added without
-     first removing one. */
+  /* Boxes that can't be ticked because the bar has no room left in this layout: dimmed, and a tap says why.
+     Ticked ones that have no room here keep their tick and say so. */
   .qb-toggle-disabled{ opacity:.4; cursor:not-allowed; }
   .qb-toggle-disabled input{ cursor:not-allowed; }
+  .qb-toggle-wait::after{ content:"· no room here"; opacity:.8; }
+  #qb-status{ color:var(--text); }
   .menu-item-slot{ min-width:0; }
 
   /* Buttons that get relocated into the menu render as full-width rows
