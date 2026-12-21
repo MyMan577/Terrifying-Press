@@ -77,6 +77,17 @@
   // the record turns and the arm swings on while the song plays
   function playState(){ var b = $('play-btn'); body.classList.toggle('tt-on', !!(b && b.classList.contains('is-playing'))); }
   (function(){ var b = $('play-btn'); if (b && window.MutationObserver) new MutationObserver(playState).observe(b, { attributes:true, attributeFilter:['class'] }); playState(); })();
+  // The needle follows the song: grooves are evenly spaced, so its distance from the middle shrinks steadily from the
+  // first groove (r 47.5 of 100) to the last (r 26), where it stays when the song ends. The arm turns about its pivot
+  // (99,6), 65.9 from the middle; the needle is 75.3 from the pivot and at 0deg sits 31.09deg off the pivot-to-middle line.
+  function armFor(r){ var c = (4343 + 5670 - r * r) / 9924; return 31.09 - Math.acos(Math.max(-1, Math.min(1, c))) * 180 / Math.PI; }
+  function trace(){
+    if (body.getAttribute('data-lsa-mode') !== 'deck') return;
+    var sk = $('seek'), mx = sk ? +sk.max || 0 : 0, p = mx > 0 ? Math.max(0, Math.min(1, (+sk.value - (+sk.min || 0)) / (mx - (+sk.min || 0)))) : -1;
+    body.classList.toggle('tt-cued', p >= 0);
+    if (p >= 0) body.style.setProperty('--tt-arm', armFor(47.5 - 21.5 * p).toFixed(2) + 'deg');
+  }
+  setInterval(trace, 500);
   var qv = -1;
   function tick(){
     names(); deck(); lq();
