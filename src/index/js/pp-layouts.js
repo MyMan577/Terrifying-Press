@@ -95,6 +95,7 @@
     opts:[
       { part:'Layout', k:'deck-bg', label:'Background', c:[['app','App background'],['grey','Soft grey'],['dark','Dark'],['cover','Cover colour']] },
       { part:'Cover', k:'deck-arm', label:'Tonearm', c:[['on','Shown'],['off','Hidden']] },
+      { part:'Cover', k:'deck-trace', label:'Needle', c:[['follow','Moves in as the song plays'],['fixed','Stays on the first groove']], when:{ 'deck-arm':'on' } },
       { part:'Cover', k:'deck-spin', label:'Record', c:[['spin','Turns while playing'],['still','Still']] },
       { part:'Cover', k:'deck-label', label:'Label size', c:[['m','Medium'],['l','Large'],['s','Small']] }
     ]

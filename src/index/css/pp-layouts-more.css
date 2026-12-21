@@ -114,15 +114,15 @@
   /* the record: fine grooves, a few gaps between songs, a smooth run-out round the label */
   .tt-rec{ position:absolute; inset:0; border-radius:50%;
     background:
-      radial-gradient(circle, transparent 0 calc(var(--tt-label)*50% + 3%), #070708 calc(var(--tt-label)*50% + 3%) calc(var(--tt-label)*50% + 6%), transparent calc(var(--tt-label)*50% + 6.3%)),
-      radial-gradient(circle, transparent 0 63.6%, #2a2a2e 64% 64.6%, transparent 65%, transparent 77.6%, #2a2a2e 78% 78.6%, transparent 79%, transparent 89.6%, #2a2a2e 90% 90.5%, transparent 91%, transparent 97%, #050506 97.5%),
-      repeating-radial-gradient(circle, #121214 0 .6px, #18181b .6px 1.4px),
+      radial-gradient(circle closest-side, transparent 0 calc(var(--tt-label)*100% + 1%), #08080a calc(var(--tt-label)*100% + 1.5%) calc(var(--tt-label)*100% + 5%), transparent calc(var(--tt-label)*100% + 5.5%)),
+      radial-gradient(circle closest-side, transparent 0 63.4%, #26262a 63.8% 64.6%, transparent 65%, transparent 77.4%, #26262a 77.8% 78.6%, transparent 79%, transparent 88.4%, #26262a 88.8% 89.5%, transparent 90%, transparent 96%, #060607 96.5% 100%),
+      repeating-radial-gradient(circle closest-side, #131315 0 .3%, #171719 .3% .6%),
       #121214; }
   /* light on the vinyl: it stays put while the record turns under it */
   .tt-rec::after{ content:""; position:absolute; inset:0; border-radius:50%;
     background:conic-gradient(from -20deg, transparent 0 4%, rgba(255,255,255,.10) 9%, transparent 15%, transparent 50%, rgba(255,255,255,.07) 58%, transparent 64%);
-    -webkit-mask:radial-gradient(circle, transparent 0 calc(var(--tt-label)*50% + 6%), #000 calc(var(--tt-label)*50% + 7%) 97%, transparent 97.5%);
-            mask:radial-gradient(circle, transparent 0 calc(var(--tt-label)*50% + 6%), #000 calc(var(--tt-label)*50% + 7%) 97%, transparent 97.5%); }
+    -webkit-mask:radial-gradient(circle closest-side, transparent 0 calc(var(--tt-label)*100% + 5%), #000 calc(var(--tt-label)*100% + 6%) 96%, transparent 97%);
+            mask:radial-gradient(circle closest-side, transparent 0 calc(var(--tt-label)*100% + 5%), #000 calc(var(--tt-label)*100% + 6%) 96%, transparent 97%); }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #viz-wrap #art-ring{
     inset:calc((1 - var(--tt-label)) * 50%) !important; border-radius:50% !important; clip-path:none !important; opacity:1 !important; z-index:1; transform:none;
     box-shadow:0 0 0 1px rgba(0,0,0,.6) !important; }
@@ -188,3 +188,6 @@
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"]:not([data-lsa-next-card="blur"]) #viz-wrap #art-ring{ background:transparent !important; }
   /* a button in a wrapper (A-B with its menu) grows with its name, like the others */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video):is([data-lsa-mode="next"], [data-lsa-tname="name"]) #extra-transport > div:not([style*="contents"]){ flex:0 0 auto !important; width:auto !important; max-width:none !important; }
+  /* the needle follows the song: on the record whenever a song is loaded (playing or paused, like a real deck), creeping
+     inward with the song and staying on the last groove at its end (pp-layouts-more.js works out the angle) */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]:not([data-lsa-deck-trace="fixed"]).tt-cued .tt-arm{ rotate:var(--tt-arm, 0deg); transition:rotate .55s linear; }
