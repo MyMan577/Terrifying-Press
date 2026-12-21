@@ -142,7 +142,7 @@
     var slot = { x:r.left, y:r.top, w:r.width, h:r.height };
     // a card bigger than the picture (Square card, Fill the room, Up next): the picture sits whole in the middle of it,
     // on the blurred copy of itself the card draws
-    var res = pictureAt(slot, (room === 'square' || room === 'fill' || m === 'next') ? 0 : layoutRadius());
+    var res = pictureAt(slot, (room === 'square' || room === 'fill') && m !== 'next' ? 0 : layoutRadius());
     return res.v;
   }
   // Turntable: the picture and the record. Upright, the room between the knob strip and the controls holds them one above
@@ -207,7 +207,7 @@
     if (wrap.hasAttribute('data-vfit') || wrap.hasAttribute('data-vzoomed') || body.classList.contains('pl-ctl-hide')) return {};
     var W = innerWidth, H = innerHeight, a = aspect(), b = nativeOn() ? { x:0, y:0, w:1, h:1 } : box();
     var top = 0, bot = H, left = 0;
-    [$('pl-back'), $('menu-btn'), $('now-playing'), $('fps-counter')].forEach(function(el){ var r = rect(el); if (r && r.bottom < H / 2 && shown(el)) top = Math.max(top, r.bottom); });
+    [$('pl-back'), $('menu-btn'), $('now-playing')].forEach(function(el){ var r = rect(el); if (r && r.bottom < H / 2 && shown(el)) top = Math.max(top, r.bottom); });
     var cc = $('controls-col');
     [].forEach.call(cc ? cc.children : [], function(el){ var r = rect(el); if (r && r.top > H / 2 && r.height < H / 2 && shown(el)) bot = Math.min(bot, r.top); });
     var vt = rect($('video-tools')); if (vt && vt.top > H / 2) bot = Math.min(bot, vt.top);
@@ -257,7 +257,7 @@
   var amb = document.createElement('canvas'); amb.id = 'vl-amb'; amb.width = 32; amb.height = 18; amb.setAttribute('aria-hidden', 'true');
   var ambX = amb.getContext('2d'), ambT = 0, ambSrc = '';
   (function(){ var bd = $('art-backdrop'), main = $('main'); if (main) main.insertBefore(amb, bd && bd.parentNode === main ? bd.nextSibling : main.firstChild); })();
-  function ambWanted(){ var m = body.getAttribute('data-lsa-mode'); return body.classList.contains('pl-vlay') && body.hasAttribute('data-pl-player') && (m === 'art' || m === 'big'); }
+  function ambWanted(){ var m = body.getAttribute('data-lsa-mode'); return body.classList.contains('pl-vlay') && body.hasAttribute('data-pl-player') && (m === 'art' || m === 'big' || m === 'next'); }
   function ambient(force){
     if (!ambWanted()) return;
     var now = Date.now(); if (!force && now - ambT < 450) return; ambT = now;
@@ -290,6 +290,82 @@
     else if (!want && vt.parentNode !== vtHome){ vtHome.insertBefore(vt, vtNext && vtNext.parentNode === vtHome ? vtNext : null); }
   }
 
+  // ---------------- the frame counter: a spot of its own, off the picture ----------------
+  // It used to sit in the picture's corner (inside the video box), in the way of the video in every layout. Now, while
+  // a video is up in the player, it is taken out of the box and put in the first place round the picture where it fits
+  // whole without covering the picture, the top bar's buttons or the controls: the top bar between Back and the
+  // buttons on the right, then the band above the picture, the band below it, beside it (sideways). The full readout
+  // that fits nowhere shows its first line there instead. Only with no room at all does it go back on the picture.
+  var fps = $('fps-counter'), fpsHome = fps && fps.parentNode, fpsNext = fps && fps.nextSibling, fpsKey = '', fpsFull = null;
+  function hits(a, b){ return a.x < b.right && a.x + a.w > b.left && a.y < b.bottom && a.y + a.h > b.top; }
+  function fpsPlace(pic){
+    if (!fps) return;
+    var open = body.hasAttribute('data-pl-player') && (body.classList.contains('pl-vlay') || body.classList.contains('pl-video'));
+    if (!open || !fps.classList.contains('on') || !pic){
+      if (fps.parentNode !== fpsHome){ fpsHome.insertBefore(fps, fpsNext && fpsNext.parentNode === fpsHome ? fpsNext : null); }
+      fps.classList.remove('vl-fps'); fps.style.removeProperty('left'); fps.style.removeProperty('top'); fpsKey = ''; window.__ppFpsShort = false;
+      return;
+    }
+    if (fps.parentNode !== body) body.appendChild(fps);
+    fps.classList.add('vl-fps');
+    var W = innerWidth, H = innerHeight, P = { left:pic.x, top:pic.y, right:pic.x + pic.w, bottom:pic.y + pic.h };
+    // what it must keep clear of
+    var obs = [P];
+    ['pl-back', 'menu-btn', 'immersive-btn', 'pl-tb-own', 'pl-next', 'now-playing', 'pl-pin-btn', 'video-tools'].forEach(function(id){ var r = shown($(id)) && rect($(id)); if (r) obs.push(r); });
+    var cc = $('controls-col');
+    [].forEach.call(cc ? cc.children : [], function(el){ var r = shown(el) && rect(el); if (r) obs.push(r); });
+    var strip = $('extra-transport'), sr = shown(strip) && rect(strip); if (sr) obs.push(sr);
+    if (body.getAttribute('data-lsa-mode') === 'deck' && body.classList.contains('pl-vlay')){ var vr = shown(viz) && rect(viz); if (vr) obs.push(vr); }
+    var back = rect($('pl-back')), barY = back ? back.top + back.height / 2 : 30, bx = back ? back.right + 10 : 56, rx = W - 10;
+    ['menu-btn', 'immersive-btn', 'pl-tb-own'].forEach(function(id){ var r = shown($(id)) && rect($(id)); if (r && r.top < 90 && r.width) rx = Math.min(rx, r.left - 10); });
+    // the full page's top bar lies over the picture by design (it hides with the controls): there the counter may share it
+    var barOverPic = !body.classList.contains('pl-vlay');
+    function tryAt(w, h){
+      var g = 8, list = [
+        { x:bx, y:barY - h / 2 }, { x:rx - w, y:barY - h / 2 },                // the top bar, after Back or before the buttons
+        { x:P.left, y:P.top - h - g }, { x:P.right - w, y:P.top - h - g },      // above the picture
+        { x:P.left, y:P.bottom + g }, { x:P.right - w, y:P.bottom + g },        // below it
+        { x:P.left - w - g, y:P.top }, { x:P.right + g, y:P.top },              // beside it
+        { x:P.left - w - g, y:P.bottom - h }, { x:P.right + g, y:P.bottom - h }
+      ];
+      for (var i = 0; i < list.length; i++){
+        var c = { x:list[i].x, y:list[i].y, w:w, h:h };
+        // above or below the picture, kept on the screen sideways (a picture edge to edge starts at 0)
+        if (i >= 2 && i <= 5) c.x = Math.max(8, Math.min(W - w - 8, c.x));
+        if (c.x < 4 || c.y < 4 || c.x + w > W - 4 || c.y + h > H - 4) continue;
+        if (obs.some(function(o, j){ return !(j === 0 && i < 2 && barOverPic) && hits(c, o); })) continue;
+        return c;
+      }
+      return null;
+    }
+    // The full readout too big for any free spot: the counter draws its short form ("24 fps · 120 Hz") instead, and
+    // goes back to the full one once a spot that size frees up (its size is remembered, since it can't be measured
+    // while the short form shows).
+    var w = fps.offsetWidth, h = fps.offsetHeight, at;
+    if (!fps.classList.contains('compact')){
+      fpsFull = [w, h]; at = tryAt(w, h);
+      if (!at){ window.__ppFpsShort = true; fps.classList.add('compact'); return; }   // placed next time, in its short form
+    } else {
+      if (window.__ppFpsShort && fpsFull && tryAt(fpsFull[0], fpsFull[1])){ window.__ppFpsShort = false; return; }
+      at = tryAt(w, h);
+    }
+    if (!at) at = { x:Math.max(8, P.left + 8), y:Math.max(8, P.top + 8) };
+    var k = Math.round(at.x) + ',' + Math.round(at.y);
+    if (k !== fpsKey){ fpsKey = k; fps.style.setProperty('left', Math.round(at.x) + 'px', 'important'); fps.style.setProperty('top', Math.round(at.y) + 'px', 'important'); }
+  }
+  // the picture where it is drawn now, on the full-screen page (its real part, burned-in bars left out)
+  function fullPic(){
+    var r = rect(wrap); if (!r) return null;
+    var b = box(), a = frameAR(), f = fitIn(r.width, r.height, a), fx = r.left + (r.width - f.w) / 2, fy = r.top + (r.height - f.h) / 2;
+    return { x:fx + b.x * f.w, y:fy + b.y * f.h, w:b.w * f.w, h:b.h * f.h };
+  }
+
+  // a video with no artist reads "Video" there: the layouts leave that line out instead
+  function artistLine(){
+    var a = $('np-artist'), t = a ? (a.textContent || '').trim() : '';
+    body.classList.toggle('vl-noartist', body.classList.contains('pl-vlay') && (t === 'Video' || t === '-' || t === ''));
+  }
+
   // ---------------- putting it together ----------------
   function place(){
     var open = body.hasAttribute('data-pl-player'), vl = open && body.classList.contains('pl-vlay'), full = open && body.classList.contains('pl-video');
@@ -310,6 +386,8 @@
     else if (full) v = fullPlace() || {};
     body.classList.toggle('vl-placed', !!v['--vl-w']);
     setVars(v);
+    fpsPlace(vl ? lastPic : full ? fullPic() : null);
+    artistLine();
   }
   window.PPVideoFit = { aspect:aspect, box:box, place:schedule };
   // Subtitles grow with the picture: sized for a picture about 250px tall (a 16:9 video across a phone held upright), and
@@ -326,7 +404,7 @@
   }
   var tick = 0;
   setInterval(function(){
-    if (!body.hasAttribute('data-pl-player') || !(body.classList.contains('pl-vlay') || body.classList.contains('pl-video'))){ if (last !== '{}') { body.classList.remove('vl-placed'); setVars({}); } return; }
+    if (!body.hasAttribute('data-pl-player') || !(body.classList.contains('pl-vlay') || body.classList.contains('pl-video'))){ if (last !== '{}') { body.classList.remove('vl-placed'); setVars({}); } if (fpsKey || (fps && fps.parentNode === body)) fpsPlace(null); return; }
     place(); subSize(); ambient(false); if (++tick % 4 === 0) coverPic(false);
   }, 250);
   window.addEventListener('resize', schedule);

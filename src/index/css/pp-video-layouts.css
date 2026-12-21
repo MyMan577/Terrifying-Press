@@ -34,7 +34,7 @@
   /* ambient light: the picture's colours glowing into the room round it (Artwork, Big cover). Above the backdrop, under
      the cover box, so the visualizer's bars stand over it. */
   #vl-amb{ display:none; }
-  body.player-layout.player-layout[data-pl-player].pl-vlay:is([data-lsa-mode="art"], [data-lsa-mode="big"]) #vl-amb{
+  body.player-layout.player-layout[data-pl-player].pl-vlay:is([data-lsa-mode="art"], [data-lsa-mode="big"], [data-lsa-mode="next"]) #vl-amb{
     display:block; position:fixed; z-index:0; pointer-events:none;
     left:var(--vl-ax, 0px); top:var(--vl-ay, 0px); width:var(--vl-aw, 0px); height:var(--vl-ah, 0px);
     filter:blur(46px) saturate(1.5); opacity:.62;
@@ -42,6 +42,29 @@
     transition:left .4s cubic-bezier(.2,.8,.2,1), top .4s cubic-bezier(.2,.8,.2,1), width .4s cubic-bezier(.2,.8,.2,1), height .4s cubic-bezier(.2,.8,.2,1);
   }
   html.pp-native-video body.player-layout[data-pl-player].pl-vlay #vl-amb{ clip-path:var(--vl-ahole, none); }
+
+  /* the frame counter, off the picture (pp-video-layouts.js picks the spot) */
+  body.player-layout[data-pl-player] > #fps-counter.vl-fps{ position:fixed !important; right:auto !important; bottom:auto !important; z-index:78; translate:none; }
+  /* a video with no artist: the layouts leave out the "Video" line */
+  body.player-layout[data-pl-player].pl-vlay.vl-noartist #now-playing #np-artist{ display:none !important; }
+
+  /* Up next with a video: the card is the picture (not the whole room), in the middle of the room, with the glow and the
+     visualizer's row round it */
+  body.player-layout.player-layout[data-pl-player].pl-vlay:not(.pl-video)[data-lsa-base="art"][data-lsa-mode="next"]{
+    --art-w:calc(min(var(--aw), var(--ah) * var(--art-car)) * var(--art-k)); --art-h:calc(var(--art-w) / var(--art-car)); }
+  body.player-layout.player-layout[data-pl-player].pl-vlay:not(.pl-video)[data-lsa-mode="next"] #viz-wrap #art-ring::before{ display:none !important; }
+  @media not all and (max-height:480px) and (orientation:landscape){
+    body.player-layout.player-layout[data-pl-player].pl-vlay:not(.pl-video)[data-lsa-base="art"][data-lsa-mode="next"] #main{ justify-content:center !important; }
+  }
+
+  /* Up next sideways with a video: the column holds one song coming up, the title, then the controls, and never spills
+     over its top (the list, the title and the card used to be drawn over each other) */
+  @media (max-height:480px) and (orientation:landscape){
+    body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-mode="next"] #pl-next .pn-row ~ .pn-row{ display:none; }
+    body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-mode="next"] #pl-next .pn-row{ padding:3px 0; }
+    body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-mode="next"] #pl-next .pn-row :is(img, i){ width:36px; height:36px; flex-basis:36px; }
+    body.player-layout.player-layout[data-pl-player].pl-vlay:is([data-lsa-mode="next"], [data-lsa-base="art"]) #controls-col{ align-content:safe center; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; }
+  }
 
   /* the video tools (subtitles, filters, picture-in-picture, snapshot...) leave the picture for a row of their own under
      the title (moved into the controls by pp-video-layouts.js) */
