@@ -1602,7 +1602,10 @@
     const kind = rowCs.getPropertyValue('--qb-kind').trim();   // set by the layouts that place their buttons themselves (13-settings-menu-quick-bar...: qbMeasure)
     const plain = !kind && rowCs.position !== 'fixed' && rowCs.flexDirection !== 'column';
     if (!btns.length || !plain) lines(0);
-    if (!btns.length || rowCs.position === 'fixed' || rowCs.flexDirection === 'column'){ row.classList.remove('qb-full'); return; }   // landscape rail, or nothing to place
+    // remove() rewrites the class attribute even when qb-full isn't there, which the watcher below sees as a change and
+    // runs fit() again on the next frame: on Turntable's fixed strip that looped every frame, and with it every other
+    // watcher of the row (the pills' slide-into-place animation measured and moved them sixty times a second)
+    if (!btns.length || rowCs.position === 'fixed' || rowCs.flexDirection === 'column'){ if (row.classList.contains('qb-full')) row.classList.remove('qb-full'); return; }   // landscape rail, or nothing to place
     // Each button's full size is its slot (--qb-slot, CSS), not its width right now: on a crowded row the slots shrink,
     // and counting the shrunk widths would make the row look like it fits again and flip back and forth.
     const slot = parseFloat(rowCs.getPropertyValue('--qb-slot')) || 0;

@@ -16,6 +16,25 @@
   // a `transform: translateX(var(--clamp-shift-x, 0px))` (additive to any
   // base transform, e.g. eq-dropdown's centering translateX(-50%)) that we
   // set here to nudge it back fully into view.
+  // Where a menu really sits, as laid out, not as drawn this frame: the Refined look grows a menu from 0.4 of its size,
+  // and a menu measured mid-grow (the page is measured again on every resize and scroll) came out at 0.4 of its width.
+  // The copy moved out of the page kept that width: a narrow column that righted itself only when measured again later.
+  // Its offsets from the box it is placed in ignore its own scaling; its sideways nudge (--clamp-shift-x) is added back.
+  function ppLayoutRect(d){
+    const p = d.offsetParent, pr = p ? p.getBoundingClientRect() : { left:0, top:0 };
+    const left = pr.left + (p ? p.clientLeft : 0) + d.offsetLeft + (parseFloat(d.style.getPropertyValue('--clamp-shift-x')) || 0);
+    const top = pr.top + (p ? p.clientTop : 0) + d.offsetTop, width = d.offsetWidth, height = d.offsetHeight;
+    return { left, top, width, height, right:left + width, bottom:top + height };
+  }
+  // Moving a menu out of the page (or back) just as its grow starts left the grow waiting for good, the menu frozen at
+  // 0.4 of its size: start any such waiting animation again once it is in its new place.
+  function ppRestartStuck(d){
+    if (!d.getAnimations) return;
+    d.getAnimations().forEach(a => {
+      if (a.currentTime !== null || (window.CSSTransition && a instanceof CSSTransition) || (window.CSSAnimation && a instanceof CSSAnimation)) return;
+      try { a.cancel(); a.play(); } catch(e){}
+    });
+  }
   function clampDropdownToViewport(dropdown){
     if (!dropdown || !dropdown.classList.contains('open')) return;
     dropdown.style.maxHeight = '';
@@ -25,7 +44,7 @@
     // content inside that panel's own scroll area, they don't need this.
     if (getComputedStyle(dropdown).position !== 'absolute') return;
     const margin = 10;
-    const rect = dropdown.getBoundingClientRect();
+    const rect = ppLayoutRect(dropdown);
     const vh = window.innerHeight;
     const vw = window.innerWidth;
     let maxAllowed = null;
@@ -56,15 +75,21 @@
   const ppPopupHost = () => document.fullscreenElement || document.body;
   function ppHoist(d){
     if (ppHoisted.has(d) || !d.classList.contains('open')) return;
-    if (getComputedStyle(d).position !== 'absolute') return; // skip static ones in the settings menu
+    // A phone's sheet (pp-sheets.js) places itself along the bottom of the screen, but only while nothing round it
+    // holds it in: inside the quick bar it was masked by the Turntable strip's faded edges (and a moving or tilted pill
+    // boxes it in too), so Speed, Timer and A-B seemed not to open. It moves out of the page like the others, as it is.
+    const sheet = d.classList.contains('pp-sheet') && getComputedStyle(d).position === 'fixed';
+    if (!sheet && getComputedStyle(d).position !== 'absolute') return; // skip static ones in the settings menu
     const t0 = d.style.transition;
     d.style.transition = 'none';   // Refined look eases popovers in: measure where it ends up, not where the ease starts
-    const r = d.getBoundingClientRect();
+    const r = ppLayoutRect(d);
     d.style.transition = t0;
     const ph = document.createComment('dropdown');
     d.parentNode.replaceChild(ph, d);
     ppHoisted.set(d, ph);
     ppPopupHost().appendChild(d);
+    requestAnimationFrame(() => ppRestartStuck(d));
+    if (sheet){ d.style.pointerEvents = 'auto'; return; }
     Object.assign(d.style, { position:'fixed', left:r.left+'px', top:Math.max(8, Math.min(r.top, window.innerHeight - r.height - 8))+'px',   // never above the screen's top edge
        right:'auto', bottom:'auto', transform:'none', width:r.width+'px', zIndex:'99980', pointerEvents:'auto' });
   }
@@ -77,6 +102,12 @@
   function ppRefreshPopups(e){
     if (e && e.target && e.target.closest && e.target.closest('[id$="-dropdown"]') && ppHoisted.has(e.target.closest('[id$="-dropdown"]'))) return;
     Array.from(ppHoisted.keys()).forEach(d => {
+      // A scroll only moves a menu's button when it scrolls something round that button: every other scroll in the
+      // page (a title gliding along, a list) used to move the menu out and back many times a second, which kept
+      // restarting its grow so it stayed shrunken and jumped about.
+      if (e && e.type === 'scroll' && e.target && e.target.nodeType === 1 && !e.target.contains(ppHoisted.get(d))) return;
+      // its grow, if still running, ends here: the menu is already open, and moving it would only freeze the grow
+      if (d.getAnimations) d.getAnimations().forEach(a => { if (!((window.CSSTransition && a instanceof CSSTransition) || (window.CSSAnimation && a instanceof CSSAnimation))) try { a.finish(); } catch(err){} });
       // Typing in one of its boxes (sleep minutes, A-B repeat...): moving it out of the page and back would drop the
       // focus and close the keyboard, which opening the keyboard itself triggers (it resizes the page). Leave it where
       // it is and only slide it up so the box stays above the keyboard. A fullscreen change still moves it (new host).
