@@ -81,7 +81,8 @@
   body.style.removeProperty('--art-beat');
   function wants(){
     var g = body.getAttribute('data-lsa-art-glow'), m = body.getAttribute('data-lsa-art-motion');
-    return shown() && !document.hidden && (g === 'beat' || m === 'breathe') && typeof window.__ppBassLevel === 'function';
+    // breathing is a thump: Visualizer > Cover thumps with the beat turned off (body.viz-no-thump) stills it
+    return shown() && !document.hidden && (g === 'beat' || (m === 'breathe' && !body.classList.contains('viz-no-thump'))) && typeof window.__ppBassLevel === 'function';
   }
   function tick(){
     raf = 0;
