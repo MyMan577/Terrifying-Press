@@ -89,9 +89,9 @@
   /* ---------------- Turntable ---------------- */
   .tt-deck, .tt-pin, .tt-arm{ display:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] :is(.tt-pin, .tt-arm){ display:block; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]{ --tt-label:.46; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"][data-lsa-deck-label="l"]{ --tt-label:.6; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"][data-lsa-deck-label="s"]{ --tt-label:.36; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]{ --tt-label:.331; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"][data-lsa-deck-label="l"]{ --tt-label:.46; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"][data-lsa-deck-label="s"]{ --tt-label:.26; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]:is([data-lsa-deck-bg="grey"], [data-lsa-deck-bg="dark"], [data-lsa-deck-bg="cover"]) #main::before{
     content:""; position:fixed; inset:0; z-index:0; pointer-events:none;
     background:radial-gradient(120% 80% at 50% 30%, #57585c, #2b2c30 70%, #1d1e21); }
@@ -115,8 +115,8 @@
   /* the record: smooth lead-in at the rim and run-out by the label; the grooves between are drawn per song (.tt-gv) */
   .tt-rec{ position:absolute; inset:0; border-radius:50%; overflow:hidden;
     background:
-      radial-gradient(circle closest-side, transparent 0 calc(var(--tt-label)*100% + 1%), #08080a calc(var(--tt-label)*100% + 1.5%) calc(var(--tt-label)*100% + 5%), transparent calc(var(--tt-label)*100% + 5.5%)),
-      radial-gradient(circle closest-side, transparent 0 96.4%, #060607 97% 100%),
+      radial-gradient(circle closest-side, #0b0b0d 0 calc(var(--tt-label)*100% + 6.6%), transparent calc(var(--tt-label)*100% + 6.7%)),
+      radial-gradient(circle closest-side, transparent 0 96.7%, #0b0b0d 96.8% 99.2%, #060607 99.4%),
       #121214; }
   .tt-gv{ position:absolute; inset:0; width:100%; height:100%; display:block; }
   /* light on the vinyl: it stays put while the record turns under it */
@@ -192,3 +192,7 @@
   /* the needle follows the song: on the record whenever a song is loaded (playing or paused, like a real deck), creeping
      inward with the song and staying on the last groove at its end (pp-layouts-more.js works out the angle) */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]:not([data-lsa-deck-trace="fixed"]).tt-cued .tt-arm{ rotate:var(--tt-arm, 0deg); transition:rotate .55s linear; }
+  /* a song with no cover: a plain paper label, like any ordinary record */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"].tt-noart #viz-wrap #art-ring{
+    background:radial-gradient(circle closest-side, #a8322a 0 70%, #8e2a23 70.5% 72%, #a8322a 72.5% 93%, #7d241e 94% 100%) !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"].tt-noart #viz-wrap #art-ring > :is(#art-img, #art-fallback){ visibility:hidden !important; }
