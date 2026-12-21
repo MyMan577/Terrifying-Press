@@ -42,7 +42,7 @@
   function deck(){
     var vw = $('viz-wrap'); if (!vw || vw.querySelector('.tt-deck')) return;
     var d = document.createElement('div'); d.className = 'tt-deck'; d.setAttribute('aria-hidden', 'true');
-    d.innerHTML = '<div class="tt-plat"></div><div class="tt-rec"></div>';
+    d.innerHTML = '<div class="tt-plat"></div><div class="tt-rec"><canvas class="tt-gv"></canvas></div>';
     var pin = document.createElement('div'); pin.className = 'tt-pin'; pin.setAttribute('aria-hidden', 'true');
     var arm = document.createElement('div'); arm.className = 'tt-arm'; arm.setAttribute('aria-hidden', 'true');
     // one drawing on a 100x100 grid over the record. The pivot stands off the record at 99,6; the tube runs into the
@@ -87,7 +87,27 @@
     body.classList.toggle('tt-cued', p >= 0);
     if (p >= 0) body.style.setProperty('--tt-arm', armFor(47.5 - 21.5 * p).toFixed(2) + 'deg');
   }
-  setInterval(trace, 500);
+  // The grooves, one per turn of the record at 33 1/3 rpm (1.8 s a turn), cut evenly from the first groove (r 47.5) to the
+  // last (r 26): a short song has few, wide grooves, a long one many fine ones. Drawn at the screen's own resolution; where
+  // they would be finer than its pixels, every n-th groove is drawn so they still read.
+  var gvKey = '';
+  function grooves(){
+    var cv = document.querySelector('.tt-gv'), sk = $('seek'); if (!cv || !sk) return;
+    var size = cv.clientWidth, dpr = window.devicePixelRatio || 1, dur = (+sk.max || 0) - (+sk.min || 0);
+    var key = size + ':' + dpr + ':' + Math.round(dur); if (!size || key === gvKey) return; gvKey = key;
+    var px = Math.round(size * dpr); cv.width = cv.height = px;
+    var g = cv.getContext('2d'), c = px / 2, u = c / 50;
+    g.clearRect(0, 0, px, px);
+    if (!(dur > 0)) return;
+    var n = Math.max(1, Math.round(dur / 1.8)), r0 = 47.5 * u, r1 = 26 * u, sp = (r0 - r1) / n;
+    var step = Math.max(1, Math.ceil(1.6 / sp)), w = Math.max(0.6, Math.min(sp * step * 0.42, 3 * dpr));
+    g.lineWidth = w; g.strokeStyle = 'rgba(255,255,255,.06)';
+    for (var i = 0; i <= n; i += step){ g.beginPath(); g.arc(c, c, r0 - i * sp, 0, Math.PI * 2); g.stroke(); }
+    // the first and last grooves, where the needle drops in and where it ends
+    g.strokeStyle = 'rgba(255,255,255,.11)'; g.lineWidth = Math.max(1, w);
+    [r0, r1].forEach(function(r){ g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2); g.stroke(); });
+  }
+  setInterval(function(){ trace(); if (body.getAttribute('data-lsa-mode') === 'deck') grooves(); }, 500);
   var qv = -1;
   function tick(){
     names(); deck(); lq();
