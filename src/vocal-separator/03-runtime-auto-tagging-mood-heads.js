@@ -187,6 +187,9 @@
       } catch (e) { console.warn('stem pieces unavailable', e); hp = null; }
     }
     const killTaps = () => { for (const k in taps) if (taps[k].enc) taps[k].enc.kill(); };
+    // Speedworks, coarser time steps (a test, off unless picked): RoFormer and Mega read the song in longer STFT steps, so each
+    // piece covers more of it and the NPU runs fewer times (2x: about half the runs). The stems come out a little different.
+    const cf = (m.kind === 'rofo' || m.kind === 'mega') && +opts.coarse > 1 ? +opts.coarse : 1;
     let out;
     try {
       status('Loading models…');
@@ -200,8 +203,8 @@
         }
       } else if (m.kind === 'demucs') out = await NP.separate(Object.assign({ kind: 'demucs', model: id, sources: m.sources }, base));
       else if (m.kind === 'scnet') out = await NP.separate(Object.assign({ kind: 'scnet', model: id }, base));
-      else if (m.kind === 'rofo') out = await NP.separate(Object.assign({ kind: 'rofo', model: id }, m.hop ? { hop: m.hop, sources: m.sources, swap: !!m.swap } : {}, m.sr ? { sr: m.sr } : {}, m.cpu ? { cpu: true } : {}, base));
-      else if (m.kind === 'mega') out = await NP.separate(Object.assign({ kind: 'mega', model: id, sources: W.map(n => { const k = (n === 'Instrumental' || n === 'Vocals') ? 'vocal' : MEGA_INST.find(k => megaName(k) === n); if (!k) throw new Error('Mega has no track called ' + n); return 'mega_' + k; }) }, base));   // one head per wanted track
+      else if (m.kind === 'rofo') out = await NP.separate(Object.assign({ kind: 'rofo', model: id }, m.hop ? { hop: m.hop, sources: m.sources, swap: !!m.swap } : {}, cf > 1 ? { hop: Math.round((m.hop || 512) * cf) } : {}, m.sr ? { sr: m.sr } : {}, m.cpu ? { cpu: true } : {}, base));
+      else if (m.kind === 'mega') out = await NP.separate(Object.assign(cf > 1 ? { hop: Math.round(512 * cf) } : {}, { kind: 'mega', model: id, sources: W.map(n => { const k = (n === 'Instrumental' || n === 'Vocals') ? 'vocal' : MEGA_INST.find(k => megaName(k) === n); if (!k) throw new Error('Mega has no track called ' + n); return 'mega_' + k; }) }, base));   // one head per wanted track
       else if (m.kind === 'vr') out = await NP.separate(Object.assign({ kind: 'vr', model: id, vr: m.vr, invert: !!m.invert, sstem: m.sstem || (m.invert ? 'Vocals' : 'Instrumental'), ostem: m.ostem || (m.invert ? 'Instrumental' : 'Vocals') }, base));
       else if (m.kind === 'multi') out = await NP.separate(Object.assign({ kind: 'multi', passes: m.passes.map(p => p.kind === 'drumsep'
           ? { kind: 'drumsep', model: p.key, stems: p.stems }
@@ -212,7 +215,7 @@
     } catch (e) { killTaps(); throw e; }
     finally { h.remove(); hr.remove(); clearInterval(ltick); if (hp) hp.remove(); }
     if (m.cpu) out.npuNote = '';                                       // runs on the CPU by design: nothing to warn about
-    window.__ppLastSep = ' (' + Math.round(out.seconds + tPrep) + ' s on ' + out.accel + sepTimes(out, tPrep) + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
+    window.__ppLastSep = ' (' + Math.round(out.seconds + tPrep) + ' s on ' + out.accel + sepTimes(out, tPrep) + (cf > 1 ? ', Speedworks coarser steps ' + cf + 'x' : '') + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
     try { localStorage.setItem(accKey, /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     if (opts.judge && out.files.Vocals) {                              // after the split: the taggers judge the finished Vocals stem
       try { const fl = out.files, rest = fl.Instrumental ? [fl.Instrumental] : Object.keys(fl).filter(n => n !== 'Vocals' && typeof fl[n] === 'string').map(n => fl[n]);   // the rest of the split, for the level judge
