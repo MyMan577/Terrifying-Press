@@ -28,7 +28,6 @@
   const megaPicked = () => { let a = []; try { a = (localStorage.getItem('ppvMegaInst') || '').split(','); } catch (e) {} return MEGA_INST.filter(k => a.includes(k)); };
   // One MDX pass of a multi-stem set. key: where the file is stored (shared with the 2-stem model of the same file, so nothing downloads twice).
   const KL = (set, stem, nfft, dimT) => ({ kind: 'mdx', key: 'mx_kl' + set + '_' + stem, file: UVR + 'kuielab_' + set + '_' + stem + '.onnx', stem: stem[0].toUpperCase() + stem.slice(1), nfft, dimF: 2048, dimT, comp: 1.035 });
-  const VFT = { kind: 'mdx', key: 'mdx_voc', file: 'UVR-MDX-NET-Voc_FT.onnx', stem: 'Vocals', nfft: 7680, dimF: 3072, comp: 1.021 };
   // Demucs FT (StemSplitio's ONNX export, MIT: same exporter and format as htdemucs.onnx, which is byte-identical to theirs):
   // four fine-tuned copies of the network, each trusted for one stem only (the Demucs "htdemucs_ft" bag).
   const FT = st => ({ kind: 'demucs', key: 'dft_' + st, file: 'https://huggingface.co/StemSplitio/htdemucs-ft-onnx/resolve/main/htdemucs_ft_' + st + '_fp16weights.onnx',
@@ -40,7 +39,6 @@
     { sr: 14700, hl: 160, n_fft: 512, crop_start: 17, crop_stop: 216, hpf_start: 48, hpf_stop: 24, lpf_start: 139, lpf_stop: 210 },
     { sr: 44100, hl: 480, n_fft: 960, crop_start: 78, crop_stop: 383, hpf_start: 130, hpf_stop: 86, lpf_start: 0, lpf_stop: 0, convert_channels: cc }] });
   const VRF = 'https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/';
-  const KIM2 = { kind: 'mdx', key: 'mdx_kim2', file: UVR + 'Kim_Vocal_2.onnx', stem: 'Vocals', nfft: 7680, dimF: 3072, comp: 1.009 };
   const MODELS = {
     spleeter2: { label: 'Fast · 2 stems (~80 MB)', kind: 'spleeter', files: { vocals: 'spleeter-vocals.onnx', accomp: 'spleeter-accompaniment.onnx' }, sources: [] },
     spleeter4: { label: 'Spleeter · 4 stems (~79 MB)', kind: 'sp4', files: { vocals: 'vocals.fp16.onnx', drums: 'drums.fp16.onnx', bass: 'bass.fp16.onnx', other: 'other.fp16.onnx' }, sources: ['vocals', 'drums', 'bass', 'other'] },
@@ -120,17 +118,15 @@
     drumkit:   { label: 'Drum kit · kick, snare, cymbals, toms + 4 stems (~330 MB, app only)', kind: 'multi', nativeOnly: true, sources: ['drums', 'bass', 'other', 'vocals', 'kick', 'snare', 'cymbals', 'toms'],
                  passes: [{ kind: 'demucs', key: 'demucs4s', file: 'https://huggingface.co/adowu/htdemucs-onnx/resolve/main/htdemucs_fp16weights.onnx', sources: ['drums', 'bass', 'other', 'vocals'], stems: ['Vocals', 'Instrumental', 'Drums', 'Bass', 'Other'] },
                           { kind: 'drumsep', key: 'drumsep2', file: 'https://huggingface.co/Acapellas/drumsep-v2-onnx/resolve/main/drumsep_v2_w10_f16w.onnx', stems: ['Kick', 'Snare', 'Cymbals', 'Toms'] }] },
-    // Hybrids: the vocals come from a dedicated vocal model, drums/bass/other(/guitar/piano) from a 4- or 6-stem model.
     mdx4_b:    { label: 'Quick 4 stems · MDX-Net B (~110 MB, app only)', kind: 'multi', nativeOnly: true, sources: ['vocals', 'drums', 'bass', 'other'],
                  passes: [KL('b', 'vocals', 6144, 256), KL('b', 'drums', 4096, 128), KL('b', 'bass', 16384, 256), KL('b', 'other', 8192, 256)] },
     mdx4_a:    { label: '4 stems · MDX-Net A, longer context (~119 MB, app only)', kind: 'multi', nativeOnly: true, sources: ['vocals', 'drums', 'bass', 'other'],
                  passes: [KL('a', 'vocals', 6144, 512), KL('a', 'drums', 4096, 512), KL('a', 'bass', 16384, 512), KL('a', 'other', 8192, 512)] },
-    hyb4_fast: { label: 'Clean vocals + quick 4 stems · Voc FT + MDX-Net B (~148 MB, app only)', kind: 'multi', nativeOnly: true, sources: ['vocals', 'drums', 'bass', 'other'],
-                 passes: [VFT, KL('b', 'drums', 4096, 128), KL('b', 'bass', 16384, 256), KL('b', 'other', 8192, 256)] },
-    hyb4:      { label: 'Best vocals + 4 stems · Kim Vocal 2 + Demucs (~380 MB, app only)', kind: 'multi', nativeOnly: true, sources: ['vocals', 'drums', 'bass', 'other'],
-                 passes: [KIM2, { kind: 'demucs', key: 'demucs4', file: 'htdemucs.onnx', sources: ['drums', 'bass', 'other', 'vocals'], stems: ['Drums', 'Bass', 'Other'] }] },
-    hyb6:      { label: 'Best vocals + 6 stems · Kim Vocal 2 + Demucs 6 (~380 MB, app only)', kind: 'multi', nativeOnly: true, sources: ['vocals', 'drums', 'bass', 'other', 'guitar', 'piano'],
-                 passes: [KIM2, { kind: 'demucs', key: 'demucs6', file: 'htdemucs_6s.onnx', sources: ['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'], stems: ['Drums', 'Bass', 'Other', 'Guitar', 'Piano'] }] }
+    // DrumSep on its own: takes a drum track, so it is offered as a Custom blend step only (blendOnly; Drum kit above is it after Demucs)
+    drumsep:   { label: 'Drum parts · DrumSep, for a Drums stem (~170 MB, app only)', kind: 'multi', nativeOnly: true, blendOnly: true, sources: ['kick', 'snare', 'cymbals', 'toms'], stems: ['Kick', 'Snare', 'Cymbals', 'Toms'],
+                 passes: [{ kind: 'drumsep', key: 'drumsep2', file: 'https://huggingface.co/Acapellas/drumsep-v2-onnx/resolve/main/drumsep_v2_w10_f16w.onnx', stems: ['Kick', 'Snare', 'Cymbals', 'Toms'] }] },
+    // The person's own mix of the models above (03b-custom-blend.js): its stems and files follow the blend that is chosen
+    blend:     { label: 'Custom blend · mix models your own way (app only)', kind: 'blend', nativeOnly: true, sources: [] }
   };
   const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
   const SR = 44100, N = 4096, HOP = 1024, T = 512, F = 1024, BINS = N / 2 + 1, PAD = N - HOP, DEMUCS_SEG = 343980, CTX = 64;
@@ -263,7 +259,7 @@
   const idbPut = async (k, v) => { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('models', 'readwrite'); tx.objectStore('models').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); };
   const idbDel = async k => { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('models', 'readwrite'); tx.objectStore('models').delete(k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); };
   // [storage key, file name] pairs a model needs
-  const parts = id => { const m = MODELS[id]; return m.kind === 'spleeter' ? Object.entries(m.files).map(([k, f]) => ['sp_' + k, f]) : m.kind === 'sp4' ? Object.entries(m.files).map(([k, f]) => [(m.five ? 'sp5_' : 'sp4_') + k, f]) : m.kind === 'multi' ? m.passes.map(p => [p.key, p.file]) : m.kind === 'mega' ? [[id, m.file]].concat(megaPicked().map(k => ['mega_' + k, MG + 'mega_' + k + '.onnx'])) : [[id, m.file]]; };
+  const parts = id => { const m = MODELS[id]; return m.kind === 'blend' ? blendParts(blendCur()) : m.kind === 'spleeter' ? Object.entries(m.files).map(([k, f]) => ['sp_' + k, f]) : m.kind === 'sp4' ? Object.entries(m.files).map(([k, f]) => [(m.five ? 'sp5_' : 'sp4_') + k, f]) : m.kind === 'multi' ? m.passes.map(p => [p.key, p.file]) : m.kind === 'mega' ? [[id, m.file]].concat(megaPicked().map(k => ['mega_' + k, MG + 'mega_' + k + '.onnx'])) : [[id, m.file]]; };
   const legacyKey = k => k.replace('sp_', '');                      // v1 stored spleeter files as 'vocals'/'accomp'
   const getPart = async k => { const v = (await idbGet(k)) || (k.startsWith('sp_') ? await idbGet(legacyKey(k)) : null); return v instanceof Blob ? v.arrayBuffer() : v; };
 
