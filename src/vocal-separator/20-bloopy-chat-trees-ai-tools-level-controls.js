@@ -1196,6 +1196,8 @@
       if (/^ww_/.test(id)) return { key: 'ww', name: 'Bloopy wake word', kind: 'AI' };
       // one small record per song that auto-tagging made (its sound, for Similar songs and smart playlists): song data, not a download
       if (/^emb_/.test(id)) return { key: 'emb', name: 'Sound fingerprints for Similar songs', kind: 'Song data', data: true };
+      if (/^ss_/.test(id)) return { key: 'ss', name: 'Sound Search (CLAP2)', kind: 'AI' };
+      if (/^snd_/.test(id)) return { key: 'snd', name: 'What Sound Search heard', kind: 'Song data', data: true };
       return { key: 'other:' + id, name: id, kind: 'File' };
     }
 
@@ -1256,6 +1258,7 @@
         } catch (e) { console.warn('remove failed', it, e); }
       }
       if (g.key === 'tag') { try { await resetHeads(); } catch (e) {} }
+      if (g.key === 'snd' && window.PPSound) window.PPSound.forget();
     }
 
     // ---------- what can be installed ----------
@@ -1282,6 +1285,7 @@
         for (const k of Object.keys(TAG_FILES)) { try { await ensureTagFile(k, st, true); } catch (e) { if (k !== 'tg_hgenre' && k !== 'tg_effstyle') throw e; } }
         await loadHeads(st, true);
       } });
+      if (NATIVE && window.PPSound) out.push({ key: 'ss', name: 'Sound Search (CLAP2)', size: '~330 MB', installed: has('ss'), install: st => window.PPSound.install(t => st(t)) });
       return out;
     }
 
@@ -1297,7 +1301,7 @@
       print: '<path d="M12 4a7 7 0 00-7 7v2M12 8a3 3 0 00-3 3v3c0 2-1 4-2 5M12 8a3 3 0 013 3v2c0 3 1 5 2 6M19 11a7 7 0 00-3.5-6M12 12v3c0 2 1 4 2 5"/>',
       file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>'
     };
-    const icoOf = k => /^stem:/.test(k) ? 'stem' : /^(wh:|pk)/.test(k) ? 'words' : k === 'tag' ? 'tag' : /^(chat:|ww|tc:)/.test(k) ? 'chat' : /^tr:/.test(k) ? 'lang' : k === 'emb' ? 'print' : 'file';
+    const icoOf = k => /^stem:/.test(k) ? 'stem' : /^(wh:|pk)/.test(k) ? 'words' : k === 'tag' || k === 'ss' ? 'tag' : /^(chat:|ww|tc:)/.test(k) ? 'chat' : /^tr:/.test(k) ? 'lang' : k === 'emb' || k === 'snd' ? 'print' : 'file';
     const ico = k => '<span class="dl-ico dl-ico-' + icoOf(k) + '"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICO[icoOf(k)] + '</svg></span>';
     // "Stem splitter: Demucs" shows as a small "Stem splitter" over a big "Demucs"
     const nm = n => { const m = /^([^:]+):\s*(.+)$/.exec(n); return m ? '<small>' + esc(m[1]) + '</small><b>' + esc(m[2]) + '</b>' : '<b>' + esc(n) + '</b>'; };
@@ -1317,7 +1321,7 @@
           (dl.length > 1 ? '<div class="dl-all">' + btn('rm:*', 'Remove all downloads', 'danger') + '</div>' : '')
         : '<div class="settings-row-sub dl-none">Nothing downloaded yet. AI features download their models the first time you use them, or install them below.</div>') +
         data.map(g => '<div class="dl-h">Song data</div>' + card(g.key, g.name, g.items.length + ' song' + (g.items.length === 1 ? '' : 's') + (g.bytes ? ' · <span class="dl-size">' + mb(g.bytes) + '</span>' : '') +
-          '<br>Made by auto-tagging. Removing them switches Similar songs off until your songs are tagged again.', btn('rm:' + g.key, 'Remove', 'danger quiet'))).join('');
+          (g.key === 'snd' ? '<br>Made by Sound Search. Removing it means your songs have to be heard again.' : '<br>Made by auto-tagging. Removing them switches Similar songs off until your songs are tagged again.'), btn('rm:' + g.key, 'Remove', 'danger quiet'))).join('');
       const have = new Set(r.groups.map(g => g.key));
       const cat = catalog(have).filter(c => !c.installed);
       availEl.innerHTML = '<div class="dl-h">Available to install</div>' + (cat.length ? cat.map(c => card(c.key, c.name, esc(c.size ? 'About ' + c.size.replace(/^~/, '') : 'AI model'), btn('in:' + c.key, 'Install', 'go'))).join('') : '<div class="settings-row-sub dl-none">Everything is installed.</div>') +
@@ -1334,7 +1338,7 @@
         const gs = key === '*' ? last.groups.filter(g => !g.data) : last.groups.filter(g => g.key === key);   // song data is never part of "all downloads"
         if (!gs.length) return;
         const what = key === '*' ? 'all downloads (' + mb(gs.reduce((a, g) => a + g.bytes, 0)) + ')' : '“' + gs[0].name + '”';
-        if (!confirm(gs[0].data ? 'Remove the sound fingerprints of ' + gs[0].items.length + ' songs? Similar songs stops working until your songs are tagged again. Your songs and their tags stay.'
+        if (!confirm(gs[0].key === 'snd' ? 'Remove what Sound Search heard in ' + gs[0].items.length + ' songs? It has to listen to them again before you can search. Your songs stay.' : gs[0].data ? 'Remove the sound fingerprints of ' + gs[0].items.length + ' songs? Similar songs stops working until your songs are tagged again. Your songs and their tags stay.'
           : 'Remove ' + what + '? It downloads again the next time it is needed.')) return;
         busy = true; box.querySelectorAll('[data-dl]').forEach(x => x.disabled = true); say('Removing…');
         for (const g of gs) await removeGroup(g);
@@ -1673,7 +1677,9 @@
     }
   };
 
-  window.PPVocals = { basicPitch, midiFile, muxVideo, wavToMp3, subtitleSpans, makeMask, alignLines, separate, separateDemucs, fft, _N: N, tagTrack, transcribe, similarTo, loadTags, vibes };
+  // What Sound Search (21-sound-search.js, a script of its own) shares with this file
+  const _kit = { NATIVE, NP, nativeFetch, fetchPart, toB64, fromB64, decodeMono, mediaDur, idb, idbGet, idbPut, tick, ease, errText, heavy: () => heavyJob };
+  window.PPVocals = { _kit, basicPitch, midiFile, muxVideo, wavToMp3, subtitleSpans, makeMask, alignLines, separate, separateDemucs, fft, _N: N, tagTrack, transcribe, similarTo, loadTags, vibes };
   const boot = () => { try { ui(); } catch (e) { console.error(e); } };
   if (typeof document !== 'undefined' && document.body) boot();
   else if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', boot);
