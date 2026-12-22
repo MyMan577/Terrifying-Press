@@ -158,7 +158,7 @@
     plan.lines.forEach((l, li) => { l.bv = bvMark(l.words); if (l.bv.every(Boolean)) l.bv.fill(false);   // a line that is all backing is timed like any line
       l.words.forEach((w, k) => L.push({ li, k, n: wtNorm(w), bv: l.bv[k] })); });
     const m = H.length, C = m + 1;
-    if (!L.length || !m || L.length * m > 6e6) return { text: raw, timed: 0, at: [] };
+    if (!L.length || L.length * m > 6e6) return { text: raw, timed: 0, guessed: 0, at: [] };
     const T = plan.lines.map(l => l.words.map(() => null)), E = plan.lines.map(l => l.words.map(() => null)), used = new Uint8Array(m), lj = new Map();
     // win(x): [lo, hi], how far before its line's time and after the next line's time word x may be heard. Returns the matches.
     const pass = (Ls, win) => {
@@ -214,6 +214,7 @@
       return null;
     };
     const rows = plan.rows.slice(), fmt = v => { v = Math.max(0, v); const mm = Math.floor(v / 60); return '<' + pad2(mm) + ':' + (v - mm * 60).toFixed(2).padStart(5, '0') + '>'; };
+    const spb = [], size = ws => ws.reduce((a, x) => a + wtNorm(x).length + 1.5, 0);   // how long words take to sing, roughly
     let timed = 0; const at = [];                                     // at: when each timed line's first lead word was sung
     // Fills in the words that were not heard, along seq (word indexes in order): before the first heard one, between heard ones, and
     // after the last one (up to the next line). Heard words keep their own time. Returns when the last word of seq ends.
@@ -264,9 +265,34 @@
       const end = heard[K - 1] || e[K - 1] != null ? Math.min(e[K - 1] != null ? e[K - 1] : t[K - 1] + 0.3, l.next) : null, lrc = v => v - sync + l.off;   // back into the file's own time
       rows[l.ri] = l.head + l.words.map((w, k) => fmt(lrc(t[k])) + w).join(' ') + (end != null && end > t[K - 1] ? ' ' + fmt(lrc(end)) : '');
       at[li] = t[lead[0]]; timed++;
+      spb.push(((e[lead[lead.length - 1]] != null ? e[lead[lead.length - 1]] : t[lead[lead.length - 1]] + 0.3) - t[lead[0]]) / size(lead.map(k => l.words[k])));
     });
-    return { text: rows.join('\n'), timed, at };
+    // The lines too little was heard of: a best guess for every word, so no line is left out. A longer word takes longer, at the
+    // pace this singer has in the lines that were heard, and only where there is singing (pauses are stepped over). Words of the
+    // line that were heard, in a place that fits that guess, pull the words around them along.
+    let guessed = 0; const pace = spb.length ? spb.sort((a, b) => a - b)[spb.length >> 1] : 0.075;
+    if (timed || !m) plan.lines.forEach((l, li) => {                  // no heard words at all: every line is a guess (wtGuess)
+      if (at[li] != null) return;
+      const K = l.words.length, w = l.words.map(x => size([x])), tot = w.reduce((a, b) => a + b, 0), hop = env && !env.own ? env.hop : 0.05;
+      const room = Math.max(0.3, l.next - 0.05 - l.s), fr = []; let on = 0;
+      for (let f = Math.floor(l.s / hop); f * hop < l.s + room; f++) { const a = !env || env.own || env.act[f] ? 1 : 0; fr.push(a); on += a * hop; }
+      const flat = on < Math.min(room, tot * pace) * 0.4, need = Math.min(flat ? room : on, tot * pace);   // hardly any singing found: ignore the pauses
+      const g = []; let acc = 0, done = 0, f = 0;
+      for (let k = 0; k < K; k++) { const want = need * acc / tot; while (f < fr.length - 1 && (done + (flat || fr[f] ? hop : 0) <= want + 1e-6 && (done < want - 1e-6 || !(flat || fr[f])))) { if (flat || fr[f]) done += hop; f++; } g.push(Math.min(l.s + room, Math.max(l.s, Math.floor(l.s / hop) * hop + f * hop))); acc += w[k]; }
+      const h = []; for (let k = 0; k < K; k++) { const v = T[li][k]; if (v != null && v >= l.s - 0.7 && v < l.next && Math.abs(v - g[k]) < 1.5 && (!h.length || v > h[h.length - 1][1])) h.push([k, v]); }
+      const t = g.map((v, k) => {
+        const a = h.filter(q => q[0] <= k).pop(), b = h.find(q => q[0] >= k); if (!a && !b) return v;
+        if (a && b) return a[0] === b[0] ? a[1] : a[1] + (b[1] - a[1]) * (g[b[0]] > g[a[0]] ? (v - g[a[0]]) / (g[b[0]] - g[a[0]]) : (k - a[0]) / (b[0] - a[0]));
+        return v + (a ? a[1] - g[a[0]] : b[1] - g[b[0]]);
+      });
+      for (let k = 0; k < K; k++) t[k] = Math.max(k ? t[k - 1] : 0, Math.min(t[k], Math.max(l.s, l.next - 0.05)));
+      const lrc = v => v - sync + l.off, end = Math.min(l.next, t[K - 1] + Math.max(0.2, w[K - 1] * pace));
+      rows[l.ri] = l.head + l.words.map((x, k) => fmt(lrc(t[k])) + x).join(' ') + (end > t[K - 1] ? ' ' + fmt(lrc(end)) : ''); guessed++;
+    });
+    return { text: rows.join('\n'), timed, guessed, at };
   }
+  // Every word a best guess inside its own line's time, for lyrics too few heard words matched.
+  const wtGuess = (raw, plan, heard, sync) => wtCore(raw, plan, Object.assign([], { env: heard.env }), sync);
   // How far each lyric line is from where it is really sung, in seconds. Synced lyrics are often made for another version of the song
   // (a longer intro, a video edit), and then no word is heard near its line's time. Every shift up to 90 s either way is scored for
   // every line by the words heard there in order, and the best path through the lines is taken: staying at one shift is free, drifting
@@ -342,7 +368,7 @@
       else { const t = wtSec([0, a, b, c]) - off + sync; i = 0; for (let q = 1; q < n; q++) if (Math.abs(sl[q].s - t) < Math.abs(sl[i].s - t)) i = q; v = t + at[i] - sl[i].s; }
       return '[' + lrcT(v - sync + off) + ']';
     })).join('\n');
-    return { text, timed: res.timed, at: res.at, shift: at.map((v, i) => v - sl[i].s).sort((a, b) => a - b)[n >> 1] };
+    return { text, timed: res.timed, guessed: res.guessed, at: res.at, shift: at.map((v, i) => v - sl[i].s).sort((a, b) => a - b)[n >> 1] };
   }
   // small speech features (12 MFCC-like numbers every 40 ms) so two sung lines can be compared by sound, not only by the words Whisper guessed
   let rpFB = null;
