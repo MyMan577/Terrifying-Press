@@ -47,6 +47,9 @@ class Audio(nn.Module):
         f = torch.arange(8).repeat_interleave(94); t = torch.arange(94).repeat(8)
         self.register_buffer('coord', torch.stack([f, t], 1)[None].long())
         self.register_buffer('valid', torch.ones(1, 752, dtype=torch.bool))
+        vit = clap.audio.encoder.vit   # the positions never change here: worked out once, outside the graph (the exporter cannot follow the copy)
+        with torch.no_grad(): rope = vit._generate_rope_naflex(torch.zeros(1, 752, 640), self.coord)
+        vit._generate_rope_naflex = lambda x, coord: rope
         for n in ('ln_weight', 'ln_bias', 'w1', 'b1', 'w2', 'b2', 'w3', 'b3', 'clip_min', 'clip_max', 'music_pred_mean'):
             self.register_buffer(n, ck[n].float().clone())
         self.register_buffer('sd', ck['music_pred_std'].float().clamp(min=1e-4))
