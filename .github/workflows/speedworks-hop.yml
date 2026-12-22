@@ -185,3 +185,38 @@ jobs:
           java -Xmx6g -cp cls:ort.jar com.pressplay.media.Hop tuned.onnx song.f32 out-tuned882 882 | tee -a times.txt
           java -Xmx6g -cp cls:ort.jar com.pressplay.media.Hop tuned.onnx song.f32 out-tuned882smooth 882 441 | tee -a times.txt
           { cat times.txt; echo; echo "| setting | SNR against the normal split |"; echo "|---|---|"; python tools/speedworks/snr.py out-441 out-882 out-tuned882 out-tuned882smooth; } | tee -a $GITHUB_STEP_SUMMARY
+
+  # Tuned 2x (time positions scaled, masks smoothed back) on the other RoFormers, and SW diagnostics.
+  more:
+    if: ${{ contains(github.event.head_commit.message, '[more]') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: kim, url: 'https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt', key: melvoc, hop: 441, stem: 0, song: fishin, v: '441: 882: 882::ir' }
+          - { name: kim-true, url: 'https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt', key: melvoc, hop: 441, stem: 0, song: musdb, v: '441: 882: 882::ir' }
+          - { name: kara, url: 'https://huggingface.co/anvuew/karaoke_bs_roformer/resolve/main/karaoke_bs_roformer_anvuew.ckpt', key: kara, hop: 512, stem: 0, song: fishin, v: '512: 1024: 1024::ir' }
+          - { name: derev, url: 'https://huggingface.co/anvuew/dereverb_mel_band_roformer/resolve/main/dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt', key: melderev, hop: 441, stem: 0, song: fishin, v: '441: 882: 882::ir' }
+          - { name: denoise, url: 'https://huggingface.co/poiqazwsx/melband-roformer-denoise/resolve/main/denoise_mel_band_roformer_aufr33_sdr_27.9959.ckpt', key: meldenoise, hop: 441, stem: 0, song: fishin, v: '441: 882: 882::ir' }
+          - { name: crowd, url: 'https://huggingface.co/oulianov/mel_band_roformer_crowd_aufr33_viperx/resolve/main/mel_band_roformer_crowd_aufr33_viperx_sdr_8.7144.ckpt', key: melcrowd, hop: 441, stem: 0, song: fishin, v: '441: 882: 882::ir' }
+          - { name: mf, url: 'https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer/resolve/main/model_chorus_bs_roformer_ep_267_sdr_24.1275.ckpt', key: malefemale, hop: 441, stem: 0, song: fishin, v: '441: 882: 882::ir' }
+          - { name: conf, url: 'https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.18/fused_model_bs_conformer_sdr_9.18.ckpt', key: conf, hop: 512, stem: 3, song: fishin, v: '512: 1024: 1024::ir' }
+          - { name: sw-steps, url: 'https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors', key: sw, hop: 512, stem: 3, song: fishin, v: '512: 512::r 640: 640::ir 768: 768::ir 1024::i' }
+    name: more (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.10' }
+      - run: |
+          sudo apt-get install -y -q ffmpeg
+          pip install -q numpy==1.26.4 torch==2.3.1 --index-url https://download.pytorch.org/whl/cpu && pip install -q onnx==1.16.1 safetensors librosa==0.10.2 soundfile pooch musdb
+      - name: Weights and song
+        run: |
+          u='${{ matrix.url }}'; case "$u" in *.safetensors) w=w.safetensors ;; *) w=w.ckpt ;; esac
+          curl -fsSL --retry 4 -o $w "$u"; echo "W=$w" >> $GITHUB_ENV
+          python tools/speedworks/song.py fishin 20 30 fishin
+      - name: Variants
+        run: |
+          SLIM_TRACKS=6 SLIM_NATIVE_HOP=${{ matrix.hop }} SLIM_STEM=${{ matrix.stem }} python tools/speedworks/slim.py $W ${{ matrix.key }} 256 ${{ matrix.song }} ${{ matrix.v }} | tee -a $GITHUB_STEP_SUMMARY
