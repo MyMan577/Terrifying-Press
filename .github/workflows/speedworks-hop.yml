@@ -125,3 +125,29 @@ jobs:
       - name: Variants
         run: |
           SLIM_TRACKS=6 python tools/speedworks/slim.py w.ckpt viperx 256 ${{ matrix.song }} ${{ matrix.v }} | tee -a $GITHUB_STEP_SUMMARY
+
+  # The same tweak on BS-RoFormer SW (6 stems, its own hop 512): vocals scored, on a real song and on true stems.
+  sw:
+    if: ${{ contains(github.event.head_commit.message, '[sw]') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { song: fishin, v: '512: 1024: 1024::r 1024::ir' }
+          - { song: musdb, v: '512: 1024: 1024::r 1024::ir' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.10' }
+      - run: |
+          sudo apt-get install -y -q ffmpeg
+          pip install -q numpy==1.26.4 torch==2.3.1 --index-url https://download.pytorch.org/whl/cpu && pip install -q onnx==1.16.1 safetensors librosa==0.10.2 soundfile pooch musdb
+      - name: SW weights and song
+        run: |
+          curl -fsSL --retry 4 -o w.safetensors https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors
+          python tools/speedworks/song.py fishin 20 30 fishin
+      - name: Variants
+        run: |
+          SLIM_TRACKS=6 SLIM_NATIVE_HOP=512 SLIM_STEM=3 python tools/speedworks/slim.py w.safetensors sw 256 ${{ matrix.song }} ${{ matrix.v }} | tee -a $GITHUB_STEP_SUMMARY

@@ -17,6 +17,7 @@ win = torch.hann_window(2048)
 def run(hop, skip):
     return sep(x, hop, skip)
 NATIVE = int(os.environ.get('SLIM_NATIVE_HOP', '441'))
+STEM = int(os.environ.get('SLIM_STEM', '0'))   # which of the model's stems is scored as the vocals (SW: 3)
 def rope(k):   # the time transformers' rotary tables for a step k times the model's own (k = 1: as exported)
     for l in range(c['depth']):
         b = m.blocks[2 * l]
@@ -31,7 +32,7 @@ def masks(x, hop, skip):   # the model's complex masks at this hop: [2, 1025, F]
     X = torch.stack([Sp.real, Sp.imag], -1).permute(2, 1, 0, 3).reshape(P, 4100)
     out = torch.zeros(P, 4100)
     with torch.no_grad():
-        for p in range(0, P, T): out[p:p + T] = m(X[p:p + T][None])[0, 0]
+        for p in range(0, P, T): out[p:p + T] = m(X[p:p + T][None])[0, STEM]
     M = out.reshape(P, 1025, 2, 2); M = torch.complex(M[..., 0], M[..., 1]).permute(2, 1, 0)[:, :, :F]
     M[:, 0, :] = 0
     return M, S, P // T
@@ -62,7 +63,7 @@ def sep(x, hop, skip):
     out = torch.zeros(P, 4100)
     t0 = time.time()
     with torch.no_grad():
-        for p in range(0, P, T): out[p:p + T] = m(X[p:p + T][None])[0, 0]
+        for p in range(0, P, T): out[p:p + T] = m(X[p:p + T][None])[0, STEM]
     dt = time.time() - t0
     M = out.reshape(P, 1025, 2, 2); M = torch.complex(M[..., 0], M[..., 1]).permute(2, 1, 0)[:, :, :F]   # [2, 1025, F]
     M[:, 0, :] = 0
