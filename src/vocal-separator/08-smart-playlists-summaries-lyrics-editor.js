@@ -321,11 +321,15 @@
         const heard = await transcribeWords(t, { env: true, size: wsize.value, lang: wlang.disabled ? '' : wlang.value, clean: wclean.checked, model: h.sel.value, strength: +h.sl.value, lv: h.LV() }, wst);
         if (!heard.length) throw new Error('No singing was heard in this song.');
         if (lyr.get(t.dbId) !== raw) throw new Error('The lyrics were changed while listening. Try again.');
-        const res = wtApply(raw, plan, heard, sync);
-        if (!res.timed) throw new Error('The words heard did not match these lyrics well enough, so nothing was changed. Check that the lyrics belong to this song and are roughly in time.');
+        let res = wtApply(raw, plan, heard, sync);
+        // Lyrics of another song still match a few lines by chance (up to about a fifth of them), always in the wrong places. So few
+        // matches say nothing about where the lines belong: they stay where they are, and the words are guessed inside them.
+        const weak = res.timed < plan.lines.length * 0.25, few = res.timed; if (weak) res = wtGuess(raw, plan, heard, sync);
+        if (!res.timed && !res.guessed) throw new Error('These lyrics could not be timed, so nothing was changed.');
         lyr.set(t.dbId, res.text);
         if (!ST_hlOn()) wout.textContent = 'Turn on "Sing-along highlight" in the CC menu (Look and effects) to see it.\n';
-        wout.textContent = res.timed + ' of ' + plan.lines.length + ' lines now follow each word. The words themselves were not changed.' + (heard.env && heard.env.own ? ' Backing vocals were timed with the split backing vocals track.' : '') + (res.timed < plan.lines.length ? ' Lines it could not hear clearly keep the estimated timing.' : '') + (wout.textContent ? '\n' + wout.textContent : '');
+        wout.textContent = (weak ? 'Only ' + few + ' of ' + plan.lines.length + ' lines matched the ' + heard.length + ' words heard, so the word times are a best guess from the line times. If they look wrong, check that the lyrics belong to this song' + (whPk(wsize.value) ? ' and are in English (Parakeet only hears English).' : '.')
+          : 'All ' + (res.timed + res.guessed) + ' lines now follow each word' + (res.guessed ? ': ' + res.timed + ' heard clearly, ' + res.guessed + ' timed by best guess.' : '.')) + ' The words themselves were not changed.' + (!weak && Math.abs(res.shift) >= 1 ? ' The lyrics were about ' + Math.abs(res.shift).toFixed(1) + ' s too ' + (res.shift > 0 ? 'early' : 'late') + ' for this song, so the lines were moved into place.' : '') + (heard.env && heard.env.own ? ' Backing vocals were timed with the split backing vocals track.' : '') + (wout.textContent ? '\n' + wout.textContent : '');
         h.status('Done.');
       } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
       busy(false);

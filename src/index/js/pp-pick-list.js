@@ -7,6 +7,7 @@
    window.ppPickList(sel, {
      info:   { value: { n: name, sz: size, rec: badge, pro: '…', con: '…', use: '…', g: group index } },
      groups: ['Group heading', …]   (optional; without it the select's own <optgroup> labels are the headings)
+     order:  the groups' indexes in the order to show them (optional; without it, as listed)
      id:     element id for the list (optional), max: list height (CSS, default 44vh),
      mark:   value => short text shown beside the name, e.g. '✓ downloaded' (optional; call .refresh() when it changes)
    }) -> { el, refresh(), sync() }   (also kept as sel.__ppPick) */
@@ -52,7 +53,8 @@
       const opts = [...sel.options];
       let html = '';
       if (o.groups) {
-        o.groups.forEach((gn, g) => {
+        (o.order || o.groups.map((_, g) => g)).forEach(g => {
+          const gn = o.groups[g];
           const rows = opts.filter(op => ((info[op.value] && info[op.value].g) || 0) === g);
           if (rows.length) html += (gn ? '<div class="ml-h">' + esc(gn) + '</div>' : '') + rows.map(op => card(op.value, op.textContent)).join('');
         });
