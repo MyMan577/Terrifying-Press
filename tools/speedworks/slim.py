@@ -10,6 +10,7 @@ ck, key, T, song = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
 variants = sys.argv[5:]
 c = R.CFGS[key]
 W = R.load_weights(ck)
+if c.get('conformer'): W = {k: v.float() if v.is_floating_point() else v for k, v in W.items()}   # its checkpoint holds half-precision weights
 print('rotary freqs in the weights:', sorted({k.split('.')[-1] for k in W if 'rotary' in k}) or 'none (the default table)', flush=True)
 m = R.Rofo(T, W, c).eval(); del W
 torch.set_num_threads(4)

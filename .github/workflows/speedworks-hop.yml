@@ -252,3 +252,19 @@ jobs:
           java -Xmx6g -cp cls:ort.jar com.pressplay.media.Hop normal.onnx song.f32 out-441 441 | tee -a times.txt
           java -Xmx6g -cp cls:ort.jar com.pressplay.media.Hop tuned.onnx song.f32 out-tuned882smooth 882 441 | tee -a times.txt
           { cat times.txt; echo; echo "| setting | SNR against the normal split |"; echo "|---|---|"; python tools/speedworks/snr.py out-441 out-tuned882smooth; } | tee -a $GITHUB_STEP_SUMMARY
+
+  conf:
+    if: ${{ contains(github.event.head_commit.message, '[conf]') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.10' }
+      - run: pip install -q numpy==1.26.4 torch==2.3.1 --index-url https://download.pytorch.org/whl/cpu && pip install -q onnx==1.16.1 safetensors librosa==0.10.2 soundfile pooch
+      - name: Weights and song
+        run: |
+          curl -fsSL --retry 4 -o w.ckpt https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.18/fused_model_bs_conformer_sdr_9.18.ckpt
+          python tools/speedworks/song.py fishin 20 30 fishin
+      - name: Variants
+        run: SLIM_NATIVE_HOP=512 SLIM_STEM=3 python tools/speedworks/slim.py w.ckpt conf 256 fishin '512:' '1024:' '1024::ir' | tee -a $GITHUB_STEP_SUMMARY
