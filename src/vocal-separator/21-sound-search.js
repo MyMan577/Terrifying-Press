@@ -118,7 +118,7 @@
     }
     await K.idbPut('snd_' + t.dbId, buf); songs.set(String(t.dbId), unpack(buf)); return true;
   }
-  const API = () => window.__ppApi, library = () => API() ? API().tracks().filter(t => !t.stem && t.dbId != null && t.url) : [];
+  const API = () => window.__ppApi, library = () => API() ? API().tracks().filter(t => !t.stem && t.dbId != null && t.url && !t.remoteUrl && !t.cueOf && t.cueStart == null) : [];   // not streams, nor songs inside a whole-album file
   const waiting = () => library().filter(t => !songs.has(String(t.dbId)) && !skips[t.dbId]);
   const job = { on: false, stop: false, done: 0, ms: 0, now: '', err: '' }; let onJob = () => {};
   async function listen() {
