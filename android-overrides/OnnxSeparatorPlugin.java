@@ -716,6 +716,7 @@ public class OnnxSeparatorPlugin extends Plugin {
         // Custom level speed-ups: less = less overlap between pieces (RoFormer, SCNet, Demucs), burst = NPU at its top clock,
         // pipe = the next piece is prepared on the CPU while the NPU runs (RoFormer, MDX)
         final boolean less = call.getBoolean("less", false), burst = call.getBoolean("burst", false), pipe = call.getBoolean("pipe", false);
+        final boolean ownWav = call.getBoolean("wav", false);   // Custom blend: input is a WAV one of our own steps wrote. Read as it is, and kept (later steps need it too)
         final double duty = call.getDouble("duty", 0.0);   // optional fixed extra rest (0.2 = sleep 20% of each chunk's time); thermal easing is always on
         if (kind == null || input == null || stemsJ == null) { call.reject("kind, input and stems are required"); return; }
         new Thread(() -> {
@@ -776,9 +777,9 @@ public class OnnxSeparatorPlugin extends Plugin {
                 };
                 File inFile = new File(input);
                 long td0 = System.nanoTime();
-                SpleeterNative.Audio au = SpleeterNative.decode(inFile);
+                SpleeterNative.Audio au = ownWav ? StemBlend.readWav(inFile) : SpleeterNative.decode(inFile);
                 tDec = System.nanoTime() - td0;
-                inFile.delete();   // the decoded audio is in memory now
+                if (!ownWav) inFile.delete();   // the decoded audio is in memory now
                 String accel;
                 if ("sp4".equals(kind)) {
                     String[] names = {"vocals", "drums", "bass", "other"};
@@ -1041,7 +1042,10 @@ public class OnnxSeparatorPlugin extends Plugin {
                         File mf = modelFile(pm);
                         if (!mf.exists()) throw new IOException("Model not downloaded: " + pm);
                         boolean dm = "demucs".equals(p.optString("kind")), dsp = "drumsep".equals(p.optString("kind"));
-                        if (dsp && drumsIn == null) throw new IOException("DrumSep needs a Demucs pass before it");
+                        if (dsp && drumsIn == null) {
+                            if (demucsNeeded) throw new IOException("DrumSep needs the Drums of the Demucs pass before it");
+                            drumsIn = au;                              // no Demucs pass in this set: the input is a drum track already (a Custom blend step)
+                        }
                         if (dm) demucsNote(pm, mf, nnapi); else if (!dsp) npuNote(pm, mf, nnapi); else if (Accel.hasPrebuilt(mf)) npuNote(pm, mf, nnapi);
                         Accel.Sess s;
                         // DrumSep: the NPU only with its ready-made graph (Snapdragon 8 Gen 3); no compile on the phone (LSTMs, two inputs)
@@ -1140,6 +1144,69 @@ public class OnnxSeparatorPlugin extends Plugin {
                 Accel.setW8(false);
             }
         }).start();
+    }
+
+    /** Custom blend: decodes the song once, into the WAV every step and mix of the blend reads. Resolves with path and seconds of music. */
+    @PluginMethod
+    public void blendSong(PluginCall call) {
+        final String input = call.getString("input");
+        if (input == null) { call.reject("input is required"); return; }
+        new Thread(() -> {
+            File in = new File(input);
+            File out = null;
+            try {
+                SpleeterNative.Audio au = SpleeterNative.decode(in);
+                out = blendFile("song");
+                // files a blend or split left behind when the app was closed partway (a finished one deletes its own)
+                File[] old = out.getParentFile().listFiles();
+                if (old != null) for (File f : old) if (System.currentTimeMillis() - f.lastModified() > 12 * 3600_000L) f.delete();
+                StemBlend.writeWav(au, out);
+                JSObject r = new JSObject();
+                r.put("path", out.getAbsolutePath());
+                r.put("seconds", au.len / (double) SpleeterNative.SR);
+                call.resolve(r);
+            } catch (Throwable e) {
+                if (out != null) out.delete();
+                call.reject(e.getMessage() != null ? e.getMessage() : e.toString());
+            } finally { in.delete(); }
+        }).start();
+    }
+
+    /**
+     * Custom blend: puts finished stems together into one WAV (StemBlend.mix). groups: [{mode: "avg" | "min" | "max", files: [paths]}],
+     * the groups are added up; from (optional): the song, and the result is the song minus the mix. Resolves with path.
+     */
+    @PluginMethod
+    public void blendStems(PluginCall call) {
+        final JSONArray groupsJ = call.getArray("groups");
+        final String from = call.getString("from");
+        if (groupsJ == null || groupsJ.length() == 0) { call.reject("groups are required"); return; }
+        new Thread(() -> {
+            try {
+                List<StemBlend.Group> groups = new ArrayList<>();
+                for (int i = 0; i < groupsJ.length(); i++) {
+                    JSONObject g = groupsJ.getJSONObject(i);
+                    JSONArray fj = g.getJSONArray("files");
+                    List<File> files = new ArrayList<>();
+                    for (int k = 0; k < fj.length(); k++) files.add(new File(fj.getString(k)));
+                    groups.add(new StemBlend.Group(g.optString("mode", "avg"), files));
+                }
+                File out = blendFile("mix");
+                StemBlend.mix(groups, from != null ? new File(from) : null, out, null);
+                JSObject r = new JSObject();
+                r.put("path", out.getAbsolutePath());
+                call.resolve(r);
+            } catch (Throwable e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : e.toString());
+            }
+        }).start();
+    }
+
+    private static final java.util.concurrent.atomic.AtomicInteger blendNo = new java.util.concurrent.atomic.AtomicInteger();
+    private File blendFile(String what) {
+        File dir = new File(getContext().getCacheDir(), "stems");
+        dir.mkdirs();
+        return new File(dir, System.currentTimeMillis() + "-" + blendNo.incrementAndGet() + "-blend-" + what + ".wav");
     }
 
     /**
