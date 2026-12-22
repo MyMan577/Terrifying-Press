@@ -460,6 +460,12 @@ final class StemNative {
     interface Job { void run(int i, int worker) throws Exception; }
 
     /** Runs job(0..count-1) on the pool; worker w takes i = w, w+W, ... so each worker can keep its own buffers. */
+    /** Waits for a job and rethrows what it threw (not wrapped), so errors read the same as when the work ran inline. */
+    private static void done(java.util.concurrent.Future<?> f) throws Exception {
+        try { f.get(); }
+        catch (java.util.concurrent.ExecutionException e) { Throwable c = e.getCause(); if (c instanceof Exception) throw (Exception) c; if (c instanceof Error) throw (Error) c; throw e; }
+    }
+
     private static void par(java.util.concurrent.ExecutorService pool, int count, Job job) throws Exception {
         final int W = ((java.util.concurrent.ThreadPoolExecutor) pool).getCorePoolSize();
         final java.util.List<java.util.concurrent.Future<?>> fs = new java.util.ArrayList<>();
@@ -566,7 +572,7 @@ final class StemNative {
                     if (!last && i >= L - fade) w = Math.min(w, (L - 1 - i) / (float) (fade - 1));
                     wsum[i] += w;
                 }
-                final int done = last ? len : step;   // samples [start, start + done) get no more segments
+                final int done = last ? len : step;   // samples [start, start + upto) get no more segments
                 final float sc = (float) std;
                 for (int o = 0; o < no; o++) {
                     bb.clear();
@@ -769,11 +775,17 @@ final class StemNative {
         final float[] envl = new float[OL];
         for (int t = 0; t < T; t++) for (int i = 0; i < n; i++) envl[t * hop + i] += win[i] * win[i];
         final float[][] seg = new float[2][L];
-        final float[][] XX = {new float[T * C], pipe ? new float[T * C] : null};   // two when the next piece is prepared during the NPU run
+        // pipe: three spectrogram slots (piece k's audio maths, the NPU on k + 1 and the spectrogram of k + 2 can all be under way)
+        final float[][] XX = pipe ? new float[][] {new float[T * C], new float[T * C], new float[T * C]} : new float[][] {new float[T * C]};
+        final int NX = XX.length;
         final int W = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
         final float[][] wre = new float[W][n], wim = new float[W][n], wola = new float[W][OL], wZr = new float[W][T * F], wZi = new float[W][T * F];
+        final float[][] sre = pipe ? new float[W][n] : wre, sim = pipe ? new float[W][n] : wim;   // the spectrogram's own scratch: it can run beside the audio maths
         final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(W);
         final java.util.concurrent.ExecutorService pre = pipe ? java.util.concurrent.Executors.newSingleThreadExecutor() : null;
+        // pipe: piece k's audio maths (masks, inverse STFT, cross-fades, writing) run on their own thread while the NPU runs piece
+        // k + 1; the pieces' maths still run one after another, in order, so the output is the same as before, byte for byte.
+        final java.util.concurrent.ExecutorService postEx = pipe ? java.util.concurrent.Executors.newSingleThreadExecutor() : null;
         final int fM = M;
         // Spectrogram of piece k into Xk (reads the audio only, so it can run while the NPU works on the piece before).
         final Job stft = (k, buf) -> {
@@ -781,7 +793,7 @@ final class StemNative {
             final int start = k * step, len = Math.min(L, fM - start);
             final boolean refl = len > L / 2;
             par(pool, 2, (c, wk) -> {
-                final float[] re = wre[wk], im = wim[wk];
+                final float[] re = sre[wk], im = sim[wk];
                 final float[] sg = seg[c], src = pcm[c];
                 Arrays.fill(sg, 0f);
                 for (int i = 0; i < L; i++) {
@@ -800,7 +812,8 @@ final class StemNative {
         };
         final float[][][] acc = new float[no][2][L];
         final float[] wsum = new float[L];
-        final float[][] Ya = new float[1][];   // this piece's masks, copied out of the model's output
+        final float[][] Ya = new float[pipe ? 2 : 1][];   // this piece's masks, copied out of the model's output (two with pipe: k's maths read one while k + 1 fills the other)
+        java.util.concurrent.Future<?> post = null;      // pipe: the audio maths of the piece before, still running
         final FloatBuffer inBuf = Accel.directFloats(T * C);
         final long[] dims = {1, T, C};
         final FloatBuffer[] featBuf = new FloatBuffer[1];   // Mega: the trunk's band features, handed to every head
@@ -812,20 +825,20 @@ final class StemNative {
             for (int k = 0; k < nSeg; k++) {
                 final int start = k * step, len = Math.min(L, M - start);
                 final boolean last = k == nSeg - 1;
-                final int cur = pipe ? k & 1 : 0;
+                final int cur = k % NX;
                 final float[] X = XX[cur];
                 if (k == 0 || !pipe) stft.run(k, cur);
                 java.util.concurrent.Future<?> next = null;
-                if (pipe && !last) { final int kk = k + 1; next = pre.submit(() -> { stft.run(kk, kk & 1); return null; }); }
+                if (pipe && !last) { final int kk = k + 1; next = pre.submit(() -> { stft.run(kk, kk % NX); return null; }); }
                 Accel.fill(inBuf, X);
                 try (OrtSession.Result res = Accel.run(env, ss, inBuf, dims)) {
                     final OnnxTensor out0 = (OnnxTensor) res.get(0);
                     final FloatBuffer Yb = out0.getFloatBuffer();
                     // the masks into a plain array once per piece (one bulk copy): reading a direct buffer value by value in the
                     // loop below is slow on Android
-                    final int yn = heads == null ? Yb.limit() : heads.length * T * C;
-                    if (Ya[0] == null || Ya[0].length < yn) Ya[0] = new float[yn];
-                    final float[] Y = Ya[0];
+                    final int yn = heads == null ? Yb.limit() : heads.length * T * C, yi = k % Ya.length;
+                    if (Ya[yi] == null || Ya[yi].length < yn) Ya[yi] = new float[yn];
+                    final float[] Y = Ya[yi];
                     if (heads == null) { FloatBuffer d = Yb.duplicate(); d.position(0); d.get(Y, 0, yn); }
                     else {                          // Mega: the trunk's features through each instrument's head, masks side by side
                         if (featDims == null) {
@@ -841,67 +854,78 @@ final class StemNative {
                             }
                         }
                     }
-                    if (next != null) next.get();   // the next piece's spectrogram, made while the NPU ran (its workers are needed below)
                     final boolean firstSeg = k == 0;
-                    par(pool, no * 2, (oc, wk) -> {
-                        final int o = oc >> 1, c = oc & 1;
-                        final float[] re = wre[wk], im = wim[wk], ola = wola[wk], Zr = wZr[wk], Zi = wZi[wk];
-                        Arrays.fill(ola, 0f);
-                        Arrays.fill(Zr, 0f); Arrays.fill(Zi, 0f);
-                        for (int s : rows[o]) {   // spectrogram x complex mask, summed over the stems of this output
-                            if (s == MIX) {       // the spectrogram itself
-                                for (int t = 0; t < T; t++) for (int f = 1; f < F; f++) { int b = t * C + (f * 2 + c) * 2; Zr[t * F + f] += X[b]; Zi[t * F + f] += X[b + 1]; }
-                                continue;
+                    final int fStart = start, fLen = len; final boolean fLast = last;
+                    final java.util.concurrent.Callable<Void> maths = () -> {
+                        par(pool, no * 2, (oc, wk) -> {
+                            final int o = oc >> 1, c = oc & 1;
+                            final float[] re = wre[wk], im = wim[wk], ola = wola[wk], Zr = wZr[wk], Zi = wZi[wk];
+                            Arrays.fill(ola, 0f);
+                            Arrays.fill(Zr, 0f); Arrays.fill(Zi, 0f);
+                            for (int s : rows[o]) {   // spectrogram x complex mask, summed over the stems of this output
+                                if (s == MIX) {       // the spectrogram itself
+                                    for (int t = 0; t < T; t++) for (int f = 1; f < F; f++) { int b = t * C + (f * 2 + c) * 2; Zr[t * F + f] += X[b]; Zi[t * F + f] += X[b + 1]; }
+                                    continue;
+                                }
+                                final float sg = s < 0 ? -1f : 1f;
+                                final int base = (s < 0 ? ~s : s) * T * C;
+                                for (int t = 0; t < T; t++) for (int f = 1; f < F; f++) {   // f = 0: DC bin zeroed
+                                    int b = t * C + (f * 2 + c) * 2;
+                                    float xr = X[b], xi = X[b + 1], mr = sg * Y[base + b], mi = sg * Y[base + b + 1];
+                                    Zr[t * F + f] += xr * mr - xi * mi; Zi[t * F + f] += xr * mi + xi * mr;
+                                }
                             }
-                            final float sg = s < 0 ? -1f : 1f;
-                            final int base = (s < 0 ? ~s : s) * T * C;
-                            for (int t = 0; t < T; t++) for (int f = 1; f < F; f++) {   // f = 0: DC bin zeroed
-                                int b = t * C + (f * 2 + c) * 2;
-                                float xr = X[b], xi = X[b + 1], mr = sg * Y[base + b], mi = sg * Y[base + b + 1];
-                                Zr[t * F + f] += xr * mr - xi * mi; Zi[t * F + f] += xr * mi + xi * mr;
+                            for (int t = 0; t < T; t++) {
+                                Arrays.fill(re, 0f); Arrays.fill(im, 0f);
+                                System.arraycopy(Zr, t * F, re, 0, F); System.arraycopy(Zi, t * F, im, 0, F);
+                                for (int f = 1; f < half; f++) { re[n - f] = re[f]; im[n - f] = -im[f]; }
+                                im[0] = 0f; im[half] = 0f;
+                                fft.run(re, im, true);
+                                for (int i = 0, p = t * hop; i < n; i++) ola[p + i] += re[i] / n * win[i];
                             }
-                        }
-                        for (int t = 0; t < T; t++) {
-                            Arrays.fill(re, 0f); Arrays.fill(im, 0f);
-                            System.arraycopy(Zr, t * F, re, 0, F); System.arraycopy(Zi, t * F, im, 0, F);
-                            for (int f = 1; f < half; f++) { re[n - f] = re[f]; im[n - f] = -im[f]; }
-                            im[0] = 0f; im[half] = 0f;
-                            fft.run(re, im, true);
-                            for (int i = 0, p = t * hop; i < n; i++) ola[p + i] += re[i] / n * win[i];
-                        }
-                        final float[] a = acc[o][c];
-                        for (int i = 0; i < len; i++) {
+                            final float[] a = acc[o][c];
+                            for (int i = 0; i < fLen; i++) {
+                                float w = 1f;
+                                if (!firstSeg && i < fade) w = i / (float) (fade - 1);
+                                if (!fLast && i >= L - fade) w = Math.min(w, (L - 1 - i) / (float) (fade - 1));
+                                float e = envl[half + i];
+                                a[i] += (e > 1e-8f ? ola[half + i] / e : 0f) * w;
+                            }
+                        });
+                        for (int i = 0; i < fLen; i++) {
                             float w = 1f;
                             if (!firstSeg && i < fade) w = i / (float) (fade - 1);
-                            if (!last && i >= L - fade) w = Math.min(w, (L - 1 - i) / (float) (fade - 1));
-                            float e = envl[half + i];
-                            a[i] += (e > 1e-8f ? ola[half + i] / e : 0f) * w;
+                            if (!fLast && i >= L - fade) w = Math.min(w, (L - 1 - i) / (float) (fade - 1));
+                            wsum[i] += w;
                         }
-                    });
+                        final int upto = fLast ? fLen : step;   // samples [start, start + upto) get no more segments
+                        for (int o = 0; o < no; o++) {
+                            bb.clear();
+                            for (int i = 0; i < upto; i++) {
+                                int oi = fStart + i - off;
+                                if (oi < 0 || oi >= N0) continue;
+                                float wt = wsum[i] > 0 ? wsum[i] : 1f;
+                                SpleeterNative.putSample(bb, acc[o][0][i] / wt);
+                                SpleeterNative.putSample(bb, acc[o][1][i] / wt);
+                            }
+                            os[o].write(bb.array(), 0, bb.position());
+                            if (!fLast) for (int c = 0; c < 2; c++) { System.arraycopy(acc[o][c], step, acc[o][c], 0, L - step); Arrays.fill(acc[o][c], L - step, L, 0f); }
+                        }
+                        if (!fLast) { System.arraycopy(wsum, step, wsum, 0, L - step); Arrays.fill(wsum, L - step, L, 0f); }
+                        return null;
+                    };
+                    // the piece before's maths (they ran while the NPU worked on this one); progress (and the heat pause) stays
+                    // on this thread, with the NPU idle, as before
+                    if (post != null) { done(post); post = null; if (prog != null) prog.onProgress(k / (double) nSeg); }
+                    if (next != null) done(next);   // the next piece's spectrogram, made while the NPU ran
+                    if (postEx != null) post = postEx.submit(maths);
+                    else { maths.call(); if (prog != null) prog.onProgress((k + 1) / (double) nSeg); }
                 }
-                for (int i = 0; i < len; i++) {
-                    float w = 1f;
-                    if (k > 0 && i < fade) w = i / (float) (fade - 1);
-                    if (!last && i >= L - fade) w = Math.min(w, (L - 1 - i) / (float) (fade - 1));
-                    wsum[i] += w;
-                }
-                final int done = last ? len : step;   // samples [start, start + done) get no more segments
-                for (int o = 0; o < no; o++) {
-                    bb.clear();
-                    for (int i = 0; i < done; i++) {
-                        int oi = start + i - off;
-                        if (oi < 0 || oi >= N0) continue;
-                        float wt = wsum[i] > 0 ? wsum[i] : 1f;
-                        SpleeterNative.putSample(bb, acc[o][0][i] / wt);
-                        SpleeterNative.putSample(bb, acc[o][1][i] / wt);
-                    }
-                    os[o].write(bb.array(), 0, bb.position());
-                    if (!last) for (int c = 0; c < 2; c++) { System.arraycopy(acc[o][c], step, acc[o][c], 0, L - step); Arrays.fill(acc[o][c], L - step, L, 0f); }
-                }
-                if (!last) { System.arraycopy(wsum, step, wsum, 0, L - step); Arrays.fill(wsum, L - step, L, 0f); }
-                if (prog != null) prog.onProgress((k + 1) / (double) nSeg);
             }
+            if (post != null) { done(post); post = null; if (prog != null) prog.onProgress(1.0); }   // the last piece's maths
         } finally {
+            if (post != null) { try { post.get(); } catch (Throwable ignored) { } }   // failed partway: let the piece's maths finish before the files close
+            if (postEx != null) postEx.shutdownNow();
             if (pre != null) pre.shutdownNow();
             pool.shutdownNow();
             for (OutputStream o : os) if (o != null) { try { o.close(); } catch (Exception ignored) { } }
