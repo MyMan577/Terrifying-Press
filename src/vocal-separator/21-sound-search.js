@@ -161,7 +161,7 @@
       // Phones with a ready-made NPU file: it comes once (about 150 MB), unless downloads are switched off. The CPU does it without.
       let npu = await have('ss_audio.onnx.qnn');
       if (!npu && (!window.ppNet || ppNet.ok('models')) && !K.heavy()) {
-        try { note = await NP.addListener('progress', e => { const m = e && e.note && /(\d+) of (\d+) MB/.exec(e.note); if (m && job.on && !K.heavy()) { job.prep = 'Getting the faster NPU version (once): ' + m[1] + ' of ' + m[2] + ' MB'; onJob(); } }); } catch (e) {}
+        try { note = await NP.addListener('progress', e => { const m = e && e.note && /(\d+) of (\d+) MB/.exec(e.note); if (m && job.on && !K.heavy()) { job.prep = 'Getting the NPU version: ' + m[1] + ' of ' + m[2] + ' MB'; onJob(); } }); } catch (e) {}
         try { const r = await NP.soundPrepare({}); npu = !!r.npu; if (r.note) console.warn('sound search runs on the CPU:', r.note); } catch (e) { console.warn(e); }
         job.prep = ''; if (note) { note.remove(); note = null; }
       }
