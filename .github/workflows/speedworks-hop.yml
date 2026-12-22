@@ -173,7 +173,9 @@ jobs:
       - name: Build the app's RoFormer code with stand-ins for the Android parts
         run: |
           mkdir -p src/com/pressplay/media cls
-          cp android-overrides/StemNative.java tools/speedworks/stub/Accel.java tools/speedworks/Hop.java src/com/pressplay/media/
+          git fetch -q origin claude/speedworks-smooth
+          git show origin/claude/speedworks-smooth:android-overrides/StemNative.java > src/com/pressplay/media/StemNative.java
+          cp tools/speedworks/stub/Accel.java tools/speedworks/Hop.java src/com/pressplay/media/
           python tools/speedworks/gen_stub.py android-overrides/SpleeterNative.java src/com/pressplay/media/SpleeterNative.java
           javac -nowarn -cp ort.jar -d cls src/com/pressplay/media/*.java
       - name: Normal, plain 2x and tuned 2x
@@ -181,4 +183,5 @@ jobs:
           java -Xmx6g -cp cls:ort.jar com.pressplay.media.Hop normal.onnx song.f32 out-441 441 | tee -a times.txt
           java -Xmx6g -cp cls:ort.jar com.pressplay.media.Hop normal.onnx song.f32 out-882 882 | tee -a times.txt
           java -Xmx6g -cp cls:ort.jar com.pressplay.media.Hop tuned.onnx song.f32 out-tuned882 882 | tee -a times.txt
-          { cat times.txt; echo; echo "| setting | SNR against the normal split |"; echo "|---|---|"; python tools/speedworks/snr.py out-441 out-882 out-tuned882; } | tee -a $GITHUB_STEP_SUMMARY
+          java -Xmx6g -cp cls:ort.jar com.pressplay.media.Hop tuned.onnx song.f32 out-tuned882smooth 882 441 | tee -a times.txt
+          { cat times.txt; echo; echo "| setting | SNR against the normal split |"; echo "|---|---|"; python tools/speedworks/snr.py out-441 out-882 out-tuned882 out-tuned882smooth; } | tee -a $GITHUB_STEP_SUMMARY

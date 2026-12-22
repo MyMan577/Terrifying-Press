@@ -15,7 +15,9 @@ public class Hop {
     File[] files = { new File(a[2] + "-vocals.wav"), new File(a[2] + "-instrumental.wav") };
     long t0 = System.nanoTime();
     final int[] pieces = {0};
-    StemNative.rofo(env, ss, null, au, rows, files, f -> pieces[0]++, true, true, hop);
+    int outHop = a.length > 4 ? Integer.parseInt(a[4]) : 0;   // Speedworks smoothing: masks back at this step
+    if (outHop > 0) StemNative.rofoOut(env, ss, null, au, rows, files, f -> pieces[0]++, true, true, hop, outHop);
+    else StemNative.rofo(env, ss, null, au, rows, files, f -> pieces[0]++, true, true, hop);
     System.out.printf("hop %d: %.1f s, %d pieces%n", hop, (System.nanoTime() - t0) / 1e9, pieces[0]);
   }
 }
