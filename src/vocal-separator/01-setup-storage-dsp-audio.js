@@ -11,6 +11,7 @@
   // so these files can only be downloaded by the Android app (Java); models marked nativeOnly are hidden in the browser.
   const UVR = 'https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/';
   const RF = 'https://github.com/MyMan577/Terrifying-Press/releases/download/rofo-cpu-1/';
+  const SPEEDWORKS = 'https://github.com/MyMan577/Terrifying-Press/releases/download/speedworks-1/';   // Speedworks test files (tuned models)
   // MVSep Mega (ZFTurbo and MVSep, MIT): one BS-RoFormer for 53 instruments, cut in parts by tools/npu/rofo_export.py: a shared trunk
   // (mega.onnx, spectrogram -> band features) and a small head per instrument (mega_<name>.onnx, band features -> its mask). Each
   // instrument is downloaded on its own from the Mega menu in the Stems panel; a split runs the trunk once per group of heads.

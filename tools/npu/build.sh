@@ -228,6 +228,8 @@ case "${1:-all}" in
   rofo_denoise) rofo rdn https://huggingface.co/poiqazwsx/melband-roformer-denoise/resolve/main/denoise_mel_band_roformer_aufr33_sdr_27.9959.ckpt 913097300 melrofo_denoise.v75.qnn.onnx - meldenoise 8 ;;
   rofo_mf)     rofo rmf https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer/resolve/main/model_chorus_bs_roformer_ep_267_sdr_24.1275.ckpt 527121477 bsrofo_male_female.v75.qnn.onnx - malefemale 8 ;;
   rofo_viperx) rofo rvx https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt 639331213 bsrofo_vocals_viperx.v75.qnn.onnx - viperx 8 256 ;;
+  # Speedworks test: ViperX with its time positions twice as far apart, for STFT steps of 882 (rofo_export.py, name suffix _c2)
+  rofo_viperx_c2) rofo rvc2 https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt 639331213 bsrofo_vocals_viperx_c2.v75.qnn.onnx - viperx_c2 8 256 ;;
   # BS Conformer (Medium; ZFTurbo, MIT): 4 stems; app file on rofo-cpu-1 (rofo-models.yml conf); 256-frame pieces, as SW and ViperX
   rofo_conf)   rofo rcf https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.18/fused_model_bs_conformer_sdr_9.18.ckpt 149464276 bsconf_4stem.v75.qnn.onnx - conf 6 256 ;;
   # MVSep Mega in parts (named rofo_* so npu-models.yml installs torch for them): the trunk, and six jobs of up to 9 heads (53 instruments)
