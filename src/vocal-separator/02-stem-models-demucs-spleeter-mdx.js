@@ -220,7 +220,11 @@
     if (onFrac) onFrac(1);
     return new Blob(out, { type: 'audio/mpeg' });
   }
-  // Worker pool: up to 3 threads (fewer on small phones), kept while busy and closed a little after the last job.
+  // Worker pool: one thread per stem up to 6 (cores - 2), so a 4- or 6-stem split encodes in one round instead of two
+  // (lamejs is single-threaded, about 7x real time per thread, and the split is finished by then, so the cores are free).
+  // Each job holds its WAV in memory, so beyond 3 at once a job only starts while all running jobs together stay under
+  // MP3_MEM bytes of WAV (a 4-minute stem is about 42 MB); 3 at once is always allowed, as before. Same MP3 files either way.
+  const MP3_MEM = 360e6;
   let mp3Pool = null;
   function mp3Workers() {
     if (mp3Pool !== null) return mp3Pool;
@@ -230,20 +234,21 @@
       const lame = new URL('./lame.min.js', document.baseURI).href;
       const src = 'importScripts(' + JSON.stringify(lame) + ');const core=' + wavMp3Core.toString() + ';\n' +
         'onmessage=async e=>{const d=e.data;try{const b=await core(await d.blob.arrayBuffer(),f=>postMessage({id:d.id,f:f}));postMessage({id:d.id,b:b,done:1})}catch(x){postMessage({id:d.id,err:String(x&&x.message||x),done:1})}};';
-      mp3Pool = { url: URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), idle: [], busy: 0, wait: [], n: 0, timer: 0,
-        max: Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2)) };
+      mp3Pool = { url: URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), idle: [], busy: 0, wait: [], n: 0, timer: 0, bytes: 0,
+        max: Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 2)) };
     } catch (e) { console.warn('MP3 worker unavailable', e); mp3Pool = false; }
     return mp3Pool;
   }
   function wavToMp3Worker(blob, onFrac) {
     const P = mp3Workers(); if (!P) return Promise.reject(new Error('no MP3 worker'));
+    const fits = sz => P.busy < Math.min(3, P.max) || (P.busy < P.max && P.bytes + sz <= MP3_MEM);
     return new Promise((resolve, reject) => {
       const start = () => {
         clearTimeout(P.timer);
         let w; try { w = P.idle.pop() || new Worker(P.url); } catch (e) { mp3Pool = false; next(); reject(e); return; }
-        const id = ++P.n; P.busy++;
+        const id = ++P.n, sz = blob.size || 0; P.busy++; P.bytes += sz;
         const end = ok => {
-          w.onmessage = w.onerror = null; P.busy--;
+          w.onmessage = w.onerror = null; P.busy--; P.bytes -= sz;
           if (ok) P.idle.push(w); else { w.terminate(); mp3Pool = false; }    // a broken worker: the rest use the main thread
           next();
         };
@@ -256,10 +261,12 @@
         w.postMessage({ id, blob });
       };
       const next = () => {
-        const nx = P.wait.shift(); if (nx) { nx(); return; }
+        let started = false;
+        while (P.wait.length && fits(P.wait[0].sz)) { P.wait.shift().go(); started = true; }   // in arrival order
+        if (started || P.wait.length) return;
         if (!P.busy) P.timer = setTimeout(() => { if (!P.busy) { P.idle.forEach(x => x.terminate()); P.idle = []; } }, 20000);
       };
-      if (P.busy < P.max) start(); else P.wait.push(start);
+      if (!P.wait.length && fits(blob.size || 0)) start(); else P.wait.push({ go: start, sz: blob.size || 0 });
     });
   }
   async function wavToMp3(blob, onFrac) {
