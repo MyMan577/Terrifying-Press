@@ -276,6 +276,7 @@ public class OnnxSeparatorPlugin extends Plugin {
         Accel.init(getContext());
         final String preId = call.getString("pre"), encId = call.getString("enc"), decId = call.getString("dec"), b64 = call.getString("pcm");
         final int n = call.getInt("n", 0), vocab = call.getInt("vocab", 0), blank = call.getInt("blank", -1);
+        final float eager = call.getFloat("eager", 0f);
         final boolean npu = Boolean.TRUE.equals(call.getBoolean("npu", false));   // the ready-made NPU encoder (Snapdragon 8 Gen 3), when asked
         if (preId == null || encId == null || decId == null || b64 == null || n <= 0 || blank < 0) { call.reject("pre, enc, dec, pcm, n and blank are required"); return; }
         final File pf = modelFile(preId), ef = modelFile(encId), df = modelFile(decId);
@@ -289,7 +290,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                 ByteBuffer d = ByteBuffer.allocateDirect(raw.length).order(ByteOrder.nativeOrder());
                 d.put(raw);
                 d.rewind();
-                ParakeetNative.Out o = parakeet.run(env(), k, pf, ef, df, d.asFloatBuffer(), Math.min(n, raw.length / 4), vocab, blank, npu);
+                ParakeetNative.Out o = parakeet.run(env(), k, pf, ef, df, d.asFloatBuffer(), Math.min(n, raw.length / 4), vocab, blank, npu, eager);
                 JSONArray t = new JSONArray(), f = new JSONArray(), u = new JSONArray();
                 for (int i = 0; i < o.tokens.length; i++) { t.put(o.tokens[i]); f.put(o.frames[i]); u.put(o.durs[i]); }
                 JSObject r = new JSObject();
