@@ -12,6 +12,7 @@
     { id:'kitchen', icon:'games/kitchen/icon.png', loading:'games/kitchen/loading.jpg', name:'Kitchen Rush', tag:'Cook every order before the clock runs out.', src:'games/kitchen/index.html', bg:'#2c241a', mono:'KR', grad:['#ffa53a','#7a4a2a'] },
     { id:'cube', icon:'games/cube/icon.png', loading:'games/cube/loading.jpg', name:'Dashcube Knight', tag:'Tap to dash through stages of monsters.', src:'games/cube/index.html', bg:'#62bfe8', mono:'DK', grad:['#62bfe8','#45a23f'] },
     { id:'rhythm', icon:'games/rhythm/icon.png', loading:'games/rhythm/loading.jpg', name:'Stem Jam', tag:'Play the drums, vocals, piano or bass of your own split songs.', src:'games/rhythm/index.html', bg:'#0b0a14', mono:'SJ', grad:['#ff4fd8','#22d3ee'] },
+    { id:'beats', icon:'games/beats/icon.png', loading:'games/beats/loading.jpg', name:'Beat Buddies', tag:'Turn your songs into fighters. Their best moments are the moves.', src:'games/beats/index.html', bg:'#14110f', mono:'BB', grad:['#ffae1f','#ff4456'] },
     { id:'campaign', icon:'games/campaign/icon.png', loading:'games/campaign/loading.jpg', name:'Campaign Table', tag:'Run your tabletop campaign: fights, party, cards and dice.', src:'games/campaign/index.html', bg:'#245640', mono:'CT', grad:['#2f6d51','#5a2db5'] }
   ];
   // Until a game has its own icon, it gets a coloured tile with its initials.

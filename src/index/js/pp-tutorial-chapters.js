@@ -328,15 +328,16 @@ window.__ppTutDefine(function(CH, T){
   var GAME_TAGS = { obby: 'Build a course, then beat it.', nebula: 'Stir a field of light with your fingers.', toque: 'Hunt, fight and bond with the spirits of the wild.',
     weaponball: 'Pick your balls and watch them fight it out.', anteup: 'Play poker hands to beat ten antes.', lastcard: 'Match colors and numbers. Be first to empty your hand.',
     blob: 'Turn-based blob battles with silly weapons.', bastion: 'Send troops in and knock down the towers.', kitchen: 'Cook every order before the clock runs out.',
-    cube: 'Tap to dash through stages of monsters.', rhythm: 'Play the drums, vocals, piano or bass of your own split songs.', campaign: 'Run your tabletop campaign: fights, party, cards and dice.' };
+    cube: 'Tap to dash through stages of monsters.', rhythm: 'Play the drums, vocals, piano or bass of your own split songs.', beats: 'Turn your songs into fighters. Their best moments are the moves.', campaign: 'Run your tabletop campaign: fights, party, cards and dice.' };
   CH.push({ id: 'games', name: 'Games', desc: 'A whole arcade, built in',
     steps: [
       { at: '[data-pp-games]', say: 'Playtime! Tap the **Games** button up here.', pre: async function(){ await T.tab('Home'); },
         wait: function(){ return vis(find('#pp-games', true)); } },
-      { at: '#pp-games', top: true, face: 'excited', say: 'A whole arcade, built right in! Twelve games and counting.',
+      { at: '#pp-games', top: true, face: 'excited', say: 'A whole arcade, built right in! Thirteen games and counting.',
         boxes: function(){ var out = []; document.querySelectorAll('#pp-games .ppg-card[data-game]').forEach(function(c){ var id = c.getAttribute('data-game'), img = c.querySelector('img');
           out.push({ t: (c.textContent || '').trim().replace(/\s+/g, ' ').replace(GAME_TAGS[id] || '\u0000', '').trim().slice(0, 24) || id, d: GAME_TAGS[id] || '', img: img ? img.src : '' }); }); return out; } },
       { at: '#pp-games .ppg-card[data-game="rhythm"]', say: '**Stem Jam** plays along with your own music! Each thumb takes a side.' },
+      { at: '#pp-games .ppg-card[data-game="beats"]', say: '**Beat Buddies** turns your songs into fighters. Type a lyric and that moment becomes a move!' },
       { say: 'Your music keeps playing while you play, unless a game has its own soundtrack.' },
       { face: 'happy', say: 'Pick one whenever you\'re ready!' }
     ] });
