@@ -147,6 +147,7 @@ class Rofo(nn.Module):
                 ang = torch.arange(N).float()[:, None] * fr[None, :]
                 ang = ang.repeat_interleave(2, -1)   # [N, dh]
                 m.cos, m.sin = P(ang.cos().repeat(1, self.H)), P(ang.sin().repeat(1, self.H))   # [N, inner]
+                m.fr = fr   # kept for the Speedworks test (rotary tables rebuilt for a coarser time step)
                 on = f'layers.{l}.{t}.norm.gamma'
                 if on in W: m.og = P(W[on] * sd)
                 self.blocks.append(m)

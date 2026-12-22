@@ -7,7 +7,7 @@ on:
     branches: [claude/speedworks-hop]
 jobs:
   hop:
-    if: ${{ !contains(github.event.head_commit.message, '[slim-only]') }}
+    if: ${{ contains(github.event.head_commit.message, '[hop]') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     strategy:
@@ -47,7 +47,7 @@ jobs:
           retention-days: 3
 
   slim:
-    if: ${{ !contains(github.event.head_commit.message, '[listen-only]') }}
+    if: ${{ contains(github.event.head_commit.message, '[slim]') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
@@ -96,3 +96,32 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add speedworks-clips && git commit -m "Speedworks listening clips" && git push origin HEAD:${GITHUB_REF_NAME} || true
+
+  # Tweaks to coarser time steps: masks interpolated back to the model's own step (i), rotary tables scaled to the coarser
+  # step (r, needs new NPU files), or both, on a real song and on true stems.
+  tweak:
+    if: ${{ contains(github.event.head_commit.message, '[tweak]') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { song: fishin, v: '441: 551: 551::i 551::r 551::ir' }
+          - { song: fishin, v: '441: 662: 662::i 662::r 662::ir' }
+          - { song: fishin, v: '441: 882: 882::i 882::r 882::ir' }
+          - { song: musdb, v: '441: 882: 882::i 882::ir 551::i 662::i' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.10' }
+      - run: |
+          sudo apt-get install -y -q ffmpeg
+          pip install -q numpy==1.26.4 torch==2.3.1 --index-url https://download.pytorch.org/whl/cpu && pip install -q onnx==1.16.1 safetensors librosa==0.10.2 soundfile pooch musdb
+      - name: ViperX checkpoint and song
+        run: |
+          curl -fsSL --retry 4 -o w.ckpt https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt
+          python tools/speedworks/song.py fishin 20 30 fishin
+      - name: Variants
+        run: |
+          SLIM_TRACKS=6 python tools/speedworks/slim.py w.ckpt viperx 256 ${{ matrix.song }} ${{ matrix.v }} | tee -a $GITHUB_STEP_SUMMARY
