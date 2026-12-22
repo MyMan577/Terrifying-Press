@@ -74,7 +74,7 @@
       const pcm = x.subarray(Math.floor(s0 * 16000), Math.min(x.length, Math.ceil(s1 * 16000)));
       if (pcm.length >= 3200) {
         const tr0 = performance.now();
-        const r = await NP.parakeetRun({ pre: 'pk_pre', enc: 'pk_enc', dec: 'pk_dec', pcm: await toB64(pcm), n: pcm.length, vocab: vo.V, blank: vo.blank, npu });
+        const r = await NP.parakeetRun({ pre: 'pk_pre', enc: 'pk_enc', dec: 'pk_dec', pcm: await toB64(pcm), n: pcm.length, vocab: vo.V, blank: vo.blank, npu, eager: o && o.env ? 3 : 0 });   // eager: "Time the words" knows the lyrics, so unsure words help (see ParakeetNative)
         if (r.accel) hw = r.accel === 'NPU' ? 'NPU' : 'CPU';
         if (hw && pieces.length > 1 && p !== pieces[0]) { pkT += performance.now() - tr0; pkA += pcm.length / 16000; }   // the first piece also loads the model
         if (npu && r.npuNote && !noted) { noted = true; console.warn('Parakeet NPU:', r.npuNote); status('Parakeet runs on the CPU: ' + r.npuNote + '.'); await tick(); }
@@ -153,12 +153,12 @@
   // unmatched (an echo with no brackets often overlaps the next lead words), against the heard words that are left. The tags can then
   // go back in time inside a line; the lyrics view lights each word at its own time. heard.env (optional): where singing was heard,
   // { hop, act } with act[i] = 1 for every hop seconds that has singing (from a backing vocals track when the song has one).
-  function wtApply(raw, plan, heard, sync) {
+  function wtCore(raw, plan, heard, sync) {
     const L = [], H = heard.map(w => ({ s: w.s, e: w.e, n: wtNorm(w.text) })).filter(w => w.n && isFinite(w.s));
     plan.lines.forEach((l, li) => { l.bv = bvMark(l.words); if (l.bv.every(Boolean)) l.bv.fill(false);   // a line that is all backing is timed like any line
       l.words.forEach((w, k) => L.push({ li, k, n: wtNorm(w), bv: l.bv[k] })); });
     const m = H.length, C = m + 1;
-    if (!L.length || !m || L.length * m > 6e6) return { text: raw, timed: 0 };
+    if (!L.length || !m || L.length * m > 6e6) return { text: raw, timed: 0, at: [] };
     const T = plan.lines.map(l => l.words.map(() => null)), E = plan.lines.map(l => l.words.map(() => null)), used = new Uint8Array(m), lj = new Map();
     // win(x): [lo, hi], how far before its line's time and after the next line's time word x may be heard. Returns the matches.
     const pass = (Ls, win) => {
@@ -214,7 +214,7 @@
       return null;
     };
     const rows = plan.rows.slice(), fmt = v => { v = Math.max(0, v); const mm = Math.floor(v / 60); return '<' + pad2(mm) + ':' + (v - mm * 60).toFixed(2).padStart(5, '0') + '>'; };
-    let timed = 0;
+    let timed = 0; const at = [];                                     // at: when each timed line's first lead word was sung
     // Fills in the words that were not heard, along seq (word indexes in order): before the first heard one, between heard ones, and
     // after the last one (up to the next line). Heard words keep their own time. Returns when the last word of seq ends.
     const fill = (l, t, e, seq) => {
@@ -263,9 +263,86 @@
       }
       const end = heard[K - 1] || e[K - 1] != null ? Math.min(e[K - 1] != null ? e[K - 1] : t[K - 1] + 0.3, l.next) : null, lrc = v => v - sync + l.off;   // back into the file's own time
       rows[l.ri] = l.head + l.words.map((w, k) => fmt(lrc(t[k])) + w).join(' ') + (end != null && end > t[K - 1] ? ' ' + fmt(lrc(end)) : '');
-      timed++;
+      at[li] = t[lead[0]]; timed++;
     });
-    return { text: rows.join('\n'), timed };
+    return { text: rows.join('\n'), timed, at };
+  }
+  // How far each lyric line is from where it is really sung, in seconds. Synced lyrics are often made for another version of the song
+  // (a longer intro, a video edit), and then no word is heard near its line's time. Every shift up to 90 s either way is scored for
+  // every line by the words heard there in order, and the best path through the lines is taken: staying at one shift is free, drifting
+  // slowly is cheap, a jump (a part cut or added) has to be earned by several words. A repeated chorus alone cannot win, because the
+  // other lines do not fit its shift. No shift at all is preferred unless another one explains clearly more words.
+  function wtShifts(lines, heard) {
+    const STEP = 0.5, R = 180, N = 2 * R + 1, n = lines.length, H = heard.map(w => ({ s: w.s, n: wtNorm(w.text) })).filter(w => w.n && isFinite(w.s)).sort((a, b) => a.s - b.s);
+    const cnt = new Map(); H.forEach(w => cnt.set(w.n, (cnt.get(w.n) || 0) + 1));
+    const near = new Map(), like = (a, b) => {                        // a rare word says more about the place than "the" or "you"
+      if (a !== b && Math.min(a.length, b.length) < 4) return 0;
+      const k = a + ' ' + b; let v = near.get(k);
+      if (v === undefined) { const r = a === b ? 1 : 1 - rpLev(a, b) / Math.max(a.length, b.length); near.set(k, v = r >= 0.7 ? r / Math.sqrt(Math.max(1, (cnt.get(b) || 1) / 2)) : 0); }
+      return v;
+    };
+    const first = t => { let a = 0, b = H.length; while (a < b) { const c = (a + b) >> 1; if (H[c].s < t) a = c + 1; else b = c; } return a; };
+    let prev = null; const back = [];
+    lines.forEach((l, li) => {
+      const w = l.words.map(wtNorm).filter(Boolean), len = Math.min(l.next - l.s, 1.5 + w.length * 0.9), sc = new Float32Array(N), K = w.length;
+      for (let o = 0; o < N; o++) {
+        const a = l.s + (o - R) * STEP, j0 = first(a - 1), j1 = first(a + len + 1), row = new Float32Array(K + 1);
+        for (let j = j0; j < j1; j++) for (let k = K, b = H[j].n; k > 0; k--) { const q = like(w[k - 1], b); if (q) { let up = 0; for (let z = 0; z < k; z++) if (row[z] > up) up = row[z]; if (up + q > row[k]) row[k] = up + q; } }
+        let best = 0; for (let k = 1; k <= K; k++) if (row[k] > best) best = row[k];
+        sc[o] = best;
+      }
+      const cur = new Float32Array(N), bk = new Int16Array(N);
+      if (!prev) for (let o = 0; o < N; o++) cur[o] = sc[o] - (Math.abs(o - R) * STEP > 1 ? 2 : 0);
+      else {
+        // a jump may never put this line before the one ahead of it: only shifts up to o + the gap between the two lines can lead to o
+        const gap = Math.floor((l.s - lines[li - 1].s) / STEP), tops = new Int16Array(N); for (let o = 1; o < N; o++) tops[o] = prev[o] > prev[tops[o - 1]] ? o : tops[o - 1];
+        for (let o = 0; o < N; o++) {
+          let v = prev[o], f = o;
+          for (const [d, c] of [[1, 0.2], [2, 0.5]]) { if (o >= d && prev[o - d] - c > v) { v = prev[o - d] - c; f = o - d; } if (o + d < N && prev[o + d] - c > v) { v = prev[o + d] - c; f = o + d; } }
+          const top = tops[Math.min(N - 1, o + gap)]; if (prev[top] - 5 > v) { v = prev[top] - 5; f = top; }
+          cur[o] = v + sc[o]; bk[o] = f;
+        }
+      }
+      prev = cur; back[li] = bk;
+    });
+    const out = new Array(n); if (!n) return out;
+    let o = R; for (let q = 0; q < N; q++) if (prev[q] > prev[o] + 1e-6) o = q;
+    for (let li = n - 1; li >= 0; li--) { out[li] = (o - R) * STEP; o = back[li][o]; }
+    return out;
+  }
+  // Times the words, first moving lines that are in the wrong place. shift: how far the lines were moved (the middle value), 0 if they were not.
+  function wtApply(raw, plan, heard, sync) {
+    const ord = plan.lines.map((l, i) => i).sort((a, b) => plan.lines[a].s - plan.lines[b].s), sl = ord.map(i => plan.lines[i]), n = sl.length;
+    const p0 = wtShifts(sl, heard);                                   // under 2.5 s is left alone: the matching reaches that far, and Whisper's own times can be that loose
+    // Runs the matching with every line moved by D (seconds, in time order).
+    const go = D => {
+      const s = sl.map((l, i) => l.s + D[i]); for (let i = 1; i < n; i++) s[i] = Math.max(s[i], s[i - 1]);
+      const lines = []; ord.forEach((li, i) => { let q = i + 1; while (q < n && s[q] <= s[i] + 1e-3) q++; lines[li] = Object.assign({}, sl[i], { s: s[i], next: Math.max(s[i] + 0.3, Math.min(sl[i].next + D[i], q < n ? s[q] : Infinity)) }); });
+      return Object.assign(wtCore(raw, { rows: plan.rows, lines }, heard, sync), { s });
+    };
+    if (!p0.some(d => Math.abs(d) >= 2.5)) return Object.assign(wtCore(raw, plan, heard, sync), { shift: 0 });
+    // The path is only right to a second or so. The first run says when each line really starts; the lines it could not time follow
+    // the timed lines around them.
+    const smooth = (res, D0) => sl.map((l, i) => {
+      const got = []; for (let r = 0; r < n && got.length < 5; r++) for (const q of r ? [i - r, i + r] : [i]) if (q >= 0 && q < n && res.at[ord[q]] != null && Math.abs(D0[q] - D0[i]) <= 2) got.push(res.at[ord[q]] - sl[q].s);
+      return got.length ? got.sort((a, b) => a - b)[got.length >> 1] : D0[i];
+    });
+    const D = smooth(go(p0), p0), res = go(D);
+    // Mostly in place already, and moving a few lines did not time more of them: leave the times as they are.
+    if (!res.timed || p0.filter(d => Math.abs(d) < 2.5).length > n / 2) { const o = wtCore(raw, plan, heard, sync); if (o.timed >= res.timed) return Object.assign(o, { shift: 0 }); }
+    // New line times: where the first word was heard, or moved with the lines around it. Other stamps (empty lines, lines sung more
+    // than once) move with the nearest line.
+    const at = sl.map((l, i) => { const a = res.at[ord[i]]; return a != null && Math.abs(a - res.s[i]) < 2.5 ? a : res.s[i]; });
+    for (let i = 1; i < n; i++) at[i] = Math.max(at[i], at[i - 1] + 0.01);
+    const own = new Map(ord.map((li, i) => [plan.lines[li].ri, i])), rows = res.text.split('\n');
+    const off = plan.lines[0].off;
+    const text = rows.map((r, ri) => r.replace(WT_RE, (all, a, b, c) => {
+      let i = own.get(ri), v;
+      if (i !== undefined) v = at[i];
+      else { const t = wtSec([0, a, b, c]) - off + sync; i = 0; for (let q = 1; q < n; q++) if (Math.abs(sl[q].s - t) < Math.abs(sl[i].s - t)) i = q; v = t + at[i] - sl[i].s; }
+      return '[' + lrcT(v - sync + off) + ']';
+    })).join('\n');
+    return { text, timed: res.timed, at: res.at, shift: at.map((v, i) => v - sl[i].s).sort((a, b) => a - b)[n >> 1] };
   }
   // small speech features (12 MFCC-like numbers every 40 ms) so two sung lines can be compared by sound, not only by the words Whisper guessed
   let rpFB = null;

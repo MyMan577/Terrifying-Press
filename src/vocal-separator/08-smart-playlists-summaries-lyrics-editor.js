@@ -322,10 +322,11 @@
         if (!heard.length) throw new Error('No singing was heard in this song.');
         if (lyr.get(t.dbId) !== raw) throw new Error('The lyrics were changed while listening. Try again.');
         const res = wtApply(raw, plan, heard, sync);
-        if (!res.timed) throw new Error('The words heard did not match these lyrics well enough, so nothing was changed. Check that the lyrics belong to this song and are roughly in time.');
+        // Lyrics of another song still match a few lines by chance (up to about a fifth of them), always in the wrong places.
+        if (!res.timed || res.timed < plan.lines.length * 0.25) throw new Error('Only ' + res.timed + ' of ' + plan.lines.length + ' lines matched the ' + heard.length + ' words heard, so nothing was changed. ' + (heard.length < plan.lines.length * 2 ? 'Very little singing was made out: turn on the option that removes the music first, or try another model.' : 'Check that the lyrics belong to this song' + (whPk(wsize.value) ? ' and are in English (Parakeet only hears English).' : '.')));
         lyr.set(t.dbId, res.text);
         if (!ST_hlOn()) wout.textContent = 'Turn on "Sing-along highlight" in the CC menu (Look and effects) to see it.\n';
-        wout.textContent = res.timed + ' of ' + plan.lines.length + ' lines now follow each word. The words themselves were not changed.' + (heard.env && heard.env.own ? ' Backing vocals were timed with the split backing vocals track.' : '') + (res.timed < plan.lines.length ? ' Lines it could not hear clearly keep the estimated timing.' : '') + (wout.textContent ? '\n' + wout.textContent : '');
+        wout.textContent = res.timed + ' of ' + plan.lines.length + ' lines now follow each word. The words themselves were not changed.' + (Math.abs(res.shift) >= 1 ? ' The lyrics were about ' + Math.abs(res.shift).toFixed(1) + ' s too ' + (res.shift > 0 ? 'early' : 'late') + ' for this song, so the lines were moved into place.' : '') + (heard.env && heard.env.own ? ' Backing vocals were timed with the split backing vocals track.' : '') + (res.timed < plan.lines.length ? ' Lines it could not hear clearly keep the estimated timing.' : '') + (wout.textContent ? '\n' + wout.textContent : '');
         h.status('Done.');
       } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
       busy(false);
