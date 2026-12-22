@@ -29,8 +29,9 @@ public class KeepAliveService extends Service {
         } else {
             b = new Notification.Builder(this);
         }
-        Notification n = b.setContentTitle(play ? "Playing in the background" : "Splitting stems")
-                .setContentText(play ? "Keeping playback alive" : "Keeping the split running")
+        String title = play || intent == null ? null : intent.getStringExtra("title"), text = play || intent == null ? null : intent.getStringExtra("text");
+        Notification n = b.setContentTitle(play ? "Playing in the background" : title != null ? title : "Splitting stems")
+                .setContentText(play ? "Keeping playback alive" : text != null ? text : "Keeping the split running")
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
                 .setOngoing(true)
                 .build();

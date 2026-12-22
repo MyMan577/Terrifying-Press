@@ -138,7 +138,7 @@ if __name__ == '__main__':
     if len(sys.argv) > 2:
         import soundfile as sf
         from open_clip.audio.dsp import resample
-        G = sorted(os.listdir(sys.argv[2])); E, H, lab = [], [], []
+        G = sorted(d for d in os.listdir(sys.argv[2]) if not d.startswith('.')); E, H, lab = [], [], []
         for gi, g in enumerate(G):
             for f in sorted(glob.glob(os.path.join(sys.argv[2], g, '*.wav')))[:25]:
                 try: w, sr = sf.read(f, dtype='float32')

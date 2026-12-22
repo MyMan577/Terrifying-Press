@@ -1254,6 +1254,8 @@ public class OnnxSeparatorPlugin extends Plugin {
                 Intent i = new Intent(getContext(), KeepAliveService.class);
                 if (keepSplit || keepPlay) {
                     i.putExtra("mode", keepSplit ? "split" : "play");
+                    i.putExtra("title", call.getString("title"));   // other long jobs (Sound Search listening) say what they are
+                    i.putExtra("text", call.getString("text"));
                     ContextCompat.startForegroundService(getContext(), i);
                 } else {
                     getContext().stopService(i);
