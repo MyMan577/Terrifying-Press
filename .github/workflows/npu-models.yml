@@ -60,6 +60,13 @@ jobs:
       - name: Disk space
         if: matrix.model == 'parakeet'   # Parakeet's float weights (2.5 GB) and their copies
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1
+      - name: Test clips   # Sound Search: the NPU version is compared with the app's own file on real songs (only for this check)
+        if: matrix.model == 'clap2'
+        run: |
+          pip install -q soundfile tiktoken
+          curl -fsSL --retry 4 https://huggingface.co/datasets/marsyas/gtzan/resolve/main/data/genres.tar.gz | tar xz -C /tmp
+          curl -fsSL --retry 4 -o /tmp/clap2m_text.onnx https://github.com/MyMan577/Terrifying-Press/releases/download/clap2-1/clap2m_text.onnx
+          echo "CLIPS=/tmp/genres" >> $GITHUB_ENV
       - name: Build ${{ matrix.model }}
         run: PYTHON=python WORK=$PWD/npu-work DIST=$PWD/dist tools/npu/build.sh ${{ matrix.model }}
       - uses: actions/upload-artifact@v4
