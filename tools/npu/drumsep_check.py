@@ -195,7 +195,8 @@ def torch_check(ckpt, onnx_path, au):
 if __name__ == '__main__':
     new_f, old_f, ckpt, work = sys.argv[1:5]; sf2s = sys.argv[5:]
     os.makedirs(work, exist_ok=True)
-    rng = np.random.default_rng(2026); secs = 24
+    rng = np.random.default_rng(int(os.environ.get('SEED', 2026))); secs = 24
+    OVS = [float(v) for v in os.environ.get('OVERLAPS', '0,0.5').split(',')]   # chunk overlaps to try for the new model
     kits = {'standard': 0, 'room': 8, 'power': 16, 'jazz': 32, 'electronic': 24}
     songs = []
     for si, sf2 in enumerate(sf2s):
@@ -211,29 +212,30 @@ if __name__ == '__main__':
     if ckpt != '-': torch_check(ckpt, new_f, sum(songs[0][2].values()).astype(np.float32))
     so = ort.SessionOptions(); so.intra_op_num_threads = os.cpu_count()
     new = ort.InferenceSession(new_f, so, providers=['CPUExecutionProvider']); old = ort.InferenceSession(old_f, so, providers=['CPUExecutionProvider'])
-    rows = []; tn = to = tn2 = 0.0
+    rows = []; to = 0.0; tn = {v: 0.0 for v in OVS}
+    tagv = lambda v: 'new' if v == 0 else 'new%d' % round(v * 100)
     for tag, bpm, parts in songs:
         mix = sum(parts.values()).astype(np.float32); peak = np.abs(mix).max()
         if peak > 0.95: mix *= 0.95 / peak; parts = {k: v * 0.95 / peak for k, v in parts.items()}
         cym = parts['hh'] + parts['ride'] + parts['crash']
         t0 = time.time(); a = drumsep_v2(old, mix); to += time.time() - t0
-        t0 = time.time(); b = mdx_stems(new, mix); tn += time.time() - t0
-        t0 = time.time(); b2 = mdx_stems(new, mix, overlap_frac=0.5); tn2 += time.time() - t0
         r = dict(song=tag, bpm=round(bpm))
         for p in ['kick', 'snare', 'toms']:
-            if np.sum(parts[p] ** 2) < 1e-6: continue
-            r['old_' + p] = sdr(parts[p], a[p]); r['new_' + p] = sdr(parts[p], b[p]); r['new50_' + p] = sdr(parts[p], b2[p])
-        r['old_cymbals'] = sdr(cym, a['cymbals']); r['new_cymbals'] = sdr(cym, b['hh'] + b['ride'] + b['crash']); r['new50_cymbals'] = sdr(cym, b2['hh'] + b2['ride'] + b2['crash'])
-        for p in ['hh', 'ride', 'crash']:
-            if np.sum(parts[p] ** 2) > 1e-6: r['new_' + p] = sdr(parts[p], b[p])
+            if np.sum(parts[p] ** 2) > 1e-6: r['old_' + p] = sdr(parts[p], a[p])
+        r['old_cymbals'] = sdr(cym, a['cymbals'])
+        for v in OVS:
+            t0 = time.time(); b = mdx_stems(new, mix, overlap_frac=v); tn[v] += time.time() - t0; k = tagv(v)
+            for p in PARTS:
+                if np.sum(parts[p] ** 2) > 1e-6: r[k + '_' + p] = sdr(parts[p], b[p])
+            r[k + '_cymbals'] = sdr(cym, b['hh'] + b['ride'] + b['crash'])
         rows.append(r)
         print(json.dumps({k: (round(v, 2) if isinstance(v, float) else v) for k, v in r.items()}), flush=True)
     print('\nmean SDR (dB) over the songs that have the part:')
     for p in ['kick', 'snare', 'toms', 'cymbals', 'hh', 'ride', 'crash']:
         line = '%-8s' % p
-        for v in ['old', 'new', 'new50']:
+        for v in ['old'] + [tagv(o) for o in OVS]:
             xs = [r[v + '_' + p] for r in rows if v + '_' + p in r]
             if xs: line += '  %s %6.2f (n=%d)' % (v, np.mean(xs), len(xs))
         print(line)
     audio = len(songs) * secs
-    print('model + audio maths time for %d s of drums on this runner: old %.0f s, new %.0f s, new with 50%% overlap %.0f s' % (audio, to, tn, tn2))
+    print('model + audio maths time for %d s of drums on this runner: old %.0f s; ' % (audio, to) + ', '.join('%s %.0f s' % (tagv(v), tn[v]) for v in OVS))
