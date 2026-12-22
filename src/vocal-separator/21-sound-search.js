@@ -57,9 +57,13 @@
   const infer = async (id, f32, dims) => { const r = await NP.run({ id, data: await K.toB64(f32), dims }); return K.fromB64(r.data); };
 
   // ---------- reading a description ----------
+  // The average of 140 very different descriptions, each asked the same three ways ("bank" in tools/npu/clap2_queries.json, printed by
+  // clap2_overlap.py). Taking it off a search leaves what is special about it. Measured on 300 songs and 84 other searches: the song that
+  // came back most often went from 26% of the searches to 13%, and on 120 songs of similar styles from 44% to 26%.
+  const USUAL = Float32Array.from(atob('Af4F/wD/+gcBAAT/Bgb//wKBAAEDBQIACfj//P4G/wP/BgP4BP8EBgIG/QYEBfsF//gBCvwA/v4C/Pz4AQAA/AECA//6AQEBAAH6AP3+A//8+/70//7+AwYD/QcGBQL8/PkBA/v3BgIC/AUAAvkA/QIAAP0A/AT59AMD/voGAgADCgAABQAKAQEG+v0AAAEBBAQF/gAKDQMC+gL/Aw0G+AUFAvsBAP34AvwI+//8/wABAAD8/QAGAAUIAAAFAAD9//4DAvkFCwEC/voE+gb///8B/wD8+PID//4E//4J//r9AAH9AAEA/wECBPgBCv8BBPIBAvj3+AL//wQFAAH7/AIDAf/9+wP6AfgGAP//BQUACgUFAAD/+vkACQD7//8AhwEBBAD+AAf+AQT//v//Av//AAT9+wYCAf8BA/wA//8E+gQEAf4EAAP7Af8AAwAFB/8AAwD/AwMBAAgKAQX8/v8HAP8CCvcCCf3zAQUABAAAAwH+/wD9+wL6/P4ICAD/Cf8B///8AQQDAQAEAAYAAgED+gIEAAL8AgQHAP8PBgb6/vgA/vz/AgEABPX9Agv+/gMIBgD8+v4L/wABBwMIAP/+AQQD/AUN/v8E/fgBAf8B/gD7Bw///AEFCv8G/QgA9wL2Avz3AAACAAL9AAUAAAP/A/MB//0BAgP/+QL8Bgb9+wP49wEC/QQB/wcHAgD8AQsAAP7+CAX8+wL+/Pb/9gAA9gIBAf/2BAMA/wAIAv4FBgMBAwQFDAMFAAH6AAD8BAH8c/4AAQD/AP/9/f0B/AEBBf8A/v74//0CBPn8/gIAA/8AB/8AAAIA+wj+//8EBwD8A/r8BAAAAgH/AP0C+w=='), c => ((c.charCodeAt(0) << 24) >> 24) * 0.00394419);
   let ranks = null; const asked = new Map();
   const sentence = q => { q = q.trim().replace(/\s+/g, ' '); return q[0].toUpperCase() + q.slice(1) + (/[.!?]$/.test(q) ? '' : '.'); };
-  async function readText(q) {                                            // -> what the text points at, minus what every caption about music has in common
+  async function readText(q) {                                            // -> what the text points at, minus what every description has in common
     const key = q.trim().toLowerCase(); if (asked.has(key)) return asked.get(key);
     if (!ranks) { const b = await K.idbGet('ss_words'); if (!b) throw new Error('The word list is missing. Download Sound Search again.'); ranks = readRanks(new TextDecoder().decode(b)); }
     await load('ss_text');
@@ -69,9 +73,11 @@
         for (let i = 0; i < n; i++) x[i] = ids[i]; if (ids.length > TXT) x[TXT - 1] = 50257;
         return infer('ss_text', x, [1, TXT]);
       };
-      // Asked three ways and averaged, less half of the common part: the mix that put the most right songs on top in clap2_export.py's check
+      // Asked three ways and averaged, less what every description has in common. Without that last part a few songs sit close to any
+      // sentence at all and turn up in every search: see USUAL.
       const p = q.trim().replace(/[.!?]+$/, ''), v = new Float32Array(D);
-      for (const t of [sentence(q), 'Music that sounds like ' + p + '.', 'A song with the feeling of ' + p + '.']) { const a = await one(t); for (let i = 0; i < D; i++) v[i] += (a[i] - .5 * a[D + i]) / 3; }
+      for (const t of [sentence(q), 'Music that sounds like ' + p + '.', 'A song with the feeling of ' + p + '.']) { const a = await one(t); for (let i = 0; i < D; i++) v[i] += a[i] / 3; }
+      for (let i = 0; i < D; i++) v[i] -= USUAL[i];
       asked.set(key, v); return v;
     } finally { letGo('ss_text', 90000); }
   }
@@ -131,7 +137,7 @@
         if (job.stop) break;
         if (K.heavy()) { job.now = 'Waiting for the split or transcription to finish'; onJob(); await new Promise(r => setTimeout(r, 2000)); waited = true; continue; }   // two big models at once run out of memory
         if (waited) { waited = false; awake(); }                       // the split let the phone sleep again when it finished
-        const t = waiting()[0]; if (!t) break;
+        const w = waiting(), t = w[Math.floor(Math.random() * w.length)]; if (!t) break;   // in no order: in library order the first songs heard were all by the same few artists, so early searches had nothing else to pick
         job.now = t.title || ''; onJob();
         const t0 = performance.now(); let ok = false;
         try { await load('ss_audio'); ok = await hear(t); bad = 0; }
@@ -252,7 +258,7 @@
     const A = API(), pl = A.createPlaylist(name); pl.order = list.map(s => s.t.dbId);
     list.forEach(s => A.addToPlaylist(s.t.dbId, pl.id)); A.commitPlaylists(); return pl;
   }
-  const cut = l => { const n = l.findIndex(s => s.z < .8); return l.slice(0, Math.max(5, Math.min(30, n < 0 ? l.length : n))); };   // the ones that stand out, never fewer than 5
+  const cut = l => { const n = l.findIndex(s => s.z < 1.1); return l.slice(0, Math.max(5, Math.min(20, n < 0 ? l.length : n))); };   // the ones that stand out, never fewer than 5
 
   // ---- Describe ----
   function ideas() { const a = IDEAS.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } $('#ppss-ideas').innerHTML = a.slice(0, 6).map(t => '<button type="button" data-idea="' + esc(t) + '">' + esc(t[0].toUpperCase() + t.slice(1)) + '</button>').join(''); }
@@ -260,10 +266,10 @@
     if (!last) return;
     const l = last.sim != null ? likeThis(last.sim, mood) : rank(last.v, mood);
     if (!l.length) { out.innerHTML = '<p class="ppss-note">No songs heard yet. Let Sound Search listen to a few first.</p>'; return; }
-    shown = cut(l); shown.name = last.name;
+    shown = cut(l); shown.name = last.name; last.n = l.length; const left = waiting().length;
     const M = (k, d, t) => '<button type="button" data-mood="' + k + d + '" aria-pressed="' + (mood[k] === d) + '">' + t + '</button>';
-    out.innerHTML = '<p class="ppss-note" role="status">' + esc(last.head) + (l[0].z < 2 && known().length > 60 && !mood.a && !mood.v ? ' Nothing stands out for that, so these are the closest.' : '') + '</p>' +
-      '<div class="ppss-chips" style="margin:6px 0">' + M('a', -1, 'Calmer') + M('a', 1, 'More energy') + M('v', -1, 'Darker') + M('v', 1, 'Brighter') + '</div>' + acts(shown.length) + rows(shown, 30);
+    out.innerHTML = '<p class="ppss-note" role="status">' + (left ? '<b>Only ' + l.length + ' of your ' + (l.length + left) + ' songs were searched.</b> The rest still have to be heard, and results get more varied as they are. ' : '') + esc(last.head) + (l[0].z < 2 && known().length > 60 && !mood.a && !mood.v ? ' Nothing stands out for that, so these are the closest.' : '') + '</p>' +
+      '<div class="ppss-chips" id="ppss-more" style="margin:6px 0" hidden><button type="button" data-again="1"></button></div><div class="ppss-chips" style="margin:6px 0">' + M('a', -1, 'Calmer') + M('a', 1, 'More energy') + M('v', -1, 'Darker') + M('v', 1, 'Brighter') + '</div>' + acts(shown.length) + rows(shown, 30);
   }
   async function find(q) {
     q = String(q || '').trim(); if (!q) return; inp.value = q; inp.blur(); $('#ppss-ideas').hidden = true; mood = { a: 0, v: 0 };
@@ -349,6 +355,8 @@
       el.querySelector('small').textContent = job.on ? (job.now || 'Starting\u2026') + (eta ? ' \u00b7 about ' + (eta >= 90 ? Math.round(eta / 60) + ' hours' : eta + ' min') + ' left' : '') : job.err ? 'Stopped: ' + job.err : left + ' song' + (left === 1 ? ' is' : 's are') + ' waiting to be heard';
       el.querySelector('button').textContent = job.on ? 'Pause' : n ? 'Continue' : 'Start'; el.querySelector('.bar i').style.width = (100 * n / Math.max(1, n + left)) + '%';
     }
+    const more = $('#ppss-more'), extra = last && last.n ? n - last.n : 0;   // heard since these results were made: offered, not swapped in under a finger
+    if (more) { more.hidden = extra < 1 || (left > 0 && extra < Math.max(5, last.n * .1)); more.firstChild.textContent = 'Search again with ' + extra + ' more song' + (extra === 1 ? '' : 's'); }
     if (tab === 'map' && !path && !sel && n !== jobAt && box.classList.contains('open')) { place(); hint(); redraw(); }
     jobAt = n;
   }
@@ -383,6 +391,7 @@
     else if (d.tab) setTab(d.tab);
     else if (d.get) get();
     else if (d.job) { if (job.on) { job.stop = true; ls('ppSndOn', '0'); b.textContent = 'Pausing\u2026'; } else listen(); }
+    else if (d.again) showFound();
     else if (d.idea) find(d.idea);
     else if (d.mood) { const k = d.mood[0], v = +d.mood.slice(1); mood[k] = mood[k] === v ? 0 : v; showFound(); }
     else if (d.play) { const s = shown.find(x => x.i === +d.play); play(shown, +d.play, s && s.at); setTimeout(() => { box.querySelectorAll('.ppss-row').forEach(r => r.classList.toggle('now', r.querySelector('[data-play]').dataset.play === d.play)); redraw(); }, 60); }

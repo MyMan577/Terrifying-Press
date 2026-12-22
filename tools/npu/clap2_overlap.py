@@ -25,11 +25,14 @@ def resample(x, a, b):
     return (np.fft.irfft(Y, n) * n / len(x)).astype(np.float32)
 
 
+bank = []
 for g, l in json.load(open(sys.argv[4])).items():
     for n, q in enumerate(l):
         for k, t in enumerate([q[0].upper() + q[1:] + '.', 'Music that sounds like ' + q + '.', 'A song with the feeling of ' + q + '.']):
             r = text(t); out('t %s %d %d' % (g, n, k), r[:640])
+            if g == 'bank': bank.append(r[:640])
 out('bg', r[640:])
+out('usual', np.mean(bank, 0))   # USUAL in src/vocal-separator/21-sound-search.js
 for g in sorted(d for d in os.listdir(sys.argv[3]) if not d.startswith('.')):
     for f in sorted(glob.glob(os.path.join(sys.argv[3], g, '*.wav')))[:30]:
         try: x, sr = sf.read(f, dtype='float32')
