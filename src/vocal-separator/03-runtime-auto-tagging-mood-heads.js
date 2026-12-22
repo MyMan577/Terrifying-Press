@@ -205,6 +205,13 @@
     // Speedworks, coarser time steps (a test, off unless picked): RoFormer and Mega read the song in longer STFT steps, so each
     // piece covers more of it and the NPU runs fewer times (2x: about half the runs). The stems come out a little different.
     const cf = (m.kind === 'rofo' || m.kind === 'mega') && +opts.coarse > 1 ? +opts.coarse : 1;
+    // At 2x, ViperX has a version tuned for it (its time positions 2x apart, so it knows each step is twice as long): much closer
+    // to a normal split than the plain 2x. A one-time download of its own (Speedworks release; its NPU file is in Accel.PREBUILT).
+    let tunedId = null;
+    if (cf === 2 && id === 'rofo_viperx') {
+      tunedId = 'rofo_viperx_c2';
+      if (!(await NP.exists({ id: tunedId })).ready) { status('Downloading the Speedworks 2x ViperX…'); await nativeFetch(tunedId, SPEEDWORKS + 'bsrofo_vocals_viperx_c2.onnx', status); }
+    }
     let out;
     try {
       status('Loading models…');
@@ -218,7 +225,7 @@
         }
       } else if (m.kind === 'demucs') out = await NP.separate(Object.assign({ kind: 'demucs', model: id, sources: m.sources }, base));
       else if (m.kind === 'scnet') out = await NP.separate(Object.assign({ kind: 'scnet', model: id }, base));
-      else if (m.kind === 'rofo') out = await NP.separate(Object.assign({ kind: 'rofo', model: id }, m.hop ? { hop: m.hop, sources: m.sources, swap: !!m.swap } : {}, cf > 1 ? { hop: Math.round((m.hop || 512) * cf) } : {}, m.sr ? { sr: m.sr } : {}, m.cpu ? { cpu: true } : {}, base));
+      else if (m.kind === 'rofo') out = await NP.separate(Object.assign({ kind: 'rofo', model: tunedId || id }, m.hop ? { hop: m.hop, sources: m.sources, swap: !!m.swap } : {}, cf > 1 ? { hop: Math.round((m.hop || 512) * cf) } : {}, m.sr ? { sr: m.sr } : {}, m.cpu ? { cpu: true } : {}, base));
       else if (m.kind === 'mega') out = await NP.separate(Object.assign(cf > 1 ? { hop: Math.round(512 * cf) } : {}, { kind: 'mega', model: id, sources: W.map(n => { const k = (n === 'Instrumental' || n === 'Vocals') ? 'vocal' : MEGA_INST.find(k => megaName(k) === n); if (!k) throw new Error('Mega has no track called ' + n); return 'mega_' + k; }) }, base));   // one head per wanted track
       else if (m.kind === 'vr') out = await NP.separate(Object.assign({ kind: 'vr', model: id, vr: m.vr, invert: !!m.invert, sstem: m.sstem || (m.invert ? 'Vocals' : 'Instrumental'), ostem: m.ostem || (m.invert ? 'Instrumental' : 'Vocals') }, base));
       else if (m.kind === 'multi') out = await NP.separate(Object.assign({ kind: 'multi', passes: m.passes.map(p => p.kind === 'drumsep'
