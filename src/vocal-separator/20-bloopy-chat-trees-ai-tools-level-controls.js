@@ -964,7 +964,7 @@
         let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo', 'vr', 'mega'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
         const chk = agree.checked && (stemNames(id).includes('Vocals') || (MODELS[id].kind === 'mega' && stemNames(id).includes('All vocals')));    // no vocal check for models that give no Vocals (clean-up, lead/backing...)
         const mask = null, nmask = null, wantJ = chk && !engWant.includes('Vocals') ? engWant.concat('Vocals') : engWant;
-        const res = await run(id, pcm, pcm ? wantJ : engWant, { judge: chk && !pcm ? ((u, r) => { judgedNative = true; return judge(u, r); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked, w8: NATIVE && nnc.checked && w8c.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
+        const res = await run(id, pcm, pcm ? wantJ : engWant, { streamMp3: NATIVE && !pcm && !small.checked && !cust.length && ls('ppvTapMp3') !== '0', judge: chk && !pcm ? ((u, r) => { judgedNative = true; return judge(u, r); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked, w8: NATIVE && nnc.checked && w8c.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
         pcm = null;
         if (chk && !judgedNative && res.Vocals) {               // in-page engines: judge the finished Vocals, then move the cut parts
           const toUrl = e => URL.createObjectURL(e.blob || encode(e).blob);
@@ -996,7 +996,7 @@
         for (const n of outW) { if (res[n]) { enc0[n] = res[n].blob ? res[n] : encode(res[n]); delete res[n]; } }
         let keepN = outW.filter(n => enc0[n]);
         if (skipSil.checked && keepN.length > 1) {
-          for (const n of keepN) { try { if (await stemSilent(enc0[n].blob)) silent.push(n); } catch (e) { console.warn('silence check failed', e); } }
+          for (const n of keepN) { try { if (enc0[n].silent != null ? enc0[n].silent : await stemSilent(enc0[n].blob)) silent.push(n); } catch (e) { console.warn('silence check failed', e); } }   // stems saved as MP3 during the split carry their own verdict
           if (silent.length < keepN.length) { keepN = keepN.filter(n => !silent.includes(n)); silent.forEach(n => delete enc0[n]); }
           else silent.length = 0;
         }

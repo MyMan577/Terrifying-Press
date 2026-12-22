@@ -220,6 +220,50 @@
     if (onFrac) onFrac(1);
     return new Blob(out, { type: 'audio/mpeg' });
   }
+  // Streaming MP3 (the native engines hand a stem over in pieces while the split runs): the same encoder and settings as
+  // wavMp3Core, fed the same samples in the same order, so the MP3 is the same byte for byte (lamejs output does not depend
+  // on how the samples are cut into calls). It also keeps stemSilent's verdict: 1-second windows of the interleaved samples.
+  // op start {sr, ch, lim} -> state; op feed {buf: raw 16-bit samples}; op end -> {b: Blob, silent}.
+  function mp3StreamCore(S, d) {
+    if (d.op === 'start') return { enc: new lamejs.Mp3Encoder(d.ch, d.sr, 192), ch: d.ch, out: [], n: Math.max(1, d.sr) * d.ch, lim: d.lim, ws: 0, wc: 0, loud: false, tot: 0 };
+    if (!S) throw new Error('no MP3 stream');
+    if (d.op === 'feed') {
+      const a = new Int16Array(d.buf, 0, d.buf.byteLength >> 1), ch = S.ch, frames = Math.floor(a.length / ch);
+      let ws = S.ws, wc = S.wc;
+      for (let j = 0; j < a.length; j++) { const v = a[j]; ws += v * v; if (++wc === S.n) { if (ws / wc > S.lim) S.loud = true; ws = 0; wc = 0; } }
+      S.ws = ws; S.wc = wc;
+      const B = 1152 * 64, L = new Int16Array(Math.min(B, frames)), R = ch === 2 ? new Int16Array(Math.min(B, frames)) : null;
+      for (let i = 0; i < frames; i += B) {
+        const k = Math.min(B, frames - i);
+        if (R) for (let j = 0, q = i * 2; j < k; j++, q += 2) { L[j] = a[q]; R[j] = a[q + 1]; }
+        else L.set(a.subarray(i, i + k));
+        const b = S.enc.encodeBuffer(L.subarray(0, k), R ? R.subarray(0, k) : undefined);
+        if (b.length) S.out.push(new Uint8Array(b));
+      }
+      S.tot += frames;
+      return S;
+    }
+    if (d.op === 'end') {
+      if (S.wc > 0 && S.ws / S.wc > S.lim) S.loud = true;
+      const f = S.enc.flush(); if (f.length) S.out.push(new Uint8Array(f));
+      return { b: new Blob(S.out, { type: 'audio/mpeg' }), silent: S.tot > 0 && !S.loud };
+    }
+    throw new Error('unknown MP3 stream step');
+  }
+  // One stem's streaming encoder on its own worker: feed(ArrayBuffer) in order, then end() -> Promise<{blob, silent}>.
+  // null when workers are unavailable (the caller then encodes the finished WAV as before).
+  function mp3Stream(sr, ch) {
+    const P = mp3Workers(); if (!P || !window.lamejs) return null;
+    let w; try { w = new Worker(P.url); } catch (e) { return null; }
+    const id = 1, ret = {}; let failed = null, done = null;
+    w.onmessage = e => { const d = e.data; if (!d || d.id !== id || !d.done) return; if (d.err) failed = new Error(d.err); if (done) { const r = done; done = null; d.err ? r.no(failed) : r.ok({ blob: d.b, silent: !!d.silent }); } w.terminate(); };
+    w.onerror = e => { if (e && e.preventDefault) e.preventDefault(); failed = new Error((e && e.message) || 'MP3 worker failed'); if (done) { const r = done; done = null; r.no(failed); } try { w.terminate(); } catch (x) { } };
+    w.postMessage({ id, op: 'start', sr, ch, lim: SILENT_RMS * SILENT_RMS });
+    ret.feed = buf => { if (failed) throw failed; w.postMessage({ id, op: 'feed', buf }, [buf]); };
+    ret.end = () => failed ? Promise.reject(failed) : new Promise((ok, no) => { done = { ok, no }; w.postMessage({ id, op: 'end' }); });
+    ret.kill = () => { try { w.terminate(); } catch (x) { } };
+    return ret;
+  }
   // Worker pool: one thread per stem up to 6 (cores - 2), so a 4- or 6-stem split encodes in one round instead of two
   // (lamejs is single-threaded, about 7x real time per thread, and the split is finished by then, so the cores are free).
   // Each job holds its WAV in memory, so beyond 3 at once a job only starts while all running jobs together stay under
@@ -233,7 +277,9 @@
       if (typeof Worker === 'undefined') return false;
       const lame = new URL('./lame.min.js', document.baseURI).href;
       const src = 'importScripts(' + JSON.stringify(lame) + ');const core=' + wavMp3Core.toString() + ';\n' +
-        'onmessage=async e=>{const d=e.data;try{const b=await core(await d.blob.arrayBuffer(),f=>postMessage({id:d.id,f:f}));postMessage({id:d.id,b:b,done:1})}catch(x){postMessage({id:d.id,err:String(x&&x.message||x),done:1})}};';
+        'const stream=' + mp3StreamCore.toString() + ';let S=null;\n' +
+        'onmessage=async e=>{const d=e.data;if(d.op){try{const r=stream(S,d);if(d.op===\'start\')S=r;else if(d.op===\'end\'){S=null;postMessage({id:d.id,b:r.b,silent:r.silent,done:1})}}catch(x){S=null;postMessage({id:d.id,err:String(x&&x.message||x),done:1})}return}' +
+        'try{const b=await core(await d.blob.arrayBuffer(),f=>postMessage({id:d.id,f:f}));postMessage({id:d.id,b:b,done:1})}catch(x){postMessage({id:d.id,err:String(x&&x.message||x),done:1})}};';
       mp3Pool = { url: URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), idle: [], busy: 0, wait: [], n: 0, timer: 0, bytes: 0,
         max: Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 2)) };
     } catch (e) { console.warn('MP3 worker unavailable', e); mp3Pool = false; }

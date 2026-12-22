@@ -737,6 +737,7 @@ public class OnnxSeparatorPlugin extends Plugin {
             Accel.resetTimes();
             boolean okSplit = false;
             long t0 = System.currentTimeMillis(), tDec = 0;
+            StemTap tap = null;   // tapStems: these stems' samples go to the page while the split runs (it encodes them meanwhile)
             try {
                 final String[] want = new String[stemsJ.length()];
                 for (int i = 0; i < want.length; i++) want[i] = stemsJ.getString(i);
@@ -744,6 +745,26 @@ public class OnnxSeparatorPlugin extends Plugin {
                 dir.mkdirs();
                 String stamp = String.valueOf(System.currentTimeMillis());
                 for (String n : want) outs.put(n, new File(dir, stamp + "-" + n + ".wav"));
+                final JSONArray tapJ = call.getArray("tapStems");
+                if (tapJ != null && tapJ.length() > 0) {
+                    Map<String, File> tapOuts = new LinkedHashMap<>();
+                    for (int i = 0; i < tapJ.length(); i++) { String n = tapJ.getString(i); if (outs.containsKey(n)) tapOuts.put(n, outs.get(n)); }
+                    if (!tapOuts.isEmpty()) {
+                        tap = new StemTap(tapOuts, dir, stamp + "-tap", new StemTap.Sink() {
+                            public void piece(String stem, String path, int seq, int sr, int ch) {
+                                JSObject e = new JSObject();
+                                e.put("stem", stem); e.put("path", path); e.put("seq", seq); e.put("sr", sr); e.put("ch", ch);
+                                notifyListeners("stemPiece", e);
+                            }
+                            public void end(String stem, boolean ok) {
+                                JSObject e = new JSObject();
+                                e.put("stem", stem); e.put("end", true); e.put("ok", ok);
+                                notifyListeners("stemPiece", e);
+                            }
+                        });
+                        tap.start();
+                    }
+                }
                 SpleeterNative.Progress prog = fr -> {
                     JSObject e = new JSObject();
                     e.put("fraction", fr);
@@ -1102,8 +1123,10 @@ public class OnnxSeparatorPlugin extends Plugin {
                 r.put("warm", allWarm);
                 okSplit = true;
                 if (Accel.lastNpuNote != null) r.put("npuNote", Accel.lastNpuNote);   // why the NPU was not used
+                if (tap != null) { tap.finish(); r.put("tapped", true); tap = null; }   // every stem's last piece and verdict go out before the result
                 call.resolve(r);
             } catch (Throwable e) {
+                if (tap != null) { tap.abort(); tap = null; }
                 for (File f : outs.values()) f.delete();
                 call.reject(e.getMessage() != null ? e.getMessage() : e.toString());
             } finally {
