@@ -290,31 +290,45 @@ final class StemNative {
             }
         };
         final java.util.concurrent.ExecutorService pool = pipe ? java.util.concurrent.Executors.newSingleThreadExecutor() : null;
+        // pipe: chunk j's inverse STFT and writing run on their own thread while the model runs chunk j + 1. Chunks still finish
+        // one after another, in order, so the output is the same as before, byte for byte.
+        final java.util.concurrent.ExecutorService postEx = pipe ? java.util.concurrent.Executors.newSingleThreadExecutor() : null;
         final float[][] acc = new float[2][chunk];
+        final float[][] Ys = new float[pipe ? 2 : 1][];   // the model's output, copied out once per chunk (reading a direct buffer value by value is slow on Android)
         final FloatBuffer inBuf = Accel.directFloats(4 * DF * DT);
         final long[] dims = {1, 4, DF, DT};
         final ByteBuffer bv = ByteBuffer.allocate(gen * 4).order(ByteOrder.LITTLE_ENDIAN);
         final ByteBuffer bi2 = ByteBuffer.allocate(gen * 4).order(ByteOrder.LITTLE_ENDIAN);
-        OutputStream oV = null, oI = null;
+        final OutputStream[] oo = new OutputStream[2];   // [vocals, instrumental]
+        java.util.concurrent.Future<?> post = null;      // pipe: the chunk before's inverse STFT and writing, still running
         try {
-            if (outV != null) { oV = new BufferedOutputStream(new FileOutputStream(outV), 1 << 16); SpleeterNative.wavHeader(oV, len); }
-            if (outI != null) { oI = new BufferedOutputStream(new FileOutputStream(outI), 1 << 16); SpleeterNative.wavHeader(oI, len); }
+            if (outV != null) { oo[0] = new BufferedOutputStream(new FileOutputStream(outV), 1 << 16); SpleeterNative.wavHeader(oo[0], len); }
+            if (outI != null) { oo[1] = new BufferedOutputStream(new FileOutputStream(outI), 1 << 16); SpleeterNative.wavHeader(oo[1], len); }
+            final OutputStream oV = oo[0], oI = oo[1];
             for (int j = 0; j < nChunks; j++) {
                 final int cur = pipe ? j & 1 : 0;
                 if (j == 0 || !pipe) stft.run(j, cur);
                 Accel.fill(inBuf, XX[cur]);
                 java.util.concurrent.Future<?> next = null;
                 if (pipe && j + 1 < fChunks) { final int jj = j + 1; next = pool.submit(() -> { stft.run(jj, jj & 1); return null; }); }
-                Arrays.fill(acc[0], 0f);
-                Arrays.fill(acc[1], 0f);
+                final int yi = j % Ys.length;
                 try (OrtSession.Result res = Accel.run(env, ss, inBuf, dims)) {
-                    final FloatBuffer Y = ((OnnxTensor) res.get(0)).getFloatBuffer();
+                    final FloatBuffer Yb = ((OnnxTensor) res.get(0)).getFloatBuffer();
+                    final int yn = 4 * DF * DT;
+                    if (Ys[yi] == null) Ys[yi] = new float[yn];
+                    FloatBuffer d = Yb.duplicate(); d.position(0); d.get(Ys[yi], 0, yn);
+                }
+                final float[] Y = Ys[yi];
+                final int fj = j;
+                final java.util.concurrent.Callable<Void> maths = () -> {
+                    Arrays.fill(acc[0], 0f);
+                    Arrays.fill(acc[1], 0f);
                     for (int t = 0; t < DT; t++) {
                         Arrays.fill(re, 0.0);
                         Arrays.fill(im, 0.0);
                         for (int k = 0; k < DF; k++) {
-                            double Ar = Y.get(k * DT + t), Ai = k > 0 ? Y.get((DF + k) * DT + t) : 0;
-                            double Br = Y.get((2 * DF + k) * DT + t), Bi = k > 0 ? Y.get((3 * DF + k) * DT + t) : 0;
+                            double Ar = Y[k * DT + t], Ai = k > 0 ? Y[(DF + k) * DT + t] : 0;
+                            double Br = Y[(2 * DF + k) * DT + t], Bi = k > 0 ? Y[(3 * DF + k) * DT + t] : 0;
                             re[k] = Ar - Bi;
                             im[k] = -(Ai + Br);
                             if (k > 0) { re[NF - k] = Ar + Bi; im[NF - k] = Ai - Br; }
@@ -330,26 +344,33 @@ final class StemNative {
                             }
                         }
                     }
-                }
-                if (next != null) next.get();   // the next chunk's spectrogram (made while the model ran)
-                int start = j * gen, n = Math.min(gen, len - start);
-                bv.clear();
-                bi2.clear();
-                for (int i = 0; i < n; i++) {
-                    double e = Math.max(env2[half + i], 1e-8);
-                    float v0 = (float) (acc[0][half + i] / e * comp), v1 = (float) (acc[1][half + i] / e * comp);
-                    if (oV != null) { SpleeterNative.putSample(bv, v0); SpleeterNative.putSample(bv, v1); }
-                    if (oI != null) { SpleeterNative.putSample(bi2, pcm[0][start + i] - v0); SpleeterNative.putSample(bi2, pcm[1][start + i] - v1); }
-                    if (rest != null) { rest[0][start + i] = pcm[0][start + i] - v0; rest[1][start + i] = pcm[1][start + i] - v1; }
-                }
-                if (oV != null) oV.write(bv.array(), 0, bv.position());
-                if (oI != null) oI.write(bi2.array(), 0, bi2.position());
-                if (prog != null) prog.onProgress((j + 1) / (double) nChunks);
+                    int start = fj * gen, n = Math.min(gen, len - start);
+                    bv.clear();
+                    bi2.clear();
+                    for (int i = 0; i < n; i++) {
+                        double e = Math.max(env2[half + i], 1e-8);
+                        float v0 = (float) (acc[0][half + i] / e * comp), v1 = (float) (acc[1][half + i] / e * comp);
+                        if (oV != null) { SpleeterNative.putSample(bv, v0); SpleeterNative.putSample(bv, v1); }
+                        if (oI != null) { SpleeterNative.putSample(bi2, pcm[0][start + i] - v0); SpleeterNative.putSample(bi2, pcm[1][start + i] - v1); }
+                        if (rest != null) { rest[0][start + i] = pcm[0][start + i] - v0; rest[1][start + i] = pcm[1][start + i] - v1; }
+                    }
+                    if (oV != null) oV.write(bv.array(), 0, bv.position());
+                    if (oI != null) oI.write(bi2.array(), 0, bi2.position());
+                    return null;
+                };
+                // the chunk before's maths (they ran while the model worked on this one); progress (and the heat pause) stays on
+                // this thread, with the model idle, as before
+                if (post != null) { done(post); post = null; if (prog != null) prog.onProgress(j / (double) nChunks); }
+                if (next != null) done(next);   // the next chunk's spectrogram (made while the model ran)
+                if (postEx != null) post = postEx.submit(maths);
+                else { maths.call(); if (prog != null) prog.onProgress((j + 1) / (double) nChunks); }
             }
+            if (post != null) { done(post); post = null; if (prog != null) prog.onProgress(1.0); }   // the last chunk's maths
         } finally {
+            if (post != null) { try { post.get(); } catch (Throwable ignored) { } }   // failed partway: let the chunk's maths finish before the files close
+            if (postEx != null) postEx.shutdownNow();
             if (pool != null) pool.shutdownNow();
-            if (oV != null) { try { oV.close(); } catch (Exception ignored) { } }
-            if (oI != null) { try { oI.close(); } catch (Exception ignored) { } }
+            for (OutputStream o : oo) if (o != null) { try { o.close(); } catch (Exception ignored) { } }
         }
     }
 
