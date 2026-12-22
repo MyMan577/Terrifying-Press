@@ -226,7 +226,7 @@ clap2() {  # clap2 <short name> <output file> <pieces>: Sound Search's listening
 for x in c: t=x.attribute[0].t; t.name=x.output[0]; g.initializer.append(t); g.node.remove(x)
 onnx.save(m,sys.argv[2])" "$n.d.onnx" "$n.npu.onnx"   # the converter's loose constants would each become a piece
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
-  CPU_NODES='^/(?!audio/encoder/vit/(blocks|norm/|attn_pool))' SEPCTX=1 SPLIT_BY=weights pieces "$n" "$2" "$3"
+  CPU_NODES='^/(?!audio/encoder/vit/(blocks|norm/|Slice|attn_pool))' SEPCTX=1 SPLIT_BY=weights pieces "$n" "$2" "$3"
   if [ -n "${CLIPS:-}" ] && [ -z "${STAGE:-}" ]; then $P "$here/clap2_check.py" "$n" "$CLIPS"; fi   # real clips: 16-bit rounding against the app's file, and Qualcomm's own NPU simulator
 }
 HF=https://huggingface.co/Myman577/Splitter/resolve/main

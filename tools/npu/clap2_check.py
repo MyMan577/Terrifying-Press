@@ -29,7 +29,7 @@ def patches(x):                                                            # the
 
 
 def rounded(src):                                                          # every result and weight on the NPU's side rounded to 16 bits
-    m = onnx.load(src); out = []; npu = lambda q: re.match('/audio/encoder/vit/(blocks|norm/|attn_pool)', q.name)   # as CPU_NODES in build.sh
+    m = onnx.load(src); out = []; npu = lambda q: re.match('/audio/encoder/vit/(blocks|norm/|Slice|attn_pool)', q.name)   # as CPU_NODES in build.sh
     for q in m.graph.node:
         q2 = onnx.NodeProto(); q2.CopyFrom(q); out.append(q2)
         if not npu(q): continue
