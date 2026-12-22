@@ -8,11 +8,21 @@
 # The network is written out here from the TFC-TDF-Net v3 design (Kim, Jung et al., "Sound Demixing Challenge 2023 music demixing
 # track technical report: TFC-TDF-UNet v3"), with the layer names of the published checkpoints, so they load as they are.
 #
-# python3 tools/npu/mdx23c_export.py MDX23C-8KFFT-InstVoc_HQ.ckpt out.onnx [dim_t]
+# DrumSep (aufr33 and jarredou, ep 141, 6 targets: kick, snare, toms, hh, ride, crash): n_fft 2048, hop 512, dim_f 1024, and every
+# target comes out: spec [1, 4, 1024, dim_t] -> [1, 24, 1024, dim_t], target t in channels 4t .. 4t + 3 (StemNative.mdxStems).
+#
+# python3 tools/npu/mdx23c_export.py MDX23C-8KFFT-InstVoc_HQ.ckpt out.onnx [dim_t] [instvoc|drumsep6]
 import sys, numpy as np, torch, torch.nn as nn
 
-CFG = dict(dim_f=4096, num_subbands=4, num_scales=5, scale=(2, 2), num_blocks_per_scale=2, num_channels=128, growth=128,
-           bottleneck_factor=4, num_targets=2)   # model_2_stem_full_band_8k.yaml (InstVoc HQ): n_fft 8192, hop 1024
+CFGS = {
+    # model_2_stem_full_band_8k.yaml (InstVoc HQ): n_fft 8192, hop 1024; the first target (Vocals) only
+    'instvoc': dict(dim_f=4096, num_subbands=4, num_scales=5, scale=(2, 2), num_blocks_per_scale=2, num_channels=128, growth=128,
+                    bottleneck_factor=4, num_targets=2, all_targets=False),
+    # aufr33-jarredou_DrumSep_model_mdx23c_ep_141_sdr_10.8059.yaml: n_fft 2048, hop 512; all six targets
+    'drumsep6': dict(dim_f=1024, num_subbands=4, num_scales=5, scale=(2, 2), num_blocks_per_scale=2, num_channels=128, growth=128,
+                     bottleneck_factor=4, num_targets=6, all_targets=True),
+}
+CFG = CFGS['instvoc']
 
 
 def norm(c): return nn.InstanceNorm2d(c, affine=True)
@@ -55,7 +65,7 @@ class Scale(nn.Module):
 class Net(nn.Module):
     def __init__(self, c_):
         super().__init__()
-        k = self.k = c_['num_subbands']; self.nt = c_['num_targets']
+        k = self.k = c_['num_subbands']; self.nt = c_['num_targets']; self.all = c_.get('all_targets', False)
         dim_c = k * 2 * 2
         n, scale, l, c, g, bn = c_['num_scales'], c_['scale'], c_['num_blocks_per_scale'], c_['num_channels'], c_['growth'], c_['bottleneck_factor']
         f = c_['dim_f'] // k
@@ -85,6 +95,7 @@ class Net(nn.Module):
             x = blk.upscale(x); x = torch.cat([x, skips.pop()], 1); x = blk.tfc_tdf(x)
         x = x.transpose(-1, -2) * first
         x = self.final_conv(torch.cat([mix, x], 1))   # [b, nt * ch * k, F/k, T]
+        if self.all: return x.reshape(b, self.nt * ch, F, T)   # every target, each as [4, F, T]
         x = x[:, :ch * k]                             # first target only
         return x.reshape(b, ch, F, T)
 
@@ -113,6 +124,7 @@ def half_weights(src, dst):
 
 if __name__ == '__main__':
     wf, out = sys.argv[1], sys.argv[2]; T = int(sys.argv[3]) if len(sys.argv) > 3 else 256
+    CFG = CFGS[sys.argv[4] if len(sys.argv) > 4 else 'instvoc']
     m = Net(CFG).eval(); m.load_state_dict(load(wf), strict=True)
     X = torch.randn(1, 4, CFG['dim_f'], T)
     full = out + '.full.onnx'
