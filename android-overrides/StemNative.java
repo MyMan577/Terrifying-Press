@@ -401,8 +401,14 @@ final class StemNative {
         final int len = au.len, no = files.length, nChunks = Math.max(1, (int) Math.ceil(len / (double) stride));
         final float[][] pcm = au.ch;
         final float[][][] acc = new float[no][2][SEGN];
-        final float[] weight = new float[SEGN], w = new float[SEGN], x = new float[2 * SEGN];
-        final FloatBuffer inBuf = Accel.directFloats(x.length);
+        final float[] weight = new float[SEGN], w = new float[SEGN];
+        // two input slots: chunk i's mixing (which reads its input) runs on its own thread while the model runs chunk i + 1. The
+        // chunks still finish one after another, in order, so the output is the same as before, byte for byte.
+        final float[][] xs = {new float[2 * SEGN], new float[2 * SEGN]};
+        final float[] ys = new float[SEGN];   // one source channel of the model's output, copied out in one read (value by value is slow on Android)
+        final java.util.concurrent.ExecutorService postEx = java.util.concurrent.Executors.newSingleThreadExecutor();
+        java.util.concurrent.Future<?> post = null;   // the chunk before's mixing and writing, still running
+        final FloatBuffer inBuf = Accel.directFloats(2 * SEGN);
         final long[] dims = {1, 2, SEGN};
         final ByteBuffer bb = ByteBuffer.allocate(stride * 4).order(ByteOrder.LITTLE_ENDIAN);
         final OutputStream[] os = new OutputStream[no];
@@ -414,52 +420,68 @@ final class StemNative {
             }
             for (int i = 0; i < nChunks; i++) {
                 final int start = i * stride, end = Math.min(start + SEGN, len), cl = end - start;
-                final boolean last = i == nChunks - 1;
+                final boolean last = i == nChunks - 1, firstChunk = i == 0;
+                final float[] x = xs[i & 1];
                 Arrays.fill(x, 0f);
                 System.arraycopy(pcm[0], start, x, 0, cl);
                 System.arraycopy(pcm[1], start, x, SEGN, cl);
                 Accel.fill(inBuf, x);
-                try (OrtSession.Result res = Accel.run(env, ss, inBuf, dims)) {
+                final OrtSession.Result res = Accel.run(env, ss, inBuf, dims);
+                boolean handed = false;   // res is closed by the mixing job once it is handed over
+                try {
                     final FloatBuffer y = ((OnnxTensor) res.get(0)).getFloatBuffer();   // [1, S, 2, SEG]
-                    for (int j = 0; j < cl; j++) {
-                        float g = 1f;
-                        if (i > 0 && j < overlap) g = j / (float) (overlap - 1);
-                        if (end < len && j >= SEGN - overlap) g = Math.min(g, (SEGN - 1 - j) / (float) (overlap - 1));
-                        w[j] = g;
-                        weight[j] += g;
-                    }
-                    for (int o = 0; o < no; o++) for (int c = 0; c < 2; c++) {
-                        final float[] a = acc[o][c];
-                        for (int r : rows[o]) {
-                            if (r == MIX) { for (int j = 0; j < cl; j++) a[j] += x[c * SEGN + j] * w[j]; continue; }
-                            final float sg = r < 0 ? -1f : 1f;
-                            final int base = ((r < 0 ? ~r : r) * 2 + c) * SEGN;
-                            for (int j = 0; j < cl; j++) a[j] += sg * y.get(base + j) * w[j];
+                    final java.util.concurrent.Callable<Void> maths = () -> {
+                        try {
+                            for (int j = 0; j < cl; j++) {
+                                float g = 1f;
+                                if (!firstChunk && j < overlap) g = j / (float) (overlap - 1);
+                                if (end < len && j >= SEGN - overlap) g = Math.min(g, (SEGN - 1 - j) / (float) (overlap - 1));
+                                w[j] = g;
+                                weight[j] += g;
+                            }
+                            for (int o = 0; o < no; o++) for (int c = 0; c < 2; c++) {
+                                final float[] a = acc[o][c];
+                                for (int r : rows[o]) {
+                                    if (r == MIX) { for (int j = 0; j < cl; j++) a[j] += x[c * SEGN + j] * w[j]; continue; }
+                                    final float sg = r < 0 ? -1f : 1f;
+                                    final int base = ((r < 0 ? ~r : r) * 2 + c) * SEGN;
+                                    { FloatBuffer d = y.duplicate(); d.position(base); d.get(ys, 0, cl); }
+                                    for (int j = 0; j < cl; j++) a[j] += sg * ys[j] * w[j];
+                                }
+                            }
+                        } finally { res.close(); }
+                        final int n = last ? cl : stride;
+                        for (int o = 0; o < no; o++) {
+                            bb.clear();
+                            final float[][] m = mem == null ? null : mem[o];
+                            for (int j = 0; j < n; j++) {
+                                float wt = Math.max(weight[j], 1e-8f), l = acc[o][0][j] / wt, r = acc[o][1][j] / wt;
+                                if (os[o] != null) { SpleeterNative.putSample(bb, l); SpleeterNative.putSample(bb, r); }
+                                if (m != null) { m[0][start + j] = l; m[1][start + j] = r; }
+                            }
+                            if (os[o] != null) os[o].write(bb.array(), 0, bb.position());
+                            if (!last) for (int c = 0; c < 2; c++) {
+                                System.arraycopy(acc[o][c], stride, acc[o][c], 0, SEGN - stride);
+                                Arrays.fill(acc[o][c], SEGN - stride, SEGN, 0f);
+                            }
                         }
-                    }
-                }
-                final int n = last ? cl : stride;
-                for (int o = 0; o < no; o++) {
-                    bb.clear();
-                    final float[][] m = mem == null ? null : mem[o];
-                    for (int j = 0; j < n; j++) {
-                        float wt = Math.max(weight[j], 1e-8f), l = acc[o][0][j] / wt, r = acc[o][1][j] / wt;
-                        if (os[o] != null) { SpleeterNative.putSample(bb, l); SpleeterNative.putSample(bb, r); }
-                        if (m != null) { m[0][start + j] = l; m[1][start + j] = r; }
-                    }
-                    if (os[o] != null) os[o].write(bb.array(), 0, bb.position());
-                    if (!last) for (int c = 0; c < 2; c++) {
-                        System.arraycopy(acc[o][c], stride, acc[o][c], 0, SEGN - stride);
-                        Arrays.fill(acc[o][c], SEGN - stride, SEGN, 0f);
-                    }
-                }
-                if (!last) {
-                    System.arraycopy(weight, stride, weight, 0, SEGN - stride);
-                    Arrays.fill(weight, SEGN - stride, SEGN, 0f);
-                }
-                if (prog != null) prog.onProgress((i + 1) / (double) nChunks);
+                        if (!last) {
+                            System.arraycopy(weight, stride, weight, 0, SEGN - stride);
+                            Arrays.fill(weight, SEGN - stride, SEGN, 0f);
+                        }
+                        return null;
+                    };
+                    // the chunk before's mixing (it ran while the model worked on this one); progress (and the heat pause) stays
+                    // on this thread, with the model idle, as before
+                    if (post != null) { done(post); post = null; if (prog != null) prog.onProgress(i / (double) nChunks); }
+                    handed = true;
+                    post = postEx.submit(maths);
+                } finally { if (!handed) res.close(); }
             }
+            if (post != null) { done(post); post = null; if (prog != null) prog.onProgress(1.0); }   // the last chunk's mixing
         } finally {
+            if (post != null) { try { post.get(); } catch (Throwable ignored) { } }   // failed partway: let the chunk's mixing finish before the files close
+            postEx.shutdownNow();
             for (OutputStream o : os) if (o != null) { try { o.close(); } catch (Exception ignored) { } }
         }
     }
