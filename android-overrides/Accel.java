@@ -413,7 +413,9 @@ final class Accel {
         {"rofo_denoise.onnx", "467514238", "SM8650", "npu-prebuilt-6/melrofo_denoise.v75.qnn.onnx"},
         {"rofo_mf.onnx", "277283193", "SM8650", "npu-prebuilt-6/bsrofo_male_female.v75.qnn.onnx"},
         // npu-prebuilt-8: ViperX built with 256-frame pieces (at 512 its 8 x 585 MB buffers did not fit); StemNative.rofo reads the length
-        {"rofo_viperx.onnx", "346054357", "SM8650", "npu-prebuilt-11/bsrofo_vocals_viperx.v75.qnn.onnx"},   // -11: 256-frame pieces, no shared buffer (about 1.9 GB on the NPU in all, biggest piece 369 MB), the 6-stem's band fix
+        {"rofo_viperx.onnx", "346054357", "SM8650", "npu-prebuilt-11/bsrofo_vocals_viperx.v75.qnn.onnx"},
+        // Speedworks "2x faster ViperX" (a test, off by default): ViperX with its time positions 2x apart, run at STFT step 882
+        {"rofo_viperx_c2.onnx", "347632419", "SM8650", "speedworks-1/bsrofo_vocals_viperx_c2.v75.qnn.onnx"},   // -11: 256-frame pieces, no shared buffer (about 1.9 GB on the NPU in all, biggest piece 369 MB), the 6-stem's band fix
         {"mdx23c.onnx", "224370793", "SM8650", "npu-prebuilt-6/mdx23c_instvoc_hq.v75.qnn.onnx"},
         // BS Conformer (4 stems; app and NPU file on rofo-cpu-1, build.sh rofo_conf): six pieces, 256 frames, as SW and ViperX (253 MB)
         {"rofo_conf.onnx", "158183343", "SM8650", "rofo-cpu-1/bsconf_4stem.v75.qnn.onnx"},
