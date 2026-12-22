@@ -686,7 +686,8 @@ public class OnnxSeparatorPlugin extends Plugin {
      * only through a ready-made file, never compiled on the phone). A 1-stem model's other output is the mix minus its stem; swap puts its stem
      * in Instrumental and the rest in Vocals (dereverb: Instrumental = the song without reverb).
      * kind "multi": passes = [{kind:"mdx", model, nfft, dimF, dimT, comp, stem} | {kind:"demucs", model, sources, stems:[names it supplies]}
-     * | {kind:"drumsep", model, stems:[Kick, Snare, Cymbals, Toms]}]. A Demucs pass's "Instrumental" is its input minus its vocals.
+     * | {kind:"drumsep", model, stems:[Kick, Snare, Cymbals, Toms]} | {kind:"drumsep", arch:"mdx23c", model, nfft, hop, dimF, dimT, overlap,
+     * stems:[the parts in the model's order]}]. A Demucs pass's "Instrumental" is its input minus its vocals.
      * A DrumSep pass splits the Drums of the Demucs pass before it (kept in memory, also when Drums itself is not wanted).
      * Each pass is one model run (one model in memory at a time) and writes only the wanted stems it supplies. The mdx pass whose
      * stem is "Vocals" also writes Instrumental (mix minus its vocals).
@@ -1049,10 +1050,22 @@ public class OnnxSeparatorPlugin extends Plugin {
                         if (dm) demucsNote(pm, mf, nnapi); else if (!dsp) npuNote(pm, mf, nnapi); else if (Accel.hasPrebuilt(mf)) npuNote(pm, mf, nnapi);
                         Accel.Sess s;
                         // DrumSep: the NPU only with its ready-made graph (Snapdragon 8 Gen 3); no compile on the phone (LSTMs, two inputs)
-                        try { s = dsp ? Accel.open(env(), pm, mf, nnapi && Accel.hasPrebuilt(mf), null) : dm ? Accel.openDemucs(env(), pm, mf, nnapi, StemNative.DEMUCS_SEG, tune) : Accel.open(env(), pm, mf, nnapi, new long[] {1, 4, p.getInt("dimF"), p.optInt("dimT", 256)}, tune); }
+                        try { s = dsp ? Accel.open(env(), pm, mf, nnapi && Accel.hasPrebuilt(mf), "mdx23c".equals(p.optString("arch")) ? new long[] {1, 4, p.getInt("dimF"), p.optInt("dimT", 256)} : null) : dm ? Accel.openDemucs(env(), pm, mf, nnapi, StemNative.DEMUCS_SEG, tune) : Accel.open(env(), pm, mf, nnapi, new long[] {1, 4, p.getInt("dimF"), p.optInt("dimT", 256)}, tune); }
                         catch (Throwable e) { throw new IOException("Could not load model " + pm + ": " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
                         try {
-                            if (dsp) {
+                            if (dsp && "mdx23c".equals(p.optString("arch"))) {
+                                // DrumSep MDX23C: six parts; "stems" are the names in the model's own order ("sources")
+                                JSONArray st = p.getJSONArray("stems");
+                                List<String> mine = new ArrayList<>();
+                                List<Integer> tg = new ArrayList<>();
+                                for (int k = 0; k < st.length(); k++) if (outs.containsKey(st.getString(k))) { mine.add(st.getString(k)); tg.add(k); }
+                                int[][] rows = new int[mine.size()][];
+                                File[] files = new File[mine.size()];
+                                for (int k = 0; k < rows.length; k++) { rows[k] = new int[] {tg.get(k)}; files[k] = outs.get(mine.get(k)); }
+                                StemNative.mdxStems(env(), s, drumsIn, p.getInt("nfft"), p.getInt("hop"), p.getInt("dimF"), p.optInt("dimT", 256), st.length(),
+                                        p.optDouble("overlap", 0), rows, files, pp);
+                                drumsIn = null;
+                            } else if (dsp) {
                                 List<String> srcs = java.util.Arrays.asList("kick", "snare", "cymbals", "toms"), mine = new ArrayList<>();
                                 JSONArray st = p.getJSONArray("stems");
                                 for (int k = 0; k < st.length(); k++) if (outs.containsKey(st.getString(k))) mine.add(st.getString(k));
