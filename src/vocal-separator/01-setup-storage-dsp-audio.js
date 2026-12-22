@@ -40,8 +40,9 @@
     { sr: 14700, hl: 160, n_fft: 512, crop_start: 17, crop_stop: 216, hpf_start: 48, hpf_stop: 24, lpf_start: 139, lpf_stop: 210 },
     { sr: 44100, hl: 480, n_fft: 960, crop_start: 78, crop_stop: 383, hpf_start: 130, hpf_stop: 86, lpf_start: 0, lpf_stop: 0, convert_channels: cc }] });
   const VRF = 'https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/';
-  // DrumSep MDX23C as a pass (Drum kit, 6 parts and the Custom blend step): n_fft 2048, hop 512, 1024 bins, 256 frames, parts in the model's order
-  const DS6 = { kind: 'drumsep', arch: 'mdx23c', key: 'drumsep6', file: RF + 'drumsep6_mdx23c.onnx', nfft: 2048, hop: 512, dimF: 1024, dimT: 256, overlap: 0, stems: ['Kick', 'Snare', 'Toms', 'Hi-hat', 'Ride', 'Crash'] };
+  // DrumSep MDX23C as a pass (Drum kit, 6 parts and the Custom blend step): n_fft 2048, hop 512, 1024 bins, 256 frames, parts in the model's order.
+  // overlap 0.5: chunks overlap by half and are cross-faded (on test drums kick +1.4 dB, snare +1.3 against no overlap, for twice the model time)
+  const DS6 = { kind: 'drumsep', arch: 'mdx23c', key: 'drumsep6', file: RF + 'drumsep6_mdx23c.onnx', nfft: 2048, hop: 512, dimF: 1024, dimT: 256, overlap: 0.5, stems: ['Kick', 'Snare', 'Toms', 'Hi-hat', 'Ride', 'Crash'] };
   const MODELS = {
     spleeter2: { label: 'Fast · 2 stems (~80 MB)', kind: 'spleeter', files: { vocals: 'spleeter-vocals.onnx', accomp: 'spleeter-accompaniment.onnx' }, sources: [] },
     spleeter4: { label: 'Spleeter · 4 stems (~79 MB)', kind: 'sp4', files: { vocals: 'vocals.fp16.onnx', drums: 'drums.fp16.onnx', bass: 'bass.fp16.onnx', other: 'other.fp16.onnx' }, sources: ['vocals', 'drums', 'bass', 'other'] },
@@ -121,7 +122,7 @@
     // Drum kit, 6 parts: the same Demucs, then DrumSep MDX23C (aufr33 and jarredou, ep 141, TFC-TDF-Net v3; the authors state no licence, so it
     // is treated as non-commercial, like SW). Kick, snare, toms, hi-hat, ride and crash. MVSep's drum test: kick 18.3, snare 13.6, toms 13.3 dB
     // against the older DrumSep's 14.1, 8.4 and 5.7. The app's MDX path with hop 512 and all six parts out (StemNative.mdxStems); exported by
-    // tools/npu/mdx23c_export.py (drumsep6) on rofo-cpu-1 and compared with DrumSep v2 by tools/npu/drumsep_check.py. CPU only for now.
+    // tools/npu/mdx23c_export.py (drumsep6) on rofo-cpu-1 (NPU file next to it, build.sh mdx23c_drumsep6) and compared with DrumSep v2 by tools/npu/drumsep_check.py.
     drumkit6:  { label: 'Drum kit, 6 parts · kick, snare, toms, hi-hat, ride, crash + 4 stems (~380 MB, app only)', kind: 'multi', nativeOnly: true,
                  sources: ['drums', 'bass', 'other', 'vocals', 'kick', 'snare', 'toms', 'hi-hat', 'ride', 'crash'],
                  passes: [{ kind: 'demucs', key: 'demucs4s', file: 'https://huggingface.co/adowu/htdemucs-onnx/resolve/main/htdemucs_fp16weights.onnx', sources: ['drums', 'bass', 'other', 'vocals'], stems: ['Vocals', 'Instrumental', 'Drums', 'Bass', 'Other'] }, DS6] },
