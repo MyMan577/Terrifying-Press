@@ -799,6 +799,7 @@
         $('#ppv-blend').style.display = on ? '' : 'none';
         if (on && !edit) blendBox().draw();
         $('#ppv-stems').style.display = edit ? 'none' : '';
+        [sel, $('#ppv-ml')].forEach(e => { if (!e) return; if (edit) e.style.setProperty('display', 'none', 'important'); else if (e !== sel || !sel.__ppPick) e.style.display = ''; else { e.style.removeProperty('display'); e.style.display = 'none'; } });   // only the builder while a blend is being made
         if (on) { custBtn.remove(); $('#ppv-custbox').style.display = 'none'; }   // a blend's stems are already the person's own mixes
         go.style.display = edit || splitting ? 'none' : ''; }
       const have = await haveModel(id); $('#ppv-del').style.display = have && id !== 'blend' ? 'block' : 'none';

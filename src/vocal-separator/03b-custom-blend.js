@@ -227,12 +227,13 @@
       if (!st.m || pick === st.k) {
         const s = el('select'), rec = m => (info(m).blendRec ? 0 : 1);
         s.setAttribute('aria-label', 'Model for step ' + (i + 1));
-        if (!st.m) { const o = el('option', '', 'Pick a model'); o.value = ''; s.appendChild(o); }
         blendModels().sort((a, b) => rec(a) - rec(b)).forEach(m => { const o = el('option', '', info(m).n); o.value = m; s.appendChild(o); });
-        s.value = st.m || ''; card.appendChild(s);
+        if (st.m) s.value = st.m; else s.selectedIndex = -1;
+        card.appendChild(s);
         s.onchange = () => { if (!s.value) return; pick = null; setModel(st, s.value); draw(); };
         const cards = {}; blendModels().forEach(m => { cards[m] = Object.assign({}, info(m), { rec: info(m).blendRec || '' }); });   // here the badge says what a model is recommended for in a blend
         if (window.ppPickList) window.ppPickList(s, { info: cards, groups: c.groups, order: c.order, max: '46vh' });
+        if (s.__ppPick) s.style.setProperty('display', 'none', 'important');   // the cards take its place (the sheet's own style shows every menu)
         if (!st.m) return card;
       }
       if (MODELS[st.m].kind === 'mega') {
@@ -280,6 +281,7 @@
       ed = b ? JSON.parse(JSON.stringify(b)) : { id: 'b' + Date.now().toString(36), name: '', steps: [{ k: 's1', m: '', in: null, x: [] }], outs: [], auto: true };
       ed.steps.forEach(s => { s.pickIn = !!s.in; });
       pick = null; msg = ''; draw(); c.refresh();
+      box.scrollIntoView({ block: 'start' });
     }
     function save() {
       const list = blendLoad(), b = JSON.parse(JSON.stringify(ed)), bad = t => { msg = t; draw(); };
