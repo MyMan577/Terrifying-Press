@@ -23,13 +23,14 @@ A change that is only about AI does not need porting.
 
 After the change is merged here:
 1. `python3 tools/assemble.py`, and copy `android-overrides/native-bridge.js` over `www/native-bridge.js`.
-2. In a clone of Press-Play-Media, copy everything in `www/` over its root. Keep its own `manifest.json`, icons, `sw.js`, `update-option.js` and `README.md`.
-3. Put the web-only lines back into the copied `index.html`:
+2. In a clone of Press-Play-Media the readable code is in `src/`, and the same names in its root are minified copies built from it. Copy `index.html`, `alarm.html`, `native-bridge.js`, `pp-build.js` and the `pp-*.js` scripts (not `pp-sr-models.js`) from `www/` into its `src/`, and everything else in `www/` over its root. `src/vocal-separator.js` has web-only parts (listed in its `README.md`): carry changes over without losing them. Keep its own `manifest.json`, icons, `sw.js`, `src/update-option.js` and `README.md`.
+3. Put the web-only lines back into the copied `src/index.html`:
    - after `<meta name="theme-color" ...>`: the `manifest.json`, `icon-32.png` and `apple-touch-icon` (`icon-180.png`) links;
    - just before `</body>`: `<script src="./update-option.js" defer></script>` and the script that registers `./sw.js`.
-   Copy these from the current `index.html` in Press-Play-Media before overwriting it.
-4. Bump `CACHE_NAME` in `sw.js`, and add any new script or font the app loads at start to `CORE_ASSETS`.
-5. Load it in Playwright from a local static server with no Capacitor: it must open with no console errors and play a file. Then open a PR there and merge it, as for this repo.
+   Copy these from the current `src/index.html` in Press-Play-Media before overwriting it.
+4. Run `npm ci && npm run build` there. Never edit the minified files in the root.
+5. Bump `CACHE_NAME` in `sw.js`, and add any new script or font the app loads at start to `CORE_ASSETS`.
+6. Load it in Playwright from a local static server with no Capacitor: it must open with no console errors and play a file. Then open a PR there and merge it, as for this repo.
 
 Android-only features (ExoPlayer, VLC, the NPU, notifications, alarms) switch themselves off in a browser, so a change to them alone does not need porting either.
 
@@ -46,6 +47,8 @@ Android-only features (ExoPlayer, VLC, the NPU, notifications, alarms) switch th
   The visualizer in those layouts is `pp-layout-viz.js` / `pp-layout-viz.css`: its own canvas in the room round the cover (Disc's `#viz` stays off there), drawing Bars, Blocks or Pulse; the picker hides the other styles in them.
 - `www/CREDITS.txt` is Settings > Credits (shown at the very bottom): every library, model, font, service and tool the app uses, who made it, why it is used, and the licence texts. Add an entry whenever something new is used, and the licence text in Part 2 if that licence is not there yet.
 - The signing key is `android-overrides/pp.keystore.enc`, unlocked in CI by the `KEYSTORE_FILE_PASSWORD` secret. Never commit a plain keystore.
+
+- Each release has two APKs: `press-play-arm64-VERSION.N.apk` (64-bit ARM only) and `press-play-VERSION.N.apk` (universal; `press-play-1.0.N.apk` is a copy for old versions). `pp-update.js` picks one from what `StoragePlugin.phone` reports. Keep the names: installed apps look for them.
 
 ## Checks before merging
 

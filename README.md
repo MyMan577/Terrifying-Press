@@ -228,7 +228,7 @@ The Games tab holds ten games that play offline, right inside the app. Your musi
 ## Install
 
 1. Open the [Releases](../../releases) page.
-2. Download the latest `press-play-1.0.x.apk` to your phone.
+2. Download the latest `press-play-arm64-….apk` to your phone. It suits nearly every phone. If it will not install, get `press-play-2.….apk` instead: it is bigger, and works on every processor.
 3. Open the file, and allow installs from your browser or file manager if Android asks.
 
 Every build is signed with the same key, so a new version installs over the old one and keeps your settings and library. The app tells you when a newer version is out and takes you to the download.
