@@ -1,0 +1,24 @@
+# Diagnostic: times Parakeet captions by stage on the runner's CPU (see .github/scripts/caption-bench.py). Runs only on
+# pushes to its own branch, so it never runs for the app's builds.
+name: Caption bench
+on:
+  push:
+    branches: [claude/caption-bench]
+jobs:
+  bench:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.10' }
+      - run: pip install -q numpy==1.26.4 onnxruntime==1.22.0 librosa==0.10.2 soundfile pooch
+      - name: Parakeet files
+        run: |
+          mkdir pk && cd pk
+          for f in nemo128.onnx encoder-model.int8.onnx decoder_joint-model.int8.onnx vocab.txt; do
+            curl -fsSL --retry 4 -o $f "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx/resolve/main/$f"
+          done
+          ls -la
+      - name: Bench
+        run: python .github/scripts/caption-bench.py pk | tee -a $GITHUB_STEP_SUMMARY
