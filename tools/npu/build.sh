@@ -214,7 +214,8 @@ bandit() {  # bandit <short name> <output file> <pieces>: BandIt v2 (Netflix; CC
   SEPCTX=1 pieces "$n" "$2" "$3"   # by node count: the GRU steps are most of the nodes and few of the weights
 }
 clap2() {  # clap2 <short name> <output file> <pieces>: Sound Search's listening model, from the app's own file: patches in, 682 numbers out
-  # (clap2_npu.py). The last projection and the mood heads stay on the CPU: they are tiny, and full precision there costs nothing.
+  # (clap2_npu.py). The first projection (its numbers reach 600, where 16 bits are coarse), the last one and the mood heads stay on the CPU:
+  # a few milliseconds in full precision.
   if later; then pieces "$1" "$2" x; return; fi
   local n=$1; fetch "$n.app.onnx" https://github.com/MyMan577/Terrifying-Press/releases/download/clap2-1/clap2m_audio.onnx 150435852
   $P "$here/clap2_npu.py" "$n.app.onnx" "$n.basic.onnx"
@@ -225,7 +226,7 @@ clap2() {  # clap2 <short name> <output file> <pieces>: Sound Search's listening
 for x in c: t=x.attribute[0].t; t.name=x.output[0]; g.initializer.append(t); g.node.remove(x)
 onnx.save(m,sys.argv[2])" "$n.d.onnx" "$n.npu.onnx"   # the converter's loose constants would each become a piece
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
-  CPU_NODES='^/(?!audio/encoder/)' SEPCTX=1 SPLIT_BY=weights pieces "$n" "$2" "$3"
+  CPU_NODES='^/(?!audio/encoder/vit/(blocks|norm/|attn_pool))' SEPCTX=1 SPLIT_BY=weights pieces "$n" "$2" "$3"
   if [ -n "${CLIPS:-}" ] && [ -z "${STAGE:-}" ]; then $P "$here/clap2_check.py" "$n" "$CLIPS"; fi   # real clips: 16-bit rounding against the app's file, and Qualcomm's own NPU simulator
 }
 HF=https://huggingface.co/Myman577/Splitter/resolve/main

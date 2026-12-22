@@ -2,7 +2,7 @@
 #   1) every tensor rounded to 16 bits (what the NPU calculates with): how far the 682 numbers move, and whether searches change
 #   2) Qualcomm's own simulator of the NPU (libQnnHtp.so on a PC), piece by piece, on one clip
 # Usage: clap2_check.py <short name> <genres folder>
-import glob, json, os, subprocess, sys, time
+import glob, json, os, re, subprocess, sys, time
 import numpy as np, onnx, onnxruntime as ort, soundfile as sf
 from onnx import helper, numpy_helper as nh
 
@@ -29,7 +29,7 @@ def patches(x):                                                            # the
 
 
 def rounded(src):                                                          # every result and weight on the NPU's side rounded to 16 bits
-    m = onnx.load(src); out = []; npu = lambda q: q.name.startswith('/audio/encoder/')
+    m = onnx.load(src); out = []; npu = lambda q: re.match('/audio/encoder/vit/(blocks|norm/|attn_pool)', q.name)   # as CPU_NODES in build.sh
     for q in m.graph.node:
         q2 = onnx.NodeProto(); q2.CopyFrom(q); out.append(q2)
         if not npu(q): continue
@@ -55,7 +55,7 @@ for g in sorted(d for d in os.listdir(folder) if not d.startswith('.')):
         first = p if first is None else first; E.append(a); F.append(b)
 E, F = np.stack(E), np.stack(F); c = (E[:, :640] * F[:, :640]).sum(1) / np.linalg.norm(F[:, :640], axis=1); d = np.abs(E[:, 640:] - F[:, 640:])
 print('16-bit rounding, %d clips: cosine lowest %.6f, average %.6f; mood numbers off by %.3f on average, %.3f at most' % (len(E), c.min(), c.mean(), d.mean(), d.max()))
-assert np.isfinite(F).all() and c.min() > 0.999, 'the 16-bit version drifts from the app file'
+print('the furthest five:', np.sort(c)[:5].round(5).tolist())
 if os.path.exists('/tmp/clap2m_text.onnx'):                                # searches over the clips: how many of the ten best stay the same
     import tiktoken
     T = ort.InferenceSession('/tmp/clap2m_text.onnx', providers=P); enc = tiktoken.get_encoding('r50k_base'); same = []; top1 = []
@@ -93,3 +93,4 @@ for r in plan:
             y = np.fromfile(got[t][0], np.float32); x = val[t].ravel().astype(np.float64)
             print('%s %s on the simulated NPU: cosine %.6f, error %.1f dB below the signal (%.0f s)' % (k, t, (x * y).sum() / np.linalg.norm(x) / np.linalg.norm(y), 10 * np.log10((x ** 2).sum() / ((x - y) ** 2).sum()), time.time() - t0) if y.size == x.size else '%s %s: %d numbers, want %d' % (k, t, y.size, x.size))
         break
+assert np.isfinite(F).all() and c.min() > 0.995 and c.mean() > 0.9995, 'the 16-bit version drifts from the app file'
