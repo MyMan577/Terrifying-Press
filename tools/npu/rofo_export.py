@@ -269,6 +269,7 @@ class Rofo(nn.Module):
             feats.append(safe_norm(xs, self.bs_g[gi]) @ self.bs_w[gi] + self.bs_b[gi])
         x = torch.cat(feats, 0)                                                # [bands, T, dim]  (band, time)
         for l in range(self.depth):
+            if l in getattr(self, 'skip', ()): continue                        # Speedworks test only: a slimmed model without these layers
             x = self.layer(self.blocks[2 * l], x)                              # attention over time
             x = self.layer(self.blocks[2 * l + 1], x.transpose(0, 1))          # attention over bands
             x = x.transpose(0, 1)
