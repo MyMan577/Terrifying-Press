@@ -154,10 +154,10 @@ rofo() {  # rofo <short name> <weights url> <size> <output file> <app model file
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
   SEPCTX=1 SPLIT_BY=weights pieces "$n" "$4" "${7:-6}"
 }
-mdx23c() {  # mdx23c <short name> <weights url> <size> <output file>: MDX23C written out by mdx23c_export.py (spectrogram in and out)
+mdx23c() {  # mdx23c <short name> <weights url> <size> <output file> [config]: MDX23C written out by mdx23c_export.py (spectrogram in and out)
   if later; then pieces "$1" "$4" x; return; fi
   local n=$1; fetch "$n.ckpt" "$2" "$3"
-  KEEP_FULL=1 $P "$here/mdx23c_export.py" "$n.ckpt" "$n.app.onnx" 256 && mv "$n.app.onnx.full.onnx" "$n.onnx"
+  KEEP_FULL=1 $P "$here/mdx23c_export.py" "$n.ckpt" "$n.app.onnx" 256 "${5:-instvoc}" && mv "$n.app.onnx.full.onnx" "$n.onnx"
   $P "$here/basic_opt.py" "$n.onnx" "$n.basic.onnx"
   $P "$here/opset20.py" "$n.basic.onnx" "$n.b.onnx"
   $P "$here/gelu_fuse.py" "$n.b.onnx" "$n.c.onnx"
@@ -247,6 +247,8 @@ case "${1:-all}" in
   # the half-precision-weight copies, which get these (built from the full-precision files, as demucs4s gets htdemucs's)
   dft_vocals|dft_drums|dft_bass|dft_other)
                st=${1#dft_}; demucs "ft$st" https://huggingface.co/StemSplitio/htdemucs-ft-onnx/resolve/8616370ed541bc183dbe15fb0d54d5f49918f47e/htdemucs_ft_$st.onnx 316446953 htdemucs_ft_$st.v75.qnn.onnx ;;
+  # DrumSep MDX23C (aufr33 and jarredou; six parts out; named mdx23c_* so npu-models.yml installs torch): app file drumsep6_mdx23c.onnx on rofo-cpu-1 (rofo-models.yml drumsep6), NPU file next to it
+  mdx23c_drumsep6) mdx23c ds6 https://github.com/openmirlab/mdxnet-infer/releases/download/weights-drumsep-v1/aufr33-jarredou_DrumSep_model_mdx23c_ep_141_sdr_10.8059.ckpt 437652699 drumsep6_mdx23c.v75.qnn.onnx drumsep6 ;;
   drumsep)     drumsep dsp https://huggingface.co/Acapellas/drumsep-v2-onnx/resolve/6ea700a7b5318266443ba9a1a23fdb3958a62599/drumsep_v2_w10_f16w.onnx 168050967 drumsep_v2.v75.qnn.onnx ;;
   # UVR VR (the app's window: 2 channels, 673 bins, 512 frames)
   vr_deecho)   graph vde  https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/UVR-De-Echo-Normal.onnx 126805755 uvr_deecho_normal.v75.qnn.onnx 1,2,673,512 2 ;;

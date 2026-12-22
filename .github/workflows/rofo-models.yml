@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c, mega (MVSep Mega: trunk + 53 instrument heads), conf (BS Conformer 4 stems), bandit (BandIt v2: speech, music, effects), clap2 (CLAP2-M for Sound Search; publish it to clap2-1), clap2check (Sound Search: how different its answers are, nothing published)'
+        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c, mega (MVSep Mega: trunk + 53 instrument heads), conf (BS Conformer 4 stems), bandit (BandIt v2: speech, music, effects), clap2 (CLAP2-M for Sound Search; publish it to clap2-1), clap2check (Sound Search: how different its answers are, nothing published), drumsep6 (DrumSep MDX23C: kick, snare, toms, hi-hat, ride, crash; also compared with DrumSep v2 on test drums), drumsep6check (that comparison again on the published file, more grooves and chunk overlaps, nothing published)'
         default: '["kara","melvoc","melderev"]'
       release:
         description: 'Pre-release to publish to (must match the file addresses in MODELS)'
@@ -52,7 +52,10 @@ jobs:
             # BandIt v2: the authors' checkpoint-multi.ckpt (zenodo.org/records/12701995, CC BY-SA 4.0) from a Hugging Face copy, checked
             # against the MD5 Zenodo lists for it, so the bytes are the authors' own
             bandit)   url=https://huggingface.co/jsoncx/bandit-v2/resolve/main/checkpoint-multi.ckpt; size=-; md5=fea2868787551b0cff36cfcf7c3622a3; out=bandit_v2_dme.onnx ;;
-            clap2|clap2check) url=-; size=-; out=- ;;   # Sound Search: tools/npu/clap2_export.py fetches LAION's files itself
+            # DrumSep MDX23C (aufr33 and jarredou, ep 141; no licence stated by the authors): the copy that mdxnet-infer publishes, checked
+            # against the SHA-256 it lists for the file
+            drumsep6) url=https://github.com/openmirlab/mdxnet-infer/releases/download/weights-drumsep-v1/aufr33-jarredou_DrumSep_model_mdx23c_ep_141_sdr_10.8059.ckpt; size=-; sha=d2a4aa53eb584d21eead358a4e66d1882ad182911be018f052b5da73be9096d0; out=drumsep6_mdx23c.onnx ;;
+            clap2|clap2check|drumsep6check) url=-; size=-; out=- ;;   # Sound Search: tools/npu/clap2_export.py fetches LAION's files itself
             *) echo "unknown model ${{ matrix.model }}"; exit 2 ;;
           esac
           if [ "${{ matrix.model }}" = clap2check ]; then   # prints numbers only: no file is made or published
@@ -60,6 +63,13 @@ jobs:
             for f in clap2m_audio clap2m_text; do curl -fsSL --retry 4 -O "https://github.com/$GITHUB_REPOSITORY/releases/download/clap2-1/$f.onnx"; done
             curl -fsSL --retry 4 https://huggingface.co/datasets/marsyas/gtzan/resolve/main/data/genres.tar.gz | tar xz -C /tmp
             python tools/npu/clap2_overlap.py clap2m_audio.onnx clap2m_text.onnx /tmp/genres tools/npu/clap2_queries.json; exit 0
+          fi
+          if [ "${{ matrix.model }}" = drumsep6check ]; then   # prints numbers only: no file is made or published
+            sudo apt-get -qq update && sudo apt-get -qq install -y fluidsynth fluid-soundfont-gm timgm6mb-soundfont >/dev/null
+            pip install -q mido==1.3.2 soundfile==0.12.1
+            curl -fsSL --retry 4 -O "https://github.com/$GITHUB_REPOSITORY/releases/download/rofo-cpu-1/drumsep6_mdx23c.onnx"
+            curl -fsSL --retry 4 -o drumsep2.onnx https://huggingface.co/Acapellas/drumsep-v2-onnx/resolve/main/drumsep_v2_w10_f16w.onnx
+            SEED=7 OVERLAPS=0,0.25,0.5,0.75 python tools/npu/drumsep_check.py drumsep6_mdx23c.onnx drumsep2.onnx - /tmp/drums /usr/share/sounds/sf2/FluidR3_GM.sf2 /usr/share/sounds/sf2/TimGM6mb.sf2; exit 0
           fi
           if [ "${{ matrix.model }}" = clap2 ]; then
             pip install -q "torch==2.6.0" "torchvision==0.21.0" --index-url https://download.pytorch.org/whl/cpu
@@ -71,10 +81,17 @@ jobs:
             ls -la dist; exit 0
           fi
           curl -fsSL --retry 4 -o w.ckpt "$url"
-          if [ "$size" = - ]; then echo "$md5  w.ckpt" | md5sum -c -   # BandIt v2: the MD5 Zenodo gives for the file
+          if [ -n "$sha" ]; then echo "$sha  w.ckpt" | sha256sum -c -
+          elif [ "$size" = - ]; then echo "$md5  w.ckpt" | md5sum -c -   # BandIt v2: the MD5 Zenodo gives for the file
           else [ "$(stat -c %s w.ckpt)" = "$size" ] || { echo "w.ckpt: unexpected size $(stat -c %s w.ckpt), want $size"; exit 1; }; fi
           mkdir -p dist
           if [ "${{ matrix.model }}" = mdx23c ]; then python tools/npu/mdx23c_export.py w.ckpt "dist/$out" 256   # MDX23C: the app's MDX-Net path
+          elif [ "${{ matrix.model }}" = drumsep6 ]; then   # all six parts out; then the old and new drum splits on test drums (numbers in the log)
+            python tools/npu/mdx23c_export.py w.ckpt "dist/$out" 256 drumsep6
+            sudo apt-get -qq update && sudo apt-get -qq install -y fluidsynth fluid-soundfont-gm timgm6mb-soundfont >/dev/null
+            pip install -q mido==1.3.2 soundfile==0.12.1
+            curl -fsSL --retry 4 -o drumsep2.onnx https://huggingface.co/Acapellas/drumsep-v2-onnx/resolve/main/drumsep_v2_w10_f16w.onnx
+            python tools/npu/drumsep_check.py "dist/$out" drumsep2.onnx w.ckpt /tmp/drums /usr/share/sounds/sf2/FluidR3_GM.sf2 /usr/share/sounds/sf2/TimGM6mb.sf2
           elif [ "${{ matrix.model }}" = bandit ]; then   # BandIt v2: checked against the authors' own model code, and on a test mix of librosa's example clips
             pip install -q librosa==0.10.2.post1
             git clone -q https://github.com/kwatcharasupat/bandit-v2 /tmp/bandit-v2 && git -C /tmp/bandit-v2 checkout -q d5563d9031e95fdaa3e5a73d5020b9a0df61adb6
@@ -94,7 +111,7 @@ jobs:
 
   publish:
     needs: export
-    if: ${{ !cancelled() && !contains(inputs.models, 'clap2check') }}   # publish whichever models exported
+    if: ${{ !cancelled() && !contains(inputs.models, 'clap2check') && !contains(inputs.models, 'drumsep6check') }}   # publish whichever models exported
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

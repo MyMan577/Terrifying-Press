@@ -275,7 +275,7 @@
       else if (m.kind === 'mega') out = await NP.separate(Object.assign({ kind: 'mega', model: id, sources: W.map(n => { const k = (n === 'Instrumental' || n === 'Vocals') ? 'vocal' : MEGA_INST.find(k => megaName(k) === n); if (!k) throw new Error('Mega has no track called ' + n); return 'mega_' + k; }) }, base));   // one head per wanted track
       else if (m.kind === 'vr') out = await NP.separate(Object.assign({ kind: 'vr', model: id, vr: m.vr, invert: !!m.invert, sstem: m.sstem || (m.invert ? 'Vocals' : 'Instrumental'), ostem: m.ostem || (m.invert ? 'Instrumental' : 'Vocals') }, base));
       else if (m.kind === 'multi') out = await NP.separate(Object.assign({ kind: 'multi', passes: m.passes.map(p => p.kind === 'drumsep'
-          ? { kind: 'drumsep', model: p.key, stems: p.stems }
+          ? Object.assign({ kind: 'drumsep', model: p.key, stems: p.stems }, p.arch ? { arch: p.arch, nfft: p.nfft, hop: p.hop, dimF: p.dimF, dimT: p.dimT, overlap: p.overlap } : {})
           : p.kind === 'demucs'
           ? { kind: 'demucs', model: p.key, sources: p.sources, stems: p.stems }
           : { kind: 'mdx', model: p.key, stem: p.stem, nfft: p.nfft, dimF: p.dimF, dimT: p.dimT || 256, comp: p.comp }) }, base));
