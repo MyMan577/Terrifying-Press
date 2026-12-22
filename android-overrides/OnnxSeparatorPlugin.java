@@ -915,7 +915,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                         }
                         files[i] = outs.get(want[i]);
                     }
-                    if (rsr == SpleeterNative.SR) StemNative.rofo(env(), s, au, rows, files, prog, less, pipe, call.getInt("hop", StemNative.RF_H));
+                    if (rsr == SpleeterNative.SR) StemNative.rofoOut(env(), s, null, au, rows, files, prog, less, pipe, call.getInt("hop", StemNative.RF_H), call.getInt("outHop", 0));   // outHop: Speedworks 2x, masks smoothed back to the model's own step
                     else {
                         final int n0 = au.len;
                         SpleeterNative.Audio ra = StemNative.resample(au, SpleeterNative.SR, rsr);

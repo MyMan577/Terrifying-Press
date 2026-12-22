@@ -802,17 +802,30 @@ final class StemNative {
      *  stems of a many-stem RoFormer do (rows). The trunk runs once per piece for all the heads. */
     static void rofo(OrtEnvironment env, Accel.Sess ss, Accel.Sess[] heads, SpleeterNative.Audio au, int[][] rows, File[] files,
                      SpleeterNative.Progress prog, boolean less, boolean pipe, int hop) throws Exception {
+        rofoOut(env, ss, heads, au, rows, files, prog, less, pipe, hop, 0);
+    }
+
+    /** outHop (Speedworks "2x faster ViperX"): the model runs on STFT steps of hop, a whole multiple of its own step outHop; its
+     *  masks are then smoothed back to steps of outHop (linear in time) and applied to the song's own STFT at outHop, so the stems
+     *  are rebuilt from the finer spectrogram. 0: masks applied at hop, as always. */
+    static void rofoOut(OrtEnvironment env, Accel.Sess ss, Accel.Sess[] heads, SpleeterNative.Audio au, int[][] rows, File[] files,
+                        SpleeterNative.Progress prog, boolean less, boolean pipe, int hop, int outHop) throws Exception {
         final int T = ss.dim(1, RF_T);
-        try { rofo(env, ss, heads, au, rows, files, prog, less, pipe, hop, T); }
+        try { rofo(env, ss, heads, au, rows, files, prog, less, pipe, hop, T, outHop); }
         catch (Exception e) {
             final int T2 = ss.dim(1, RF_T);
             if (T2 == T) throw e;
-            rofo(env, ss, heads, au, rows, files, prog, less, pipe, hop, T2);
+            rofo(env, ss, heads, au, rows, files, prog, less, pipe, hop, T2, outHop);
         }
     }
 
     static void rofo(OrtEnvironment env, Accel.Sess ss, Accel.Sess[] heads, SpleeterNative.Audio au, int[][] rows, File[] files,
                      SpleeterNative.Progress prog, boolean less, boolean pipe, int hop, int T) throws Exception {
+        rofo(env, ss, heads, au, rows, files, prog, less, pipe, hop, T, 0);
+    }
+
+    static void rofo(OrtEnvironment env, Accel.Sess ss, Accel.Sess[] heads, SpleeterNative.Audio au, int[][] rows, File[] files,
+                     SpleeterNative.Progress prog, boolean less, boolean pipe, int hop, int T, int outHop) throws Exception {
         final int n = RF_N, F = RF_F, C = RF_C, half = n >> 1;
         final int L = (T - 1) * hop;
         final int N0 = au.len, no = files.length, step = less ? L * 9 / 10 : L / 2, border = L - step;
@@ -827,12 +840,18 @@ final class StemNative {
         for (int i = 0; i < n; i++) win[i] = (float) (0.5 - 0.5 * Math.cos(2 * Math.PI * i / n));   // torch.hann_window (periodic)
         final float[] envl = new float[OL];
         for (int t = 0; t < T; t++) for (int i = 0; i < n; i++) envl[t * hop + i] += win[i] * win[i];
+        // outHop: the finer step the stems are rebuilt at (R = hop / outHop finer frames per model frame; 1 = off)
+        final int R = outHop > 0 && outHop < hop && hop % outHop == 0 ? hop / outHop : 1, hn = hop / R, Tn = (T - 1) * R + 1;
+        final float[] envN = R > 1 ? new float[OL] : null;
+        if (R > 1) for (int t = 0; t < Tn; t++) for (int i = 0; i < n; i++) envN[t * hn + i] += win[i] * win[i];
+        final float[][] segN = R > 1 ? new float[2][L] : null;
+        final float[] XN = R > 1 ? new float[Tn * C] : null;   // the song's STFT at the finer step, for the piece whose maths run
         final float[][] seg = new float[2][L];
         // pipe: three spectrogram slots (piece k's audio maths, the NPU on k + 1 and the spectrogram of k + 2 can all be under way)
         final float[][] XX = pipe ? new float[][] {new float[T * C], new float[T * C], new float[T * C]} : new float[][] {new float[T * C]};
         final int NX = XX.length;
         final int W = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
-        final float[][] wre = new float[W][n], wim = new float[W][n], wola = new float[W][OL], wZr = new float[W][T * F], wZi = new float[W][T * F];
+        final float[][] wre = new float[W][n], wim = new float[W][n], wola = new float[W][OL], wZr = new float[W][Math.max(T, Tn) * F], wZi = new float[W][Math.max(T, Tn) * F];
         final float[][] sre = pipe ? new float[W][n] : wre, sim = pipe ? new float[W][n] : wim;   // the spectrogram's own scratch: it can run beside the audio maths
         final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(W);
         final java.util.concurrent.ExecutorService pre = pipe ? java.util.concurrent.Executors.newSingleThreadExecutor() : null;
@@ -910,11 +929,65 @@ final class StemNative {
                     final boolean firstSeg = k == 0;
                     final int fStart = start, fLen = len; final boolean fLast = last;
                     final java.util.concurrent.Callable<Void> maths = () -> {
+                        if (R > 1) par(pool, 2, (c, wk) -> {   // the song's own STFT at the finer step, read as the model's spectrogram is
+                            final float[] re = wre[wk], im = wim[wk], sg = segN[c], src = pcm[c];
+                            final boolean refl = fLen > L / 2;
+                            Arrays.fill(sg, 0f);
+                            for (int i = 0; i < L; i++) {
+                                int q = i < fLen ? i : refl ? reflect(i, fLen) : -1;
+                                if (q < 0) continue;
+                                int xi = fStart + q, j = wide ? reflect(xi - border, N0) : xi;
+                                sg[i] = src[j];
+                            }
+                            for (int t = 0; t < Tn; t++) {
+                                int pos = t * hn - half;
+                                for (int i = 0; i < n; i++) { re[i] = sg[reflect(pos + i, L)] * win[i]; im[i] = 0f; }
+                                fft.run(re, im, false);
+                                for (int f = 0, b = t * C + c * 2; f < F; f++, b += 4) { XN[b] = re[f]; XN[b + 1] = im[f]; }
+                            }
+                        });
                         par(pool, no * 2, (oc, wk) -> {
                             final int o = oc >> 1, c = oc & 1;
                             final float[] re = wre[wk], im = wim[wk], ola = wola[wk], Zr = wZr[wk], Zi = wZi[wk];
                             Arrays.fill(ola, 0f);
                             Arrays.fill(Zr, 0f); Arrays.fill(Zi, 0f);
+                            if (R > 1) {              // masks smoothed to the finer step, on the song's own finer STFT
+                                for (int s : rows[o]) {
+                                    if (s == MIX) {
+                                        for (int t = 0; t < Tn; t++) for (int f = 1; f < F; f++) { int b = t * C + (f * 2 + c) * 2; Zr[t * F + f] += XN[b]; Zi[t * F + f] += XN[b + 1]; }
+                                        continue;
+                                    }
+                                    final float sg = s < 0 ? -1f : 1f;
+                                    final int base = (s < 0 ? ~s : s) * T * C;
+                                    for (int t = 0; t < Tn; t++) {
+                                        final int q = t / R, q1 = Math.min(q + 1, T - 1);
+                                        final float w1 = (t % R) / (float) R, w0 = 1f - w1;
+                                        for (int f = 1; f < F; f++) {
+                                            int b = t * C + (f * 2 + c) * 2, k0 = base + q * C + (f * 2 + c) * 2, k1 = base + q1 * C + (f * 2 + c) * 2;
+                                            float xr = XN[b], xi = XN[b + 1];
+                                            float mr = sg * (Y[k0] * w0 + Y[k1] * w1), mi = sg * (Y[k0 + 1] * w0 + Y[k1 + 1] * w1);
+                                            Zr[t * F + f] += xr * mr - xi * mi; Zi[t * F + f] += xr * mi + xi * mr;
+                                        }
+                                    }
+                                }
+                                for (int t = 0; t < Tn; t++) {
+                                    Arrays.fill(re, 0f); Arrays.fill(im, 0f);
+                                    System.arraycopy(Zr, t * F, re, 0, F); System.arraycopy(Zi, t * F, im, 0, F);
+                                    for (int f = 1; f < half; f++) { re[n - f] = re[f]; im[n - f] = -im[f]; }
+                                    im[0] = 0f; im[half] = 0f;
+                                    fft.run(re, im, true);
+                                    for (int i = 0, p = t * hn; i < n; i++) ola[p + i] += re[i] / n * win[i];
+                                }
+                                final float[] a = acc[o][c];
+                                for (int i = 0; i < fLen; i++) {
+                                    float w = 1f;
+                                    if (!firstSeg && i < fade) w = i / (float) (fade - 1);
+                                    if (!fLast && i >= L - fade) w = Math.min(w, (L - 1 - i) / (float) (fade - 1));
+                                    float e = envN[half + i];
+                                    a[i] += (e > 1e-8f ? ola[half + i] / e : 0f) * w;
+                                }
+                                return;
+                            }
                             for (int s : rows[o]) {   // spectrogram x complex mask, summed over the stems of this output
                                 if (s == MIX) {       // the spectrogram itself
                                     for (int t = 0; t < T; t++) for (int f = 1; f < F; f++) { int b = t * C + (f * 2 + c) * 2; Zr[t * F + f] += X[b]; Zi[t * F + f] += X[b + 1]; }
