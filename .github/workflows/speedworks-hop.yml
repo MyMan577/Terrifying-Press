@@ -40,4 +40,7 @@ jobs:
           set -- ${{ matrix.hops }}; ref=$1; shift
           { echo "### ${{ matrix.model }}"; cat times.txt; echo; echo "| hop | SNR against hop $ref |"; echo "|---|---|"; python tools/speedworks/snr.py out-$ref $(for h in "$@"; do echo out-$h; done); } | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
-        with: { name: hop-${{ matrix.model }}, path: 'out-*.wav', retention-days: 3 }
+        with:
+          name: hop-${{ matrix.model }}
+          path: 'out-*.wav'
+          retention-days: 3
