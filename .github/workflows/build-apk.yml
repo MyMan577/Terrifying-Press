@@ -301,6 +301,15 @@ jobs:
                   debug { signingConfig signingConfigs.pp }
                   release { signingConfig signingConfigs.pp }
               }
+              // Two APKs from one build: 64-bit ARM only (nearly every phone, about 44 MB smaller) and universal (every processor).
+              splits {
+                  abi {
+                      enable true
+                      reset()
+                      include "arm64-v8a"
+                      universalApk true
+                  }
+              }
           }
           GRADLE
           # Android only installs an update when versionCode goes up, so use the workflow run number
@@ -317,10 +326,28 @@ jobs:
           printf '\norg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8\n' >> gradle.properties
           ./gradlew assembleDebug --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/gradle-build.log"
 
+      - name: Check both APKs
+        run: |
+          python3 - <<'PY'
+          import os, zipfile
+          D = 'android/app/build/outputs/apk/debug/'
+          def libs(f):
+              out = {}
+              for n in zipfile.ZipFile(D + f).namelist():
+                  p = n.split('/')
+                  if p[0] == 'lib' and len(p) == 3: out.setdefault(p[1], set()).add(p[2])
+              print(f'{f}: {os.path.getsize(D + f) / 1e6:.0f} MB, ' + ', '.join(f'{k} {len(v)}' for k, v in sorted(out.items())))
+              return out
+          small, full = libs('app-arm64-v8a-debug.apk'), libs('app-universal-debug.apk')
+          assert set(small) == {'arm64-v8a'}, 'the 64-bit APK has other processors in it'
+          assert {'arm64-v8a', 'armeabi-v7a'} <= set(full), 'the universal APK is missing a processor'
+          assert small['arm64-v8a'] == full['arm64-v8a'], 'the 64-bit APK is missing libraries'
+          PY
+
       - name: Show which key signed the APK
         continue-on-error: true   # informational only: never fail the build because of this check
         run: |
-          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          for APK in android/app/build/outputs/apk/debug/app-*-debug.apk; do echo "$APK"
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           # apksigner lives in build-tools/<version>/. Looking there directly is instant; searching the whole SDK took about a minute.
           APKSIGNER=$(ls -d "$SDK"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1 || true)
@@ -330,18 +357,25 @@ jobs:
             echo "apksigner not found, using keytool instead"
             keytool -printcert -jarfile "$APK" | grep -E "SHA256|Owner" || true
           fi
+          done
 
-      - name: Name the APK
+      - name: Name the APKs
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk "press-play-${APP_VERSION}.${GITHUB_RUN_NUMBER}.apk"
+          OUT=android/app/build/outputs/apk/debug
+          # Never start the 64-bit name with press-play-VERSION: apps from before the two APKs take the first file that does,
+          # whatever the phone's processor.
+          cp "$OUT/app-arm64-v8a-debug.apk" "press-play-arm64-${APP_VERSION}.${GITHUB_RUN_NUMBER}.apk"
+          cp "$OUT/app-universal-debug.apk" "press-play-${APP_VERSION}.${GITHUB_RUN_NUMBER}.apk"
           # Phones still on 1.0.x guess this name when GitHub limits their update check; keep a copy under it.
-          cp android/app/build/outputs/apk/debug/app-debug.apk "press-play-1.0.${GITHUB_RUN_NUMBER}.apk"
+          cp "$OUT/app-universal-debug.apk" "press-play-1.0.${GITHUB_RUN_NUMBER}.apk"
 
       - name: Upload the APK
         uses: actions/upload-artifact@v7
         with:
           name: press-play-debug-apk
-          path: press-play-${{ env.APP_VERSION }}.${{ github.run_number }}.apk
+          path: |
+            press-play-arm64-${{ env.APP_VERSION }}.${{ github.run_number }}.apk
+            press-play-${{ env.APP_VERSION }}.${{ github.run_number }}.apk
 
       # Direct download link on the repo's Releases page, easy to grab from the phone
       - name: Publish a GitHub Release
@@ -351,9 +385,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${GITHUB_RUN_NUMBER}" "press-play-${APP_VERSION}.${GITHUB_RUN_NUMBER}.apk" "press-play-1.0.${GITHUB_RUN_NUMBER}.apk" \
+          gh release create "build-${GITHUB_RUN_NUMBER}" "press-play-${APP_VERSION}.${GITHUB_RUN_NUMBER}.apk" "press-play-1.0.${GITHUB_RUN_NUMBER}.apk" "press-play-arm64-${APP_VERSION}.${GITHUB_RUN_NUMBER}.apk" \
             --title "Press Play ${APP_VERSION}.${GITHUB_RUN_NUMBER}" \
-            --notes "Automatic build of commit ${GITHUB_SHA::7}" \
+            --notes "## $(git log -1 --format=%s)
+
+          **Which file?** \`press-play-arm64-${APP_VERSION}.${GITHUB_RUN_NUMBER}.apk\` is the smaller one and suits nearly every phone. If it will not install, use \`press-play-${APP_VERSION}.${GITHUB_RUN_NUMBER}.apk\`, which works on every processor. (\`press-play-1.0.${GITHUB_RUN_NUMBER}.apk\` is the same file under the name older versions look for.)
+
+          Automatic build of commit ${GITHUB_SHA::7}" \
             --target "$GITHUB_SHA"
 
       - name: Upload the build log if the build failed

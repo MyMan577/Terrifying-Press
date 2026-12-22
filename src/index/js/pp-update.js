@@ -12,9 +12,29 @@
   // Version text for a build number; v is that release's own version when known (e.g. "2.4")
   var name = function(n, v){ return n ? (v || VER) + '.' + n : 'a local build'; };
 
+  // What the phone's processor is and which APK is installed (StoragePlugin.phone): { abi, apk }. Empty in a browser or an older app.
+  var phone = {}, kind = '', lastMsg = '';
+  var phoneReady = (function(){
+    var P = window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform() && Capacitor.Plugins && Capacitor.Plugins.PPStorage;
+    if (!P || !P.phone) return Promise.resolve();
+    return Promise.race([P.phone(), new Promise(function(r){ setTimeout(r, 3000); })]).then(function(o){
+      phone = o || {};
+      kind = phone.apk === 'arm64' ? ' (64-bit)' : phone.apk === 'universal' ? ' (universal)' : '';
+      status(lastMsg);
+    }).catch(function(){});
+  })();
+  // Every release has a universal APK (press-play-VERSION.N.apk) and a smaller one for 64-bit ARM phones only
+  // (press-play-arm64-VERSION.N.apk). Only a phone that says it is 64-bit ARM gets the small one.
+  function pickApk(assets, v){
+    var apks = (assets || []).filter(function(a){ return /\.apk$/i.test(a.name || ''); });
+    var starts = function(s){ return apks.filter(function(a){ return a.name.indexOf(s) === 0; })[0]; };
+    return (phone.abi === 'arm64-v8a' && starts('press-play-arm64-')) || (v && starts('press-play-' + v + '.')) ||
+      apks.filter(function(a){ return a.name.indexOf('press-play-arm64-') !== 0; })[0];
+  }
+
   function status(msg){
-    var el = $('update-status');
-    if (el) el.textContent = 'This is version ' + name(build) + '.' + (msg ? ' ' + msg : '');
+    var el = $('update-status'); lastMsg = msg;
+    if (el) el.textContent = 'This is version ' + name(build) + kind + '.' + (msg ? ' ' + msg : '');
   }
   function show(){
     var b = $('update-get-btn'); if (b) b.hidden = !found;
@@ -52,8 +72,8 @@
           var tv = /Press Play (\d+(?:\.\d+)*)\.\d+/.exec(String((r && r.data) || '').slice(0, 300000));
           var v = tv ? tv[1] : '1.0';
           return { tag_name: m[1], name: 'Press Play ' + v + '.' + n, html_url: 'https://github.com/MyMan577/Terrifying-Press/releases/tag/' + m[1],
-                   assets: [{ name: 'press-play-' + v + '.' + n + '.apk',
-                              browser_download_url: 'https://github.com/MyMan577/Terrifying-Press/releases/download/' + m[1] + '/press-play-' + v + '.' + n + '.apk' }] };
+                   assets: ['press-play-', 'press-play-arm64-'].map(function(p){ var f = p + v + '.' + n + '.apk';
+                     return { name: f, browser_download_url: 'https://github.com/MyMan577/Terrifying-Press/releases/download/' + m[1] + '/' + f }; }) };
         }, function(){ throw e; });
       });
   }
@@ -63,14 +83,13 @@
     if (!build && !manual) return;                       // a local build has nothing to compare against
     busy = true;
     if (manual) status('Checking…');
-    latest()
-      .then(function(j){
+    Promise.all([latest(), phoneReady])
+      .then(function(got){
+        var j = got[0];
         set('ppUpdateAt', String(Date.now()));
         var m = /(\d+)\s*$/.exec(String(j.tag_name || '')), n = m ? +m[1] : 0;
         var vm = /(\d+(?:\.\d+)*)\.\d+\s*$/.exec(String(j.name || '')), v = vm ? vm[1] : null;
-        // Prefer the APK named after the release's version; older releases only have press-play-1.0.N.apk
-        var apks = (j.assets || []).filter(function(a){ return /\.apk$/i.test(a.name || ''); });
-        var apk = apks.filter(function(a){ return v && a.name.indexOf('press-play-' + v + '.') === 0; })[0] || apks[0];
+        var apk = pickApk(j.assets, v);
         if (n > build && build){
           found = { n: n, v: v, url: (apk && apk.browser_download_url) || j.html_url || PAGE };
           show(); if (!manual) banner();
