@@ -410,5 +410,14 @@
     b.onclick = () => { const s = document.getElementById('track-search'); show(s && s.value.trim()); }; row.appendChild(b);
     const vis = () => { b.style.display = ls('ppvShowSound') === '0' ? 'none' : ''; }; vis(); document.addEventListener('change', e => { if (e.target && /^ppv-fs-/.test(e.target.id || '')) setTimeout(vis, 0); });
   }
-  window.PPSound = { open: show, install, ready, forget: () => { job.stop = true; songs.clear(); skips = {}; ls('ppSndSkip', '{}'); ls('ppSndOn', '0'); last = null; out.innerHTML = ''; } };
+  // Beat Buddies (www/games/beats): the 42 emotion scores of a short clip (mono, 32 kHz; it repeats to fill the window), or null when the
+  // listening model is not here or the phone is busy with a split; and the scores of every song heard so far.
+  async function hearClip(x) {
+    const n = x.length; if (n < RATE * .3 || K.heavy() || !(await have('ss_audio'))) return null;
+    const w = new Float32Array(WIN); for (let o = 0; o < WIN; o += n) w.set(x.subarray(0, Math.min(n, WIN - o)), o);
+    await load('ss_audio');
+    try { const o = await infer('ss_audio', w, [1, WIN]); return o.length < D + H ? null : Array.from(o.slice(D, D + H)); } finally { letGo('ss_audio', 60000); }
+  }
+  const emotions = async () => { await loadAll(); const o = {}; songs.forEach((r, id) => { o[id] = Array.from(r.h); }); return o; };
+  window.PPSound = { open: show, install, ready, hearClip, emotions, forget: () => { job.stop = true; songs.clear(); skips = {}; ls('ppSndSkip', '{}'); ls('ppSndOn', '0'); last = null; out.innerHTML = ''; } };
 })();
