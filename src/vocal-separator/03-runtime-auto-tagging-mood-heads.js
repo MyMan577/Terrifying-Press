@@ -133,34 +133,48 @@
     return ': song ' + f(tPrep + (out.tDecode || 0)) + ', ' + (out.warm ? 'model already loaded' : 'loading ' + f(out.tLoad || 0)) + ', model ' + f(out.tModel) + ', audio maths and saving ' + f(rest);
   };
 
-  // ---------- Second pass (Android app): a second vocal model listens to the finished Vocals stem ----------
-  // What it does not take for a voice (synths, guitars, strings that slipped in) moves to Instrumental and Other, so nothing is lost.
-  // It has to be another model: the one that made the split hears its own leftovers as right and moves nothing. SECOND_NOTE
-  const SECOND_ON = 'ppvSecond', SECOND_AT = 0.6, SECOND_BY = ['rofo_viperx', 'rofo_kim'];
+  // ---------- Second pass (Android app): a second vocal model hears the song, and the two settle what is a voice ----------
+  // Where the two disagree the sound is mostly an instrument that slipped in, so the new Vocals is half the quieter of the two (bin by bin)
+  // and half their average; what that takes out of Vocals goes to Instrumental and Other (and voice only the second one heard comes back).
+  // Measured in Dec 2026 with the app's own engines on songs whose true stems are known (dB, higher is cleaner). Not used, because it did
+  // not help: a Wiener filter over the stems (worse), the same model again on its own stems (it moves nothing), a second model hearing
+  // only the finished Vocals (smaller gains), and BS Conformer hearing the Drums and Bass stems (nothing to move, or worse).
+  const SECOND_ON = 'ppvSecond', SECOND_AT = 0.5, SECOND_BY = ['rofo_viperx', 'rofo_kim'];
   // The model that checks a split by model id, or null when that model gives no Vocals stem.
   const secondModel = id => {
     const m = MODELS[id]; if (!m || m.out || !stemNames(id).some(n => n === 'Vocals' || n === 'All vocals')) return null;
     const used = m.kind === 'blend' ? ((blendCur() || {}).steps || []).map(s => s.m) : [id];
     return SECOND_BY.find(k => !used.includes(k)) || SECOND_BY[0];
   };
+  // Both models read the song from one decoded file (opts.song), which goes when the split is over.
+  async function withSong(opts, status, go) {
+    status('Preparing audio…');
+    const saved = await nativeInput(window.Capacitor.Plugins.SpleeterSeparator, opts.track);
+    const song = (await NP.blendSong({ input: saved.path })).path;
+    try { return await go(Object.assign({}, opts, { song, inputPath: song })); }
+    finally { NP.deleteFiles({ paths: [song] }).catch(() => {}); }
+  }
   async function secondPass(files, opts, status, onProgress) {
-    const main = window.__ppLastSep, by = opts.second, nm = blendStepName(by), made = [], t0 = Date.now(), say = t => status('Second pass (' + nm + '): ' + t);
+    const main = window.__ppLastSep, by = opts.second, nm = blendStepName(by), junk = [], t0 = Date.now(), say = t => status('Second pass (' + nm + '): ' + t);
+    const mix = async (groups, from) => { const q = (await NP.blendStems({ groups: groups.map(g => ({ mode: g[0], files: g.slice(1) })), from })).path; junk.push(q); return q; };
     try {
-      say('checking the vocals…');
-      const r = await run(by, null, ['Vocals', 'Instrumental'], Object.assign({}, opts, { second: null, judge: null, gate: 0, mask: null, nmask: null, streamMp3: false, pathOnly: true, inputPath: files.Vocals }),
+      say('listening…');
+      const V = files.Vocals, r = await run(by, null, ['Vocals'], Object.assign({}, opts, { second: null, judge: null, gate: 0, mask: null, nmask: null, streamMp3: false, pathOnly: true, inputPath: opts.song }),
         say, f => onProgress && onProgress(SECOND_AT + (1 - SECOND_AT) * f));
-      const kept = r.Vocals.path, moved = r.Instrumental.path; made.push(kept, moved);
-      say('moving what is not a voice…');
-      const next = { Vocals: kept };                                     // every file is ready before the first one is swapped: a failure leaves the split as it was
-      for (const n of ['Instrumental', 'Other']) if (files[n]) { next[n] = (await NP.blendStems({ groups: [files[n], moved].map(f => ({ mode: 'avg', files: [f] })) })).path; made.push(next[n]); }
-      const old = Object.keys(next).map(n => files[n]);
-      Object.assign(files, next);
-      made.splice(0, made.length, ...old, moved);
+      const W = r.Vocals.path; junk.push(W);
+      say('comparing the two…');
+      const low = await mix([['min', V, W]]), next = { Vocals: await mix([['avg', low, low, V, W]]) };
+      const rest = ['Instrumental', 'Other'].filter(n => files[n]);
+      if (rest.length) {                                               // what left Vocals (or came back to it) changes sides, so the stems still add up to the song
+        const moved = await mix([['avg', next.Vocals]], V);
+        for (const n of rest) next[n] = await mix([['avg', files[n]], ['avg', moved]]);
+      }
+      for (const n in next) { junk.splice(junk.indexOf(next[n]), 1, files[n]); files[n] = next[n]; }   // swapped only now that every file is ready: a failure leaves the split as it was
       window.__ppLastSep = main + ' Second pass by ' + nm + ': ' + Math.round((Date.now() - t0) / 1000) + ' s.';
     } catch (e) {
       console.warn('second pass failed', e);
       window.__ppLastSep = main + ' The second pass failed (' + errText(e) + '), so the stems were left as they came out.';
-    } finally { if (made.length) NP.deleteFiles({ paths: made }).catch(() => {}); }
+    } finally { if (junk.length) NP.deleteFiles({ paths: junk }).catch(() => {}); }
   }
   // After a native split (or a Custom blend): the second pass, the vocal check and the gap mute, on the finished files (stem name -> path).
   // hid: Vocals was only made to move the removed sound, so it goes again.
@@ -287,7 +301,8 @@
   async function nativeSpleeter(track, wanted, opts, status, onProgress) {
     const SS = window.Capacitor.Plugins.SpleeterSeparator;
     status('Preparing audio…');
-    const saved = opts.inputPath ? { path: opts.inputPath } : await nativeInput(SS, track);
+    const saved = opts.song ? await NP.blendStems({ groups: [{ mode: 'avg', files: [opts.song] }] })   // this engine deletes its input: a copy
+      : opts.inputPath ? { path: opts.inputPath } : await nativeInput(SS, track);
     window.__ppLastSep = '';
     sepHw = null;
     const h = await SS.addListener('progress', e => { sepSeen(e && e.accel); onProgress(e.fraction * (opts.second ? SECOND_AT : 1)); status(sepLabel() + ' ' + Math.round(e.fraction * 100) + '%'); });
@@ -331,6 +346,10 @@
     const hid = !!mask && !wanted.includes('Vocals') && (wanted.includes('Instrumental') || wanted.includes('Other'));   // vocals are needed internally to put the removed sound back
     const W = hid ? wanted.concat('Vocals') : wanted;
     const mkEnc = n => n === 'Vocals' && hid ? { push() {}, finish() { return null; } } : makeEncoder(mkGate(n));
+    if (opts.second && !opts.song && NATIVE && !pcm) {
+      const useful = wanted.some(n => n === 'Vocals' || n === 'Instrumental' || n === 'Other');   // only the drums or the bass wanted: nothing for a second pass to do
+      return useful ? withSong(opts, status, o => runEngine(id, pcm, wanted, o, status, onProgress)) : runEngine(id, pcm, wanted, Object.assign({}, opts, { second: null }), status, onProgress);
+    }
     if (m.kind === 'spleeter' && NATIVE && !pcm) return nativeSpleeter(opts.track, wanted, opts, status, onProgress);
     if ((m.kind === 'sp4' || m.kind === 'mdx' || m.kind === 'demucs' || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo' || m.kind === 'vr' || m.kind === 'mega') && NATIVE && !pcm) return nativeStems(m, id, opts.track, wanted, opts, status, onProgress);
     if (m.kind === 'spleeter') {

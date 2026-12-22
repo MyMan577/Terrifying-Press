@@ -124,9 +124,10 @@
       }
       const files = {};
       for (const o of outs) { status('Blending ' + o.n + '…'); files[o.n] = await put(o, song); }
-      Object.values(made).concat(song).forEach(drop);
+      Object.values(made).concat(opts.second ? [] : song).forEach(drop);
       window.__ppLastSep = ' (' + Math.round((Date.now() - t0) / 1000) + ' s: ' + log.join(', ') + ')';
-      await stemsAfter(files, opts, nm, hid, status, onProgress);
+      await stemsAfter(files, Object.assign({}, opts, { song }), nm, hid, status, onProgress);
+      Object.values(files).forEach(p => temp.add(p));                   // the second pass puts new files in place of the blend's
       onProgress(1);
       const res = {};
       for (const n of wanted) if (files[n]) res[n] = { blob: await nativeGrab(files[n]), ext: 'wav' };
