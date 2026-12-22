@@ -192,7 +192,7 @@ AI on your phone: the models
 
 * UVR-MDX-NET models (Voc_FT, MDX-Net 1, Karaoke 1 and 2, Inst HQ 3, 4 and 5, Kim Vocal 2, Kim Inst, Crowd HQ 1, Reverb HQ)
     By: The Ultimate Vocal Remover project (Anjok07, aufr33, Kimberley Jensen, FoxJoy and others)
-    Why: High-quality vocal / instrumental splitting, karaoke, crowd and reverb removal, and the vocals in the hybrid multi-stem sets.
+    Why: High-quality vocal / instrumental splitting, karaoke, crowd and reverb removal.
     Licence: MIT (Ultimate Vocal Remover)
     https://github.com/Anjok07/ultimatevocalremovergui
 

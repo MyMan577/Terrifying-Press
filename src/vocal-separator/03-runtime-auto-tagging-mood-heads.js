@@ -133,10 +133,25 @@
     return ': song ' + f(tPrep + (out.tDecode || 0)) + ', ' + (out.warm ? 'model already loaded' : 'loading ' + f(out.tLoad || 0)) + ', model ' + f(out.tModel) + ', audio maths and saving ' + f(rest);
   };
 
+  // After a native split (or a Custom blend): the vocal check and the gap mute, on the finished files (stem name -> path). hid: Vocals was
+  // only made to move the removed sound, so it goes again.
+  async function stemsAfter(files, opts, nm, hid, status) {
+    if (opts.judge && files.Vocals) {                              // after the split: the taggers judge the finished Vocals stem
+      try { const fl = files, rest = fl.Instrumental ? [fl.Instrumental] : Object.keys(fl).filter(n => n !== 'Vocals' && typeof fl[n] === 'string').map(n => fl[n]);   // the rest of the split, for the level judge
+        const sp = await opts.judge(window.Capacitor.convertFileSrc(fl.Vocals), rest.map(f => window.Capacitor.convertFileSrc(f))); if (sp) { nm.spans = sp; nm.floor = 0; nm.fade = MASKS[3].fade; } }
+      catch (e) { console.warn('vocal check failed', e); window.__ppLastSep += ' Vocal check failed (' + errText(e) + '), so the stems were left as they came out.'; }
+    }
+    if (nm && files.Vocals) window.__ppLastSep += await nativeGate(nm, files.Vocals, opts.gate, status);
+    if (nm) {
+      if (nm.spans) window.__ppLastSep += await nativeMask(nm, files.Vocals, ['Instrumental', 'Other'].map(n => files[n]), status);
+      if (hid) { NP.deleteFiles({ paths: [files.Vocals] }).catch(() => {}); delete files.Vocals; }
+    }
+  }
+
   async function nativeStems(m, id, track, wanted, opts, status, onProgress) {
     const SS = window.Capacitor.Plugins.SpleeterSeparator;
     status('Preparing audio…');
-    const tp0 = Date.now(), saved = await nativeInput(SS, track), tPrep = (Date.now() - tp0) / 1000;
+    const tp0 = Date.now(), saved = opts.inputPath ? { path: opts.inputPath } : await nativeInput(SS, track), tPrep = (Date.now() - tp0) / 1000;
     window.__ppLastSep = '';
     // Until the first chunk is done, a seconds counter shows the load is alive (it used to sit silent on "Loading models…").
     let loadLbl = 'Loading models…', running = false; const lt0 = Date.now();
@@ -156,7 +171,7 @@
     // tune (optional checkbox): race the NPU/NNAPI against the CPU once per model per phone (verdict remembered natively). Off: the NPU is
     // used straight away, and only a crash or NaN output moves that model to the CPU (also remembered).
     // fast: no optimization level picked, so run flat out (spinning pool, big-model memory arena, less Demucs overlap, rest only at critical heat).
-    const base = { tune: !!opts.tune, retry: !!opts.retry, w8: !!opts.w8, fast: !opts.lv, input: saved.path, stems: W, nnapi: useNn, duty: opts.lv ? (opts.lv.custom ? opts.lv.duty : ({ Light: 0, Medium: 0, Max: 0.5 }[opts.lv.name] || 0)) : 0,   // Medium: no fixed rest (it added 20% to every split); heat easing still runs
+    const base = { tune: !!opts.tune, retry: !!opts.retry, w8: !!opts.w8, fast: !opts.lv, input: saved.path, wav: !!opts.inputPath, stems: W, nnapi: useNn, duty: opts.lv ? (opts.lv.custom ? opts.lv.duty : ({ Light: 0, Medium: 0, Max: 0.5 }[opts.lv.name] || 0)) : 0,   // Medium: no fixed rest (it added 20% to every split); heat easing still runs
       threads: opts.lv && opts.lv.custom ? opts.lv.threads : 0, spin: !!(opts.lv && opts.lv.custom && opts.lv.spin), lean: !!(opts.lv && opts.lv.custom && opts.lv.lean),
       // less overlap (pieces overlap by a tenth, seams still cross-faded) and prepare-ahead are on unless Custom turns them off
       less: opts.lv && opts.lv.custom ? !!opts.lv.less : true, burst: !!(opts.lv && opts.lv.custom && opts.lv.burst), pipe: opts.lv && opts.lv.custom ? !!opts.lv.pipe : true };
@@ -214,16 +229,7 @@
     if (m.cpu) out.npuNote = '';                                       // runs on the CPU by design: nothing to warn about
     window.__ppLastSep = ' (' + Math.round(out.seconds + tPrep) + ' s on ' + out.accel + sepTimes(out, tPrep) + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
     try { localStorage.setItem(accKey, /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
-    if (opts.judge && out.files.Vocals) {                              // after the split: the taggers judge the finished Vocals stem
-      try { const fl = out.files, rest = fl.Instrumental ? [fl.Instrumental] : Object.keys(fl).filter(n => n !== 'Vocals' && typeof fl[n] === 'string').map(n => fl[n]);   // the rest of the split, for the level judge
-        const sp = await opts.judge(window.Capacitor.convertFileSrc(fl.Vocals), rest.map(f => window.Capacitor.convertFileSrc(f))); if (sp) { nm.spans = sp; nm.floor = 0; nm.fade = MASKS[3].fade; } }
-      catch (e) { console.warn('vocal check failed', e); window.__ppLastSep += ' Vocal check failed (' + errText(e) + '), so the stems were left as they came out.'; }
-    }
-    if (nm && out.files.Vocals) window.__ppLastSep += await nativeGate(nm, out.files.Vocals, opts.gate, status);
-    if (nm) {
-      if (nm.spans) window.__ppLastSep += await nativeMask(nm, out.files.Vocals, ['Instrumental', 'Other'].map(n => out.files[n]), status);
-      if (hid) { NP.deleteFiles({ paths: [out.files.Vocals] }).catch(() => {}); delete out.files.Vocals; }
-    }
+    await stemsAfter(out.files, opts, nm, hid, status);
     const res = {};
     if (opts.pathOnly) { killTaps(); for (const n of wanted) res[n] = { path: out.files[n], ext: 'wav' }; return res; }   // caller reads and deletes the file itself
     let streamed = 0;
@@ -250,7 +256,7 @@
   async function nativeSpleeter(track, wanted, opts, status, onProgress) {
     const SS = window.Capacitor.Plugins.SpleeterSeparator;
     status('Preparing audio…');
-    const saved = await nativeInput(SS, track);
+    const saved = opts.inputPath ? { path: opts.inputPath } : await nativeInput(SS, track);
     window.__ppLastSep = '';
     sepHw = null;
     const h = await SS.addListener('progress', e => { sepSeen(e && e.accel); onProgress(e.fraction); status(sepLabel() + ' ' + Math.round(e.fraction * 100) + '%'); });
@@ -263,7 +269,7 @@
     const grab = async p => new Blob([await (await fetch(window.Capacitor.convertFileSrc(p))).arrayBuffer()], { type: 'audio/wav' });
     const res = {};
     if (wanted.includes('Vocals')) res.Vocals = opts.pathOnly ? { path: out.vocals, ext: 'wav' } : { blob: await grab(out.vocals), ext: 'wav' };
-    if (wanted.includes('Instrumental')) res.Instrumental = { blob: await grab(out.instrumental), ext: 'wav' };
+    if (wanted.includes('Instrumental')) res.Instrumental = opts.pathOnly ? { path: out.instrumental, ext: 'wav' } : { blob: await grab(out.instrumental), ext: 'wav' };
     return res;
   }
 
@@ -273,6 +279,7 @@
   const outName = (id, n) => { const o = MODELS[id] && MODELS[id].out; return (o && o[n]) || n; };
   const engName = (id, n) => { const o = MODELS[id] && MODELS[id].out; if (o) for (const k in o) if (o[k] === n) return k; return n; };
   async function run(id, pcm, wanted, opts, status, onProgress) {
+    if (id === 'blend') return runBlend(wanted, opts, status, onProgress);   // 03b: runs its models through here one by one
     if (MODELS[id] && MODELS[id].kind === 'mega') {                    // Mega's All vocals head is the engine's Vocals, so clean-up (mute gaps, vocal check) works on it
       const r = await runEngine(id, pcm, [...new Set(wanted.map(n => n === 'All vocals' ? 'Vocals' : n))], opts, status, onProgress);
       const o = {}; for (const k in r) o[k === 'Vocals' ? 'All vocals' : k] = r[k];
@@ -343,7 +350,7 @@
       return Object.fromEntries(outs.map((o, k) => [o.name, enc[k].finish()]).filter(q => q[1]));   // already {blob, ext}
     } finally { sess.release && sess.release(); }                       // free RAM right away
   }
-  const stemNames = id => MODELS[id].kind === 'mega' ? megaPicked().map(megaName).concat(megaPicked().includes('vocal') ? ['Instrumental'] : []) : MODELS[id].out ? [MODELS[id].out.Instrumental, MODELS[id].out.Vocals] : MODELS[id].stems ? MODELS[id].stems.slice() : MODELS[id].kind === 'spleeter' ? ['Vocals', 'Instrumental'] : ['Vocals', 'Instrumental'].concat(MODELS[id].sources.filter(s => s !== 'vocals').map(cap));
+  const stemNames = id => id === 'blend' ? ((blendCur() || {}).outs || []).map(o => o.n) : MODELS[id].kind === 'mega' ? megaPicked().map(megaName).concat(megaPicked().includes('vocal') ? ['Instrumental'] : []) : MODELS[id].out ? [MODELS[id].out.Instrumental, MODELS[id].out.Vocals] : MODELS[id].stems ? MODELS[id].stems.slice() : MODELS[id].kind === 'spleeter' ? ['Vocals', 'Instrumental'] : ['Vocals', 'Instrumental'].concat(MODELS[id].sources.filter(s => s !== 'vocals').map(cap));
 
   // ---------- Auto-tagging ----------
   // 1) Essentia Discogs-EffNet (16 MB) + small heads: instruments, voice or instrumental, Discogs styles. CC BY-NC-SA 4.0 (non-commercial).

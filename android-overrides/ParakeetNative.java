@@ -165,8 +165,9 @@ final class ParakeetNative {
         return b;
     }
 
-    /** One chunk of 16 kHz mono audio (n samples). vocab = number of vocabulary entries (blank included), blank = the blank token id. */
-    synchronized Out run(OrtEnvironment env, String k, File pf, File ef, File df, FloatBuffer wave, int n, int vocab, int blank, boolean npu) throws Exception {
+    /** One chunk of 16 kHz mono audio (n samples). vocab = number of vocabulary entries (blank included), blank = the blank token id.
+     *  eager = taken off the blank token's score: above 0 it writes down sung words it is unsure of, which it otherwise skips. */
+    synchronized Out run(OrtEnvironment env, String k, File pf, File ef, File df, FloatBuffer wave, int n, int vocab, int blank, boolean npu, float eager) throws Exception {
         ensure(env, k + (npu ? "|npu" : ""), pf, ef, df, npu);
         OrtSession.Result pr = null, er = null;
         OnnxTensor wT = null, wlT = null, elT = null, padT = null;
@@ -230,6 +231,7 @@ final class ParakeetNative {
                 float[][] ns = new float[st.length][];
                 float[] lg = step(env, col, D, last, st, ns);
                 int L = lg.length, V = Math.min(vocab > 0 ? vocab : L, L);
+                if (blank < V) lg[blank] -= eager;
                 int tok = argmax(lg, 0, V);
                 int dur = L > V ? argmax(lg, V, L) - V : 0;
                 if (tok != blank) {

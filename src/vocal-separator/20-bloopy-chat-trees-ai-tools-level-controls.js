@@ -445,7 +445,7 @@
       b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/></svg><span>Stems</span>';
     }
     const p = document.createElement('div'); p.id = 'ppv-panel';
-    p.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b>Stem separator</b><button id="ppv-x" class="ppv-x" type="button" aria-label="Close">&times;</button></div><select id="ppv-model">' + Object.entries(MODELS).filter(([, m]) => NATIVE || !m.nativeOnly).map(([k, m]) => '<option value="' + k + '">' + m.label + '</option>').join('') + '</select>' +
+    p.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b>Stem separator</b><button id="ppv-x" class="ppv-x" type="button" aria-label="Close">&times;</button></div><select id="ppv-model">' + Object.entries(MODELS).filter(([, m]) => (NATIVE || !m.nativeOnly) && !m.blendOnly).map(([k, m]) => '<option value="' + k + '">' + m.label + '</option>').join('') + '</select>' +
       '<details class="ppv-sec-d"><summary>Speed</summary>' +
       '<div style="margin-top:6px">Optimization</div><select id="ppv-lvl"><option value="0">Off</option><option value="1">Light</option><option value="2">Medium</option><option value="3">Max</option><option value="4">Custom</option></select><div id="ppv-lvi" style="opacity:.6;font-size:11px;margin-top:4px"></div>' +
       '<div id="ppv-cust" style="display:none;margin-top:6px;padding:8px;border:1px solid rgba(128,128,128,.35);border-radius:8px">' +
@@ -468,6 +468,7 @@
       '<label id="ppv-rt" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-rtc"> Always retry the NPU</label>' +
       '</details>' +
       '<div id="ppv-mega" style="display:none"></div>' +
+      '<div id="ppv-blend" style="display:none"></div>' +
       '<div id="ppv-stems"></div>' +
       '<div id="ppv-custbox" style="display:none"></div>' +
       '<div id="ppv-voc"><details class="ppv-sec-d"><summary>Vocal clean-up</summary><div style="margin-top:6px">Mute vocal gaps</div><select id="ppv-gate"><option value="0">Off</option><option value="1">Gentle</option><option value="2">Normal</option><option value="3">Strong</option></select><details class="ppv-more"><summary>More</summary><div class="ppv-note">Silences leftover noise between sung lines, soft piano or drums in a solo too. That sound goes to the instrumental.</div></details>' +
@@ -682,6 +683,10 @@
         st.parentNode.insertBefore(d, st.nextSibling);
       }).catch(e => { if (typeof ppCaught === 'function') ppCaught(e); });
     }
+    {   // The three ready-made two-model blends are gone (Custom blend makes them): whoever had one picked gets the model in it that split the band, with the same stems ticked
+      const was = ls('ppvModel'), now = { hyb4: 'demucs4', hyb6: 'demucs6', hyb4_fast: 'mdx4_b' }[was];
+      if (now) { ls('ppvModel', now); ['ppvStems_', 'ppvCustomStems_'].forEach(k => { if (ls(k + was) && !ls(k + now)) ls(k + now, ls(k + was)); }); }
+    }
     const savedModel = ls('ppvModel'); if (savedModel && MODELS[savedModel] && (NATIVE || !MODELS[savedModel].nativeOnly)) sel.value = savedModel;
     if (ls('ppvStrength')) { sl.value = ls('ppvStrength'); sv.textContent = sl.value; }
     lsel.value = ls('ppvLevel') || (NATIVE || ls('ppvLow') === '0' ? '0' : '2'); showLv();   // app: Off by default (the phone eases off itself when it gets hot)
@@ -790,9 +795,18 @@
       $('#ppv-stems').appendChild(custBtn);   // after the stem ticks, so it is always the last pill
       $('#ppv-spl').style.display = MODELS[id].kind === 'spleeter' ? 'block' : 'none';
       megaMenu(); custMenu();
-      const have = await haveModel(id); $('#ppv-del').style.display = have ? 'block' : 'none';
-      if (!go.disabled && Date.now() > holdUntil) status(have ? 'Ready' : 'Model not downloaded yet (one time).');
+      { const on = id === 'blend', edit = on && blendBox().editing();
+        $('#ppv-blend').style.display = on ? '' : 'none';
+        if (on && !edit) blendBox().draw();
+        $('#ppv-stems').style.display = edit ? 'none' : '';
+        [sel, $('#ppv-ml')].forEach(e => { if (!e) return; if (edit) e.style.setProperty('display', 'none', 'important'); else if (e !== sel || !sel.__ppPick) e.style.display = ''; else { e.style.removeProperty('display'); e.style.display = 'none'; } });   // only the builder while a blend is being made
+        if (on) { custBtn.remove(); $('#ppv-custbox').style.display = 'none'; }   // a blend's stems are already the person's own mixes
+        go.style.display = edit || splitting ? 'none' : ''; }
+      const have = await haveModel(id); $('#ppv-del').style.display = have && id !== 'blend' ? 'block' : 'none';
+      if (!go.disabled && Date.now() > holdUntil) status(id === 'blend' ? (!blendCur() ? 'Make a blend to start.' : have ? 'Ready' : 'Some of its models are not downloaded yet (one time).') : have ? 'Ready' : 'Model not downloaded yet (one time).');
     }
+    let blendB = null, splitting = false;
+    const blendBox = () => blendB || (blendB = blendUI($('#ppv-blend'), { status, info: MODEL_INFO, groups: MODEL_GROUPS, order: MODEL_ORDER, refresh: () => refresh(), busy: () => { const b = splitting || heavyJob; if (b) status('Wait for the split to finish first.'); return b; } }));
     // Mega: every instrument listed by name, each downloaded (or deleted) on its own. The part they share comes with the first one.
     // The list is built once and then only its count and buttons change, so a download (or any refresh) keeps where it was scrolled to.
     let megaBusy = false;
@@ -882,16 +896,15 @@
       rofo6:      { g: 2, n: 'BS-RoFormer SW', sz: '360 MB', pro: 'the cleanest 6 stems here, with far better piano and guitar than Demucs 6', con: 'big download; ' + NPU + ' (NPU version +640 MB)', use: 'The first pick for piano, guitar or a clean full split.' },
       drumkit:    { g: 2, n: 'Drum kit (DrumSep)', sz: '~330 MB', rec: 'drum parts', pro: 'splits the drums into kick, snare, cymbals and toms, plus the usual 4 stems', con: 'toms are the weakest part; the drum split adds time, less on Snapdragon 8 Gen 3 phones (NPU)', use: 'For drummers and remixes. Shares its Demucs download with Demucs 4 stems, small.' },
       demucs6:    { g: 2, n: 'Demucs 6 stems', sz: '316 MB', pro: 'piano and guitar stems, cleaner than Spleeter; also runs in the browser', con: 'its piano and guitar are weaker than its other stems; big download', use: 'In the app, BS-RoFormer SW is much cleaner. This one also works in the browser.' },
-      hyb4_fast:  { g: 3, n: 'Voc FT + MDX-Net B', sz: '148 MB', pro: 'clean vocals plus quick stems', con: 'drums and bass are 2021 quality', use: 'For 4 stems, Demucs is cleaner.' },
-      hyb4:       { g: 3, n: 'Kim Vocal 2 + Demucs', sz: '380 MB', pro: 'clear vocals and strong bass together', con: 'two models one after the other: slow, big', use: 'When you want Kim Vocal 2\u2019s vocals with Demucs\u2019 other stems. BS Conformer is a one-model alternative.' },
-      hyb6:       { g: 3, n: 'Kim Vocal 2 + Demucs 6', sz: '380 MB', pro: 'clear vocals plus piano and guitar', con: 'two models one after the other: slow, big', use: 'When you need piano or guitar and clean vocals. BS-RoFormer SW does both in one model.' }
+      drumsep:    { g: 2, n: 'DrumSep', sz: '170 MB', pro: 'splits a drum track into kick, snare, cymbals and toms; the same download as Drum kit', con: 'toms are the weakest part; it needs a Drums stem to work on', use: 'After a model that gives Drums.' },
+      blend:      { g: 3, n: 'Custom blend', sz: 'your pick', pro: 'choose which models split the song, what one hands to the next, and which stems you get', con: 'the models run one after another, so it takes as long as all of them together', use: 'Average two vocal models, or give a stem model the song without its vocals.' }
     };
-    const MODEL_GROUPS = ['Vocals and instrumental (2 stems)', '4 stems (drums, bass, other, vocals)', 'Piano and more stems', 'Best vocals + stems (two models, slow)', 'Clean up a recording (noise, reverb, echo, crowd)', 'Split a vocal (lead and backing, male and female)', 'Films and videos (speech, music, effects)'];
-    if (window.ppPickList) window.ppPickList(sel, { info: MODEL_INFO, groups: MODEL_GROUPS, id: 'ppv-ml' });   // without it (an older page) the drop-down stays
+    const MODEL_GROUPS = ['Vocals and instrumental (2 stems)', '4 stems (drums, bass, other, vocals)', 'Piano and more stems', 'Mix models yourself', 'Clean up a recording (noise, reverb, echo, crowd)', 'Split a vocal (lead and backing, male and female)', 'Films and videos (speech, music, effects)'];
+    const MODEL_ORDER = [3, 0, 1, 2, 4, 5, 6];   // Custom blend's group comes first
+    if (window.ppPickList) window.ppPickList(sel, { info: MODEL_INFO, groups: MODEL_GROUPS, order: MODEL_ORDER, id: 'ppv-ml' });   // without it (an older page) the drop-down stays
     window.__ppvSyncModelList = () => { if (sel.__ppPick) sel.__ppPick.sync(); };
     b.onclick = () => { p.style.display = p.style.display === 'block' ? 'none' : 'block'; if (p.style.display === 'block') { mas.opened(); document.getElementById('ppv-mfloat').style.display = 'none'; } refresh(); };
     $('#ppv-del').onclick = async () => { const mega = sel.value === 'mega'; await deleteModel(sel.value); if (mega) ls('ppvMegaInst', ''); status('Deleted.'); refresh(); };   // Mega: the shared part and every instrument
-    let splitting = false;
     async function splitTrack(t) {
       if (splitting || heavyJob) { status('Already splitting or transcribing. Wait for it to finish.'); return; }   // two runs at once is a sure way to run out of memory
       splitting = true; heavyJob = true; go.disabled = true; go.style.display = 'none'; bar.style.width = '0'; let wl = null;
@@ -900,7 +913,7 @@
         if (LV() && LV().wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
         const id = sel.value, want = picked(), cust = custActive(id), engWant = [...new Set(want.concat(...cust.map(c => c.parts)))];
         if (!t) throw new Error('Play or select a track first.');
-        if (!engWant.length) throw new Error(id === 'mega' && !megaPicked().length ? 'Download at least one instrument in the Mega list first.' : 'Tick at least one stem.');
+        if (!engWant.length) throw new Error(id === 'mega' && !megaPicked().length ? 'Download at least one instrument in the Mega list first.' : id === 'blend' && !blendCur() ? 'Make a blend first: tap New blend.' : 'Tick at least one stem.');
         await downloadModel(id, status, !!(LV() && LV().blob));
         let maskNote = '', judgedNative = false;
         const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
@@ -961,7 +974,7 @@
           return pd.length ? pd : [[-10, -9]];
         };
         status('Decoding audio…');
-        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo', 'vr', 'mega'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
+        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo', 'vr', 'mega', 'blend'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
         const chk = agree.checked && (stemNames(id).includes('Vocals') || (MODELS[id].kind === 'mega' && stemNames(id).includes('All vocals')));    // no vocal check for models that give no Vocals (clean-up, lead/backing...)
         const mask = null, nmask = null, wantJ = chk && !engWant.includes('Vocals') ? engWant.concat('Vocals') : engWant;
         const res = await run(id, pcm, pcm ? wantJ : engWant, { streamMp3: NATIVE && !pcm && !small.checked && !cust.length && ls('ppvTapMp3') !== '0', judge: chk && !pcm ? ((u, r) => { judgedNative = true; return judge(u, r); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked, w8: NATIVE && nnc.checked && w8c.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
@@ -1170,6 +1183,7 @@
     // which feature a stored file belongs to
     function groupOf(id) {
       for (const [mid, m] of Object.entries(MODELS)) {
+        if (m.blendOnly || m.kind === 'blend') continue;   // their files belong to the models themselves
         if (parts(mid).some(([k]) => k === id) || (m.kind === 'sp4' && id.startsWith('sp4f_')) || (mid === 'spleeter2' && (id === 'vocals' || id === 'accomp')))
           return { key: 'stem:' + mid, name: 'Stem splitter: ' + short(m.label), kind: 'AI' };
       }
@@ -1251,7 +1265,7 @@
     function catalog(have) {
       const out = [], has = k => have.has(k);
       for (const [mid, m] of Object.entries(MODELS)) {
-        if (m.nativeOnly && !NATIVE) continue;
+        if ((m.nativeOnly && !NATIVE) || m.blendOnly || m.kind === 'blend') continue;
         out.push({ key: 'stem:' + mid, name: 'Stem splitter: ' + short(m.label), size: (/\(([^)]*)\)/.exec(m.label) || [])[1] || '',
           installed: has('stem:' + mid), install: s => downloadModel(mid, s, true) });
       }
