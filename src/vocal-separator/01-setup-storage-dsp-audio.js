@@ -46,8 +46,9 @@
     { sr: 44100, hl: 480, n_fft: 960, crop_start: 78, crop_stop: 383, hpf_start: 130, hpf_stop: 86, lpf_start: 0, lpf_stop: 0, convert_channels: cc }] });
   const VRF = 'https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/';
   // DrumSep MDX23C as a pass (Drum kit, 6 parts and the Custom blend step): n_fft 2048, hop 512, 1024 bins, 256 frames, parts in the model's order.
-  // overlap 0.5: chunks overlap by half and are cross-faded (on test drums kick +1.4 dB, snare +1.3 against no overlap, for twice the model time)
-  const DS6 = { kind: 'drumsep', arch: 'mdx23c', key: 'drumsep6', file: RF + 'drumsep6_mdx23c.onnx', nfft: 2048, hop: 512, dimF: 1024, dimT: 256, overlap: 0.5, stems: ['Kick', 'Snare', 'Toms', 'Hi-hat', 'Ride', 'Crash'] };
+  // overlap 0.75 (the authors' default, 4 tries per spot): chunks overlap and are cross-faded. On 7 test grooves (tools/npu/drumsep_check.py, SEED 7)
+  // against no overlap: kick 9.0 -> 11.1 dB, snare 7.9 -> 9.4, cymbals 6.9 -> 7.4, for about 3x the model time (0.5: 10.0, 8.8, 7.2 at 1.8x)
+  const DS6 = { kind: 'drumsep', arch: 'mdx23c', key: 'drumsep6', file: RF + 'drumsep6_mdx23c.onnx', nfft: 2048, hop: 512, dimF: 1024, dimT: 256, overlap: 0.75, stems: ['Kick', 'Snare', 'Toms', 'Hi-hat', 'Ride', 'Crash'] };
   const MODELS = {
     spleeter2: { label: 'Fast · 2 stems (~80 MB)', kind: 'spleeter', files: { vocals: 'spleeter-vocals.onnx', accomp: 'spleeter-accompaniment.onnx' }, sources: [] },
     spleeter4: { label: 'Spleeter · 4 stems (~79 MB)', kind: 'sp4', files: { vocals: 'vocals.fp16.onnx', drums: 'drums.fp16.onnx', bass: 'bass.fp16.onnx', other: 'other.fp16.onnx' }, sources: ['vocals', 'drums', 'bass', 'other'] },
