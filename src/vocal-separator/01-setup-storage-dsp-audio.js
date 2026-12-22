@@ -12,6 +12,11 @@
   const UVR = 'https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/';
   const RF = 'https://github.com/MyMan577/Terrifying-Press/releases/download/rofo-cpu-1/';
   const SPEEDWORKS = 'https://github.com/MyMan577/Terrifying-Press/releases/download/speedworks-1/';   // Speedworks test files (tuned models)
+  // Speedworks "2x faster": the models with a version tuned for STFT steps twice their own: [its model id, its file, name for messages]
+  const SPEEDWORKS_2X = {
+    rofo_viperx: ['rofo_viperx_c2', 'bsrofo_vocals_viperx_c2.onnx', 'ViperX'],
+    rofo_kim: ['rofo_kim_c2', 'melrofo_vocals_kim_c2.onnx', 'Kim'],
+  };
   // MVSep Mega (ZFTurbo and MVSep, MIT): one BS-RoFormer for 53 instruments, cut in parts by tools/npu/rofo_export.py: a shared trunk
   // (mega.onnx, spectrogram -> band features) and a small head per instrument (mega_<name>.onnx, band features -> its mask). Each
   // instrument is downloaded on its own from the Mega menu in the Stems panel; a split runs the trunk once per group of heads.

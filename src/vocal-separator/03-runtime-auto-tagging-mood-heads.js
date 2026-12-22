@@ -251,11 +251,12 @@
     // piece covers twice as much and the NPU runs half as often, using a version tuned for it (its time positions 2x apart, so it
     // knows each step is twice as long). A one-time download of its own (Speedworks release; its NPU file is in Accel.PREBUILT).
     // Other models split normally.
-    const cf = id === 'rofo_viperx' && +opts.coarse === 2 ? 2 : 1;
+    const tuned2 = SPEEDWORKS_2X[id];
+    const cf = tuned2 && +opts.coarse === 2 ? 2 : 1;
     let tunedId = null;
     if (cf === 2) {
-      tunedId = 'rofo_viperx_c2';
-      if (!(await NP.exists({ id: tunedId })).ready) { status('Downloading the Speedworks 2x ViperX…'); await nativeFetch(tunedId, SPEEDWORKS + 'bsrofo_vocals_viperx_c2.onnx', status); }
+      tunedId = tuned2[0];
+      if (!(await NP.exists({ id: tunedId })).ready) { status('Downloading the Speedworks 2x ' + tuned2[2] + '…'); await nativeFetch(tunedId, SPEEDWORKS + tuned2[1], status); }
     }
     let out;
     try {
@@ -282,7 +283,7 @@
     } catch (e) { killTaps(); throw e; }
     finally { h.remove(); hr.remove(); clearInterval(ltick); if (hp) hp.remove(); }
     if (m.cpu) out.npuNote = '';                                       // runs on the CPU by design: nothing to warn about
-    window.__ppLastSep = ' (' + Math.round(out.seconds + tPrep) + ' s on ' + out.accel + sepTimes(out, tPrep) + (cf > 1 ? ', Speedworks 2x faster ViperX' : +opts.coarse === 2 && m.kind !== 'spleeter' ? ', a normal split: Speedworks 2x covers ViperX only' : '') + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
+    window.__ppLastSep = ' (' + Math.round(out.seconds + tPrep) + ' s on ' + out.accel + sepTimes(out, tPrep) + (cf > 1 ? ', Speedworks 2x faster ' + tuned2[2] : +opts.coarse === 2 && m.kind !== 'spleeter' ? ', a normal split: Speedworks 2x covers ViperX and Kim only' : '') + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
     try { localStorage.setItem(accKey, /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     await stemsAfter(out.files, opts, nm, hid, status, onProgress);
     const res = {};
