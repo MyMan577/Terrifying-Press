@@ -154,6 +154,11 @@
   // What the clean-up and voice models expect to hear, so a new step listens to it when an earlier step gives it
   const blendWants = m => m === 'drumsep' ? 'drums' : /^(rofo_mf|vr_|rofo_derev|rofo_denoise)/.test(m) ? 'vocals' : '';
 
+  // The builder's star tags: what a model is recommended for in a blend. Dec 2026 test, the app's own engines on a song with
+  // known stems (vocals SDR): ViperX 17.1 and Kim 17.0, averaged 17.3; SW 16.5 and the best drums, bass, guitar and piano; MDX23C 16.1, much less
+  // work than the RoFormers; BS Conformer 13.9. Demucs and DrumSep: from their published scores, not part of that test.
+  const BLEND_REC = { rofo_viperx: 'vocals', rofo_kim: 'vocals', mdx23c: 'quick vocals', rofo6: '4 to 6 stems', demucs4s: 'quick 4 stems', drumsep: 'drum parts' };
+
   function blendUI(box, c) {
     if (!document.getElementById('ppv-cb-css')) { const s = document.createElement('style'); s.id = 'ppv-cb-css'; s.textContent = BLEND_CSS; document.head.appendChild(s); }
     let ed = null, pick = null, sure = '', msg = '', drawn = 0;       // ed: the draft being edited, pick: the step whose model list is open, sure: what a second tap would delete
@@ -225,13 +230,14 @@
       if (ed.steps.length > 1) top.appendChild(btn('\u00d7', 'x', () => { ed.steps.splice(i, 1); if (pick === st.k) pick = null; prune(); draw(); }, 'Remove step ' + (i + 1)));
       card.appendChild(top);
       if (!st.m || pick === st.k) {
-        const s = el('select'), rec = m => (info(m).blendRec ? 0 : 1);
+        card.appendChild(el('div', 'cb-dim', '\u2605 marks the models recommended for a blend. To average the same stem from two models, take two that are both good at it: a weaker one pulls the result down.')).style.marginTop = '8px';
+        const s = el('select'), rec = m => (BLEND_REC[m] ? 0 : 1);
         s.setAttribute('aria-label', 'Model for step ' + (i + 1));
         blendModels().sort((a, b) => rec(a) - rec(b)).forEach(m => { const o = el('option', '', info(m).n); o.value = m; s.appendChild(o); });
         if (st.m) s.value = st.m; else s.selectedIndex = -1;
         card.appendChild(s);
         s.onchange = () => { if (!s.value) return; pick = null; setModel(st, s.value); draw(); };
-        const cards = {}; blendModels().forEach(m => { cards[m] = Object.assign({}, info(m), { rec: info(m).blendRec || '' }); });   // here the badge says what a model is recommended for in a blend
+        const cards = {}; blendModels().forEach(m => { cards[m] = Object.assign({}, info(m), { rec: BLEND_REC[m] || '' }); });   // here the badge says what a model is recommended for in a blend
         if (window.ppPickList) window.ppPickList(s, { info: cards, groups: c.groups, order: c.order, max: '46vh' });
         if (s.__ppPick) s.style.setProperty('display', 'none', 'important');   // the cards take its place (the sheet's own style shows every menu)
         if (!st.m) return card;
