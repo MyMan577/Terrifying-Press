@@ -213,6 +213,22 @@ bandit() {  # bandit <short name> <output file> <pieces>: BandIt v2 (Netflix; CC
   $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
   SEPCTX=1 pieces "$n" "$2" "$3"   # by node count: the GRU steps are most of the nodes and few of the weights
 }
+clap2() {  # clap2 <short name> <output file> <pieces>: Sound Search's listening model, from the app's own file: patches in, 682 numbers out
+  # (clap2_npu.py). The first projection (its numbers reach 600, where 16 bits are coarse), the last one and the mood heads stay on the CPU:
+  # a few milliseconds in full precision.
+  if later; then pieces "$1" "$2" x; return; fi
+  local n=$1; fetch "$n.app.onnx" https://github.com/MyMan577/Terrifying-Press/releases/download/clap2-1/clap2m_audio.onnx 150435852
+  $P "$here/clap2_npu.py" "$n.app.onnx" "$n.basic.onnx"
+  $P "$here/opset20.py" "$n.basic.onnx" "$n.b.onnx"
+  $P "$here/gelu_fuse.py" "$n.b.onnx" "$n.c.onnx"
+  $P "$here/opset20.py" "$n.c.onnx" "$n.d.onnx"
+  $P -c "import sys,onnx; m=onnx.load(sys.argv[1]); g=m.graph; c=[x for x in g.node if x.op_type=='Constant']
+for x in c: t=x.attribute[0].t; t.name=x.output[0]; g.initializer.append(t); g.node.remove(x)
+onnx.save(m,sys.argv[2])" "$n.d.onnx" "$n.npu.onnx"   # the converter's loose constants would each become a piece
+  $P "$here/verify.py" "$n.basic.onnx" "$n.npu.onnx"
+  CPU_NODES='^/(?!audio/encoder/vit/(blocks|norm/|Slice|attn_pool))' SEPCTX=1 SPLIT_BY=weights pieces "$n" "$2" "$3"
+  if [ -n "${CLIPS:-}" ] && [ -z "${STAGE:-}" ]; then $P "$here/clap2_check.py" "$n" "$CLIPS"; fi   # real clips: 16-bit rounding against the app's file, and Qualcomm's own NPU simulator
+}
 HF=https://huggingface.co/Myman577/Splitter/resolve/main
 case "${1:-all}" in
   scnet)       scnet  scs  https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx 12900277 scnet.v75.qnn.onnx ;;
@@ -265,6 +281,8 @@ case "${1:-all}" in
   rofo_viperx_w8) QUANT=edges QCAL="rofo 256 441" EVAL_MASK=1 rofo rvx https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt 639331213 bsrofo_vocals_viperx.w8.v75.qnn.onnx - viperx 8 256 ;;
   # Parakeet TDT 0.6B v2 encoder for captions: 3601 frames = the app's longest piece (30 s plus 3 s each side, 100 frames a second, +1)
   parakeet)    parakeet pke parakeet_tdt_enc.v75.qnn.onnx 6 3601 ;;
+  # Sound Search's listening model (LAION CLAP2-M; app file on clap2-1): NPU file next to it
+  clap2)       clap2 cl2 clap2m_audio.v75.qnn.onnx 3 ;;
   all)         for m in scnet scnet_l demucs4 demucs6 rofo6; do "$0" "$m"; done ;;
   *)           echo "usage: $0 [scnet|scnet_l|demucs4|demucs6|all]"; exit 2 ;;
 esac

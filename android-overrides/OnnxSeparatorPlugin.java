@@ -113,6 +113,7 @@ public class OnnxSeparatorPlugin extends Plugin {
         String id = call.getString("id");
         if (id != null) {
             Accel.dropWarm();   // a kept stem model may hold this file
+            if (id.equals("ss_audio")) SoundHear.drop(20000);
             unloadById(id);
             if (id.startsWith("llm_")) { llm.cancel(); llm.close(); }
             if (id.startsWith("lm_")) { lite.close(); }
@@ -739,6 +740,7 @@ public class OnnxSeparatorPlugin extends Plugin {
             Accel.lastRunAccel = null;
             Accel.resetTimes();
             boolean okSplit = false;
+            SoundHear.splitStarts();   // Sound Search lets go of its model first (and stays quiet until the finally below)
             long t0 = System.currentTimeMillis(), tDec = 0;
             StemTap tap = null;   // tapStems: these stems' samples go to the page while the split runs (it encodes them meanwhile)
             try {
@@ -1150,6 +1152,7 @@ public class OnnxSeparatorPlugin extends Plugin {
             } finally {
                 // a finished split keeps its models loaded for the next one (Accel.park; freed after a few minutes, on low memory
                 // or when another model loads); after a failure they are closed
+                SoundHear.splitEnds();
                 for (Accel.Sess s : open) { if (okSplit) Accel.park(s); else Accel.close(s); }
                 Accel.clearCustom();
                 Accel.runPerf = null;
@@ -1424,6 +1427,63 @@ public class OnnxSeparatorPlugin extends Plugin {
         String id = call.getString("id");
         if (id != null) unloadById(id);
         call.resolve();
+    }
+
+    /** Sound Search, before it starts: fetches the ready-made NPU file when this phone has one ("progress" notes tell how far it is). */
+    @PluginMethod
+    public void soundPrepare(PluginCall call) {
+        Accel.init(getContext());
+        final File f = modelFile("ss_audio");
+        new Thread(() -> {
+            JSObject r = new JSObject();
+            try { if (Accel.qnn()) Accel.ensurePrebuilt(f); } catch (Throwable e) { r.put("note", e.getMessage() != null ? e.getMessage() : e.toString()); }
+            r.put("npu", Accel.qnn() && Accel.hasPrebuilt(f) && Accel.qnnCache(f).exists());
+            call.resolve(r);
+        }).start();
+    }
+
+    /**
+     * Sound Search hears one song: up to three 15-second parts of it (SoundHear). uri (a file on the phone) and dur, or data: parts the page
+     * decoded itself (base64 floats, mono, 32 kHz) and their starts in at. Gives at and out (682 numbers a part, base64), or skip (too short
+     * or silent). Rejects with "busy" while a split runs. Several calls may run at once: files are read side by side, the model runs one part at a time.
+     */
+    @PluginMethod
+    public void soundHear(PluginCall call) {
+        Accel.init(getContext());
+        final String uri = call.getString("uri"), data = call.getString("data");
+        final double dur = call.getDouble("dur", 0.0);
+        final JSONArray atJ = call.getArray("at");
+        final boolean npu = call.getBoolean("npu", true);
+        final File f = modelFile("ss_audio");
+        new Thread(() -> {
+            try { Process.setThreadPriority(5); } catch (Throwable ignored) { }   // as a split: below the page and the music, not in the slow background group
+            try {
+                final long t0 = System.currentTimeMillis();
+                List<SoundHear.Part> l;
+                if (data != null) {
+                    FloatBuffer b = ByteBuffer.wrap(Base64.decode(data, Base64.NO_WRAP)).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer();
+                    l = new ArrayList<>();
+                    for (int k = 0; k < atJ.length(); k++) { SoundHear.Part p = new SoundHear.Part(); p.at = atJ.getDouble(k); p.x = new float[SoundHear.WIN]; b.get(p.x); l.add(p); }
+                } else l = SoundHear.read(getContext(), uri, dur);
+                JSObject r = new JSObject();
+                if (l.isEmpty()) { r.put("skip", true); call.resolve(r); return; }
+                final long t1 = System.currentTimeMillis();
+                SoundHear.Heard h = SoundHear.hear(getContext(), f, l, npu);
+                byte[] ba = new byte[h.out.length * 4];
+                ByteBuffer.wrap(ba).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().put(h.out);
+                JSONArray at = new JSONArray();
+                for (double a : h.at) at.put(a);
+                r.put("at", at); r.put("out", Base64.encodeToString(ba, Base64.NO_WRAP)); r.put("accel", h.accel);
+                r.put("readMs", t1 - t0); r.put("modelMs", h.modelMs);
+                call.resolve(r);
+            } catch (Throwable e) { call.reject(e.getMessage() != null ? e.getMessage() : e.toString()); }
+        }).start();
+    }
+
+    /** Sound Search is done or paused: its model leaves the memory. */
+    @PluginMethod
+    public void soundStop(PluginCall call) {
+        new Thread(() -> { SoundHear.drop(20000); call.resolve(); }).start();
     }
 
     private void unloadById(String id) {

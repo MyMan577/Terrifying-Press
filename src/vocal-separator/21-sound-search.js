@@ -100,10 +100,41 @@
     q.onsuccess = () => { const c = q.result; if (!c) return res(); const r = unpack(c.value); if (r) songs.set(String(c.key).slice(4), r); c.continue(); };
     q.onerror = () => res();
   })).catch(e => { loaded = null; throw e; }));
-  async function hear(t) {                                                // -> true when heard, false when this song has to be skipped
+  // The song's record from the model's answer: at = where each window starts, o = 682 numbers a window.
+  async function keep(t, at, o) {
+    const n = at.length; if (!(n >= 1 && n <= 3) || o.length < n * (D + H)) throw new Error('unexpected answer from the listening model');
+    const buf = new ArrayBuffer(HEAD * 4 + n * D), f = new Float32Array(buf, 0, HEAD), q = new Int8Array(buf, HEAD * 4);
+    f[0] = 1; f[1] = n;
+    for (let k = 0; k < n; k++) {
+      const b = k * (D + H); let mx = 1e-9;
+      for (let i = 0; i < D; i++) mx = Math.max(mx, Math.abs(o[b + i]));
+      f[2 + k] = at[k]; f[5 + k] = mx / 127; for (let i = 0; i < D; i++) q[k * D + i] = Math.round(o[b + i] * 127 / mx);
+      for (let i = 0; i < H; i++) f[8 + i] += o[b + D + i] / n;
+    }
+    await K.idbPut('snd_' + t.dbId, buf); songs.set(String(t.dbId), unpack(buf)); return true;
+  }
+  // The app opens a song by itself, only at the windows it listens to, and runs the model there too (SoundHear.java: on the NPU where the
+  // phone has a ready-made file for it). A song it cannot open that way is decoded whole by the page, one at a time.
+  let turn = Promise.resolve();
+  const busy = e => /^busy$/.test(K.errText(e).trim()) || /\bbusy\b/.test(String(e && e.message));
+  async function hear(t, npu) {                                           // -> true when heard, false when this song has to be skipped
     let dur = +t.duration || 0; if (!dur) dur = await K.mediaDur(t.url);
     if (dur > MAX_MIN * 60) return false;
-    let x = await K.decodeMono(t.url, RATE); const n = x.length; if (n < RATE * 3) return false;
+    const uri = String(t.nativeUri || '').split('#pp-cue=')[0]; let r = null;
+    if (uri && !/^(blob|data|https?):/i.test(uri)) {
+      try { r = await NP.soundHear({ uri, dur, npu }); }
+      catch (e) { if (busy(e)) throw e; console.warn('sound search reads this song the slow way:', t.title, e); }
+    }
+    if (!r) {
+      const w = turn = turn.catch(() => {}).then(() => windows(t)), l = await w; if (!l) return false;
+      const all = new Float32Array(l.length * WIN); l.forEach((x, k) => { all.set(x.w, k * WIN); x.w = null; });
+      r = await NP.soundHear({ data: await K.toB64(all), at: l.map(x => x.a), npu });
+    }
+    if (r.skip) return false; job.accel = r.accel || '';
+    return keep(t, r.at, await K.fromB64(r.out));
+  }
+  async function windows(t) {
+    let x = await K.decodeMono(t.url, RATE); const n = x.length; if (n < RATE * 3) return null;
     let from = n <= WIN ? [0] : n < WIN * 2 ? [(n - WIN) >> 1] : n < WIN * 3.5 ? [.15, .85] : [.2, .5, .8];
     if (n >= WIN * 2) from = from.map(p => Math.round((n - WIN) * p));
     const wins = [];
@@ -112,42 +143,54 @@
       let s = 0; for (let i = 0; i < WIN; i += 16) s += w[i] * w[i]; wins.push({ a: a / RATE, w, rms: Math.sqrt(s / (WIN / 16)) });
     }
     x = null;
-    const top = Math.max(...wins.map(w => w.rms)); if (!(top > 1e-4)) return false;   // silence
-    const use = wins.filter(w => w.rms > top * .1), buf = new ArrayBuffer(HEAD * 4 + use.length * D), f = new Float32Array(buf, 0, HEAD), q = new Int8Array(buf, HEAD * 4);
-    f[0] = 1; f[1] = use.length;
-    for (let k = 0; k < use.length; k++) {
-      const o = await infer('ss_audio', use[k].w, [1, WIN]); use[k].w = null; let mx = 1e-9;
-      if (o.length < D + H) throw new Error('unexpected answer from the listening model');
-      for (let i = 0; i < D; i++) mx = Math.max(mx, Math.abs(o[i]));
-      f[2 + k] = use[k].a; f[5 + k] = mx / 127; for (let i = 0; i < D; i++) q[k * D + i] = Math.round(o[i] * 127 / mx);
-      for (let i = 0; i < H; i++) f[8 + i] += o[D + i] / use.length;
-    }
-    await K.idbPut('snd_' + t.dbId, buf); songs.set(String(t.dbId), unpack(buf)); return true;
+    const top = Math.max(...wins.map(w => w.rms)); if (!(top > 1e-4)) return null;   // silence
+    return wins.filter(w => w.rms > top * .1);
   }
   const API = () => window.__ppApi, library = () => API() ? API().tracks().filter(t => !t.stem && t.dbId != null && t.url && !t.remoteUrl && !t.cueOf && t.cueStart == null) : [];   // not streams, nor songs inside a whole-album file
   const waiting = () => library().filter(t => !songs.has(String(t.dbId)) && !skips[t.dbId]);
-  const job = { on: false, stop: false, done: 0, ms: 0, now: '', err: '' }; let onJob = () => {};
+  const job = { on: false, stop: false, done: 0, ms: 0, now: '', err: '', accel: '', prep: '' }; let onJob = () => {};
+  const pace = () => job.on && job.done >= 3 ? job.ms / job.done : 0;     // measured: real time per song, rests included
+  const eta = left => { const m = pace() * left / 60000; return !m ? '' : m < 1 ? 'under a minute left' : m >= 90 ? 'about ' + Math.round(m / 60) + ' hours left' : 'about ' + Math.round(m) + ' min left'; };
+  const LANES = 3;                                                        // two songs being opened while the model hears a third
   async function listen() {
-    if (job.on) return; Object.assign(job, { on: true, stop: false, done: 0, ms: 0, err: '' }); ls('ppSndOn', '1');
-    let bad = 0;
+    if (job.on) return; Object.assign(job, { on: true, stop: false, done: 0, ms: 0, err: '', accel: '' }); ls('ppSndOn', '1');
+    let bad = 0, fail = null, note = null, told = 0, since = 0; const at = new Set();
     try {
       await loadAll();
-      const awake = () => NP.keepAlive({ on: true, title: 'Listening to your songs', text: 'Sound Search is getting to know your library' }).catch(() => {}); awake(); let waited = false;
-      for (;;) {
-        if (job.stop) break;
-        if (K.heavy()) { job.now = 'Waiting for the split or transcription to finish'; onJob(); await new Promise(r => setTimeout(r, 2000)); waited = true; continue; }   // two big models at once run out of memory
-        if (waited) { waited = false; awake(); }                       // the split let the phone sleep again when it finished
-        const w = waiting(), t = w[Math.floor(Math.random() * w.length)]; if (!t) break;   // in no order: in library order the first songs heard were all by the same few artists, so early searches had nothing else to pick
-        job.now = t.title || ''; onJob();
-        const t0 = performance.now(); let ok = false;
-        try { await load('ss_audio'); ok = await hear(t); bad = 0; }
-        catch (e) { console.warn('sound search could not hear', t.title, e); if (++bad >= 4) throw e; }
-        if (!ok) { skips[t.dbId] = 1; ls('ppSndSkip', JSON.stringify(skips)); }
-        const ms = performance.now() - t0; if (ok) { job.done++; job.ms += ms; }
-        onJob(); await K.tick(); await K.ease(ms, .05, 'snd', 1);
+      const awake = text => NP.keepAlive({ on: true, title: 'Listening to your songs', text: text || 'Sound Search is getting to know your library' }).catch(() => {}); awake(); onJob();
+      // Phones with a ready-made NPU file: it comes once (about 150 MB), unless downloads are switched off. The CPU does it without.
+      let npu = await have('ss_audio.onnx.qnn');
+      if (!npu && (!window.ppNet || ppNet.ok('models')) && !K.heavy()) {
+        try { note = await NP.addListener('progress', e => { const m = e && e.note && /(\d+) of (\d+) MB/.exec(e.note); if (m && job.on && !K.heavy()) { job.prep = 'Getting the NPU version: ' + m[1] + ' of ' + m[2] + ' MB'; onJob(); } }); } catch (e) {}
+        try { const r = await NP.soundPrepare({}); npu = !!r.npu; if (r.note) console.warn('sound search runs on the CPU:', r.note); } catch (e) { console.warn(e); }
+        job.prep = ''; if (note) { note.remove(); note = null; }
       }
+      let quiet = null;
+      const lane = async () => {
+        for (;;) {
+          if (job.stop || fail) return;
+          if (K.heavy()) {                                                // two big models at once run out of memory: this one goes until the split is done
+            if (!quiet) { job.ms += since ? performance.now() - since : 0; since = 0; quiet = NP.soundStop({}).catch(() => {}); }
+            job.now = 'Waiting for the split or transcription to finish'; onJob(); await new Promise(r => setTimeout(r, 2000)); continue;
+          }
+          if (quiet) { quiet = null; awake(); }                           // the split let the phone sleep again when it finished
+          if (!since) since = performance.now();
+          const w = waiting().filter(t => !at.has(t.dbId)), t = w[Math.floor(Math.random() * w.length)]; if (!t) return;   // in no order: in library order the first songs heard were all by the same few artists, so early searches had nothing else to pick
+          at.add(t.dbId); job.now = t.title || ''; onJob();
+          const t0 = performance.now(); let ok = false, again = false;
+          try { ok = await hear(t, npu); bad = 0; }
+          catch (e) { again = busy(e); if (!again) { console.warn('sound search could not hear', t.title, e); if (++bad >= 4) fail = e; } }
+          if (again) { at.delete(t.dbId); await new Promise(r => setTimeout(r, 1000)); continue; }
+          if (!ok) { skips[t.dbId] = 1; ls('ppSndSkip', JSON.stringify(skips)); }
+          at.delete(t.dbId); const now = performance.now();
+          if (ok) job.done++; if (since) { job.ms += now - since; since = now; }
+          if (now - told > 15000 && job.done > 2) { told = now; const left = waiting().length; if (left) awake(library().length - left + ' of ' + library().length + ' songs heard, ' + eta(left)); }
+          onJob(); await K.tick(); await K.ease(now - t0, 0);             // rests only when the phone is hot
+        }
+      };
+      await Promise.all(Array.from({ length: LANES }, lane)); if (fail) throw fail;
     } catch (e) { job.err = K.errText(e); }
-    finally { job.on = false; job.now = ''; letGo('ss_audio', 3000); if (!K.heavy()) NP.keepAlive({ on: false }).catch(() => {}); onJob(); }
+    finally { if (note) note.remove(); job.prep = ''; job.on = false; job.now = ''; NP.soundStop({}).catch(() => {}); if (!K.heavy()) NP.keepAlive({ on: false }).catch(() => {}); onJob(); }
   }
 
   // ---------- finding ----------
@@ -349,10 +392,12 @@
   function drawJob() {
     const el = $('#ppss-job'), left = isReady ? waiting().length : 0, n = isReady ? library().filter(t => songs.has(String(t.dbId))).length : 0; el.hidden = !isReady || (!left && !job.on && !job.err);
     if (!el.hidden) {
-      const eta = job.on && job.done >= 2 ? Math.max(1, Math.round(job.ms / job.done * left / 60000)) : 0;
-      if (!el.firstChild) { el.innerHTML = '<div class="r"><div><b></b><small></small></div><button type="button" data-job="1"></button></div><div class="bar"><i></i></div>'; }
+      if (!el.firstChild) { el.innerHTML = '<div class="r"><div><b></b><small></small><small></small></div><button type="button" data-job="1"></button></div><div class="bar"><i></i></div>'; }
       el.querySelector('b').textContent = n + ' of ' + (n + left) + ' songs heard';
-      el.querySelector('small').textContent = job.on ? (job.now || 'Starting\u2026') + (eta ? ' \u00b7 about ' + (eta >= 90 ? Math.round(eta / 60) + ' hours' : eta + ' min') + ' left' : '') : job.err ? 'Stopped: ' + job.err : left + ' song' + (left === 1 ? ' is' : 's are') + ' waiting to be heard';
+      const [s1, s2] = el.querySelectorAll('small'), p = pace();
+      // the time left has its own line: after a long song title it was cut off
+      const cap = t => t[0].toUpperCase() + t.slice(1); s1.textContent = job.on ? job.prep || (p && !K.heavy() ? cap(eta(left)) + ' \u00b7 ' + (p < 9950 ? (p / 1000).toFixed(1) : Math.round(p / 1000)) + ' s a song' + (/NPU/.test(job.accel) ? ' on the NPU' : '') : 'Working out how long it takes\u2026') : job.err ? 'Stopped: ' + job.err : left + ' song' + (left === 1 ? ' is' : 's are') + ' waiting to be heard';
+      s2.textContent = job.on ? job.now || 'Starting\u2026' : ''; s2.hidden = !job.on || !!job.prep;
       el.querySelector('button').textContent = job.on ? 'Pause' : n ? 'Continue' : 'Start'; el.querySelector('.bar i').style.width = (100 * n / Math.max(1, n + left)) + '%';
     }
     const more = $('#ppss-more'), extra = last && last.n ? n - last.n : 0;   // heard since these results were made: offered, not swapped in under a finger

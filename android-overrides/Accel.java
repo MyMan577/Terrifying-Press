@@ -171,6 +171,7 @@ final class Accel {
         int dim(int i, int def) { long[] sh = inShape(s); return sh != null && sh.length > i && sh[i] > 0 ? (int) sh[i] : def; }
         String guard, guardVal;   // openDemucs crash guard: pref key to settle after the first good accelerated run
         boolean ranOnce;          // the first NPU run is timed and has a limit (a stuck NPU run would otherwise hang the split)
+        boolean told0;            // SoundHear: the first good answer on the NPU was noted
         boolean told, failTold;   // the page was told where the first piece ran / that a run failed
         String why;               // why this model opened on the CPU when the NPU was wanted (null: no NPU failure while opening it)
         String warmKey;           // set by open(): the model and settings it was opened with, so park() can keep it for the next split
@@ -438,6 +439,9 @@ final class Accel {
         {"vr_bve.onnx", "223250504", "SM8650", "npu-prebuilt-6/uvr_bve.v75.qnn.onnx"},
         // npu-prebuilt-14: Parakeet TDT 0.6B v2's encoder for captions (build.sh parakeet), in place of the app's int8 encoder; fixed
         // 3601 feature frames (the longest piece), no length input: ParakeetNative pads each piece and decodes only its real frames
+        // Sound Search's listening model (LAION CLAP2-M; app and NPU file on clap2-1, build.sh clap2): takes the log-mel picture that
+        // SoundHear works out, not the sound. Only SoundHear opens it on the NPU
+        {"ss_audio.onnx", "150435852", "SM8650", "clap2-1/clap2m_audio.v75.qnn.onnx"},
         {"pk_enc.onnx", "636386400", "SM8650", "npu-prebuilt-14/parakeet_tdt_enc.v75.qnn.onnx"},
     };
     /** Opt-in 8-bit files (stem settings: "8-bit NPU models"), used instead of the entry above while w8 is on.
