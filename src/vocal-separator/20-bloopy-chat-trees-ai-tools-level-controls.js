@@ -462,7 +462,9 @@
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-less"> Less overlap (up to ~1.8x faster)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">BS-RoFormer ~1.8x, SCNet ~1.5x, Demucs ~1.15x. A faint seam is possible on long held notes.</div></details>' +
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-burst"> NPU burst (fastest, hotter)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">Can slow down on long songs once the phone heats up.</div></details>' +
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-pipe"> Prepare the next piece early</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">RoFormer and MDX models. A little faster, same result.</div></details>' +
-      '<div id="ppv-w8" style="display:none"><label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-w8c"> 8-bit NPU models (test)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">Off uses the original 16-bit files. Covers MDX23C, Demucs 4, 6 and FT, and BS-RoFormer ViperX: smaller files, maybe faster, maybe a faint hiss in quiet parts. Switching downloads the other file once.</div></details></div></div></div>' +
+      '<div id="ppv-w8" style="display:none"><label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-w8c"> 8-bit NPU models (test)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">Off uses the original 16-bit files. Covers MDX23C, Demucs 4, 6 and FT, and BS-RoFormer ViperX: smaller files, maybe faster, maybe a faint hiss in quiet parts. Switching downloads the other file once.</div></details></div>' +
+      '<div style="margin-top:10px;opacity:.8">Speedworks (test)</div>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px">2x faster vocals <select id="ppv-sw-coarse"><option value="1">Off</option><option value="2">On</option></select></label><details class="ppv-more"><summary>More</summary><div class="ppv-note">Vocals with BS-RoFormer ViperX or Mel-Band RoFormer Kim: about twice as fast, using a version of the model tuned for longer time steps. The vocals come out a little less clean than a normal split, maybe with more of the instruments in them. Its sound was tested on a computer, not yet on the phone NPU. A one-time download for each model: about 800 MB for ViperX, about 1 GB for Kim (468 MB, plus 572 MB for the NPU version). Other models split normally. Off is the normal split.</div></details></div></div>' +
       '<div id="ppv-nn" style="display:none"><label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-nnc"> Phone GPU/NPU (experimental)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">Demucs uses the Snapdragon NPU only; other phones use the CPU.</div></details></div>' +
       '<label id="ppv-tn" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-tnc"> Speed-test NPU vs CPU once</label>' +
       '<label id="ppv-rt" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-rtc"> Always retry the NPU</label>' +
@@ -472,6 +474,7 @@
       '<div id="ppv-stems"></div>' +
       '<div id="ppv-custbox" style="display:none"></div>' +
       '<div id="ppv-voc"><details class="ppv-sec-d"><summary>Vocal clean-up</summary><div style="margin-top:6px">Mute vocal gaps</div><select id="ppv-gate"><option value="0">Off</option><option value="1">Gentle</option><option value="2">Normal</option><option value="3">Strong</option></select><details class="ppv-more"><summary>More</summary><div class="ppv-note">Silences leftover noise between sung lines, soft piano or drums in a solo too. That sound goes to the instrumental.</div></details>' +
+      '<div id="ppv-2ndb" style="display:none"><label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-2nd"> Second pass (cleaner vocals)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">A second model listens to the song too, and the two are compared. Sound that only one of them took for a voice is mostly an instrument that slipped in, so most of it goes back to Instrumental and Other. <span id="ppv-2ndn"></span></div></details></div>' +
       '<label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-agree"> Keep only real vocals (AI check)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">After the split, AIs listen to the Vocals stem 2 seconds at a time and judge voice or instrument, helped by how loud each stem is and the synced lyrics. Parts with no voice move to Instrumental / Other, and you are told what moved. Parts they are unsure of are listed for you to keep or cut.</div></details></details></div>' +
       '<div id="ppv-spl" style="margin-top:8px"><details class="ppv-sec-d"><summary>Model tuning</summary>Strength: <span id="ppv-sv">1</span><input id="ppv-sl" type="range" min="1" max="4" step="0.5" value="1" style="width:100%"><div style="opacity:.6;font-size:11px">Higher = less bleed, more watery</div><div style="margin-top:8px">Quality</div><select id="ppv-q"><option value="0">Standard</option><option value="1">Better (~1.3x time)</option><option value="2">Best (2 passes, ~2.7x time)</option></select></details></div>' +
       '<details class="ppv-sec-d"><summary>Saving</summary>' +
@@ -620,7 +623,7 @@
     };
     if (!place()) { let n = 0; const iv = setInterval(() => { if (place() || ++n > 40) clearInterval(iv); }, 250); }
     setInterval(() => { if (!document.hidden) place(); }, 2000);
-    const $ = s => p.querySelector(s), st = $('#ppv-sst'), bar = $('#ppv-bar i'), go = $('#ppv-go'), sel = $('#ppv-model'), sl = $('#ppv-sl'), sv = $('#ppv-sv'), lsel = $('#ppv-lvl'), lvi = $('#ppv-lvi'), qsel = $('#ppv-q'), gsel = $('#ppv-gate'), agree = $('#ppv-agree');
+    const $ = s => p.querySelector(s), st = $('#ppv-sst'), bar = $('#ppv-bar i'), go = $('#ppv-go'), sel = $('#ppv-model'), sl = $('#ppv-sl'), sv = $('#ppv-sv'), lsel = $('#ppv-lvl'), lvi = $('#ppv-lvi'), qsel = $('#ppv-q'), gsel = $('#ppv-gate'), agree = $('#ppv-agree'), second = $('#ppv-2nd');
     const LV = () => +lsel.value === 4 ? customLevel() : LEVELS[+lsel.value] || null, showLv = () => { const l = LV(); lvi.textContent = !l ? 'No limits. Fastest, but can crash weak phones.' : l.custom ? 'Custom: ' + (l.threads ? l.threads + ' thread' + (l.threads > 1 ? 's' : '') : 'auto threads') + ', ' + Math.round(l.duty * 100) + '% rest.' : l.info; };
     let holdUntil = 0;                                                // keep "Done"/"Error" visible instead of being wiped by "Ready" a split second later
     // "Separating on the NPU/CPU… 23%" with an underlined "Why?" when the split is not on the NPU; tapping it opens the reason
@@ -666,6 +669,7 @@
     if (NATIVE) {   // turning it on also forgets what was remembered so far (native verdicts and the page's own CPU marks)
       $('#ppv-rt').style.display = 'block'; rtc.checked = ls('ppvRetry') === '1';
       $('#ppv-w8').style.display = 'block'; w8c.checked = ls('ppvW8') === '1'; w8c.onchange = () => ls('ppvW8', w8c.checked ? '1' : '0');   // off by default: the original 16-bit file
+      { const cs = $('#ppv-sw-coarse'); cs.value = ls('ppvCoarse') || '1'; if (!cs.value) cs.value = '1'; cs.onchange = () => ls('ppvCoarse', cs.value); }   // Speedworks test, off by default
       rtc.onchange = () => { ls('ppvRetry', rtc.checked ? '1' : '0'); if (rtc.checked) { try { NP.clearTune(); Object.keys(localStorage).filter(k => /^ppvAccel2?_/.test(k) || k === 'ppvCpuOnly').forEach(k => localStorage.removeItem(k)); cpuOnly.clear(); } catch (e) { if (typeof ppCaught === 'function') ppCaught(e); } } };
       syncTn();
     }
@@ -710,6 +714,7 @@
     sect.onchange = () => { ls('ppvSect', sect.checked ? '1' : '0'); const A = window.__ppApi; A && A.setStemSections && A.setStemSections(sect.checked); };
     { const A = window.__ppApi; A && A.setStemSections && A.setStemSections(sect.checked); }
     gsel.value = ls('ppvGate') || '0'; gsel.onchange = () => ls('ppvGate', gsel.value);
+    second.checked = ls(SECOND_ON) === '1'; second.onchange = () => ls(SECOND_ON, second.checked ? '1' : '0');
     agree.checked = ls('ppvAgree') === '1'; agree.onchange = () => ls('ppvAgree', agree.checked ? '1' : '0');
     qsel.value = ls('ppvQuality') || '1'; qsel.onchange = () => ls('ppvQuality', qsel.value);
     lsel.onchange = () => { ls('ppvLevel', lsel.value); syncCust(); showLv(); refresh(); };
@@ -790,6 +795,9 @@
       let saved = (ls('ppvStems_' + id) || 'Vocals,Instrumental').split(',').map(n => outName(id, n));
       if (!saved.some(n => names.includes(n))) saved = names.slice();
       $('#ppv-voc').style.display = (names.includes('Vocals') || (MODELS[id].kind === 'mega' && names.includes('All vocals'))) ? '' : 'none';   // mute vocal gaps and the vocal check only work on a Vocals stem
+      { const by = NATIVE ? secondModel(id) : null, bi = by && MODEL_INFO[by];   // the second pass: which model does it here
+        $('#ppv-2ndb').style.display = by ? '' : 'none';
+        if (bi) $('#ppv-2ndn').textContent = 'Here that is ' + bi.n + ' (' + bi.sz + ', one-time download), and it adds about the time a split with that model takes. It helps most when you can hear instruments in the vocals; vocals that are already clean change little.'; }
       $('#ppv-stems').innerHTML = names.map(n => '<label class="ppv-c"><input type="checkbox" value="' + n + '"' + (saved.includes(n) ? ' checked' : '') + '> ' + n + '</label>').join('');
       $('#ppv-stems').querySelectorAll('input').forEach(i => i.onchange = () => ls('ppvStems_' + id, picked().join(',')));
       $('#ppv-stems').appendChild(custBtn);   // after the stem ticks, so it is always the last pill
@@ -894,9 +902,11 @@
       spleeter5:  { g: 2, n: 'Spleeter 5 stems', sz: '~100 MB', rec: 'quick piano', pro: 'a piano stem, much quicker than Demucs 6 or SW', con: 'more bleed; no guitar stem', use: 'A quick piano stem. BS-RoFormer SW gives a much cleaner one.' },
       mega:       { g: 2, n: 'Mega (53 instruments)', sz: '66 MB + 25 MB each', pro: 'instruments no other model here separates (strings, brass, woodwinds, sax, synth, organ, harmonica and 40 more), each downloaded on its own', con: 'each instrument a bit weaker than a model made for it (its guitar scores 8.25 against SW\u2019s 9.01 on MVSep); the \u201cAll\u201d tracks overlap the others; ' + NPU, use: 'For instruments the other models lump into Other.' },
       rofo6:      { g: 2, n: 'BS-RoFormer SW', sz: '360 MB', pro: 'the cleanest 6 stems here, with far better piano and guitar than Demucs 6', con: 'big download; ' + NPU + ' (NPU version +640 MB)', use: 'The first pick for piano, guitar or a clean full split.' },
-      drumkit:    { g: 2, n: 'Drum kit (DrumSep)', sz: '~330 MB', rec: 'drum parts', pro: 'splits the drums into kick, snare, cymbals and toms, plus the usual 4 stems', con: 'toms are the weakest part; the drum split adds time, less on Snapdragon 8 Gen 3 phones (NPU)', use: 'For drummers and remixes. Shares its Demucs download with Demucs 4 stems, small.' },
+      drumkit6:   { g: 2, n: 'Drum kit, 6 parts (DrumSep MDX23C)', sz: '~380 MB', rec: 'drum parts', pro: 'splits the drums into kick, snare, toms, hi-hat, ride and crash, plus the usual 4 stems; on MVSep\u2019s drum test 4 to 8 dB cleaner than the older Drum kit (toms 13.3 against 5.7)', con: 'the drum split takes longer than the older Drum kit (NPU version on Snapdragon 8 Gen 3, +230 MB); its makers state no licence, so it is for non-commercial use', use: 'For drummers and remixes. Shares its Demucs download with Demucs 4 stems, small.' },
+      drumkit:    { g: 2, n: 'Drum kit, older (DrumSep v2)', sz: '~330 MB', pro: 'splits the drums into kick, snare, cymbals and toms, plus the usual 4 stems', con: 'toms are the weakest part; the drum split adds time, less on Snapdragon 8 Gen 3 phones (NPU)', use: 'For drummers and remixes. Shares its Demucs download with Demucs 4 stems, small.' },
       demucs6:    { g: 2, n: 'Demucs 6 stems', sz: '316 MB', pro: 'piano and guitar stems, cleaner than Spleeter; also runs in the browser', con: 'its piano and guitar are weaker than its other stems; big download', use: 'In the app, BS-RoFormer SW is much cleaner. This one also works in the browser.' },
-      drumsep:    { g: 2, n: 'DrumSep', sz: '170 MB', pro: 'splits a drum track into kick, snare, cymbals and toms; the same download as Drum kit', con: 'toms are the weakest part; it needs a Drums stem to work on', use: 'After a model that gives Drums.' },
+      drumsep6:   { g: 2, n: 'DrumSep MDX23C', sz: '~220 MB', pro: 'splits a drum track into kick, snare, toms, hi-hat, ride and crash; the same download as Drum kit, 6 parts', con: 'it needs a Drums stem to work on; slower than DrumSep v2', use: 'After a model that gives Drums.' },
+      drumsep:    { g: 2, n: 'DrumSep v2, older', sz: '170 MB', pro: 'splits a drum track into kick, snare, cymbals and toms; the same download as Drum kit', con: 'toms are the weakest part; it needs a Drums stem to work on', use: 'After a model that gives Drums.' },
       blend:      { g: 3, n: 'Custom blend', sz: 'your pick', pro: 'choose which models split the song, what one hands to the next, and which stems you get', con: 'the models run one after another, so it takes as long as all of them together', use: 'Average two vocal models, or give a stem model the song without its vocals.' }
     };
     const MODEL_GROUPS = ['Vocals and instrumental (2 stems)', '4 stems (drums, bass, other, vocals)', 'Piano and more stems', 'Mix models yourself', 'Clean up a recording (noise, reverb, echo, crowd)', 'Split a vocal (lead and backing, male and female)', 'Films and videos (speech, music, effects)'];
@@ -915,6 +925,8 @@
         if (!t) throw new Error('Play or select a track first.');
         if (!engWant.length) throw new Error(id === 'mega' && !megaPicked().length ? 'Download at least one instrument in the Mega list first.' : id === 'blend' && !blendCur() ? 'Make a blend first: tap New blend.' : 'Tick at least one stem.');
         await downloadModel(id, status, !!(LV() && LV().blob));
+        const by2 = NATIVE && second.checked ? secondModel(id) : null;    // the second pass's model
+        if (by2) await downloadModel(by2, status, !!(LV() && LV().blob));
         let maskNote = '', judgedNative = false;
         const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
         // Skeptic: the taggers say "this is sung", but singing needs words. A transcriber listens to the Vocals stem, and any stretch of
@@ -977,7 +989,7 @@
         let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo', 'vr', 'mega', 'blend'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
         const chk = agree.checked && (stemNames(id).includes('Vocals') || (MODELS[id].kind === 'mega' && stemNames(id).includes('All vocals')));    // no vocal check for models that give no Vocals (clean-up, lead/backing...)
         const mask = null, nmask = null, wantJ = chk && !engWant.includes('Vocals') ? engWant.concat('Vocals') : engWant;
-        const res = await run(id, pcm, pcm ? wantJ : engWant, { streamMp3: NATIVE && !pcm && !small.checked && !cust.length && ls('ppvTapMp3') !== '0', judge: chk && !pcm ? ((u, r) => { judgedNative = true; return judge(u, r); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked, w8: NATIVE && nnc.checked && w8c.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
+        const res = await run(id, pcm, pcm ? wantJ : engWant, { streamMp3: NATIVE && !pcm && !small.checked && !cust.length && ls('ppvTapMp3') !== '0', judge: chk && !pcm ? ((u, r) => { judgedNative = true; return judge(u, r); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, second: by2, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked, w8: NATIVE && nnc.checked && w8c.checked, coarse: NATIVE ? +(ls('ppvCoarse') || 1) || 1 : 1 }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
         pcm = null;
         if (chk && !judgedNative && res.Vocals) {               // in-page engines: judge the finished Vocals, then move the cut parts
           const toUrl = e => URL.createObjectURL(e.blob || encode(e).blob);

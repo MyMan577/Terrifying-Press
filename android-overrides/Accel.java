@@ -414,6 +414,10 @@ final class Accel {
         {"rofo_mf.onnx", "277283193", "SM8650", "npu-prebuilt-6/bsrofo_male_female.v75.qnn.onnx"},
         // npu-prebuilt-8: ViperX built with 256-frame pieces (at 512 its 8 x 585 MB buffers did not fit); StemNative.rofo reads the length
         {"rofo_viperx.onnx", "346054357", "SM8650", "npu-prebuilt-11/bsrofo_vocals_viperx.v75.qnn.onnx"},   // -11: 256-frame pieces, no shared buffer (about 1.9 GB on the NPU in all, biggest piece 369 MB), the 6-stem's band fix
+        // Speedworks "2x faster ViperX" (a test, off by default): ViperX with its time positions 2x apart, run at STFT step 882
+        {"rofo_viperx_c2.onnx", "347632419", "SM8650", "speedworks-1/bsrofo_vocals_viperx_c2.v75.qnn.onnx"},
+        // Speedworks "2x faster vocals" with Kim (Mel-Band RoFormer vocals, time positions 2x apart; 256-frame pieces, as ViperX)
+        {"rofo_kim_c2.onnx", "467525479", "SM8650", "speedworks-1/melrofo_vocals_kim_c2.v75.qnn.onnx"},
         {"mdx23c.onnx", "224370793", "SM8650", "npu-prebuilt-6/mdx23c_instvoc_hq.v75.qnn.onnx"},
         // BS Conformer (4 stems; app and NPU file on rofo-cpu-1, build.sh rofo_conf): six pieces, 256 frames, as SW and ViperX (253 MB)
         {"rofo_conf.onnx", "158183343", "SM8650", "rofo-cpu-1/bsconf_4stem.v75.qnn.onnx"},
@@ -426,6 +430,8 @@ final class Accel {
         {"dft_other.onnx", "165612636", "SM8650", "npu-prebuilt-6/htdemucs_ft_other.v75.qnn.onnx"},
         // DrumSep v2 (its LSTMs and the attention after them on the CPU), UVR VR (window 2 x 673 x 512, LSTMs on the CPU)
         {"drumsep2.onnx", "168050967", "SM8650", "npu-prebuilt-6/drumsep_v2.v75.qnn.onnx"},
+        // DrumSep MDX23C (six drum parts; app and NPU file on rofo-cpu-1, build.sh mdx23c_drumsep6): six pieces, as MDX23C InstVoc HQ
+        {"drumsep6.onnx", "219149147", "SM8650", "rofo-cpu-1/drumsep6_mdx23c.v75.qnn.onnx"},
         {"vr_deecho.onnx", "126805755", "SM8650", "npu-prebuilt-6/uvr_deecho_normal.v75.qnn.onnx"},
         {"vr_deecho_a.onnx", "126805755", "SM8650", "npu-prebuilt-6/uvr_deecho_aggressive.v75.qnn.onnx"},
         {"vr_dereverb.onnx", "223250504", "SM8650", "npu-prebuilt-6/uvr_deecho_dereverb.v75.qnn.onnx"},

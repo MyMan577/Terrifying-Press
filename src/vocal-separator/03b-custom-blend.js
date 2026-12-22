@@ -11,7 +11,7 @@
   const BLEND_FAMS = { 'all vocals': 'vocals', 'drum kit': 'drums', 'all guitars': 'guitar' };   // Mega's names for the stems other models have too
   const blendFam = n => { const l = String(n).toLowerCase(); return BLEND_FAMS[l] || l; };
   const blendName = s => String(s || '').replace(/[\\/:*?"<>|,&]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);   // goes into file names and a comma-separated setting
-  const blendStepName = m => ({ mega: 'Mega', drumsep: 'DrumSep' })[m] || String(MODELS[m].label).replace(/\s*\([^)]*\)\s*$/, '').replace(/^.*?·\s*/, '');
+  const blendStepName = m => ({ mega: 'Mega', drumsep: 'DrumSep v2', drumsep6: 'DrumSep MDX23C' })[m] || String(MODELS[m].label).replace(/\s*\([^)]*\)\s*$/, '').replace(/^.*?·\s*/, '');
   // The models a step can use: everything the app runs natively, except sets that only exist to mix, and SCNet (the owner ruled it out)
   const blendModels = () => Object.keys(MODELS).filter(k => k !== 'blend' && k !== 'scnet');
   // The stems a step can give. Mega: the instruments that are downloaded, plus the ones added to this step (downloaded when needed).
@@ -87,9 +87,9 @@
   async function runBlend(wanted, opts, status, onProgress) {
     if (!NATIVE) throw new Error('Custom blends run in the Android app only.');
     const b = blendCur(); if (!b) throw new Error('Make a blend first: tap New blend.');
-    // Mute vocal gaps and the vocal check move sound out of Vocals into the others, so they need the blend's own Vocals even when it is not ticked
+    // The second pass, mute vocal gaps and the vocal check move sound out of Vocals into the others, so they need the blend's own Vocals even when it is not ticked
     const nm = opts.nmask || (opts.judge || +opts.gate > 0 ? {} : null);
-    const hid = !!nm && !wanted.includes('Vocals') && b.outs.some(o => o.n === 'Vocals') && (wanted.includes('Instrumental') || wanted.includes('Other'));
+    const hid = !!(nm || opts.second) && !wanted.includes('Vocals') && b.outs.some(o => o.n === 'Vocals') && (wanted.includes('Instrumental') || wanted.includes('Other'));
     const outs = b.outs.filter(o => wanted.includes(o.n) || (hid && o.n === 'Vocals'));
     if (!outs.length) throw new Error('Tick at least one stem.');
     const plan = blendPlan(b, outs), made = {}, temp = new Set(), t0 = Date.now(), log = [];
@@ -110,8 +110,8 @@
           let input = song;
           if (st.in) { status('Mixing what this step listens to…' + tag); input = await put(st.in, song); }
           if (MODELS[st.m].kind === 'spleeter') input = (await NP.blendStems({ groups: [{ mode: 'avg', files: [input] }] })).path;   // that engine deletes its input: give it a copy
-          const r = await run(st.m, null, stems, Object.assign({}, opts, { judge: null, gate: 0, mask: null, nmask: null, streamMp3: false, pathOnly: true, inputPath: input }),
-            t => status(t + tag), f => onProgress((i + f) / plan.length * 0.98));
+          const r = await run(st.m, null, stems, Object.assign({}, opts, { second: null, judge: null, gate: 0, mask: null, nmask: null, streamMp3: false, pathOnly: true, inputPath: input }),
+            t => status(t + tag), f => onProgress((i + f) / plan.length * (opts.second ? SECOND_AT : 0.98)));
           for (const n of stems) { if (!r[n] || !r[n].path) throw new Error('it gave no ' + n + ' stem'); made[st.k + '|' + n] = r[n].path; temp.add(r[n].path); }
           if (st.in) drop(input);
           const m = /\((\d+ s on [^:).]+)/.exec(window.__ppLastSep || ''); log.push(blendStepName(st.m) + (m ? ' ' + m[1] : ''));
@@ -124,9 +124,10 @@
       }
       const files = {};
       for (const o of outs) { status('Blending ' + o.n + '…'); files[o.n] = await put(o, song); }
-      Object.values(made).concat(song).forEach(drop);
+      Object.values(made).concat(opts.second ? [] : song).forEach(drop);
       window.__ppLastSep = ' (' + Math.round((Date.now() - t0) / 1000) + ' s: ' + log.join(', ') + ')';
-      await stemsAfter(files, opts, nm, hid, status);
+      await stemsAfter(files, Object.assign({}, opts, { song }), nm, hid, status, onProgress);
+      Object.values(files).forEach(p => temp.add(p));                   // the second pass puts new files in place of the blend's
       onProgress(1);
       const res = {};
       for (const n of wanted) if (files[n]) res[n] = { blob: await nativeGrab(files[n]), ext: 'wav' };
@@ -152,12 +153,12 @@
     '.cb .cb-tag{display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--accent,#6ee7d0);color:#06231d;white-space:nowrap}' +
     '.cb input[type=text]{width:100%;box-sizing:border-box}.cb ol{margin:8px 0 0;padding-left:20px}.cb ol li{margin:3px 0}';
   // What the clean-up and voice models expect to hear, so a new step listens to it when an earlier step gives it
-  const blendWants = m => m === 'drumsep' ? 'drums' : /^(rofo_mf|vr_|rofo_derev|rofo_denoise)/.test(m) ? 'vocals' : '';
+  const blendWants = m => m === 'drumsep' || m === 'drumsep6' ? 'drums' : /^(rofo_mf|vr_|rofo_derev|rofo_denoise)/.test(m) ? 'vocals' : '';
 
   // The builder's star tags: what a model is recommended for in a blend. Dec 2026 test, the app's own engines on a song with
   // known stems (vocals SDR): ViperX 17.1 and Kim 17.0, averaged 17.3; SW 16.5, and well ahead of BS Conformer (13.9) on drums and bass; MDX23C
   // 16.1, the quickest of the strong ones. Demucs and DrumSep: from their published scores, not part of that test.
-  const BLEND_REC = { rofo_viperx: 'vocals', rofo_kim: 'vocals', mdx23c: 'quick vocals', rofo6: '4 to 6 stems', demucs4s: 'quick 4 stems', drumsep: 'drum parts' };
+  const BLEND_REC = { rofo_viperx: 'vocals', rofo_kim: 'vocals', mdx23c: 'quick vocals', rofo6: '4 to 6 stems', demucs4s: 'quick 4 stems', drumsep6: 'drum parts' };
 
   function blendUI(box, c) {
     if (!document.getElementById('ppv-cb-css')) { const s = document.createElement('style'); s.id = 'ppv-cb-css'; s.textContent = BLEND_CSS; document.head.appendChild(s); }
@@ -293,8 +294,8 @@
       const list = blendLoad(), b = JSON.parse(JSON.stringify(ed)), bad = t => { msg = t; draw(); };
       b.steps = b.steps.filter(s => s.m);
       if (!b.steps.length) return bad('Pick a model for step 1 first.');
-      const drum = b.steps.find(s => s.m === 'drumsep' && !(s.in && !s.in.minus));
-      if (drum) return bad('Step ' + (b.steps.indexOf(drum) + 1) + ' (DrumSep) needs a Drums stem to listen to. Pick one under "An earlier step".');
+      const drum = b.steps.find(s => (s.m === 'drumsep' || s.m === 'drumsep6') && !(s.in && !s.in.minus));
+      if (drum) return bad('Step ' + (b.steps.indexOf(drum) + 1) + ' (' + blendStepName(drum.m) + ') needs a Drums stem to listen to. Pick one under "An earlier step".');
       const seen = [];
       for (const o of b.outs) {
         const n = blendName(o.n) || 'Stem', want = n; o.n = want;

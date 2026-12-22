@@ -11,6 +11,12 @@
   // so these files can only be downloaded by the Android app (Java); models marked nativeOnly are hidden in the browser.
   const UVR = 'https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/';
   const RF = 'https://github.com/MyMan577/Terrifying-Press/releases/download/rofo-cpu-1/';
+  const SPEEDWORKS = 'https://github.com/MyMan577/Terrifying-Press/releases/download/speedworks-1/';   // Speedworks test files (tuned models)
+  // Speedworks "2x faster": the models with a version tuned for STFT steps twice their own: [its model id, its file, name for messages]
+  const SPEEDWORKS_2X = {
+    rofo_viperx: ['rofo_viperx_c2', 'bsrofo_vocals_viperx_c2.onnx', 'ViperX'],
+    rofo_kim: ['rofo_kim_c2', 'melrofo_vocals_kim_c2.onnx', 'Kim'],
+  };
   // MVSep Mega (ZFTurbo and MVSep, MIT): one BS-RoFormer for 53 instruments, cut in parts by tools/npu/rofo_export.py: a shared trunk
   // (mega.onnx, spectrogram -> band features) and a small head per instrument (mega_<name>.onnx, band features -> its mask). Each
   // instrument is downloaded on its own from the Mega menu in the Stems panel; a split runs the trunk once per group of heads.
@@ -39,6 +45,10 @@
     { sr: 14700, hl: 160, n_fft: 512, crop_start: 17, crop_stop: 216, hpf_start: 48, hpf_stop: 24, lpf_start: 139, lpf_stop: 210 },
     { sr: 44100, hl: 480, n_fft: 960, crop_start: 78, crop_stop: 383, hpf_start: 130, hpf_stop: 86, lpf_start: 0, lpf_stop: 0, convert_channels: cc }] });
   const VRF = 'https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/';
+  // DrumSep MDX23C as a pass (Drum kit, 6 parts and the Custom blend step): n_fft 2048, hop 512, 1024 bins, 256 frames, parts in the model's order.
+  // overlap 0.75 (the authors' default, 4 tries per spot): chunks overlap and are cross-faded. On 7 test grooves (tools/npu/drumsep_check.py, SEED 7)
+  // against no overlap: kick 9.0 -> 11.1 dB, snare 7.9 -> 9.4, cymbals 6.9 -> 7.4, for about 3x the model time (0.5: 10.0, 8.8, 7.2 at 1.8x)
+  const DS6 = { kind: 'drumsep', arch: 'mdx23c', key: 'drumsep6', file: RF + 'drumsep6_mdx23c.onnx', nfft: 2048, hop: 512, dimF: 1024, dimT: 256, overlap: 0.75, stems: ['Kick', 'Snare', 'Toms', 'Hi-hat', 'Ride', 'Crash'] };
   const MODELS = {
     spleeter2: { label: 'Fast · 2 stems (~80 MB)', kind: 'spleeter', files: { vocals: 'spleeter-vocals.onnx', accomp: 'spleeter-accompaniment.onnx' }, sources: [] },
     spleeter4: { label: 'Spleeter · 4 stems (~79 MB)', kind: 'sp4', files: { vocals: 'vocals.fp16.onnx', drums: 'drums.fp16.onnx', bass: 'bass.fp16.onnx', other: 'other.fp16.onnx' }, sources: ['vocals', 'drums', 'bass', 'other'] },
@@ -115,7 +125,14 @@
                  passes: [FT('vocals'), FT('drums'), FT('bass'), FT('other')] },
     // Drum kit: Demucs (the small file, so it shares its download and NPU version with demucs4s) splits the song, then DrumSep v2
     // (inagoy's HDemucs drum model fine-tuned by Gridshift, 10 s re-export by Acapellas; MIT) splits its drums. DrumSep: NPU with its ready-made file (Snapdragon 8 Gen 3), else CPU.
-    drumkit:   { label: 'Drum kit · kick, snare, cymbals, toms + 4 stems (~330 MB, app only)', kind: 'multi', nativeOnly: true, sources: ['drums', 'bass', 'other', 'vocals', 'kick', 'snare', 'cymbals', 'toms'],
+    // Drum kit, 6 parts: the same Demucs, then DrumSep MDX23C (aufr33 and jarredou, ep 141, TFC-TDF-Net v3; the authors state no licence, so it
+    // is treated as non-commercial, like SW). Kick, snare, toms, hi-hat, ride and crash. MVSep's drum test: kick 18.3, snare 13.6, toms 13.3 dB
+    // against the older DrumSep's 14.1, 8.4 and 5.7. The app's MDX path with hop 512 and all six parts out (StemNative.mdxStems); exported by
+    // tools/npu/mdx23c_export.py (drumsep6) on rofo-cpu-1 (NPU file next to it, build.sh mdx23c_drumsep6) and compared with DrumSep v2 by tools/npu/drumsep_check.py.
+    drumkit6:  { label: 'Drum kit, 6 parts · kick, snare, toms, hi-hat, ride, crash + 4 stems (~380 MB, app only)', kind: 'multi', nativeOnly: true,
+                 sources: ['drums', 'bass', 'other', 'vocals', 'kick', 'snare', 'toms', 'hi-hat', 'ride', 'crash'],
+                 passes: [{ kind: 'demucs', key: 'demucs4s', file: 'https://huggingface.co/adowu/htdemucs-onnx/resolve/main/htdemucs_fp16weights.onnx', sources: ['drums', 'bass', 'other', 'vocals'], stems: ['Vocals', 'Instrumental', 'Drums', 'Bass', 'Other'] }, DS6] },
+    drumkit:   { label: 'Drum kit, older · kick, snare, cymbals, toms + 4 stems (~330 MB, app only)', kind: 'multi', nativeOnly: true, sources: ['drums', 'bass', 'other', 'vocals', 'kick', 'snare', 'cymbals', 'toms'],
                  passes: [{ kind: 'demucs', key: 'demucs4s', file: 'https://huggingface.co/adowu/htdemucs-onnx/resolve/main/htdemucs_fp16weights.onnx', sources: ['drums', 'bass', 'other', 'vocals'], stems: ['Vocals', 'Instrumental', 'Drums', 'Bass', 'Other'] },
                           { kind: 'drumsep', key: 'drumsep2', file: 'https://huggingface.co/Acapellas/drumsep-v2-onnx/resolve/main/drumsep_v2_w10_f16w.onnx', stems: ['Kick', 'Snare', 'Cymbals', 'Toms'] }] },
     mdx4_b:    { label: 'Quick 4 stems · MDX-Net B (~110 MB, app only)', kind: 'multi', nativeOnly: true, sources: ['vocals', 'drums', 'bass', 'other'],
@@ -123,7 +140,8 @@
     mdx4_a:    { label: '4 stems · MDX-Net A, longer context (~119 MB, app only)', kind: 'multi', nativeOnly: true, sources: ['vocals', 'drums', 'bass', 'other'],
                  passes: [KL('a', 'vocals', 6144, 512), KL('a', 'drums', 4096, 512), KL('a', 'bass', 16384, 512), KL('a', 'other', 8192, 512)] },
     // DrumSep on its own: takes a drum track, so it is offered as a Custom blend step only (blendOnly; Drum kit above is it after Demucs)
-    drumsep:   { label: 'Drum parts · DrumSep, for a Drums stem (~170 MB, app only)', kind: 'multi', nativeOnly: true, blendOnly: true, sources: ['kick', 'snare', 'cymbals', 'toms'], stems: ['Kick', 'Snare', 'Cymbals', 'Toms'],
+    drumsep6:  { label: 'Drum parts, 6 · DrumSep MDX23C, for a Drums stem (~220 MB, app only)', kind: 'multi', nativeOnly: true, blendOnly: true, sources: ['kick', 'snare', 'toms', 'hi-hat', 'ride', 'crash'], stems: DS6.stems.slice(), passes: [DS6] },
+    drumsep:   { label: 'Drum parts, older · DrumSep v2, for a Drums stem (~170 MB, app only)', kind: 'multi', nativeOnly: true, blendOnly: true, sources: ['kick', 'snare', 'cymbals', 'toms'], stems: ['Kick', 'Snare', 'Cymbals', 'Toms'],
                  passes: [{ kind: 'drumsep', key: 'drumsep2', file: 'https://huggingface.co/Acapellas/drumsep-v2-onnx/resolve/main/drumsep_v2_w10_f16w.onnx', stems: ['Kick', 'Snare', 'Cymbals', 'Toms'] }] },
     // The person's own mix of the models above (03b-custom-blend.js): its stems and files follow the blend that is chosen
     blend:     { label: 'Custom blend · mix models your own way (app only)', kind: 'blend', nativeOnly: true, sources: [] }

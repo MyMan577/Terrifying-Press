@@ -43,6 +43,9 @@ MEGA = ['accordion', 'acoustic-guitar', 'back-vocal', 'banjo', 'bass', 'bassoon'
         'tuba', 'ukulele', 'viola', 'violin', 'vocal', 'wind', 'wind-chimes', 'woodwind']
 assert len(MEGA) == 53
 CFG = CFGS['sw']
+# Speedworks "coarser time steps, tuned": a model name ending in _c<k> (viperx_c2) is that model with its time positions k times
+# apart, for STFT steps k times its own (each piece then covers k times as much of the song). 1 = the model as trained.
+TIME_SCALE = 1.0
 
 
 def mel_bands(n_bands, sr=44100, n_fft=2048):
@@ -144,7 +147,7 @@ class Rofo(nn.Module):
                 N = T if t == 0 else self.nb
                 fr = W.get(a + 'rotary_embed.freqs')
                 if fr is None: fr = 1.0 / (10000 ** (torch.arange(0, self.dh, 2).float() / self.dh))   # RotaryEmbedding's default
-                ang = torch.arange(N).float()[:, None] * fr[None, :]
+                ang = (torch.arange(N).float() * (TIME_SCALE if t == 0 else 1.0))[:, None] * fr[None, :]   # TIME_SCALE: Speedworks coarser steps
                 ang = ang.repeat_interleave(2, -1)   # [N, dh]
                 m.cos, m.sin = P(ang.cos().repeat(1, self.H)), P(ang.sin().repeat(1, self.H))   # [N, inner]
                 on = f'layers.{l}.{t}.norm.gamma'
@@ -407,6 +410,9 @@ def mega_part(W, T, arg):
 if __name__ == '__main__':
     wf, T, out_npu, out_app = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
     arg = sys.argv[5] if len(sys.argv) > 5 else 'sw'
+    import re
+    _m = re.match(r'(.+)_c(\d+(?:\.\d+)?)$', arg)
+    if _m: arg, TIME_SCALE = _m.group(1), float(_m.group(2))
     import gc
     W = load_weights(wf)
     names, full = ('spec', 'masks'), None
