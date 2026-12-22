@@ -8,6 +8,7 @@
         { id: 'savedmenu', label: 'Tagged tracks menu', key: 'ppvShowSaved', def: 1, ui: 1 },
         { id: 'savedvid', label: 'Tagged videos in that menu', key: 'ppvShowVid', def: 1, ui: 1 },
         { id: 'lyrics', label: 'Lyrics & subtitles (Whisper) menu', key: 'ppvShowLyr', def: 1, ui: 1 },
+        ...(NATIVE ? [{ id: 'sound', label: 'Sound Search button (Library tab)', key: 'ppvShowSound', def: 1 }] : []),
         { g: 'Automatic', id: 'live', label: 'Live smart playlists (follow tags)', key: 'ppvLive', def: 1, box: 'ppv-live' },
         { id: 'mixes', label: 'Auto mixes: For You, Ones You May Like, Your Pattern', key: 'ppvLiveMix', def: 1, box: 'ppv-lmix' },
         { id: 'surp', label: 'Surprise playlists', key: 'ppvSurp', def: 0, box: 'ppv-surp' },
