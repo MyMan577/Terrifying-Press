@@ -52,7 +52,12 @@ final class StemNative {
         final float[][][] ov = new float[no][2][RB];
         final float[][] sRe = new float[2][T * BINS], sIm = new float[2][T * BINS];
         final float[] x = new float[2 * T * F], den = new float[2 * T * F];
-        final float[] re = new float[N], im = new float[N], mk = new float[BINS];
+        // per-worker scratch: the spectrogram's two channels and the outputs' masks and inverse FFTs run on several cores
+        final int W = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
+        final float[][] wre = new float[W][N], wim = new float[W][N], wmk = new float[W][BINS];
+        // the stems' estimates, copied out of the model's buffers in one read each (value by value is slow on Android)
+        final float[][] Vs = new float[ns][2 * T * F];
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(W);
         final FloatBuffer inBuf = Accel.directFloats(x.length);
         final ByteBuffer[] bb = new ByteBuffer[no];
         final OutputStream[] os = new OutputStream[no];
@@ -65,9 +70,11 @@ final class StemNative {
             for (int s = 0; s < nSeg; s++) {
                 Arrays.fill(x, 0f);
                 for (int c = 0; c < 2; c++) { Arrays.fill(sRe[c], 0f); Arrays.fill(sIm[c], 0f); }
-                for (int c = 0; c < 2; c++) {
+                final int fs = s;
+                par(pool, 2, (c, wk) -> {
+                    final float[] re = wre[wk], im = wim[wk];
                     for (int t = 0; t < T; t++) {
-                        int fr = s * T + t;
+                        int fr = fs * T + t;
                         if (fr >= nFrames) break;
                         int o0 = fr * HOP - PAD;
                         for (int k = 0; k < N; k++) {
@@ -81,7 +88,7 @@ final class StemNative {
                         int xb = c * T * F + t * F;
                         for (int k = 0; k < F; k++) x[xb + k] = (float) Math.sqrt(re[k] * re[k] + im[k] * im[k]);
                     }
-                }
+                });
                 Accel.fill(inBuf, x);
 
                 final OrtSession.Result[] rs = new OrtSession.Result[ss.length];
@@ -108,32 +115,34 @@ final class StemNative {
                             V[i] = ((OnnxTensor) rs[i].get(0)).getFloatBuffer();
                         }
                     }
-                    for (int i = 0; i < ns; i++) for (int j = 0; j < den.length; j++) { float v = V[i].get(j); den[j] += v * v; }
-                    for (int c = 0; c < 2; c++) {
+                    for (int i = 0; i < ns; i++) { FloatBuffer d = V[i].duplicate(); d.position(0); d.get(Vs[i], 0, den.length); }
+                    for (int i = 0; i < ns; i++) { final float[] vi = Vs[i]; for (int j = 0; j < den.length; j++) { float v = vi[j]; den[j] += v * v; } }
+                    // each output and channel on its own: the same sums in the same order as one after another
+                    par(pool, no * 2, (oc, wk) -> {
+                        final int o = oc >> 1, c = oc & 1;
+                        final float[] re = wre[wk], im = wim[wk], mk = wmk[wk];
                         for (int t = 0; t < T; t++) {
-                            if (s * T + t >= nFrames) break;
+                            if (fs * T + t >= nFrames) break;
                             int base = c * T * F + t * F, rb = t * BINS, tb = t * HOP;
-                            for (int o = 0; o < no; o++) {
-                                for (int k = 0; k < F; k++) {
-                                    float a = 0f;
-                                    for (int si : idx[o]) { float v = V[si].get(base + k); a += v * v + 2.5e-11f; }
-                                    mk[k] = a / den[base + k];
-                                }
-                                float avg = 0f;
-                                for (int k = 0; k < F; k++) avg += mk[k];
-                                avg /= F;
-                                for (int k = F; k < BINS; k++) mk[k] = avg;
-                                for (int k = 0; k < BINS; k++) {
-                                    float r = sRe[c][rb + k] * mk[k], i2 = sIm[c][rb + k] * mk[k];
-                                    re[k] = r; im[k] = i2;
-                                    if (k > 0 && k < N / 2) { re[N - k] = r; im[N - k] = -i2; }
-                                }
-                                SpleeterNative.fft(re, im, true);
-                                float[] ob = ov[o][c];
-                                for (int k = 0; k < N; k++) ob[tb + k] += re[k] / N * WIN[k] / 1.5f;
+                            for (int k = 0; k < F; k++) {
+                                float a = 0f;
+                                for (int si : idx[o]) { float v = Vs[si][base + k]; a += v * v + 2.5e-11f; }
+                                mk[k] = a / den[base + k];
                             }
+                            float avg = 0f;
+                            for (int k = 0; k < F; k++) avg += mk[k];
+                            avg /= F;
+                            for (int k = F; k < BINS; k++) mk[k] = avg;
+                            for (int k = 0; k < BINS; k++) {
+                                float r = sRe[c][rb + k] * mk[k], i2 = sIm[c][rb + k] * mk[k];
+                                re[k] = r; im[k] = i2;
+                                if (k > 0 && k < N / 2) { re[N - k] = r; im[N - k] = -i2; }
+                            }
+                            SpleeterNative.fft(re, im, true);
+                            float[] ob = ov[o][c];
+                            for (int k = 0; k < N; k++) ob[tb + k] += re[k] / N * WIN[k] / 1.5f;
                         }
-                    }
+                    });
                 } finally {
                     for (OrtSession.Result r : rs) if (r != null) r.close();
                 }
@@ -156,6 +165,7 @@ final class StemNative {
                 if (prog != null) prog.onProgress((s + 1) / (double) nSeg);
             }
         } finally {
+            pool.shutdownNow();
             for (OutputStream o : os) if (o != null) { try { o.close(); } catch (Exception ignored) { } }
         }
     }
