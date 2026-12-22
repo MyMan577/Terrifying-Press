@@ -133,9 +133,39 @@
     return ': song ' + f(tPrep + (out.tDecode || 0)) + ', ' + (out.warm ? 'model already loaded' : 'loading ' + f(out.tLoad || 0)) + ', model ' + f(out.tModel) + ', audio maths and saving ' + f(rest);
   };
 
-  // After a native split (or a Custom blend): the vocal check and the gap mute, on the finished files (stem name -> path). hid: Vocals was
-  // only made to move the removed sound, so it goes again.
-  async function stemsAfter(files, opts, nm, hid, status) {
+  // ---------- Second pass (Android app): a second vocal model listens to the finished Vocals stem ----------
+  // What it does not take for a voice (synths, guitars, strings that slipped in) moves to Instrumental and Other, so nothing is lost.
+  // It has to be another model: the one that made the split hears its own leftovers as right and moves nothing. SECOND_NOTE
+  const SECOND_ON = 'ppvSecond', SECOND_AT = 0.6, SECOND_BY = ['rofo_viperx', 'rofo_kim'];
+  // The model that checks a split by model id, or null when that model gives no Vocals stem.
+  const secondModel = id => {
+    const m = MODELS[id]; if (!m || m.out || !stemNames(id).some(n => n === 'Vocals' || n === 'All vocals')) return null;
+    const used = m.kind === 'blend' ? ((blendCur() || {}).steps || []).map(s => s.m) : [id];
+    return SECOND_BY.find(k => !used.includes(k)) || SECOND_BY[0];
+  };
+  async function secondPass(files, opts, status, onProgress) {
+    const main = window.__ppLastSep, by = opts.second, nm = blendStepName(by), made = [], t0 = Date.now(), say = t => status('Second pass (' + nm + '): ' + t);
+    try {
+      say('checking the vocals…');
+      const r = await run(by, null, ['Vocals', 'Instrumental'], Object.assign({}, opts, { second: null, judge: null, gate: 0, mask: null, nmask: null, streamMp3: false, pathOnly: true, inputPath: files.Vocals }),
+        say, f => onProgress && onProgress(SECOND_AT + (1 - SECOND_AT) * f));
+      const kept = r.Vocals.path, moved = r.Instrumental.path; made.push(kept, moved);
+      say('moving what is not a voice…');
+      const next = { Vocals: kept };                                     // every file is ready before the first one is swapped: a failure leaves the split as it was
+      for (const n of ['Instrumental', 'Other']) if (files[n]) { next[n] = (await NP.blendStems({ groups: [files[n], moved].map(f => ({ mode: 'avg', files: [f] })) })).path; made.push(next[n]); }
+      const old = Object.keys(next).map(n => files[n]);
+      Object.assign(files, next);
+      made.splice(0, made.length, ...old, moved);
+      window.__ppLastSep = main + ' Second pass by ' + nm + ': ' + Math.round((Date.now() - t0) / 1000) + ' s.';
+    } catch (e) {
+      console.warn('second pass failed', e);
+      window.__ppLastSep = main + ' The second pass failed (' + errText(e) + '), so the stems were left as they came out.';
+    } finally { if (made.length) NP.deleteFiles({ paths: made }).catch(() => {}); }
+  }
+  // After a native split (or a Custom blend): the second pass, the vocal check and the gap mute, on the finished files (stem name -> path).
+  // hid: Vocals was only made to move the removed sound, so it goes again.
+  async function stemsAfter(files, opts, nm, hid, status, onProgress) {
+    if (opts.second && files.Vocals) await secondPass(files, opts, status, onProgress);
     if (opts.judge && files.Vocals) {                              // after the split: the taggers judge the finished Vocals stem
       try { const fl = files, rest = fl.Instrumental ? [fl.Instrumental] : Object.keys(fl).filter(n => n !== 'Vocals' && typeof fl[n] === 'string').map(n => fl[n]);   // the rest of the split, for the level judge
         const sp = await opts.judge(window.Capacitor.convertFileSrc(fl.Vocals), rest.map(f => window.Capacitor.convertFileSrc(f))); if (sp) { nm.spans = sp; nm.floor = 0; nm.fade = MASKS[3].fade; } }
@@ -144,8 +174,8 @@
     if (nm && files.Vocals) window.__ppLastSep += await nativeGate(nm, files.Vocals, opts.gate, status);
     if (nm) {
       if (nm.spans) window.__ppLastSep += await nativeMask(nm, files.Vocals, ['Instrumental', 'Other'].map(n => files[n]), status);
-      if (hid) { NP.deleteFiles({ paths: [files.Vocals] }).catch(() => {}); delete files.Vocals; }
     }
+    if (hid && files.Vocals) { NP.deleteFiles({ paths: [files.Vocals] }).catch(() => {}); delete files.Vocals; }
   }
 
   async function nativeStems(m, id, track, wanted, opts, status, onProgress) {
@@ -158,8 +188,9 @@
     const ltick = setInterval(() => { if (!running) status(loadLbl + ' ' + Math.round((Date.now() - lt0) / 1000) + ' s'); }, 1000);
     sepHw = null;
     const hr = await ranListen();
-    const h = await NP.addListener('progress', e => { if (e && e.note) { loadLbl = e.note; running = false; status(e.note); return; } running = true; sepSeen(e.accel); if (sepHw) sepHw.burst = !!e.burst; onProgress(e.fraction); status(sepLabel() + ' ' + Math.round(e.fraction * 100) + '%'); });
-    const nm = opts.nmask || (opts.judge || +opts.gate > 0 ? {} : null), hid = !!nm && !wanted.includes('Vocals') && (wanted.includes('Instrumental') || wanted.includes('Other'));
+    const part = opts.second ? SECOND_AT : 1;                          // the bar's share of the split itself, when a second pass follows
+    const h = await NP.addListener('progress', e => { if (e && e.note) { loadLbl = e.note; running = false; status(e.note); return; } running = true; sepSeen(e.accel); if (sepHw) sepHw.burst = !!e.burst; onProgress(e.fraction * part); status(sepLabel() + ' ' + Math.round(e.fraction * 100) + '%'); });
+    const nm = opts.nmask || (opts.judge || +opts.gate > 0 ? {} : null), hid = !!(nm || opts.second) && !wanted.includes('Vocals') && (wanted.includes('Instrumental') || wanted.includes('Other'));
     const W = hid ? wanted.concat('Vocals') : wanted;                 // vocals are needed to put the removed sound back
     const accKey = 'ppvAccel2_' + id, remembered = ls0(accKey);
     // A model that already lost or gave NaN stays on CPU. Demucs and the multi-model sets keep their verdict on the Java side
@@ -175,11 +206,11 @@
       threads: opts.lv && opts.lv.custom ? opts.lv.threads : 0, spin: !!(opts.lv && opts.lv.custom && opts.lv.spin), lean: !!(opts.lv && opts.lv.custom && opts.lv.lean),
       // less overlap (pieces overlap by a tenth, seams still cross-faded) and prepare-ahead are on unless Custom turns them off
       less: opts.lv && opts.lv.custom ? !!opts.lv.less : true, burst: !!(opts.lv && opts.lv.custom && opts.lv.burst), pipe: opts.lv && opts.lv.custom ? !!opts.lv.pipe : true };
-    // Saving as MP3 while the split runs: the stems that nothing changes after the split (the vocal check and the gate rework
+    // Saving as MP3 while the split runs: the stems that nothing changes after the split (the second pass, the vocal check and the gate rework
     // Vocals, Instrumental and Other) come over in pieces and are encoded on the idle cores meanwhile. Each stem's MP3 is
     // used only when the phone confirms that its finished WAV holds exactly the samples that were encoded; any other stem
     // is encoded from its WAV afterwards, as before.
-    const tapNames = opts.streamMp3 && !opts.pathOnly && mp3Workers() ? wanted.filter(n => !(nm && (n === 'Vocals' || n === 'Instrumental' || n === 'Other'))) : [];
+    const tapNames = opts.streamMp3 && !opts.pathOnly && mp3Workers() ? wanted.filter(n => !((nm || opts.second) && (n === 'Vocals' || n === 'Instrumental' || n === 'Other'))) : [];
     const taps = {};
     let hp = null;
     if (tapNames.length) {
@@ -229,7 +260,7 @@
     if (m.cpu) out.npuNote = '';                                       // runs on the CPU by design: nothing to warn about
     window.__ppLastSep = ' (' + Math.round(out.seconds + tPrep) + ' s on ' + out.accel + sepTimes(out, tPrep) + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
     try { localStorage.setItem(accKey, /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
-    await stemsAfter(out.files, opts, nm, hid, status);
+    await stemsAfter(out.files, opts, nm, hid, status, onProgress);
     const res = {};
     if (opts.pathOnly) { killTaps(); for (const n of wanted) res[n] = { path: out.files[n], ext: 'wav' }; return res; }   // caller reads and deletes the file itself
     let streamed = 0;
@@ -259,17 +290,19 @@
     const saved = opts.inputPath ? { path: opts.inputPath } : await nativeInput(SS, track);
     window.__ppLastSep = '';
     sepHw = null;
-    const h = await SS.addListener('progress', e => { sepSeen(e && e.accel); onProgress(e.fraction); status(sepLabel() + ' ' + Math.round(e.fraction * 100) + '%'); });
+    const h = await SS.addListener('progress', e => { sepSeen(e && e.accel); onProgress(e.fraction * (opts.second ? SECOND_AT : 1)); status(sepLabel() + ' ' + Math.round(e.fraction * 100) + '%'); });
     const hr = await ranListen();
     let out;
     try { out = await SS.separate({ input: saved.path, sharp: opts.strength, nnapi: opts.nnapi !== false && ls0('ppvAccel_spleeter2') !== 'cpu' && !cpuOnly.has('spleeter2'), tune: false }); try { localStorage.setItem('ppvAccel_spleeter2', /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
     finally { h.remove(); hr.remove(); }
     window.__ppLastSep = ' (' + Math.round(out.seconds) + ' s on ' + out.accel + ')';
+    if (opts.second) { const f = { Vocals: out.vocals, Instrumental: out.instrumental }; await secondPass(f, opts, status, onProgress); out.vocals = f.Vocals; out.instrumental = f.Instrumental; }
     { const gm = opts.nmask || (+opts.gate > 0 ? {} : null); if (gm) { window.__ppLastSep += await nativeGate(gm, out.vocals, opts.gate, status); if (gm.spans) window.__ppLastSep += await nativeMask(gm, out.vocals, [out.instrumental], status); } }
     const grab = async p => new Blob([await (await fetch(window.Capacitor.convertFileSrc(p))).arrayBuffer()], { type: 'audio/wav' });
     const res = {};
     if (wanted.includes('Vocals')) res.Vocals = opts.pathOnly ? { path: out.vocals, ext: 'wav' } : { blob: await grab(out.vocals), ext: 'wav' };
     if (wanted.includes('Instrumental')) res.Instrumental = opts.pathOnly ? { path: out.instrumental, ext: 'wav' } : { blob: await grab(out.instrumental), ext: 'wav' };
+    if (opts.second && !opts.pathOnly) NP.deleteFiles({ paths: [out.vocals, out.instrumental] }).catch(() => {});   // the second pass's files are not the Spleeter engine's to clear
     return res;
   }
 
@@ -286,7 +319,7 @@
       return o;
     }
     if (!(MODELS[id] && MODELS[id].out)) return runEngine(id, pcm, wanted, opts, status, onProgress);
-    const res = await runEngine(id, pcm, [...new Set(wanted.map(n => engName(id, n)))], Object.assign({}, opts, { judge: null, gate: 0, mask: null, nmask: null }), status, onProgress);
+    const res = await runEngine(id, pcm, [...new Set(wanted.map(n => engName(id, n)))], Object.assign({}, opts, { second: null, judge: null, gate: 0, mask: null, nmask: null }), status, onProgress);
     const out = {}; for (const k in res) out[outName(id, k)] = res[k];
     return out;
   }
