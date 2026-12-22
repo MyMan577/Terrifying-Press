@@ -179,6 +179,10 @@
           return true;
         }
       }
+      // "find something that sounds dreamy", "songs that feel like a rainy night": Sound Search (21-sound-search.js)
+      if (window.PPSound && (m = t.match(/^(?:(?:find|search for|show|get|give)(?: me)? )?(?:some |any )?(?:songs?|music|tracks?|something) (?:that|which) (?:sounds?(?! like)|feels?)(?: like)? (.+)$/i))) {
+        window.PPSound.open(m[1]); return done('Listening for \u201c' + m[1] + '\u201d in your songs.');
+      }
       // library search and tabs/menus
       if ((m = t.match(/^(?:search(?: my library| the library| my music| tracks)?(?: for)?|look up|filter(?: by| for)?)\s+(.+)$/i))) {
         const inp = $id('track-search'); if (!inp) return say('I cannot find the search box.');

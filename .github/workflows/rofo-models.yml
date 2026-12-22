@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c, mega (MVSep Mega: trunk + 53 instrument heads), conf (BS Conformer 4 stems), bandit (BandIt v2: speech, music, effects)'
+        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c, mega (MVSep Mega: trunk + 53 instrument heads), conf (BS Conformer 4 stems), bandit (BandIt v2: speech, music, effects), clap2 (CLAP2-M for Sound Search; publish it to clap2-1)'
         default: '["kara","melvoc","melderev"]'
       release:
         description: 'Pre-release to publish to (must match the file addresses in MODELS)'
@@ -50,8 +50,18 @@ jobs:
             # BandIt v2: the authors' checkpoint-multi.ckpt (zenodo.org/records/12701995, CC BY-SA 4.0) from a Hugging Face copy, checked
             # against the MD5 Zenodo lists for it, so the bytes are the authors' own
             bandit)   url=https://huggingface.co/jsoncx/bandit-v2/resolve/main/checkpoint-multi.ckpt; size=-; md5=fea2868787551b0cff36cfcf7c3622a3; out=bandit_v2_dme.onnx ;;
+            clap2)    url=-; size=-; out=- ;;   # Sound Search: tools/npu/clap2_export.py fetches LAION's files itself
             *) echo "unknown model ${{ matrix.model }}"; exit 2 ;;
           esac
+          if [ "${{ matrix.model }}" = clap2 ]; then
+            pip install -q "torch==2.6.0" "torchvision==0.21.0" --index-url https://download.pytorch.org/whl/cpu
+            pip install -q open_clip_torch==4.2.2 timm==1.0.32 "numpy<2" soundfile
+            curl -fsSL --retry 4 https://huggingface.co/datasets/marsyas/gtzan/resolve/main/data/genres.tar.gz | tar xz -C /tmp   # test clips for the search check only
+            python tools/npu/clap2_export.py dist /tmp/genres
+            curl -fsSL --retry 4 -o r50k.tiktoken https://huggingface.co/laion/clap2-medium-audioxl-s1B/resolve/main/open_clip_tiktoken/r50k_base.tiktoken
+            node tools/npu/clap2_tokens.js r50k.tiktoken tokens.json   # the page's tokenizer against the authors'
+            ls -la dist; exit 0
+          fi
           curl -fsSL --retry 4 -o w.ckpt "$url"
           if [ "$size" = - ]; then echo "$md5  w.ckpt" | md5sum -c -   # BandIt v2: the MD5 Zenodo gives for the file
           else [ "$(stat -c %s w.ckpt)" = "$size" ] || { echo "w.ckpt: unexpected size $(stat -c %s w.ckpt), want $size"; exit 1; }; fi
