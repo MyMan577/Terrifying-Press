@@ -87,9 +87,9 @@
   async function runBlend(wanted, opts, status, onProgress) {
     if (!NATIVE) throw new Error('Custom blends run in the Android app only.');
     const b = blendCur(); if (!b) throw new Error('Make a blend first: tap New blend.');
-    // Mute vocal gaps and the vocal check move sound out of Vocals into the others, so they need the blend's own Vocals even when it is not ticked
+    // The second pass, mute vocal gaps and the vocal check move sound out of Vocals into the others, so they need the blend's own Vocals even when it is not ticked
     const nm = opts.nmask || (opts.judge || +opts.gate > 0 ? {} : null);
-    const hid = !!nm && !wanted.includes('Vocals') && b.outs.some(o => o.n === 'Vocals') && (wanted.includes('Instrumental') || wanted.includes('Other'));
+    const hid = !!(nm || opts.second) && !wanted.includes('Vocals') && b.outs.some(o => o.n === 'Vocals') && (wanted.includes('Instrumental') || wanted.includes('Other'));
     const outs = b.outs.filter(o => wanted.includes(o.n) || (hid && o.n === 'Vocals'));
     if (!outs.length) throw new Error('Tick at least one stem.');
     const plan = blendPlan(b, outs), made = {}, temp = new Set(), t0 = Date.now(), log = [];
@@ -110,8 +110,8 @@
           let input = song;
           if (st.in) { status('Mixing what this step listens to…' + tag); input = await put(st.in, song); }
           if (MODELS[st.m].kind === 'spleeter') input = (await NP.blendStems({ groups: [{ mode: 'avg', files: [input] }] })).path;   // that engine deletes its input: give it a copy
-          const r = await run(st.m, null, stems, Object.assign({}, opts, { judge: null, gate: 0, mask: null, nmask: null, streamMp3: false, pathOnly: true, inputPath: input }),
-            t => status(t + tag), f => onProgress((i + f) / plan.length * 0.98));
+          const r = await run(st.m, null, stems, Object.assign({}, opts, { second: null, judge: null, gate: 0, mask: null, nmask: null, streamMp3: false, pathOnly: true, inputPath: input }),
+            t => status(t + tag), f => onProgress((i + f) / plan.length * (opts.second ? SECOND_AT : 0.98)));
           for (const n of stems) { if (!r[n] || !r[n].path) throw new Error('it gave no ' + n + ' stem'); made[st.k + '|' + n] = r[n].path; temp.add(r[n].path); }
           if (st.in) drop(input);
           const m = /\((\d+ s on [^:).]+)/.exec(window.__ppLastSep || ''); log.push(blendStepName(st.m) + (m ? ' ' + m[1] : ''));
@@ -124,9 +124,10 @@
       }
       const files = {};
       for (const o of outs) { status('Blending ' + o.n + '…'); files[o.n] = await put(o, song); }
-      Object.values(made).concat(song).forEach(drop);
+      Object.values(made).concat(opts.second ? [] : song).forEach(drop);
       window.__ppLastSep = ' (' + Math.round((Date.now() - t0) / 1000) + ' s: ' + log.join(', ') + ')';
-      await stemsAfter(files, opts, nm, hid, status);
+      await stemsAfter(files, Object.assign({}, opts, { song }), nm, hid, status, onProgress);
+      Object.values(files).forEach(p => temp.add(p));                   // the second pass puts new files in place of the blend's
       onProgress(1);
       const res = {};
       for (const n of wanted) if (files[n]) res[n] = { blob: await nativeGrab(files[n]), ext: 'wav' };
