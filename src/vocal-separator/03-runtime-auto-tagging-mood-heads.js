@@ -160,6 +160,33 @@
       threads: opts.lv && opts.lv.custom ? opts.lv.threads : 0, spin: !!(opts.lv && opts.lv.custom && opts.lv.spin), lean: !!(opts.lv && opts.lv.custom && opts.lv.lean),
       // less overlap (pieces overlap by a tenth, seams still cross-faded) and prepare-ahead are on unless Custom turns them off
       less: opts.lv && opts.lv.custom ? !!opts.lv.less : true, burst: !!(opts.lv && opts.lv.custom && opts.lv.burst), pipe: opts.lv && opts.lv.custom ? !!opts.lv.pipe : true };
+    // Saving as MP3 while the split runs: the stems that nothing changes after the split (the vocal check and the gate rework
+    // Vocals, Instrumental and Other) come over in pieces and are encoded on the idle cores meanwhile. Each stem's MP3 is
+    // used only when the phone confirms that its finished WAV holds exactly the samples that were encoded; any other stem
+    // is encoded from its WAV afterwards, as before.
+    const tapNames = opts.streamMp3 && !opts.pathOnly && mp3Workers() ? wanted.filter(n => !(nm && (n === 'Vocals' || n === 'Instrumental' || n === 'Other'))) : [];
+    const taps = {};
+    let hp = null;
+    if (tapNames.length) {
+      try {
+        hp = await NP.addListener('stemPiece', e => {
+          if (!e || !e.stem) return;
+          const t = taps[e.stem] || (taps[e.stem] = { chain: Promise.resolve(), enc: null, ok: false, bad: false });
+          if (e.end) { t.ok = !!e.ok; return; }
+          t.chain = t.chain.then(async () => {
+            try {
+              if (t.bad) return;
+              if (!t.enc) t.enc = mp3Stream(e.sr, e.ch);
+              if (!t.enc) { t.bad = true; return; }
+              t.enc.feed(await (await fetch(window.Capacitor.convertFileSrc(e.path))).arrayBuffer());
+            } catch (x) { t.bad = true; console.warn('streaming MP3 failed for', e.stem, x); }
+            finally { NP.deleteFiles({ paths: [e.path] }).catch(() => {}); }
+          });
+        });
+        base.tapStems = tapNames;
+      } catch (e) { console.warn('stem pieces unavailable', e); hp = null; }
+    }
+    const killTaps = () => { for (const k in taps) if (taps[k].enc) taps[k].enc.kill(); };
     let out;
     try {
       status('Loading models…');
@@ -182,7 +209,8 @@
           ? { kind: 'demucs', model: p.key, sources: p.sources, stems: p.stems }
           : { kind: 'mdx', model: p.key, stem: p.stem, nfft: p.nfft, dimF: p.dimF, dimT: p.dimT || 256, comp: p.comp }) }, base));
       else out = await NP.separate(Object.assign({ kind: 'mdx', model: id, nfft: m.nfft, dimF: m.dimF, dimT: m.dimT || 256, comp: m.comp, swap: !!m.swap }, base));
-    } finally { h.remove(); hr.remove(); clearInterval(ltick); }
+    } catch (e) { killTaps(); throw e; }
+    finally { h.remove(); hr.remove(); clearInterval(ltick); if (hp) hp.remove(); }
     if (m.cpu) out.npuNote = '';                                       // runs on the CPU by design: nothing to warn about
     window.__ppLastSep = ' (' + Math.round(out.seconds + tPrep) + ' s on ' + out.accel + sepTimes(out, tPrep) + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
     try { localStorage.setItem(accKey, /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
@@ -197,8 +225,23 @@
       if (hid) { NP.deleteFiles({ paths: [out.files.Vocals] }).catch(() => {}); delete out.files.Vocals; }
     }
     const res = {};
-    if (opts.pathOnly) { for (const n of wanted) res[n] = { path: out.files[n], ext: 'wav' }; return res; }   // caller reads and deletes the file itself
-    for (const n of wanted) res[n] = { blob: await nativeGrab(out.files[n]), ext: 'wav' };
+    if (opts.pathOnly) { killTaps(); for (const n of wanted) res[n] = { path: out.files[n], ext: 'wav' }; return res; }   // caller reads and deletes the file itself
+    let streamed = 0;
+    for (const n of wanted) {
+      const t = taps[n];
+      if (t && out.tapped && t.ok && t.enc) {
+        await t.chain;
+        if (!t.bad) {
+          status('Saving ' + n + '…');
+          try { const r = await t.enc.end(); res[n] = { blob: r.blob, ext: 'mp3', silent: r.silent }; streamed++; continue; }
+          catch (e) { console.warn('streaming MP3 failed for', n, e); }
+        }
+      }
+      if (t && t.enc) t.enc.kill();
+      res[n] = { blob: await nativeGrab(out.files[n]), ext: 'wav' };
+    }
+    killTaps();
+    if (streamed) window.__ppLastSep = window.__ppLastSep.replace(/\)$/, '. ' + streamed + ' saved as MP3 during the split)');
     NP.deleteFiles({ paths: Object.values(out.files) }).catch(() => {});
     return res;
   }
