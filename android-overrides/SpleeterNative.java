@@ -214,6 +214,18 @@ final class SpleeterNative {
     }
 
     // ---------- the separator ----------
+    interface Chan { void run(int c) throws Exception; }
+
+    /** Runs job for channel 0 and channel 1 at once and waits for both; what a job threw is rethrown as it was. */
+    static void bothChannels(java.util.concurrent.ExecutorService two, Chan job) throws Exception {
+        java.util.concurrent.Future<?> f1 = two.submit(() -> { job.run(1); return null; });
+        try { job.run(0); }
+        finally {
+            try { f1.get(); }
+            catch (java.util.concurrent.ExecutionException e) { Throwable c = e.getCause(); if (c instanceof Exception) throw (Exception) c; if (c instanceof Error) throw (Error) c; throw e; }
+        }
+    }
+
     static void separate(OrtEnvironment env, OrtSession vS, OrtSession aS, Audio au, double sharp,
                          File outV, File outA, Progress prog) throws Exception {
         final int len = au.len;
@@ -226,7 +238,10 @@ final class SpleeterNative {
         final float[][] ovV = new float[2][RB], ovA = new float[2][RB];   // rolling overlap-add buffers
         final float[][] sRe = new float[2][T * BINS], sIm = new float[2][T * BINS];
         final float[] x = new float[2 * T * F];
-        final float[] re = new float[N], im = new float[N], m = new float[BINS];
+        // the two channels run side by side (each has its own scratch): the same maths in the same order as one after the other
+        final float[][] cre = new float[2][N], cim = new float[2][N], cm = new float[2][BINS];
+        final float[] Va = new float[2 * T * F], Aa = new float[2 * T * F];   // the models' outputs, copied out in one read each
+        final java.util.concurrent.ExecutorService two = java.util.concurrent.Executors.newFixedThreadPool(2);
         final ByteBuffer bbV = ByteBuffer.allocate(SEG * 4).order(ByteOrder.LITTLE_ENDIAN);
         final ByteBuffer bbA = ByteBuffer.allocate(SEG * 4).order(ByteOrder.LITTLE_ENDIAN);
 
@@ -237,9 +252,11 @@ final class SpleeterNative {
 
             for (int s = 0; s < nSeg; s++) {
                 // 1) analysis: STFT of this segment's frames, magnitudes into the model input
-                for (int c = 0; c < 2; c++) {
+                final int fs = s;
+                bothChannels(two, c -> {
+                    final float[] re = cre[c], im = cim[c];
                     for (int t = 0; t < T; t++) {
-                        int o0 = (s * T + t) * HOP - PAD;
+                        int o0 = (fs * T + t) * HOP - PAD;
                         for (int k = 0; k < N; k++) {
                             int j = o0 + k;
                             re[k] = (j >= 0 && j < len ? pcm[c][j] : 0f) * WIN[k];
@@ -251,23 +268,24 @@ final class SpleeterNative {
                         int xb = c * T * F + t * F;
                         for (int k = 0; k < F; k++) x[xb + k] = (float) Math.sqrt(re[k] * re[k] + im[k] * im[k]);
                     }
-                }
+                });
 
                 // 2) inference: vocals and accompaniment models (native ONNX Runtime, no tensor copies)
                 Accel.fill(inBuf, x);
                 try (OrtSession.Result rv = Accel.run(env, sv, inBuf, dims);
                      OrtSession.Result ra = Accel.run(env, sa, inBuf, dims)) {
-                final FloatBuffer V = ((OnnxTensor) rv.get(0)).getFloatBuffer();
-                final FloatBuffer A = ((OnnxTensor) ra.get(0)).getFloatBuffer();
+                { FloatBuffer d = ((OnnxTensor) rv.get(0)).getFloatBuffer().duplicate(); d.position(0); d.get(Va); }
+                { FloatBuffer d = ((OnnxTensor) ra.get(0)).getFloatBuffer().duplicate(); d.position(0); d.get(Aa); }
 
                 // 3) soft masks, applied to the spectrum, then inverse STFT with overlap-add
-                for (int c = 0; c < 2; c++) {
+                bothChannels(two, c -> {
+                    final float[] re = cre[c], im = cim[c], m = cm[c];
                     for (int t = 0; t < T; t++) {
                         int xb = c * T * F + t * F;
                         for (int k = 0; k < F; k++) {
-                            float vk = V.get(xb + k);
+                            float vk = Va[xb + k];
                             float v2 = vk * vk;
-                            float ak = A.get(xb + k);
+                            float ak = Aa[xb + k];
                             float a2 = ak * ak;
                             float mk = (v2 + 5e-11f) / (v2 + a2 + 1e-10f);
                             if (sharp != 1.0) {
@@ -296,7 +314,7 @@ final class SpleeterNative {
                             for (int k = 0; k < N; k++) ob[c][tb + k] += re[k] / N * WIN[k] / 1.5f;
                         }
                     }
-                }
+                });
 
                 }   // results closed here
 
@@ -325,6 +343,7 @@ final class SpleeterNative {
                 if (prog != null) prog.onProgress((s + 1) / (double) nSeg);
             }
         } finally {
+            two.shutdownNow();
             accelUsed = sv.nn && sa.nn ? Accel.accelName() : (sv.nn || sa.nn ? Accel.accelName() + "+CPU" : "CPU");
             if (sv.s != vS) { Accel.close(sv); }   // a CPU replacement made after an NNAPI failure
             if (sa.s != aS) { Accel.close(sa); }
