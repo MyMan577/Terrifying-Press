@@ -17,6 +17,10 @@ jobs:
           gh release download clap2-1 -R "$GITHUB_REPOSITORY" -p clap2m_audio.onnx -D m
           git init -q ld && git -C ld fetch -q --depth 1 https://github.com/librosa/data d151e0470d92f6bd3c8822e0f255e4376bdf6184 && git -C ld checkout -q FETCH_HEAD
           ls -la m ld/audio | head -30
+      - name: Caption start-up
+        run: |
+          python -c "from huggingface_hub import hf_hub_download as d; [print(d('istupakov/parakeet-tdt-0.6b-v2-onnx', f, local_dir='pk')) for f in ('nemo128.onnx','encoder-model.int8.onnx','decoder_joint-model.int8.onnx')]"
+          python tools/speedworks/tag/capstart.py pk
       - name: Run
         run: |
           for s in "ld/audio/Kevin_MacLeod_-_Vibe_Ace.hq.ogg" "ld/audio/Karissa_Hobbs_-_Lets_Go_Fishin.hq.ogg"; do python tools/speedworks/tag/bench.py "$s" m/effnet.onnx m/mn10_as.onnx m/clap2m_audio.onnx; done
