@@ -11,7 +11,7 @@
   const BLEND_FAMS = { 'all vocals': 'vocals', 'drum kit': 'drums', 'all guitars': 'guitar' };   // Mega's names for the stems other models have too
   const blendFam = n => { const l = String(n).toLowerCase(); return BLEND_FAMS[l] || l; };
   const blendName = s => String(s || '').replace(/[\\/:*?"<>|,&]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);   // goes into file names and a comma-separated setting
-  const blendStepName = m => ({ mega: 'Mega', drumsep: 'DrumSep v2', drumsep6: 'DrumSep MDX23C' })[m] || String(MODELS[m].label).replace(/\s*\([^)]*\)\s*$/, '').replace(/^.*?·\s*/, '');
+  const blendStepName = m => ({ mega: 'Mega', drumsep: 'DrumSep v2', drumsep6: 'DrumSep MDX23C', drumsep5: 'DrumSep 5 parts' })[m] || String(MODELS[m].label).replace(/\s*\([^)]*\)\s*$/, '').replace(/^.*?·\s*/, '');
   // The models a step can use: everything the app runs natively, except sets that only exist to mix, and SCNet (the owner ruled it out)
   const blendModels = () => Object.keys(MODELS).filter(k => k !== 'blend' && k !== 'scnet');
   // The stems a step can give. Mega: the instruments that are downloaded, plus the ones added to this step (downloaded when needed).
@@ -153,12 +153,12 @@
     '.cb .cb-tag{display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--accent,#6ee7d0);color:#06231d;white-space:nowrap}' +
     '.cb input[type=text]{width:100%;box-sizing:border-box}.cb ol{margin:8px 0 0;padding-left:20px}.cb ol li{margin:3px 0}';
   // What the clean-up and voice models expect to hear, so a new step listens to it when an earlier step gives it
-  const blendWants = m => m === 'drumsep' || m === 'drumsep6' ? 'drums' : /^(rofo_mf|vr_|rofo_derev|rofo_denoise)/.test(m) ? 'vocals' : '';
+  const blendWants = m => m === 'drumsep' || m === 'drumsep6' || m === 'drumsep5' ? 'drums' : /^(rofo_mf|vr_|rofo_derev|rofo_denoise)/.test(m) ? 'vocals' : '';
 
   // The builder's star tags: what a model is recommended for in a blend. Dec 2026 test, the app's own engines on a song with
   // known stems (vocals SDR): ViperX 17.1 and Kim 17.0, averaged 17.3; SW 16.5, and well ahead of BS Conformer (13.9) on drums and bass; MDX23C
   // 16.1, the quickest of the strong ones. Demucs and DrumSep: from their published scores, not part of that test.
-  const BLEND_REC = { rofo_viperx: 'vocals', rofo_kim: 'vocals', mdx23c: 'quick vocals', rofo6: '4 to 6 stems', demucs4s: 'quick 4 stems', drumsep6: 'drum parts' };
+  const BLEND_REC = { rofo_viperx: 'vocals', rofo_kim: 'vocals', mdx23c: 'quick vocals', rofo6: '4 to 6 stems', demucs4s: 'quick 4 stems', drumsep5: 'drum parts' };
 
   function blendUI(box, c) {
     if (!document.getElementById('ppv-cb-css')) { const s = document.createElement('style'); s.id = 'ppv-cb-css'; s.textContent = BLEND_CSS; document.head.appendChild(s); }
@@ -294,7 +294,7 @@
       const list = blendLoad(), b = JSON.parse(JSON.stringify(ed)), bad = t => { msg = t; draw(); };
       b.steps = b.steps.filter(s => s.m);
       if (!b.steps.length) return bad('Pick a model for step 1 first.');
-      const drum = b.steps.find(s => (s.m === 'drumsep' || s.m === 'drumsep6') && !(s.in && !s.in.minus));
+      const drum = b.steps.find(s => (s.m === 'drumsep' || s.m === 'drumsep6' || s.m === 'drumsep5') && !(s.in && !s.in.minus));
       if (drum) return bad('Step ' + (b.steps.indexOf(drum) + 1) + ' (' + blendStepName(drum.m) + ') needs a Drums stem to listen to. Pick one under "An earlier step".');
       const seen = [];
       for (const o of b.outs) {

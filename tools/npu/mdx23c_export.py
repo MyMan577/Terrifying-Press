@@ -11,7 +11,9 @@
 # DrumSep (aufr33 and jarredou, ep 141, 6 targets: kick, snare, toms, hh, ride, crash): n_fft 2048, hop 512, dim_f 1024, and every
 # target comes out: spec [1, 4, 1024, dim_t] -> [1, 24, 1024, dim_t], target t in channels 4t .. 4t + 3 (StemNative.mdxStems).
 #
-# python3 tools/npu/mdx23c_export.py MDX23C-8KFFT-InstVoc_HQ.ckpt out.onnx [dim_t] [instvoc|drumsep6]
+# DrumSep 5 parts (jarredou: kick, snare, toms, hh, cymbals): the same, five targets out; weights from ov_import.py.
+#
+# python3 tools/npu/mdx23c_export.py MDX23C-8KFFT-InstVoc_HQ.ckpt out.onnx [dim_t] [instvoc|drumsep6|drumsep5]
 import sys, numpy as np, torch, torch.nn as nn
 
 CFGS = {
@@ -21,8 +23,16 @@ CFGS = {
     # aufr33-jarredou_DrumSep_model_mdx23c_ep_141_sdr_10.8059.yaml: n_fft 2048, hop 512; all six targets
     'drumsep6': dict(dim_f=1024, num_subbands=4, num_scales=5, scale=(2, 2), num_blocks_per_scale=2, num_channels=128, growth=128,
                      bottleneck_factor=4, num_targets=6, all_targets=True),
+    # jarredou's DrumSep 5 parts (kick, snare, toms, hh, cymbals): the same settings (mdxnet-infer's MDX23CConfig.drumsep_5stem);
+    # its weights come from Intel's OpenVINO copy through ov_import.py, as its PyTorch checkpoint is no longer online
+    'drumsep5': dict(dim_f=1024, num_subbands=4, num_scales=5, scale=(2, 2), num_blocks_per_scale=2, num_channels=128, growth=128,
+                     bottleneck_factor=4, num_targets=5, all_targets=True),
 }
 CFG = CFGS['instvoc']
+
+
+
+def cfg(name): return CFGS[name]
 
 
 def norm(c): return nn.InstanceNorm2d(c, affine=True)
@@ -124,7 +134,7 @@ def half_weights(src, dst):
 
 if __name__ == '__main__':
     wf, out = sys.argv[1], sys.argv[2]; T = int(sys.argv[3]) if len(sys.argv) > 3 else 256
-    CFG = CFGS[sys.argv[4] if len(sys.argv) > 4 else 'instvoc']
+    CFG = cfg(sys.argv[4] if len(sys.argv) > 4 else 'instvoc')
     m = Net(CFG).eval(); m.load_state_dict(load(wf), strict=True)
     X = torch.randn(1, 4, CFG['dim_f'], T)
     full = out + '.full.onnx'
