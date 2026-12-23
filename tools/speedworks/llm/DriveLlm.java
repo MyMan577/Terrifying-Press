@@ -13,7 +13,7 @@ public class DriveLlm {
         int[] pr = read(a[2] + "/p" + t + ".txt");
         long t0 = System.nanoTime(); final long[] first = {0};
         int[] out = llm.generate(env, pr, 30, eos, false, 0, 0.9, 1.1, id -> { if (first[0] == 0) first[0] = System.nanoTime(); }, reuse);
-        sb.append(String.format(" turn%d(%d tok) first %.2f s total %.2f s out %s;", t, pr.length, (first[0]-t0)/1e9, (System.nanoTime()-t0)/1e9, Arrays.toString(Arrays.copyOf(out, Math.min(out.length, 12)))));
+        sb.append(String.format(" turn%d(%d tok) first %.2f s total %.2f s, %d new, out %s;", t, pr.length, (first[0]-t0)/1e9, (System.nanoTime()-t0)/1e9, out.length, Arrays.toString(Arrays.copyOf(out, Math.min(out.length, 12)))));
       }
       System.out.println(sb);
     }
