@@ -897,7 +897,8 @@
   }
   function cvDesignField(e, again){
     var t = e.target;
-    if (t.dataset && t.dataset.cvname){ cvCur().name = t.value.trim().slice(0, 30) || 'My player'; cvStore(); cvUI(); if (e.type === 'change'){ again(); window.dispatchEvent(new CustomEvent('ppcanvas')); } return true; }
+    if (t.dataset && t.dataset.cvname){ cvCur().name = t.value.trim().slice(0, 30) || 'My player'; cvStore(); cvUI(); if (e.type === 'change') setTimeout(function(){ again(); window.dispatchEvent(new CustomEvent('ppcanvas')); }, 300);   // after the tap that left the field: redrawing under the finger would lose it
+      return true; }
     if (t.dataset && t.dataset.cvfile && e.type === 'change' && t.files[0]){
       var r = new FileReader(); r.onload = function(){ var d = null; try { var j = JSON.parse(r.result); if (j && j.kind === 'press-play-player') d = cvClean(j.design); } catch(x){}
         if (!d){ toast('That file is not a Press Play player design.'); return; } d.id = uid(); cvPutIn(d); again(); toast('“' + d.name + '” opened.'); };
