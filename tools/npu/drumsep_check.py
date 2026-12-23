@@ -2,6 +2,8 @@
 #
 #   old: DrumSep v2 (HDemucs, the app's drumsep2.onnx): kick, snare, cymbals, toms
 #   new: DrumSep MDX23C (aufr33 and jarredou, ep 141, exported by mdx23c_export.py ... drumsep6): kick, snare, toms, hh, ride, crash
+#   five (optional, env NEW5 = its file, NEW5_PARTS = its parts in order, NEW5_CKPT and NEW5_CFG to check the export against
+#        torch): DrumSep 5 parts (jarredou, MDX23C): kick, snare, toms, hh, cymbals (ride and crash together)
 #
 # Both run here the way the app runs them (numpy copies of StemNative.drumsep and StemNative.mdxStems), on drum grooves played by
 # General MIDI drum kits through FluidSynth, each part rendered on its own so the true parts are known. Score: SDR in dB over the
@@ -108,7 +110,7 @@ def drumsep_v2(sess, au):
 
 
 # ---------- new: DrumSep MDX23C, as StemNative.mdxStems ----------
-def mdx_stems(sess, au, NF=2048, H=512, DF=1024, DT=256, nt=6, overlap_frac=0.0):
+def mdx_stems(sess, au, NF=2048, H=512, DF=1024, DT=256, nt=6, overlap_frac=0.0, parts=None):
     """overlap_frac 0: chunks every chunk - NF samples, the middle kept (the app's MDX path); else chunks overlap by that much,
     cross-faded linearly (fades over the overlap)."""
     L = au.shape[1]; half = NF // 2; chunk = H * (DT - 1)
@@ -148,7 +150,7 @@ def mdx_stems(sess, au, NF=2048, H=512, DF=1024, DT=256, nt=6, overlap_frac=0.0)
         if last: break
         j += 1
     out = acc[:, :, :L] / np.maximum(wt[:L], 1e-8)
-    return {p: out[i] for i, p in enumerate(PARTS)}
+    return {p: out[i] for i, p in enumerate(parts or PARTS)}
 
 
 def sdr(ref, est):
@@ -156,13 +158,14 @@ def sdr(ref, est):
     return 10 * np.log10((num + 1e-9) / (den + 1e-9))
 
 
-def torch_check(ckpt, onnx_path, au):
+def torch_check(ckpt, onnx_path, au, cfg='drumsep6'):
     """The export against the original network on one chunk of real drums: the app's STFT (as mdx_stems) against torch.stft, the
     ONNX file against the authors' network on that spectrogram, and the app's inverse against torch.istft."""
     import torch
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import mdx23c_export as M
-    net = M.Net(M.CFGS['drumsep6']).eval(); net.load_state_dict(M.load(ckpt), strict=True)
+    C = M.cfg(cfg); nt = C['num_targets']
+    net = M.Net(C).eval(); net.load_state_dict(M.load(ckpt), strict=True)
     NF, H, DF, DT = 2048, 512, 1024, 256; chunk = H * (DT - 1); half = NF // 2
     xc = np.ascontiguousarray(au[:, SR:SR + chunk]).astype(np.float64)
     w = torch.hann_window(NF, dtype=torch.float64)
@@ -177,10 +180,10 @@ def torch_check(ckpt, onnx_path, au):
     with torch.no_grad(): ref = net(S.float()).numpy()
     got = ort.InferenceSession(onnx_path, providers=['CPUExecutionProvider']).run(None, {'input': S.float().numpy()})[0]
     e = np.sqrt(np.mean((got - ref) ** 2) / np.mean(ref ** 2)); print('ONNX vs torch network: rel rms err %.2e' % e); assert e < 0.05
-    Y = ref.reshape(6, 2, 2, DF, DT)
+    Y = ref.reshape(nt, 2, 2, DF, DT)
     Yc = torch.complex(torch.tensor(Y[:, :, 0], dtype=torch.float64), torch.tensor(Y[:, :, 1], dtype=torch.float64))
-    Yc = torch.cat([Yc, torch.zeros(6, 2, 1, DT, dtype=Yc.dtype)], 2).reshape(12, NF // 2 + 1, DT)
-    r = torch.istft(Yc, NF, H, window=w, center=True, length=chunk).numpy().reshape(6, 2, chunk)
+    Yc = torch.cat([Yc, torch.zeros(nt, 2, 1, DT, dtype=Yc.dtype)], 2).reshape(2 * nt, NF // 2 + 1, DT)
+    r = torch.istft(Yc, NF, H, window=w, center=True, length=chunk).numpy().reshape(nt, 2, chunk)
     env2 = np.zeros(chunk)
     for t in range(DT):
         qq = t * H - half + np.arange(NF); ok = (qq >= 0) & (qq < chunk); env2[qq[ok]] += win[ok] ** 2
@@ -210,9 +213,14 @@ if __name__ == '__main__':
             songs.append((tag, bpm, parts))
     print('songs:', len(songs), [s[0] for s in songs])
     if ckpt != '-': torch_check(ckpt, new_f, sum(songs[0][2].values()).astype(np.float32))
+    f5 = os.environ.get('NEW5'); p5 = os.environ.get('NEW5_PARTS', 'kick,snare,toms,hh,cymbals').lower().split(',')
+    p5 = ['hh' if ('hat' in q or q == 'hh') else 'cymbals' if 'cym' in q else 'toms' if 'tom' in q else q for q in p5]
+    if f5: assert sorted(p5) == sorted(['kick', 'snare', 'toms', 'hh', 'cymbals']), p5
+    if f5 and os.environ.get('NEW5_CKPT'): torch_check(os.environ['NEW5_CKPT'], f5, sum(songs[0][2].values()).astype(np.float32), os.environ.get('NEW5_CFG'))
     so = ort.SessionOptions(); so.intra_op_num_threads = os.cpu_count()
     new = ort.InferenceSession(new_f, so, providers=['CPUExecutionProvider']); old = ort.InferenceSession(old_f, so, providers=['CPUExecutionProvider'])
-    rows = []; to = 0.0; tn = {v: 0.0 for v in OVS}
+    five = ort.InferenceSession(f5, so, providers=['CPUExecutionProvider']) if f5 else None
+    rows = []; to = 0.0; tn = {v: 0.0 for v in OVS}; t5 = 0.0
     tagv = lambda v: 'new' if v == 0 else 'new%d' % round(v * 100)
     for tag, bpm, parts in songs:
         mix = sum(parts.values()).astype(np.float32); peak = np.abs(mix).max()
@@ -228,14 +236,28 @@ if __name__ == '__main__':
             for p in PARTS:
                 if np.sum(parts[p] ** 2) > 1e-6: r[k + '_' + p] = sdr(parts[p], b[p])
             r[k + '_cymbals'] = sdr(cym, b['hh'] + b['ride'] + b['crash'])
+            r[k + '_ridecrash'] = sdr(parts['ride'] + parts['crash'], b['ride'] + b['crash'])
+        if five is not None:   # the five-part model, at the overlap the app uses for it (OVERLAP5, default 0.75)
+            t0 = time.time(); b = mdx_stems(five, mix, nt=len(p5), parts=p5, overlap_frac=float(os.environ.get('OVERLAP5', 0.75))); t5 += time.time() - t0
+            for p in ['kick', 'snare', 'toms', 'hh']:
+                if np.sum(parts[p] ** 2) > 1e-6: r['five_' + p] = sdr(parts[p], b[p])
+            r['five_ridecrash'] = sdr(parts['ride'] + parts['crash'], b['cymbals'])
+            r['five_cymbals'] = sdr(cym, b['hh'] + b['cymbals'])
         rows.append(r)
         print(json.dumps({k: (round(v, 2) if isinstance(v, float) else v) for k, v in r.items()}), flush=True)
     print('\nmean SDR (dB) over the songs that have the part:')
-    for p in ['kick', 'snare', 'toms', 'cymbals', 'hh', 'ride', 'crash']:
-        line = '%-8s' % p
-        for v in ['old'] + [tagv(o) for o in OVS]:
+    for p in ['kick', 'snare', 'toms', 'cymbals', 'hh', 'ridecrash', 'ride', 'crash']:
+        line = '%-9s' % p
+        for v in ['old'] + [tagv(o) for o in OVS] + (['five'] if five is not None else []):
             xs = [r[v + '_' + p] for r in rows if v + '_' + p in r]
             if xs: line += '  %s %6.2f (n=%d)' % (v, np.mean(xs), len(xs))
         print(line)
     audio = len(songs) * secs
-    print('model + audio maths time for %d s of drums on this runner: old %.0f s; ' % (audio, to) + ', '.join('%s %.0f s' % (tagv(v), tn[v]) for v in OVS))
+    print('model + audio maths time for %d s of drums on this runner: old %.0f s; ' % (audio, to) + ', '.join('%s %.0f s' % (tagv(v), tn[v]) for v in OVS) + ('; five %.0f s' % t5 if five is not None else ''))
+    if five is not None:   # per kit: which of the three is cleanest on each part
+        for p in ['kick', 'snare', 'toms', 'cymbals']:
+            wins = {}
+            for r in rows:
+                c = {v: r[v + '_' + p] for v in ['old'] + [tagv(o) for o in OVS] + ['five'] if v + '_' + p in r}
+                if c: b = max(c, key=c.get); wins[b] = wins.get(b, 0) + 1
+            print('cleanest %-8s on' % p, wins)
