@@ -1,0 +1,25 @@
+name: Speed LLM bench (test only)
+on:
+  push:
+    branches: [claude/speed-llm-bench]
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Model, tokenizer and ONNX Runtime
+        run: |
+          pip install -q transformers huggingface_hub
+          python -c "from huggingface_hub import hf_hub_download as d; print(d('onnx-community/Qwen2.5-0.5B-Instruct','onnx/model_quantized.onnx', local_dir='m'))"
+          python tools/speedworks/llm/prompts.py pr
+          curl -fsSL -o ort.jar https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime/1.22.0/onnxruntime-1.22.0.jar
+      - name: Run
+        run: |
+          mkdir -p src/com/pressplay/media
+          cp android-overrides/LlmNative.java tools/speedworks/llm/Accel.java tools/speedworks/llm/DriveLlm.java src/com/pressplay/media/
+          javac -nowarn -cp ort.jar -d cls src/com/pressplay/media/*.java
+          nproc
+          java -cp cls:ort.jar com.pressplay.media.DriveLlm m/onnx/model_quantized.onnx 4 pr
