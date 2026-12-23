@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'Models to build (JSON list): scnet, scnet_l, demucs4, demucs6, rofo6, rofo_kara, rofo_kim, rofo_derev, rofo_crowd, rofo_denoise, rofo_mf, rofo_viperx, mdx23c, mdx23c_w8, demucs4_w8, demucs6_w8, dft_vocals_w8, dft_drums_w8, dft_bass_w8, dft_other_w8, rofo6_w8, rofo_kim_w8, rofo_viperx_w8, dft_vocals, dft_drums, dft_bass, dft_other, drumsep, mdx23c_drumsep6, mdx23c_drumsep5, vr_deecho, vr_deecho_a, vr_dereverb, vr_bve, parakeet, rofo_bandit'
+        description: 'Models to build (JSON list): scnet, scnet_l, demucs4, demucs6, rofo6, rofo_kara, rofo_kim, rofo_derev, rofo_crowd, rofo_denoise, rofo_mf, rofo_viperx, rofo_kara2, mdx23c, mdx23c_w8, demucs4_w8, demucs6_w8, dft_vocals_w8, dft_drums_w8, dft_bass_w8, dft_other_w8, rofo6_w8, rofo_kim_w8, rofo_viperx_w8, dft_vocals, dft_drums, dft_bass, dft_other, drumsep, mdx23c_drumsep6, mdx23c_drumsep5, vr_deecho, vr_deecho_a, vr_dereverb, vr_bve, parakeet, rofo_bandit'
         default: '["scnet","scnet_l","demucs4","demucs6"]'
       release:
         description: 'Pre-release to publish to (must match the entries in Accel.PREBUILT)'

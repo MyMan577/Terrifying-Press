@@ -238,6 +238,8 @@ case "${1:-all}" in
   rofo6)       rofo   rf6  https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors 698840448 bsrofo_sw.v75.qnn.onnx - sw 8 256 ;;   # NPU file only (the app keeps npu-prebuilt-5/bsrofo_sw.onnx); 256-frame pieces: at 512 it did not fit (4000)
   # the CPU RoFormers (app files on the rofo-cpu-1 release) and MDX23C: weights as in rofo-models.yml
   rofo_kara)   rofo rka https://huggingface.co/anvuew/karaoke_bs_roformer/resolve/main/karaoke_bs_roformer_anvuew.ckpt 204486925 bsrofo_karaoke.v75.qnn.onnx - kara 6 ;;
+  # BS-RoFormer karaoke by frazer and becruily (same design as rofo_kara): app file and NPU file on rofo-cpu-1 (rofo-models.yml kara2)
+  rofo_kara2)  rofo rkb https://huggingface.co/becruily/bs-roformer-karaoke/resolve/main/bs_roformer_karaoke_frazer_becruily.ckpt 204436907 bsrofo_karaoke_becruily.v75.qnn.onnx - kara2 6 ;;
   rofo_kim)    rofo rkm https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt 913106900 melrofo_vocals_kim.v75.qnn.onnx - melvoc 8 ;;
   rofo_derev)  rofo rdv https://huggingface.co/anvuew/dereverb_mel_band_roformer/resolve/main/dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt 913107578 melrofo_dereverb.v75.qnn.onnx - melderev 8 ;;
   rofo_crowd)  rofo rcw https://huggingface.co/oulianov/mel_band_roformer_crowd_aufr33_viperx/resolve/main/mel_band_roformer_crowd_aufr33_viperx_sdr_8.7144.ckpt 913096801 melrofo_crowd.v75.qnn.onnx - melcrowd 8 ;;
