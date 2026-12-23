@@ -337,7 +337,7 @@ window.__ppTutDefine(function(CH, T){
         boxes: function(){ var out = []; document.querySelectorAll('#pp-games .ppg-card[data-game]').forEach(function(c){ var id = c.getAttribute('data-game'), img = c.querySelector('img');
           out.push({ t: (c.textContent || '').trim().replace(/\s+/g, ' ').replace(GAME_TAGS[id] || '\u0000', '').trim().slice(0, 24) || id, d: GAME_TAGS[id] || '', img: img ? img.src : '' }); }); return out; } },
       { at: '#pp-games .ppg-card[data-game="rhythm"]', say: '**Stem Jam** plays along with your own music! Each thumb takes a side.' },
-      { at: '#pp-games .ppg-card[data-game="beats"]', say: '**Beat Buddies** turns your songs into fighters. Type a lyric and that moment becomes a move!' },
+      { at: '#pp-games .ppg-card[data-game="beats"]', say: '**Beat Buddies** turns your songs into fighters. Type a lyric and that moment becomes a move. Then go on tour and catch more songs!' },
       { say: 'Your music keeps playing while you play, unless a game has its own soundtrack.' },
       { face: 'happy', say: 'Pick one whenever you\'re ready!' }
     ] });

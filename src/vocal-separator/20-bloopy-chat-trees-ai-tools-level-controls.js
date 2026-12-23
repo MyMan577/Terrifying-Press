@@ -1691,7 +1691,7 @@
 
   // What Sound Search (21-sound-search.js, a script of its own) shares with this file
   const _kit = { NATIVE, NP, nativeFetch, fetchPart, toB64, fromB64, decodeMono, mediaDur, idb, idbGet, idbPut, tick, ease, errText, heavy: () => heavyJob };
-  window.PPVocals = { _kit, basicPitch, midiFile, muxVideo, wavToMp3, subtitleSpans, makeMask, alignLines, separate, separateDemucs, fft, _N: N, tagTrack, transcribe, similarTo, loadTags, vibes };
+  window.PPVocals = { _kit, tagParts: true, basicPitch, midiFile, muxVideo, wavToMp3, subtitleSpans, makeMask, alignLines, separate, separateDemucs, fft, _N: N, tagTrack, transcribe, similarTo, loadTags, vibes };
   const boot = () => { try { ui(); } catch (e) { console.error(e); } };
   if (typeof document !== 'undefined' && document.body) boot();
   else if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', boot);
