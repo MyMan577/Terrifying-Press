@@ -433,6 +433,8 @@ final class Accel {
         {"drumsep2.onnx", "168050967", "SM8650", "npu-prebuilt-6/drumsep_v2.v75.qnn.onnx"},
         // DrumSep MDX23C (six drum parts; app and NPU file on rofo-cpu-1, build.sh mdx23c_drumsep6): six pieces, as MDX23C InstVoc HQ
         {"drumsep6.onnx", "219149147", "SM8650", "rofo-cpu-1/drumsep6_mdx23c.v75.qnn.onnx"},
+        // DrumSep 5 parts (jarredou; weights read from Intel's OpenVINO copy by tools/npu/ov_import.py; build.sh mdx23c_drumsep5): six pieces, as DrumSep MDX23C
+        {"drumsep5.onnx", "219145051", "SM8650", "rofo-cpu-1/drumsep5_mdx23c.v75.qnn.onnx"},
         {"vr_deecho.onnx", "126805755", "SM8650", "npu-prebuilt-6/uvr_deecho_normal.v75.qnn.onnx"},
         {"vr_deecho_a.onnx", "126805755", "SM8650", "npu-prebuilt-6/uvr_deecho_aggressive.v75.qnn.onnx"},
         {"vr_dereverb.onnx", "223250504", "SM8650", "npu-prebuilt-6/uvr_deecho_dereverb.v75.qnn.onnx"},
