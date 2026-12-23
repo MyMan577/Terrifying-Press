@@ -1,0 +1,22 @@
+name: Speed tag bench (test only)
+on:
+  push:
+    branches: [claude/speed-llm-bench]
+    paths: ['tools/speedworks/tag/**', '.github/workflows/speed-tag-bench.yml']
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Files
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          pip install -q onnxruntime==1.22.0 soundfile scipy huggingface_hub
+          python -c "from huggingface_hub import hf_hub_download as d; print(d('swillsoftware/describesong-tagger','effnet.onnx', local_dir='m')); print(d('minhducjp/webdonhac-models','mn10_as.onnx', local_dir='m'))"
+          gh release download clap2-1 -R "$GITHUB_REPOSITORY" -p clap2m_audio.onnx -D m
+          git init -q ld && git -C ld fetch -q --depth 1 https://github.com/librosa/data d151e0470d92f6bd3c8822e0f255e4376bdf6184 && git -C ld checkout -q FETCH_HEAD
+          ls -la m ld/audio | head -30
+      - name: Run
+        run: |
+          for s in "ld/audio/Kevin_MacLeod_-_Vibe_Ace.hq.ogg" "ld/audio/Karissa_Hobbs_-_Lets_Go_Fishin.hq.ogg"; do python tools/speedworks/tag/bench.py "$s" m/effnet.onnx m/mn10_as.onnx m/clap2m_audio.onnx; done

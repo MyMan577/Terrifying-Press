@@ -2,6 +2,7 @@ name: Speed LLM bench (test only)
 on:
   push:
     branches: [claude/speed-llm-bench]
+    paths: ['tools/speedworks/llm/**', '.github/workflows/speed-llm-bench.yml']
 jobs:
   bench:
     runs-on: ubuntu-latest
