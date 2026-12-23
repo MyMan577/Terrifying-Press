@@ -11,10 +11,9 @@
 # DrumSep (aufr33 and jarredou, ep 141, 6 targets: kick, snare, toms, hh, ride, crash): n_fft 2048, hop 512, dim_f 1024, and every
 # target comes out: spec [1, 4, 1024, dim_t] -> [1, 24, 1024, dim_t], target t in channels 4t .. 4t + 3 (StemNative.mdxStems).
 #
-# DrumSep 5 parts (jarredou, drumsep_5stems_mdx23c_jarredou: kick, snare, toms, hh, cymbals): its settings are read from the
-# config it is published with (yaml:<path>), every target out, as drumsep6.
+# DrumSep 5 parts (jarredou: kick, snare, toms, hh, cymbals): the same, five targets out; weights from ov_import.py.
 #
-# python3 tools/npu/mdx23c_export.py MDX23C-8KFFT-InstVoc_HQ.ckpt out.onnx [dim_t] [instvoc|drumsep6|yaml:<config.yaml>]
+# python3 tools/npu/mdx23c_export.py MDX23C-8KFFT-InstVoc_HQ.ckpt out.onnx [dim_t] [instvoc|drumsep6|drumsep5]
 import sys, numpy as np, torch, torch.nn as nn
 
 CFGS = {
@@ -24,24 +23,16 @@ CFGS = {
     # aufr33-jarredou_DrumSep_model_mdx23c_ep_141_sdr_10.8059.yaml: n_fft 2048, hop 512; all six targets
     'drumsep6': dict(dim_f=1024, num_subbands=4, num_scales=5, scale=(2, 2), num_blocks_per_scale=2, num_channels=128, growth=128,
                      bottleneck_factor=4, num_targets=6, all_targets=True),
+    # jarredou's DrumSep 5 parts (kick, snare, toms, hh, cymbals): the same settings (mdxnet-infer's MDX23CConfig.drumsep_5stem);
+    # its weights come from Intel's OpenVINO copy through ov_import.py, as its PyTorch checkpoint is no longer online
+    'drumsep5': dict(dim_f=1024, num_subbands=4, num_scales=5, scale=(2, 2), num_blocks_per_scale=2, num_channels=128, growth=128,
+                     bottleneck_factor=4, num_targets=5, all_targets=True),
 }
 CFG = CFGS['instvoc']
 
 
-def cfg_from_yaml(path):
-    """A published MSST config (audio + model + training sections) -> a CFGS entry with every target out. Only the design written
-    out below is accepted (GELU, InstanceNorm); anything else stops the export rather than giving a wrong model."""
-    import yaml
-    y = yaml.safe_load(open(path)); a, m, t = y['audio'], y['model'], y['training']
-    assert str(m.get('act', 'gelu')).lower() == 'gelu' and 'instance' in str(m.get('norm', 'InstanceNorm')).lower(), m
-    c = dict(dim_f=a['dim_f'], num_subbands=m['num_subbands'], num_scales=m['num_scales'], scale=tuple(m['scale']),
-             num_blocks_per_scale=m['num_blocks_per_scale'], num_channels=m['num_channels'], growth=m['growth'],
-             bottleneck_factor=m['bottleneck_factor'], num_targets=len(t['instruments']), all_targets=True)
-    print('config', path, '-> n_fft', a.get('n_fft'), 'hop', a.get('hop_length'), 'dim_t', a.get('dim_t'), 'instruments', t['instruments'], c)
-    return c
 
-
-def cfg(name): return cfg_from_yaml(name[5:]) if name.startswith('yaml:') else CFGS[name]
+def cfg(name): return CFGS[name]
 
 
 def norm(c): return nn.InstanceNorm2d(c, affine=True)

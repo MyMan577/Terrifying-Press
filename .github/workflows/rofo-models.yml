@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c, mega (MVSep Mega: trunk + 53 instrument heads), conf (BS Conformer 4 stems), bandit (BandIt v2: speech, music, effects), clap2 (CLAP2-M for Sound Search; publish it to clap2-1), clap2check (Sound Search: how different its answers are, nothing published), drumsep6 (DrumSep MDX23C: kick, snare, toms, hi-hat, ride, crash; also compared with DrumSep v2 on test drums), drumsep6check (that comparison again on the published file, more grooves and chunk overlaps, nothing published), drumsep5 (DrumSep 5 parts by jarredou: kick, snare, toms, hi-hat, cymbals; compared with both drum splits above on test drums)'
+        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c, mega (MVSep Mega: trunk + 53 instrument heads), conf (BS Conformer 4 stems), bandit (BandIt v2: speech, music, effects), clap2 (CLAP2-M for Sound Search; publish it to clap2-1), clap2check (Sound Search: how different its answers are, nothing published), drumsep6 (DrumSep MDX23C: kick, snare, toms, hi-hat, ride, crash; also compared with DrumSep v2 on test drums), drumsep6check (that comparison again on the published file, more grooves and chunk overlaps, nothing published), drumsep5 (DrumSep 5 parts by jarredou, from the OpenVINO copy by Intel: kick, snare, toms, hi-hat, cymbals; compared with both drum splits above on test drums)'
         default: '["kara","melvoc","melderev"]'
       release:
         description: 'Pre-release to publish to (must match the file addresses in MODELS)'
@@ -55,9 +55,9 @@ jobs:
             # DrumSep MDX23C (aufr33 and jarredou, ep 141; no licence stated by the authors): the copy that mdxnet-infer publishes, checked
             # against the SHA-256 it lists for the file
             drumsep6) url=https://github.com/openmirlab/mdxnet-infer/releases/download/weights-drumsep-v1/aufr33-jarredou_DrumSep_model_mdx23c_ep_141_sdr_10.8059.ckpt; size=-; sha=d2a4aa53eb584d21eead358a4e66d1882ad182911be018f052b5da73be9096d0; out=drumsep6_mdx23c.onnx ;;
-            # DrumSep 5 parts (jarredou, MDX23C; no licence stated by the author): weights and the config they were trained with, from
-            # the author's own GitHub release; the export reads its settings from that config
-            drumsep5) url=https://github.com/jarredou/models/releases/download/DrumSep/drumsep_5stems_mdx23c_jarredou.ckpt; size=-; sha=${DS5_SHA:-}; out=drumsep5_mdx23c.onnx ;;
+            # DrumSep 5 parts (jarredou, MDX23C): its PyTorch checkpoint is no longer online, so the weights are read from Intel's
+            # OpenVINO copy of it (CC BY-NC-SA 4.0) by tools/npu/ov_import.py, which checks the result against OpenVINO itself
+            drumsep5) url=-; size=-; out=drumsep5_mdx23c.onnx ;;
             clap2|clap2check|drumsep6check) url=-; size=-; out=- ;;   # Sound Search: tools/npu/clap2_export.py fetches LAION's files itself
             *) echo "unknown model ${{ matrix.model }}"; exit 2 ;;
           esac
@@ -83,10 +83,15 @@ jobs:
             node tools/npu/clap2_tokens.js r50k.tiktoken tokens.json   # the page's tokenizer against the authors'
             ls -la dist; exit 0
           fi
-          curl -fsSL --retry 4 -o w.ckpt "$url"
-          if [ "${{ matrix.model }}" = drumsep5 ]; then echo "w.ckpt: $(stat -c %s w.ckpt) bytes, sha256 $(sha256sum w.ckpt | cut -c1-64)"; fi
+          if [ "${{ matrix.model }}" = drumsep5 ]; then
+            pip install -q "openvino>=2024.6" mido==1.3.2 soundfile==0.12.1
+            OV=https://huggingface.co/Intel/drumsep_mdx23c_jarredou_openvino/resolve/${DS5_REV:-main}
+            curl -fsSL --retry 4 -O "$OV/mdx23c_fwd.xml" && curl -fsSL --retry 4 -O "$OV/mdx23c_fwd.bin"
+            sha256sum mdx23c_fwd.xml mdx23c_fwd.bin; ls -la mdx23c_fwd.*
+            python tools/npu/ov_import.py mdx23c_fwd.xml drumsep5 w.ckpt
+          else curl -fsSL --retry 4 -o w.ckpt "$url"; fi
           if [ -n "$sha" ]; then echo "$sha  w.ckpt" | sha256sum -c -
-          elif [ "${{ matrix.model }}" = drumsep5 ]; then :   # first fetch: size and SHA-256 printed above, then pinned in DS5_SHA
+          elif [ "${{ matrix.model }}" = drumsep5 ]; then :   # checked against OpenVINO by ov_import.py
           elif [ "$size" = - ]; then echo "$md5  w.ckpt" | md5sum -c -   # BandIt v2: the MD5 Zenodo gives for the file
           else [ "$(stat -c %s w.ckpt)" = "$size" ] || { echo "w.ckpt: unexpected size $(stat -c %s w.ckpt), want $size"; exit 1; }; fi
           mkdir -p dist
@@ -98,13 +103,11 @@ jobs:
             curl -fsSL --retry 4 -o drumsep2.onnx https://huggingface.co/Acapellas/drumsep-v2-onnx/resolve/main/drumsep_v2_w10_f16w.onnx
             python tools/npu/drumsep_check.py "dist/$out" drumsep2.onnx w.ckpt /tmp/drums /usr/share/sounds/sf2/FluidR3_GM.sf2 /usr/share/sounds/sf2/TimGM6mb.sf2
           elif [ "${{ matrix.model }}" = drumsep5 ]; then   # every part out; then all three drum splits on test drums (numbers in the log)
-            pip install -q pyyaml==6.0.2 mido==1.3.2 soundfile==0.12.1
-            curl -fsSL --retry 4 -o ds5.yaml https://github.com/jarredou/models/releases/download/DrumSep/config_mdx23c.yaml && cat ds5.yaml
-            python tools/npu/mdx23c_export.py w.ckpt "dist/$out" 256 yaml:ds5.yaml
+            python tools/npu/mdx23c_export.py w.ckpt "dist/$out" 256 drumsep5
             sudo apt-get -qq update && sudo apt-get -qq install -y fluidsynth fluid-soundfont-gm timgm6mb-soundfont >/dev/null
             curl -fsSL --retry 4 -o drumsep2.onnx https://huggingface.co/Acapellas/drumsep-v2-onnx/resolve/main/drumsep_v2_w10_f16w.onnx
             curl -fsSL --retry 4 -O "https://github.com/$GITHUB_REPOSITORY/releases/download/rofo-cpu-1/drumsep6_mdx23c.onnx"
-            NEW5="dist/$out" NEW5_CKPT=w.ckpt NEW5_CFG=yaml:ds5.yaml NEW5_PARTS=$(python -c "import yaml; print(','.join(yaml.safe_load(open('ds5.yaml'))['training']['instruments']))") \
+            NEW5="dist/$out" NEW5_CKPT=w.ckpt NEW5_CFG=drumsep5 NEW5_PARTS=kick,snare,toms,hh,cymbals \
               SEED=${DS_SEED:-7} OVERLAPS=0.75 OVERLAP5=0.75 python tools/npu/drumsep_check.py drumsep6_mdx23c.onnx drumsep2.onnx - /tmp/drums /usr/share/sounds/sf2/FluidR3_GM.sf2 /usr/share/sounds/sf2/TimGM6mb.sf2
           elif [ "${{ matrix.model }}" = bandit ]; then   # BandIt v2: checked against the authors' own model code, and on a test mix of librosa's example clips
             pip install -q librosa==0.10.2.post1
