@@ -211,6 +211,24 @@ final class StemNative {
             for (int q = 0; q < st; q++) {
                 final int r = R[q], m = M[q], s = S[q];
                 final double[] Wr = wr[q], Wi = wi[q], Tr = tr[q], Ti = ti[q];
+                if (r == 2) {                                             // the same sums in the same order as below, written out for radix 2 (several times quicker)
+                    final double w0r = Wr[0], w0i = Wi[0], w1r = Wr[1], w1i = Wi[1], w2r = Wr[2], w2i = Wi[2], w3r = Wr[3], w3i = Wi[3];
+                    for (int p = 0; p < m; p++) {
+                        final double c0 = Tr[2 * p], d0 = Ti[2 * p], c1 = Tr[2 * p + 1], d1 = Ti[2 * p + 1];
+                        final int a0 = s * p, a1 = s * (p + m), o0 = s * (2 * p), o1 = s * (2 * p + 1);
+                        for (int qq = 0; qq < s; qq++) {
+                            final double g0r = ar[a0 + qq], g0i = ai[a0 + qq], g1r = ar[a1 + qq], g1i = ai[a1 + qq];
+                            double sr = 0, si = 0;
+                            sr += g0r * w0r - g0i * w0i; si += g0r * w0i + g0i * w0r;
+                            sr += g1r * w1r - g1i * w1i; si += g1r * w1i + g1i * w1r;
+                            br[o0 + qq] = sr * c0 - si * d0; bi[o0 + qq] = sr * d0 + si * c0;
+                            sr = 0; si = 0;
+                            sr += g0r * w2r - g0i * w2i; si += g0r * w2i + g0i * w2r;
+                            sr += g1r * w3r - g1i * w3i; si += g1r * w3i + g1i * w3r;
+                            br[o1 + qq] = sr * c1 - si * d1; bi[o1 + qq] = sr * d1 + si * c1;
+                        }
+                    }
+                } else
                 for (int p = 0; p < m; p++) for (int qq = 0; qq < s; qq++) {
                     for (int k = 0; k < r; k++) { int idx = qq + s * (p + k * m); gr[k] = ar[idx]; gi[k] = ai[idx]; }
                     for (int u = 0; u < r; u++) {
@@ -407,16 +425,28 @@ final class StemNative {
         final FloatBuffer inBuf = Accel.directFloats(4 * DF * DT);
         final long[] dims = {1, 4, DF, DT};
         final int yn = 4 * nt * DF * DT;
-        final float[] Y = new float[yn];
-        final double[][] ola = new double[2][chunk];
+        // The model's output for two chunks: while the parts of one are turned back into sound (on several cores, a part per core), the
+        // next chunk's spectrogram is made and the model runs on it. Every part's sums are the same as when it all ran in turn.
+        final float[][] Ys = new float[2][yn];
+        final int W = Math.max(1, Math.min(no, Runtime.getRuntime().availableProcessors() - 2));
+        final MixedFft[] wfft = new MixedFft[W];
+        final double[][] wre = new double[W][NF], wim = new double[W][NF];
+        final double[][][] wola = new double[W][2][chunk];
+        for (int k = 0; k < W; k++) wfft[k] = new MixedFft(NF);
         // acc[o]: what is not written yet, from the current chunk's start (keep + fade samples are enough: the next chunk starts a step on)
         final int span = keep + fade;
         final float[][][] acc = new float[no][2][span];
         final float[] wt = new float[span];
-        final ByteBuffer bb = ByteBuffer.allocate(span * 8).order(ByteOrder.LITTLE_ENDIAN);
+        final ByteBuffer[] bb = new ByteBuffer[no];
         final OutputStream[] os = new OutputStream[no];
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(W);
+        final java.util.concurrent.ExecutorService postEx = java.util.concurrent.Executors.newSingleThreadExecutor();
+        java.util.concurrent.Future<Integer> post = null;
         try {
-            for (int o = 0; o < no; o++) { os[o] = new BufferedOutputStream(new FileOutputStream(files[o]), 1 << 16); SpleeterNative.wavHeader(os[o], len); }
+            for (int o = 0; o < no; o++) {
+                bb[o] = ByteBuffer.allocate(span * 8).order(ByteOrder.LITTLE_ENDIAN);
+                os[o] = new BufferedOutputStream(new FileOutputStream(files[o]), 1 << 16); SpleeterNative.wavHeader(os[o], len);
+            }
             int written = 0;
             for (int j = 0; ; j++) {
                 final int start = j * step, base = start - half;
@@ -444,69 +474,82 @@ final class StemNative {
                     }
                 }
                 Accel.fill(inBuf, X);
+                final float[] Y = Ys[j & 1];
                 try (OrtSession.Result res = Accel.run(env, ss, inBuf, dims)) {
                     FloatBuffer d = ((OnnxTensor) res.get(0)).getFloatBuffer().duplicate();
                     if (d.capacity() < yn) throw new java.io.IOException("the model gave " + d.capacity() + " values, " + yn + " expected");
                     d.position(0); d.get(Y, 0, yn);
                 }
-                final int n = Math.min(keep, len - start);
-                for (int o = 0; o < no; o++) {
-                    Arrays.fill(ola[0], 0.0); Arrays.fill(ola[1], 0.0);
-                    for (int t = 0; t < DT; t++) {
-                        Arrays.fill(re, 0.0); Arrays.fill(im, 0.0);
-                        for (int k = 0; k < DF; k++) {
-                            double Ar = 0, Ai = 0, Br = 0, Bi = 0;
-                            for (int tg : rows[o]) {
-                                int b0 = tg * 4 * DF;
-                                Ar += Y[(b0 + k) * DT + t]; Br += Y[(b0 + 2 * DF + k) * DT + t];
-                                if (k > 0) { Ai += Y[(b0 + DF + k) * DT + t]; Bi += Y[(b0 + 3 * DF + k) * DT + t]; }
+                if (post != null) { written += doneInt(post); post = null; if (prog != null) prog.onProgress(Math.min(1.0, written / (double) len)); }
+                final int n = Math.min(keep, len - start), fj = j;
+                post = postEx.submit(() -> {
+                    for (int i = 0; i < n; i++) {
+                        float g = 1f;
+                        if (fade > 0 && fj > 0 && i < fade) g = (i + 1) / (float) (fade + 1);
+                        if (fade > 0 && !last && i >= keep - fade) g = Math.min(g, (keep - i) / (float) (fade + 1));
+                        wt[i] += g;
+                    }
+                    final int out = last ? n : step;                     // samples that no later chunk adds to
+                    par(pool, no, (o, wk) -> {
+                        final double[] r2 = wre[wk], i2 = wim[wk];
+                        final double[][] ola = wola[wk];
+                        Arrays.fill(ola[0], 0.0); Arrays.fill(ola[1], 0.0);
+                        for (int t = 0; t < DT; t++) {
+                            int st = t * H - half;
+                            if (st + NF <= half || st >= half + n) continue;  // a frame that reaches none of the kept samples
+                            Arrays.fill(r2, 0.0); Arrays.fill(i2, 0.0);
+                            for (int k = 0; k < DF; k++) {
+                                double Ar = 0, Ai = 0, Br = 0, Bi = 0;
+                                for (int tg : rows[o]) {
+                                    int b0 = tg * 4 * DF;
+                                    Ar += Y[(b0 + k) * DT + t]; Br += Y[(b0 + 2 * DF + k) * DT + t];
+                                    if (k > 0) { Ai += Y[(b0 + DF + k) * DT + t]; Bi += Y[(b0 + 3 * DF + k) * DT + t]; }
+                                }
+                                r2[k] = Ar - Bi;
+                                i2[k] = -(Ai + Br);
+                                if (k > 0) { r2[NF - k] = Ar + Bi; i2[NF - k] = Ai - Br; }
                             }
-                            re[k] = Ar - Bi;
-                            im[k] = -(Ai + Br);
-                            if (k > 0) { re[NF - k] = Ar + Bi; im[NF - k] = Ai - Br; }
+                            wfft[wk].run(r2, i2);
+                            int lo = Math.max(0, half - st), hi = Math.min(NF, half + n - st);
+                            for (int i = lo; i < hi; i++) { int q = st + i; double g = w[i] / NF; ola[0][q] += r2[i] * g; ola[1][q] -= i2[i] * g; }
                         }
-                        fft.run(re, im);
-                        int st = t * H - half;
-                        for (int i = 0; i < NF; i++) {
-                            int q = st + i;
-                            if (q >= 0 && q < chunk) { double g = w[i] / NF; ola[0][q] += re[i] * g; ola[1][q] -= im[i] * g; }
+                        for (int c = 0; c < 2; c++) {
+                            final float[] a = acc[o][c];
+                            for (int i = 0; i < n; i++) {
+                                float g = 1f;
+                                if (fade > 0 && fj > 0 && i < fade) g = (i + 1) / (float) (fade + 1);
+                                if (fade > 0 && !last && i >= keep - fade) g = Math.min(g, (keep - i) / (float) (fade + 1));
+                                a[i] += (float) (ola[c][half + i] / Math.max(env2[half + i], 1e-8)) * g;
+                            }
                         }
-                    }
-                    for (int c = 0; c < 2; c++) {
-                        final float[] a = acc[o][c];
-                        for (int i = 0; i < n; i++) {
-                            float g = 1f;
-                            if (fade > 0 && j > 0 && i < fade) g = (i + 1) / (float) (fade + 1);
-                            if (fade > 0 && !last && i >= keep - fade) g = Math.min(g, (keep - i) / (float) (fade + 1));
-                            a[i] += (float) (ola[c][half + i] / Math.max(env2[half + i], 1e-8)) * g;
+                        final ByteBuffer b = bb[o];
+                        b.clear();
+                        for (int i = 0; i < out; i++) {
+                            float g = Math.max(wt[i], 1e-8f);
+                            SpleeterNative.putSample(b, acc[o][0][i] / g);
+                            SpleeterNative.putSample(b, acc[o][1][i] / g);
                         }
-                    }
-                }
-                for (int i = 0; i < n; i++) {
-                    float g = 1f;
-                    if (fade > 0 && j > 0 && i < fade) g = (i + 1) / (float) (fade + 1);
-                    if (fade > 0 && !last && i >= keep - fade) g = Math.min(g, (keep - i) / (float) (fade + 1));
-                    wt[i] += g;
-                }
-                final int out = last ? n : step;                         // samples that no later chunk adds to
-                for (int o = 0; o < no; o++) {
-                    bb.clear();
-                    for (int i = 0; i < out; i++) {
-                        float g = Math.max(wt[i], 1e-8f);
-                        SpleeterNative.putSample(bb, acc[o][0][i] / g);
-                        SpleeterNative.putSample(bb, acc[o][1][i] / g);
-                    }
-                    os[o].write(bb.array(), 0, bb.position());
-                    if (!last) for (int c = 0; c < 2; c++) { System.arraycopy(acc[o][c], step, acc[o][c], 0, span - step); Arrays.fill(acc[o][c], span - step, span, 0f); }
-                }
-                if (!last) { System.arraycopy(wt, step, wt, 0, span - step); Arrays.fill(wt, span - step, span, 0f); }
-                written += out;
-                if (prog != null) prog.onProgress(Math.min(1.0, written / (double) len));
+                        os[o].write(b.array(), 0, b.position());
+                        if (!last) for (int c = 0; c < 2; c++) { System.arraycopy(acc[o][c], step, acc[o][c], 0, span - step); Arrays.fill(acc[o][c], span - step, span, 0f); }
+                    });
+                    if (!last) { System.arraycopy(wt, step, wt, 0, span - step); Arrays.fill(wt, span - step, span, 0f); }
+                    return out;
+                });
                 if (last) break;
             }
+            written += doneInt(post); post = null;
+            if (prog != null) prog.onProgress(Math.min(1.0, written / (double) len));
         } finally {
+            if (post != null) { try { post.get(); } catch (Throwable ignored) { } }
+            postEx.shutdownNow();
+            pool.shutdownNow();
             for (OutputStream o : os) if (o != null) { try { o.close(); } catch (Exception ignored) { } }
         }
+    }
+
+    private static int doneInt(java.util.concurrent.Future<Integer> f) throws Exception {
+        try { return f.get(); }
+        catch (java.util.concurrent.ExecutionException e) { Throwable c = e.getCause(); if (c instanceof Exception) throw (Exception) c; if (c instanceof Error) throw (Error) c; throw e; }
     }
 
     // ---------- Demucs (waveform in, stems out; the STFT is inside the ONNX graph) ----------
