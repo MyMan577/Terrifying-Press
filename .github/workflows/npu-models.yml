@@ -41,6 +41,7 @@ jobs:
           if [[ "${{ matrix.model }}" == drumsep || "${{ matrix.model }}" == vr_* ]]; then pip install -q onnxsim==0.4.36; fi
           if [[ "${{ matrix.model }}" == *_w8 ]]; then sudo apt-get install -y -q ffmpeg; fi   # calibration clips (tools/npu/calib_spec.py)
           if [[ "${{ matrix.model }}" == rofo* || "${{ matrix.model }}" == mdx23c* ]]; then pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu && pip install -q safetensors==0.4.5; fi
+          if [[ "${{ matrix.model }}" == mdx23c_drumsep5 ]]; then pip install -q "openvino>=2024.6"; fi   # ov_import.py
       - name: More swap
         if: endsWith(matrix.model, '_w8') || matrix.model == 'parakeet'
         # the RoFormer exports and the 8-bit calibration ran a runner out of memory (shutdown signal); as npu-models-parallel.yml
