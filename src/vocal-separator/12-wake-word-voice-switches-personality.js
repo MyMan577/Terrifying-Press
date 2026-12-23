@@ -353,7 +353,7 @@
           if (opts.ppStop && !lmStopped) { lmAcc += piece; if (opts.ppStop(lmAcc)) { lmStopped = true; NP.lmCancel().catch(() => {}); } }   // long enough: stop now
         });
         let out;
-        try { out = await NP.lmChat({ system: sys, history, user: last ? String(last.content) : '', maxNew: opts.max_new_tokens || 60, temp: greedy ? 0 : (opts.temperature == null ? 0.5 : opts.temperature), topK: greedy ? 1 : (opts.top_k || 40), topP: opts.top_p == null ? 0.9 : opts.top_p, rep: opts.repetition_penalty || 1.1 }); }
+        try { out = await NP.lmChat({ system: sys, history, user: last ? String(last.content) : '', maxNew: opts.max_new_tokens || 60, temp: greedy ? 0 : (opts.temperature == null ? 0.5 : opts.temperature), topK: greedy ? 1 : (opts.top_k || 40), topP: opts.top_p == null ? 0.9 : opts.top_p, rep: opts.repetition_penalty || 1.1, reuse: lsGet('ppvLlmReuse') === '1' }); }
         finally { h.remove(); }
         const text = (m.think ? unthink(String((out && out.text) || '')) : String((out && out.text) || '')).trim();
         return [{ generated_text: msgs.concat([{ role: 'assistant', content: text }]) }];
