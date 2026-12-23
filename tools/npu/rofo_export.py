@@ -46,6 +46,10 @@ CFG = CFGS['sw']
 # Speedworks "coarser time steps, tuned": a model name ending in _c<k> (viperx_c2) is that model with its time positions k times
 # apart, for STFT steps k times its own (each piece then covers k times as much of the song). 1 = the model as trained.
 TIME_SCALE = 1.0
+# Speedworks "rotary split": a model name ending in _rs (sw_rs) writes the rotary position step with half the sums. The q and k
+# weights' columns are split into each pair's first and second number (a, b); then a' = a cos - b sin, b' = b cos + a sin, and each
+# head's q and k are (a', b') joined, which gives the same scores. The same maths as the default form, which runs two more [dim, inner] MatMuls (q @ R, k @ R) instead.
+ROT_SPLIT = False
 
 
 def mel_bands(n_bands, sr=44100, n_fft=2048):
@@ -135,7 +139,11 @@ class Rofo(nn.Module):
                 g = W[a + 'norm.gamma'] * sd
                 wq, wk, wv = (qkv[i * inner:(i + 1) * inner].t() * g[:, None] for i in range(3))   # [dim, inner], norm gamma folded in
                 wq = wq * self.dh ** -0.5
-                m.wq, m.wqr, m.wk, m.wkr, m.wv = P(wq), P(wq @ Rb), P(wk), P(wk @ Rb), P(wv)
+                if ROT_SPLIT:
+                    ia = torch.tensor([h * self.dh + 2 * i for h in range(self.H) for i in range(self.dh // 2)])
+                    m.wqa, m.wqb, m.wka, m.wkb, m.wv = P(wq[:, ia]), P(wq[:, ia + 1]), P(wk[:, ia]), P(wk[:, ia + 1]), P(wv)
+                else:
+                    m.wq, m.wqr, m.wk, m.wkr, m.wv = P(wq), P(wq @ Rb), P(wk), P(wk @ Rb), P(wv)
                 m.wg, m.bg = P(W[a + 'to_gates.weight'].t() * g[:, None]), P(W[a + 'to_gates.bias'])
                 m.wo = P(W[a + 'to_out.0.weight'].t().reshape(self.H, self.dh, self.dim))   # [H, dh, dim]: per head, rows (h d)
                 if self.conf:
@@ -148,8 +156,10 @@ class Rofo(nn.Module):
                 fr = W.get(a + 'rotary_embed.freqs')
                 if fr is None: fr = 1.0 / (10000 ** (torch.arange(0, self.dh, 2).float() / self.dh))   # RotaryEmbedding's default
                 ang = (torch.arange(N).float() * (TIME_SCALE if t == 0 else 1.0))[:, None] * fr[None, :]   # TIME_SCALE: Speedworks coarser steps
-                ang = ang.repeat_interleave(2, -1)   # [N, dh]
-                m.cos, m.sin = P(ang.cos().repeat(1, self.H)), P(ang.sin().repeat(1, self.H))   # [N, inner]
+                if ROT_SPLIT: m.cos, m.sin = P(ang.cos().repeat(1, self.H)), P(ang.sin().repeat(1, self.H))   # [N, inner / 2]: one angle per pair
+                else:
+                    ang = ang.repeat_interleave(2, -1)   # [N, dh]
+                    m.cos, m.sin = P(ang.cos().repeat(1, self.H)), P(ang.sin().repeat(1, self.H))   # [N, inner]
                 on = f'layers.{l}.{t}.norm.gamma'
                 if on in W: m.og = P(W[on] * sd)
                 self.blocks.append(m)
@@ -192,11 +202,20 @@ class Rofo(nn.Module):
         B, N, _ = x.shape
         H, dh = self.H, self.dh
         y = safe_norm(x, 1.0)
-        q = (y @ m.wq) * m.cos + (y @ m.wqr) * m.sin
-        k = (y @ m.wk) * m.cos + (y @ m.wkr) * m.sin
         v = y @ m.wv
-        q, k, v = (z.reshape(B, N, H, dh).transpose(1, 2) for z in (q, k, v))
-        a = torch.softmax(q @ k.transpose(-1, -2), -1) @ v              # [B, H, N, dh]
+        if ROT_SPLIT:
+            qa, qb, ka, kb = y @ m.wqa, y @ m.wqb, y @ m.wka, y @ m.wkb   # [B, N, inner / 2] each
+            qa, qb = qa * m.cos - qb * m.sin, qb * m.cos + qa * m.sin
+            ka, kb = ka * m.cos - kb * m.sin, kb * m.cos + ka * m.sin
+            qa, qb, ka, kb = (z.reshape(B, N, H, dh // 2).transpose(1, 2) for z in (qa, qb, ka, kb))
+            q, k = torch.cat((qa, qb), -1), torch.cat((ka, kb), -1)        # one score MatMul (two summed needed 1.2 GB of NPU memory)
+            v = v.reshape(B, N, H, dh).transpose(1, 2)
+            a = torch.softmax(q @ k.transpose(-1, -2), -1) @ v
+        else:
+            q = (y @ m.wq) * m.cos + (y @ m.wqr) * m.sin
+            k = (y @ m.wk) * m.cos + (y @ m.wkr) * m.sin
+            q, k, v = (z.reshape(B, N, H, dh).transpose(1, 2) for z in (q, k, v))
+            a = torch.softmax(q @ k.transpose(-1, -2), -1) @ v              # [B, H, N, dh]
         gate = torch.sigmoid(y @ m.wg + m.bg).transpose(1, 2)[..., None]  # [B, H, N, 1]
         # heads merged by a per-head MatMul and a sum, not transpose + reshape + MatMul: the HTP compiler cannot tile that
         # for 512 frames into the 8 MB of VTCM ("not sufficiently tiled to fit in TCM")
@@ -411,6 +430,7 @@ if __name__ == '__main__':
     wf, T, out_npu, out_app = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
     arg = sys.argv[5] if len(sys.argv) > 5 else 'sw'
     import re
+    if arg.endswith('_rs'): arg, ROT_SPLIT = arg[:-3], True
     _m = re.match(r'(.+)_c(\d+(?:\.\d+)?)$', arg)
     if _m: arg, TIME_SCALE = _m.group(1), float(_m.group(2))
     import gc
@@ -430,6 +450,13 @@ if __name__ == '__main__':
         if CFG.get('conformer'): W = {k: v.float() if v.is_floating_point() else v for k, v in W.items()}   # its checkpoint may hold half-precision weights
         m = Rofo(T, W, CFG).eval()
         X = torch.randn(1, T, 4100) * 10
+        if ROT_SPLIT:   # the rotary split against the default form, same weights
+            ROT_SPLIT = False; m0 = Rofo(T, W, CFG).eval()
+            with torch.no_grad(): r0 = m0(X).numpy()
+            ROT_SPLIT = True
+            with torch.no_grad(): r1 = m(X).numpy()
+            e = np.sqrt(np.mean((r1 - r0) ** 2) / np.mean(r0 ** 2)); print('rotary split vs the default form: rel rms err %.2e' % e); assert e < 1e-5
+            del m0, r0, r1; gc.collect()
         if CFG.get('conformer'):   # the rewrite against a plain transcription of the original BS Conformer
             with torch.no_grad(): r0, r1 = conf_ref(W, CFG, X).numpy(), m(X).numpy()
             e = np.sqrt(np.mean((r1 - r0) ** 2) / np.mean(r0 ** 2)); print('BS Conformer rewrite vs the original: rel rms err %.2e' % e); assert e < 1e-4

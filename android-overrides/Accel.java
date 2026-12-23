@@ -419,6 +419,7 @@ final class Accel {
         {"rofo_viperx_c2.onnx", "347632419", "SM8650", "speedworks-1/bsrofo_vocals_viperx_c2.v75.qnn.onnx"},
         // Speedworks "2x faster vocals" with Kim (Mel-Band RoFormer vocals, time positions 2x apart; 256-frame pieces, as ViperX)
         {"rofo_kim_c2.onnx", "467525479", "SM8650", "speedworks-1/melrofo_vocals_kim_c2.v75.qnn.onnx"},
+        {"rofo6_rs.onnx", "354720142", "SM8650", "speedworks-1/bsrofo_sw_rs.v75.qnn.onnx"},   // Speedworks test: SW with the rotary split (rofo_export.py sw_rs)
         {"mdx23c.onnx", "224370793", "SM8650", "npu-prebuilt-6/mdx23c_instvoc_hq.v75.qnn.onnx"},
         // BS Conformer (4 stems; app and NPU file on rofo-cpu-1, build.sh rofo_conf): six pieces, 256 frames, as SW and ViperX (253 MB)
         {"rofo_conf.onnx", "158183343", "SM8650", "rofo-cpu-1/bsconf_4stem.v75.qnn.onnx"},

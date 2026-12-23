@@ -17,6 +17,9 @@
     rofo_viperx: ['rofo_viperx_c2', 'bsrofo_vocals_viperx_c2.onnx', 'ViperX'],
     rofo_kim: ['rofo_kim_c2', 'melrofo_vocals_kim_c2.onnx', 'Kim'],
   };
+  // Speedworks "quicker SW": BS-RoFormer SW with its rotary step written with half the sums (tools/npu/rofo_export.py sw_rs): the same
+  // maths, so the same stems up to rounding; its own files (Speedworks release; NPU file in Accel.PREBUILT). [model id, file, name]
+  const SPEEDWORKS_RS = { rofo6: ['rofo6_rs', 'bsrofo_sw_rs.onnx', 'SW'] };
   // MVSep Mega (ZFTurbo and MVSep, MIT): one BS-RoFormer for 53 instruments, cut in parts by tools/npu/rofo_export.py: a shared trunk
   // (mega.onnx, spectrogram -> band features) and a small head per instrument (mega_<name>.onnx, band features -> its mask). Each
   // instrument is downloaded on its own from the Mega menu in the Stems panel; a split runs the trunk once per group of heads.
