@@ -12,7 +12,7 @@ jobs:
       - name: Files
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          pip install -q onnxruntime==1.22.0 soundfile scipy huggingface_hub
+          pip install -q onnxruntime soundfile scipy huggingface_hub
           python -c "from huggingface_hub import hf_hub_download as d; print(d('swillsoftware/describesong-tagger','effnet.onnx', local_dir='m')); print(d('minhducjp/webdonhac-models','mn10_as.onnx', local_dir='m'))"
           gh release download clap2-1 -R "$GITHUB_REPOSITORY" -p clap2m_audio.onnx -D m
           git init -q ld && git -C ld fetch -q --depth 1 https://github.com/librosa/data d151e0470d92f6bd3c8822e0f255e4376bdf6184 && git -C ld checkout -q FETCH_HEAD
