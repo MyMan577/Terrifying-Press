@@ -321,7 +321,7 @@
           if (stop && !stopped && stop(t)) { stopped = true; NP.llmCancel().catch(() => {}); }   // long enough: stop now, keep what is written
         });
         let out;
-        try { out = await NP.llmGenerate({ prompt, eos, maxNew: opts.max_new_tokens || 60, sample: opts.do_sample !== false, temp: opts.temperature == null ? 0.5 : opts.temperature, topP: opts.top_p == null ? 0.9 : opts.top_p, rep: opts.repetition_penalty || 1.1 }); }
+        try { out = await NP.llmGenerate({ prompt, eos, maxNew: opts.max_new_tokens || 60, sample: opts.do_sample !== false, temp: opts.temperature == null ? 0.5 : opts.temperature, topP: opts.top_p == null ? 0.9 : opts.top_p, rep: opts.repetition_penalty || 1.1, reuse: lsGet('ppvLlmReuse') === '1' }); }
         finally { h.remove(); }
         const text = tok.decode(out.tokens, { skip_special_tokens: true }).trim();
         return [{ generated_text: msgs.concat([{ role: 'assistant', content: text }]) }];
