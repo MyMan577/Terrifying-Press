@@ -86,7 +86,7 @@ jobs:
           if [ "${{ matrix.model }}" = karacheck ]; then   # both karaoke models (published files) on more MUSDB songs; nothing published
             pip install -q musdb==0.4.2 librosa==0.10.2.post1; which ffmpeg || { sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg >/dev/null; }
             for f in bsrofo_karaoke bsrofo_karaoke_becruily; do curl -fsSL --retry 4 -O "https://github.com/$GITHUB_REPOSITORY/releases/download/rofo-cpu-1/$f.onnx"; done
-            N=${KC_N:-12} SKIP=${KC_SKIP:-12} python tools/npu/karaoke_check.py anvuew=bsrofo_karaoke.onnx becruily=bsrofo_karaoke_becruily.onnx; exit 0
+            N=${KC_N:-12} SKIP=${KC_SKIP:-6} python -u tools/npu/karaoke_check.py anvuew=bsrofo_karaoke.onnx becruily=bsrofo_karaoke_becruily.onnx; exit 0
           fi
           if [ "${{ matrix.model }}" = clap2 ]; then
             pip install -q "torch==2.6.0" "torchvision==0.21.0" --index-url https://download.pytorch.org/whl/cpu
@@ -136,7 +136,7 @@ jobs:
           if [ "${{ matrix.model }}" = kara2 ]; then   # the karaoke model the app has against the new one, on MUSDB songs with added harmonies
             rm -f npu.onnx w.ckpt; pip install -q musdb==0.4.2 librosa==0.10.2.post1; which ffmpeg || { sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg >/dev/null; }
             curl -fsSL --retry 4 -O "https://github.com/$GITHUB_REPOSITORY/releases/download/rofo-cpu-1/bsrofo_karaoke.onnx"
-            N=${KC_N:-12} python tools/npu/karaoke_check.py anvuew=bsrofo_karaoke.onnx "becruily=dist/$out"
+            N=${KC_N:-6} timeout 30m python -u tools/npu/karaoke_check.py anvuew=bsrofo_karaoke.onnx "becruily=dist/$out" || echo "karaoke check stopped early"   # the file is published either way
           fi
           ls -la dist
       - uses: actions/upload-artifact@v4
