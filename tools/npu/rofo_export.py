@@ -47,8 +47,8 @@ CFG = CFGS['sw']
 # apart, for STFT steps k times its own (each piece then covers k times as much of the song). 1 = the model as trained.
 TIME_SCALE = 1.0
 # Speedworks "rotary split": a model name ending in _rs (sw_rs) writes the rotary position step with half the sums. The q and k
-# weights' columns are split into each pair's first and second number (a, b); then a' = a cos - b sin, b' = b cos + a sin, and the
-# scores are a'k_a'^T + b'k_b'^T. The same maths as the default form, which runs two more [dim, inner] MatMuls (q @ R, k @ R) instead.
+# weights' columns are split into each pair's first and second number (a, b); then a' = a cos - b sin, b' = b cos + a sin, and each
+# head's q and k are (a', b') joined, which gives the same scores. The same maths as the default form, which runs two more [dim, inner] MatMuls (q @ R, k @ R) instead.
 ROT_SPLIT = False
 
 
@@ -208,8 +208,9 @@ class Rofo(nn.Module):
             qa, qb = qa * m.cos - qb * m.sin, qb * m.cos + qa * m.sin
             ka, kb = ka * m.cos - kb * m.sin, kb * m.cos + ka * m.sin
             qa, qb, ka, kb = (z.reshape(B, N, H, dh // 2).transpose(1, 2) for z in (qa, qb, ka, kb))
+            q, k = torch.cat((qa, qb), -1), torch.cat((ka, kb), -1)        # one score MatMul (two summed needed 1.2 GB of NPU memory)
             v = v.reshape(B, N, H, dh).transpose(1, 2)
-            a = torch.softmax(qa @ ka.transpose(-1, -2) + qb @ kb.transpose(-1, -2), -1) @ v
+            a = torch.softmax(q @ k.transpose(-1, -2), -1) @ v
         else:
             q = (y @ m.wq) * m.cos + (y @ m.wqr) * m.sin
             k = (y @ m.wk) * m.cos + (y @ m.wkr) * m.sin
