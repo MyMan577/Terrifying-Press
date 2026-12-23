@@ -283,6 +283,7 @@ case "${1:-all}" in
   demucs6_w8)  QUANT=edges QCAL="wave 343980" demucs hd6 $HF/htdemucs_6s.onnx 258159781 htdemucs_6s.w8.v75.qnn.onnx ;;
   dft_vocals_w8|dft_drums_w8|dft_bass_w8|dft_other_w8)
                st=${1#dft_}; st=${st%_w8}; QUANT=edges QCAL="wave 343980" demucs "ft$st" https://huggingface.co/StemSplitio/htdemucs-ft-onnx/resolve/8616370ed541bc183dbe15fb0d54d5f49918f47e/htdemucs_ft_$st.onnx 316446953 htdemucs_ft_$st.w8.v75.qnn.onnx ;;
+  rofo6_rs)    rofo   rf6r https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors 698840448 bsrofo_sw_rs.v75.qnn.onnx - sw_rs 8 256 ;;   # Speedworks test: rotary split (rofo_export.py), same maths, about 17% fewer sums
   rofo6_w8)    QUANT=edges QCAL="rofo 256 512" QCLIPS=1 EVAL_MASK=1 rofo rf6 https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors 698840448 bsrofo_sw.w8.v75.qnn.onnx - sw 8 256 ;;
   rofo_kim_w8) QUANT=edges QCAL="rofo 512 441" QCLIPS=1 EVAL_MASK=1 rofo rkm https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt 913106900 melrofo_vocals_kim.w8.v75.qnn.onnx - melvoc 8 ;;
   rofo_viperx_w8) QUANT=edges QCAL="rofo 256 441" EVAL_MASK=1 rofo rvx https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt 639331213 bsrofo_vocals_viperx.w8.v75.qnn.onnx - viperx 8 256 ;;

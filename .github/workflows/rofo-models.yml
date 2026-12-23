@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c, mega (MVSep Mega: trunk + 53 instrument heads), conf (BS Conformer 4 stems), bandit (BandIt v2: speech, music, effects), clap2 (CLAP2-M for Sound Search; publish it to clap2-1), clap2check (Sound Search: how different its answers are, nothing published), drumsep6 (DrumSep MDX23C: kick, snare, toms, hi-hat, ride, crash; also compared with DrumSep v2 on test drums), drumsep6check (that comparison again on the published file, more grooves and chunk overlaps, nothing published), drumsep5 (DrumSep 5 parts by jarredou, from the OpenVINO copy by Intel: kick, snare, toms, hi-hat, cymbals; compared with both drum splits above on test drums), drumsep5check (that comparison on other grooves, nothing published)'
+        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c, mega (MVSep Mega: trunk + 53 instrument heads), conf (BS Conformer 4 stems), bandit (BandIt v2: speech, music, effects), clap2 (CLAP2-M for Sound Search; publish it to clap2-1), clap2check (Sound Search: how different its answers are, nothing published), drumsep6 (DrumSep MDX23C: kick, snare, toms, hi-hat, ride, crash; also compared with DrumSep v2 on test drums), drumsep6check (that comparison again on the published file, more grooves and chunk overlaps, nothing published), drumsep5 (DrumSep 5 parts by jarredou, from the OpenVINO copy by Intel: kick, snare, toms, hi-hat, cymbals; compared with both drum splits above on test drums), drumsep5check (that comparison on other grooves, nothing published), sw_rs (BS-RoFormer SW with the rotary split, Speedworks test; publish to speedworks-1)'
         default: '["kara","melvoc","melderev"]'
       release:
         description: 'Pre-release to publish to (must match the file addresses in MODELS)'
@@ -45,6 +45,7 @@ jobs:
             malefemale) url=https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer/resolve/main/model_chorus_bs_roformer_ep_267_sdr_24.1275.ckpt; size=527121477; out=bsrofo_male_female.onnx ;;
             viperx)   url=https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt; size=639331213; out=bsrofo_vocals_viperx.onnx ;;
             melvoc_c2) url=https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt; size=913106900; out=melrofo_vocals_kim_c2.onnx ;;   # Speedworks test: time positions 2x apart
+            sw_rs)    url=https://huggingface.co/Ryan5453/unblend/resolve/6a39938a4d3bf16e243ce826f2b9e76a8a18a4f7/bs_roformer_sw.safetensors; size=698840448; out=bsrofo_sw_rs.onnx ;;   # Speedworks test: rotary step with half the sums
             viperx_c2) url=https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt; size=639331213; out=bsrofo_vocals_viperx_c2.onnx ;;   # Speedworks test: time positions 2x apart
             mdx23c)   url=https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/MDX23C-8KFFT-InstVoc_HQ.ckpt; size=448101203; out=mdx23c_instvoc_hq.onnx ;;
             mega)     url=https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.21/mvsep_mega_model_bs_roformer_53_stems_v1.ckpt; size=1368919887; out=- ;;
@@ -120,6 +121,7 @@ jobs:
             pip install -q librosa==0.10.2.post1
             git clone -q https://github.com/kwatcharasupat/bandit-v2 /tmp/bandit-v2 && git -C /tmp/bandit-v2 checkout -q d5563d9031e95fdaa3e5a73d5020b9a0df61adb6
             BANDIT_AUDIO=1 python tools/npu/bandit_export.py w.ckpt 751 "dist/$out" /tmp/bandit-v2
+          elif [ "${{ matrix.model }}" = sw_rs ]; then mv w.ckpt w.safetensors; python tools/npu/rofo_export.py w.safetensors 256 npu.onnx "dist/$out" sw_rs   # 256 frames, as the SW NPU file
           elif [ "${{ matrix.model }}" = mega ]; then   # MVSep Mega in parts, so each instrument downloads on its own: mega_trunk.onnx + mega_<instrument>.onnx
             python tools/npu/rofo_export.py w.ckpt 256 npu.onnx dist/mega_trunk.onnx mega-trunk
             for i in $(python -c "import sys; sys.path.insert(0, 'tools/npu'); from rofo_export import MEGA; print(' '.join(MEGA))"); do
