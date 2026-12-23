@@ -13,9 +13,9 @@ jobs:
       - name: Model, tokenizer and ONNX Runtime
         run: |
           pip install -q transformers huggingface_hub
-          python -c "from huggingface_hub import hf_hub_download as d; print(d('onnx-community/Qwen2.5-0.5B-Instruct','onnx/model_quantized.onnx', local_dir='m')); print(d('onnx-community/Qwen2.5-0.5B-Instruct','onnx/model.onnx', local_dir='m')); print(d('onnx-community/Qwen2.5-0.5B-Instruct','onnx/model.onnx_data', local_dir='m'))" || true
+          python -c "from huggingface_hub import hf_hub_download as d; print(d('onnx-community/Qwen2.5-0.5B-Instruct','onnx/model_quantized.onnx', local_dir='m')); print(d('onnx-community/Qwen2.5-0.5B-Instruct','onnx/model.onnx', local_dir='m'))"
           python tools/speedworks/llm/prompts.py pr
-          curl -fsSL -o ort.jar https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime/1.22.0/onnxruntime-1.22.0.jar
+          curl -fsSL --retry 6 --retry-delay 15 --retry-all-errors -o ort.jar https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime/1.22.0/onnxruntime-1.22.0.jar
       - name: Run
         run: |
           mkdir -p src/com/pressplay/media
