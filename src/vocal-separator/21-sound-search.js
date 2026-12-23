@@ -266,6 +266,9 @@
     .ppss-mapwrap{position:relative;width:100%;height:min(54vh,54dvh,720px);min-height:260px;border-radius:20px;overflow:hidden;background:radial-gradient(120% 90% at 80% 10%,#2b2440 0,transparent 60%),radial-gradient(120% 90% at 10% 90%,#0f2a33 0,transparent 60%),#08090c;border:1px solid var(--line,#2b2d35)}
     .ppss-mapwrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
     .ppss-mapwrap span{position:absolute;font-size:11.5px;font-weight:650;color:#ffffff9c;pointer-events:none;letter-spacing:.02em}
+    .ppss-mapwrap .ppss-kinds{position:absolute;inset:0;pointer-events:none}.ppss-mapwrap.eight>span{display:none}
+    #pp-sound-panel .ppss-kinds button{position:absolute;pointer-events:auto;min-width:64px;min-height:44px;padding:0 10px;border:0;background:transparent;font-size:13px;font-weight:700;color:hsl(var(--h),85%,72%);text-shadow:0 1px 4px #000}
+    #pp-sound-panel .ppss-kinds button[aria-pressed=true]{color:#fff;text-decoration:underline;text-decoration-color:hsl(var(--h),85%,65%);text-decoration-thickness:3px;text-underline-offset:5px}
     .ppss-body.map{display:flex;flex-direction:column}
     @media (orientation:landscape) and (max-height:520px){.ppss-top{padding:8px 16px 6px}.ppss-mapwrap{height:calc(100dvh - 78px);min-height:180px}}
   ` }));
@@ -276,7 +279,7 @@
     '<div id="ppss-find" hidden><form class="ppss-ask"><input type="text" enterkeyhint="search" autocomplete="off" maxlength="200" aria-label="Describe a sound" placeholder="Describe a sound"><button type="submit" aria-label="Find songs">' + SVG(I.go, 22) + '</button></form>' +
     '<div class="ppss-chips" id="ppss-ideas"></div><div id="ppss-out"></div></div>' +
     '<div id="ppss-map" hidden><div class="ppss-mapwrap"><canvas></canvas><span style="top:10px;left:50%;transform:translateX(-50%)">Energetic</span><span style="bottom:10px;left:50%;transform:translateX(-50%)">Calm</span>' +
-    '<span style="left:10px;top:50%;transform:translateY(-50%)">Dark</span><span style="right:10px;top:50%;transform:translateY(-50%)">Bright</span></div><div id="ppss-pick"></div></div></div>';
+    '<span style="left:10px;top:50%;transform:translateY(-50%)">Dark</span><span style="right:10px;top:50%;transform:translateY(-50%)">Bright</span><div class="ppss-kinds" hidden></div></div><div class="ppss-chips" style="margin:10px 0 0"><button type="button" id="ppss-eight" aria-pressed="false">Eight moods</button></div><div id="ppss-pick"></div></div></div>';
   document.body.appendChild(box);
   const $ = s => box.querySelector(s), body = $('.ppss-body'), out = $('#ppss-out'), inp = $('.ppss-ask input'), cv = $('canvas'), pick = $('#ppss-pick');
   let tab = 'find', isReady = false, shown = [], mood = { a: 0, v: 0 }, last = null, token = 0;
@@ -329,6 +332,15 @@
 
   // ---- Mood map ----
   // Left to right: dark to bright. Bottom to top: calm to energetic. Each song is a light in the colour of its strongest feeling.
+  // "Eight moods" (off at first, remembered): the map is cut into eight slices round its middle, the same ring as Beat Buddies' types
+  // (www/games/beats/core.js). Lights take their slice's colour, and tapping a name picks everything in it. [name, hue, where its name sits]
+  const KINDS = [['Angry', 354, 'left:4px;top:4px'], ['Hyped', 26, 'left:50%;top:4px;transform:translateX(-50%)'], ['Joyful', 46, 'right:4px;top:4px'], ['Playful', 78, 'right:4px;top:50%;transform:translateY(-50%)'],
+    ['Mellow', 156, 'right:4px;bottom:4px'], ['Dreamy', 190, 'left:50%;bottom:4px;transform:translateX(-50%)'], ['Blue', 226, 'left:4px;bottom:4px'], ['Eerie', 278, 'left:4px;top:50%;transform:translateY(-50%)']];
+  const kindOf = d => (Math.round((Math.atan2(.5 - d.y, .5 - d.x) / Math.PI * 180 - 45) / 45) + 8) % 8, kinds = $('.ppss-kinds');
+  let eight = ls('ppSndEight') === '1';
+  kinds.innerHTML = KINDS.map((k, i) => '<button type="button" data-kind="' + i + '" aria-pressed="false" style="--h:' + k[1] + ';' + k[2] + '">' + k[0] + '</button>').join('');
+  const markKind = n => kinds.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === n)));
+  function setEight(on) { eight = on; kinds.hidden = !on; $('.ppss-mapwrap').classList.toggle('eight', on); $('#ppss-eight').setAttribute('aria-pressed', String(on)); markKind(-1); }
   let dots = [], path = null, sel = null, born = 0, raf = 0;
   function place() {
     const l = known(), pos = k => { const a = l.map(s => s.r.h[k]).sort((x, y) => x - y), z = spread(a); return v => { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < v) lo = m + 1; else hi = m; }
@@ -343,10 +355,11 @@
     const w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(3, window.devicePixelRatio || 1); if (!w || !h) return;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     const g = cv.getContext('2d'), now = performance.now(), k = Math.min(1, (now - born) / 800), e = 1 - Math.pow(1 - k, 3); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1; g.beginPath(); g.moveTo(w / 2, 34); g.lineTo(w / 2, h - 34); g.moveTo(52, h / 2); g.lineTo(w - 52, h / 2); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1; g.beginPath(); if (!eight) { g.moveTo(w / 2, 34); g.lineTo(w / 2, h - 34); g.moveTo(52, h / 2); g.lineTo(w - 52, h / 2); g.stroke(); }
     const size = Math.max(13, Math.min(30, 260 / Math.sqrt(dots.length + 40) * 1.6)), cur = API().currentIndex(), on = sel && sel.set;
+    if (eight) { g.beginPath(); for (let i = 0; i < 8; i++) { const t = (i + .5) * Math.PI / 4, c = Math.cos(t), q = Math.sin(t), l = .5 / Math.max(Math.abs(c), Math.abs(q)); g.moveTo((.5 + c * .05) * w, (.5 + q * .05) * h); g.lineTo((.5 + c * l) * w, (.5 + q * l) * h); } g.stroke(); }
     g.globalCompositeOperation = 'lighter';
-    for (const d of dots) { const x = (.5 + (d.x - .5) * e) * w, y = (.5 + (d.y - .5) * e) * h, s = on && on.has(d.i) ? size * 1.5 : size; g.globalAlpha = on && !on.has(d.i) ? .28 : .95; g.drawImage(sprite(d.hue, d.sat), x - s, y - s, s * 2, s * 2); }
+    for (const d of dots) { const x = (.5 + (d.x - .5) * e) * w, y = (.5 + (d.y - .5) * e) * h, s = on && on.has(d.i) ? size * 1.5 : size; g.globalAlpha = on && !on.has(d.i) ? .28 : .95; g.drawImage(eight ? sprite(KINDS[kindOf(d)][1], 90) : sprite(d.hue, d.sat), x - s, y - s, s * 2, s * 2); }
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     const p = dots.find(d => d.i === cur); if (p) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc((.5 + (p.x - .5) * e) * w, (.5 + (p.y - .5) * e) * h, size * .62, 0, 7); g.stroke(); }
     if (path && path.length > 1) { g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2.5; g.lineJoin = g.lineCap = 'round'; g.setLineDash(sel ? [1, 7] : []); g.beginPath(); path.forEach((q, i) => i ? g.lineTo(q[0] * w, q[1] * h) : g.moveTo(q[0] * w, q[1] * h)); if (sel && sel.loop) g.closePath(); g.stroke(); g.setLineDash([]); }
@@ -354,13 +367,13 @@
   }
   const redraw = () => { if (!raf) raf = requestAnimationFrame(draw); };
   const areaName = l => { const x = l.reduce((a, d) => a + d.x, 0) / l.length, y = 1 - l.reduce((a, d) => a + d.y, 0) / l.length, A = y > .6 ? 'energetic' : y < .4 ? 'calm' : '', V = x > .6 ? 'bright' : x < .4 ? 'dark' : ''; const n = [A, V].filter(Boolean).join(' and '); return n ? n[0].toUpperCase() + n.slice(1) : 'In between'; };
-  function hint() { pick.innerHTML = '<p class="ppss-note">' + (dots.length ? 'Tap a light for its song. Circle an area to play what\u2019s inside. Or draw a line and the music follows it.' : 'Songs show up here as Sound Search hears them.') + '</p>'; }
+  function hint() { markKind(-1); pick.innerHTML = '<p class="ppss-note">' + (dots.length ? (eight ? 'Tap a mood for its songs, or a light for one song.' : 'Tap a light for its song.') + ' Circle an area to play what\u2019s inside. Or draw a line and the music follows it.' : 'Songs show up here as Sound Search hears them.') + '</p>'; }
   function ended() {
     const w = cv.clientWidth, h = cv.clientHeight, P = path.map(p => [p[0] * w, p[1] * h]); let len = 0; for (let i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
     if (len < 22) {                                                     // a tap: the nearest light
       const q = P[0]; let b = null, bd = 34; for (const d of dots) { const r = Math.hypot(d.x * w - q[0], d.y * h - q[1]); if (r < bd) { bd = r; b = d; } }
       path = null; if (!b) { sel = null; hint(); return redraw(); }
-      sel = { set: new Set([b.i]) }; delete b.z; b.at = 0; shown = [b]; shown.name = b.t.title; pick.innerHTML = rows(shown, 1) + '<p class="ppss-note">' + esc(feels(b.r, 4).map(f => f[0]).join(', ') || 'No single feeling stands out.') + '</p>'; return redraw();
+      sel = { set: new Set([b.i]) }; delete b.z; b.at = 0; shown = [b]; shown.name = b.t.title; pick.innerHTML = rows(shown, 1) + '<p class="ppss-note">' + esc((eight ? [KINDS[kindOf(b)][0].toLowerCase()] : []).concat(feels(b.r, 4).map(f => f[0])).filter((x, i, a) => a.indexOf(x) === i).join(', ') || 'No single feeling stands out.') + '</p>'; return redraw();
     }
     const gap = Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]), loop = gap < Math.max(40, len * .22); let l = [];
     if (loop) l = dots.filter(d => { const x = d.x * w, y = d.y * h; let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; });
@@ -375,17 +388,24 @@
       }
     }
     if (!l.length) { path = null; sel = null; hint(); const n = pick.querySelector('p'); if (n && dots.length) n.textContent = 'No songs there. Try a bigger circle or another spot.'; return redraw(); }
+    picked(l, loop, loop ? areaName(l) + ' songs' : 'From ' + areaName(l.slice(0, 1)).toLowerCase() + ' to ' + areaName(l.slice(-1)).toLowerCase());
+  }
+  function picked(l, area, name) {
     l.forEach(d => { delete d.z; d.at = 0; });
-    if (loop) for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }   // an area has no order: shuffled
-    sel = { set: new Set(l.map(d => d.i)), loop }; shown = l; shown.name = loop ? areaName(l) + ' songs' : 'From ' + areaName(l.slice(0, 1)).toLowerCase() + ' to ' + areaName(l.slice(-1)).toLowerCase();
-    pick.innerHTML = '<p class="ppss-note">' + esc(shown.name) + '</p>' + acts(l.length) + rows(l, 60); redraw();
+    if (area) for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }   // an area has no order: shuffled
+    sel = { set: new Set(l.map(d => d.i)), loop: area }; shown = l; shown.name = name;
+    pick.innerHTML = '<p class="ppss-note">' + esc(name) + '</p>' + acts(l.length) + rows(l, 60); redraw();
+  }
+  function pickKind(n) {
+    const l = dots.filter(d => kindOf(d) === n); path = sel = null; hint();
+    if (l.length) { picked(l, true, KINDS[n][0] + ' songs'); markKind(n); } else { if (dots.length) pick.querySelector('p').textContent = 'No ' + KINDS[n][0].toLowerCase() + ' songs yet.'; redraw(); }
   }
   const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
-  cv.addEventListener('pointerdown', e => { if (!dots.length || e.button) return; try { cv.setPointerCapture(e.pointerId); } catch (x) {} sel = null; path = [at(e)]; cv._pid = e.pointerId; redraw(); });
+  cv.addEventListener('pointerdown', e => { if (!dots.length || e.button) return; try { cv.setPointerCapture(e.pointerId); } catch (x) {} sel = null; markKind(-1); path = [at(e)]; cv._pid = e.pointerId; redraw(); });
   cv.addEventListener('pointermove', e => { if (cv._pid !== e.pointerId || !path) return; const p = at(e), q = path[path.length - 1]; if (Math.hypot((p[0] - q[0]) * cv.clientWidth, (p[1] - q[1]) * cv.clientHeight) > 3) { path.push([Math.max(0, Math.min(1, p[0])), Math.max(0, Math.min(1, p[1]))]); redraw(); } });
   cv.addEventListener('pointerup', e => { if (cv._pid !== e.pointerId) return; cv._pid = null; if (path) ended(); });
   cv.addEventListener('pointercancel', () => { cv._pid = null; path = null; redraw(); });
-  addEventListener('resize', () => redraw());
+  addEventListener('resize', () => redraw()); setEight(eight);
 
   // ---- the state of things ----
   let jobAt = -1;
@@ -434,6 +454,8 @@
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (b.id === 'ppss-close') hide();
     else if (d.tab) setTab(d.tab);
+    else if (d.kind) pickKind(+d.kind);
+    else if (b.id === 'ppss-eight') { setEight(!eight); ls('ppSndEight', eight ? '1' : '0'); path = sel = null; hint(); redraw(); }
     else if (d.get) get();
     else if (d.job) { if (job.on) { job.stop = true; ls('ppSndOn', '0'); b.textContent = 'Pausing\u2026'; } else listen(); }
     else if (d.again) showFound();
