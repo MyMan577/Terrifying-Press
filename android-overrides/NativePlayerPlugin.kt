@@ -1099,20 +1099,22 @@ class NativePlayerPlugin : Plugin() {
         }
     }
 
-    /** What is on screen right now (filters included), as PNG. The surface can't be read from JS. */
+    /** What is on screen right now (filters included), as PNG. The surface can't be read from JS. With w: a small, quick JPEG at most that wide. */
     @PluginMethod
     fun snapshot(call: PluginCall) {
         main.post {
             val sv: SurfaceView? = MainActivity.playerView
             if (Build.VERSION.SDK_INT < 24 || sv == null || sv.width <= 0 || sv.height <= 0) { call.reject("no video on screen"); return@post }
-            val bmp = Bitmap.createBitmap(sv.width, sv.height, Bitmap.Config.ARGB_8888)
+            val max = call.getInt("w") ?: 0
+            val small = max in 1 until sv.width
+            val bmp = Bitmap.createBitmap(if (small) max else sv.width, if (small) maxOf(1, sv.height * max / sv.width) else sv.height, Bitmap.Config.ARGB_8888)
             PixelCopy.request(sv, bmp, { result ->
                 if (result != PixelCopy.SUCCESS) { call.reject("copy failed ($result)"); return@request }
                 Thread {
                     try {
                         val out = ByteArrayOutputStream()
-                        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-                        call.resolve(JSObject().put("png", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)).put("w", bmp.width).put("h", bmp.height))
+                        bmp.compress(if (small) Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.PNG, if (small) 82 else 100, out)
+                        call.resolve(JSObject().put("type", if (small) "image/jpeg" else "image/png").put("png", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)).put("w", bmp.width).put("h", bmp.height))
                     } catch (e: Exception) { call.reject(e.message ?: "encode failed") }
                 }.start()
             }, main)

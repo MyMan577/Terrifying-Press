@@ -181,6 +181,5 @@
     if (!el){ el = document.createElement('div'); el.id = 'pp-alarm-toast'; document.body.appendChild(el); }
     el.textContent = String(m || ''); el.classList.add('on'); clearTimeout(tt); tt = setTimeout(function(){ el.classList.remove('on'); }, 2600);
   };
-  window.ppCaught = function(e){ try { console.error(e); } catch(x){} };
   try { if (localStorage.getItem('ppRefinedLook') !== '0') document.body.classList.add('pp-refined'); } catch(e){ document.body.classList.add('pp-refined'); }
 })();

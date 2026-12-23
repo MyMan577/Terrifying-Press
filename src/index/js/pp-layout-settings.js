@@ -35,9 +35,9 @@
         var ids = ['player-layouts-section', 'home-layouts-section', 'thumbs-section', 'tab-headers-section'].map(function(id){
           var el = document.getElementById(id); if (!el) return id + ': missing';
           var r = el.getBoundingClientRect(), par = el.parentElement;
-          return id + ': in ' + (par ? (par.id || par.className || par.tagName) : 'nothing') + ', ' + Math.round(r.height) + 'px' + (el.offsetParent ? '' : ', not shown') + ', ' + el.innerText.length + ' chars';
+          return id + ': in ' + (par ? (par.id || par.className || par.tagName) : 'nothing') + ', ' + Math.round(r.height) + 'px' + (el.offsetParent ? '' : ', not shown') + ', ' + el.textContent.trim().length + ' chars';
         });
-        var txt = p.innerText.trim().length, kids = p.children.length;
+        var txt = p.textContent.trim().length, kids = p.children.length;
         var bad = txt < 50 || ids.some(function(x){ return / missing|, 0 chars/.test(x); });
         if (!bad || Date.now() - last < 20000) return;
         last = Date.now();

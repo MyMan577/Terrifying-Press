@@ -50,7 +50,7 @@
   cvPart('back', 'Close the player', 'chevl', '#pl-back', [42, 42], { ar:true, btn:true, fix:true, fields:[CV_ICON] });
   cvPart('menu', 'Menu', 'library', '#menu-btn', [42, 42], { ar:true, btn:true, fix:true, fields:[CV_ICON] });
   cvPart('full', 'Fullscreen', 'expand', '#immersive-btn', [42, 42], { ar:true, btn:true, fix:true, fields:[CV_ICON] });
-  cvPart('cc', 'Captions, back to video', 'chat', '#pl-tb-own', [84, 42], { fix:true, note:'The captions button, and Back to video when a video plays as sound only.' });
+  cvPart('cc', 'CC button', 'chat', '#pl-tb-own', [84, 42], { fix:true, note:'The CC button for songs, and Back to video when a video plays as sound only. The captions on a video belong to the video itself: drag them there while it plays.' });
   cvPart('tool', 'Tool', 'sliders', '', [46, 46], { ar:true, btn:true, fields:[CV_ICON, ['lbl', 'Show its name', 'toggle', false]] });
   cvPart('shape', 'Shape', 'shape', '', [160, 100], { builtin:false, o0:{ bx:'card', rad:'m' } });
   // tools that only make sense one by one here (frame step and fit & zoom are the video page's)
@@ -410,15 +410,31 @@
     editing = 'canvas'; edZone = 'canvas'; body.classList.add('pw-editing', 'pc-edit'); edBar.hidden = true;
     cvEd = Object.assign({ sel:[], multi:false }, cvStage()); cvOpenDraft();
     if (!cvUIEl) cvBuildUI();
-    cvUIEl.hidden = false; cvRender();
+    cvUIEl.hidden = false; cvRender(); window.dispatchEvent(new Event('pcedit')); cvStill();
+  }
+  // On the phone a video is drawn by Android under the page, and shows through a hole in it. A hole that is moved about
+  // is always a moment behind its video: the picture was black, and flashed. So while you edit the page stays solid, and
+  // the video in it is a copy of what the phone is showing, taken a few times a second (not while a finger moves things).
+  function cvStill(){
+    var N = window.PPNative, wrap = document.getElementById('video-wrap'), c = document.getElementById('pc-still');
+    if (!cvEd || !wrap || c) return;
+    c = document.createElement('canvas'); c.id = 'pc-still'; wrap.insertBefore(c, wrap.firstChild);
+    var again = function(ms){ setTimeout(next, ms); };
+    var next = function(){
+      if (!cvEd){ setTimeout(function(){ if (!cvEd) c.remove(); }, 700); return; }   // it covers the hole until the video is back in its place
+      if (!(N && N.videoActive && N.videoActive() && N.snapshot)){ c.width = 0; again(500); return; }
+      if (cvG || document.hidden){ again(150); return; }
+      N.snapshot({ w:640 }).then(createImageBitmap).then(function(b){ if (c.width !== b.width || c.height !== b.height){ c.width = b.width; c.height = b.height; } c.getContext('2d').drawImage(b, 0, 0); b.close(); again(200); }, function(){ again(600); });
+    };
+    next();
   }
   // What is edited: this way up, in this screen's own pixels. It goes into the design with the first change.
   function cvOpenDraft(){ cvDraft = null; var A = cvArea(); cvDraft = cvRebase({ rw:cvArr().rw, rh:cvArr().rh, items:clone(cvArr().items) }, A.w, A.h); }
   function cvLeave(){
     if (!cvEd) return; closeSheet(); cvEd = null; cvDraft = null; cvG = null; cvPts = {};
     editing = null; edZone = null; body.classList.remove('pw-editing', 'pc-edit'); if (cvUIEl) cvUIEl.hidden = true;
-    [].forEach.call(cvLayer ? cvLayer.children : [], function(b){ b._pcFit = ''; });
-    cvRender();
+    cvSeenC = {}; [].forEach.call(cvLayer ? cvLayer.children : [], function(b){ b._pcFit = ''; });
+    cvRender(); window.dispatchEvent(new Event('pcedit'));
   }
   function cvStop(){ var n = cvUndoS.length; cvLeave(); if (n) toast('“' + cvCur().name + '” saved.'); window.dispatchEvent(new CustomEvent('ppcanvas')); }
   window.addEventListener('resize', function(){
@@ -497,7 +513,32 @@
     l.forEach(function(i){ var cx = i.x + i.w / 2, cy = i.y + i.h / 2; [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(function(q){ var p = cvRot(q[0] * i.w / 2, q[1] * i.h / 2, i.r || 0); x0 = Math.min(x0, cx + p[0]); x1 = Math.max(x1, cx + p[0]); y0 = Math.min(y0, cy + p[1]); y1 = Math.max(y1, cy + p[1]); }); });
     return { x:x0, y:y0, w:x1 - x0, h:y1 - y0, r:0 };
   }
-  function cvSelBox(){ var l = cvPicked(); return !l.length ? null : l.length === 1 ? { x:l[0].x, y:l[0].y, w:l[0].w, h:l[0].h, r:l[0].r || 0 } : cvBounds(l); }
+  // What you see of an item, which can be smaller than the room it has: a video inside a square cover, the icon of a
+  // button, a short title. The outline goes round that. An item with a look of its own (a card, an edge) fills its room.
+  function cvRaw(it){ return { x:it.x, y:it.y, w:it.w, h:it.h, r:it.r || 0 }; }
+  function cvHug(it){   // 'v' the video, 'b' a button, 't' a line of text or a row of buttons, '' the whole room
+    var d = T[it.type], o = it.o; if (it.type === 'p-cover') return body.classList.contains('pl-vlay') && window.PPVideoFit && PPVideoFit.picAny() ? 'v' : '';
+    return o.bx || o.bd || o.sh ? '' : d.btn ? 'b' : d.txt || /^p-(vtools|cc)$/.test(it.type) ? 't' : '';
+  }
+  var cvSeenC = {};
+  function cvSeen(it){
+    var h = cvHug(it), R = cvRaw(it); if (!h) return R;
+    if (h === 'v'){ var p = PPVideoFit.picAny(), A = cvArea(); return { x:p.x - A.l, y:p.y - A.t, w:p.w, h:p.h, r:0 }; }
+    var e = document.querySelector((T[it.type].fix ? '' : '#main ') + cvSel(it) + (it.type === 'p-tool' ? '.pill-btn, #main ' + cvSel(it) + ' > .pill-btn' : '')); if (!e || !e.getClientRects().length) return R;
+    var key = [it.w, it.h, JSON.stringify(it.o), e.textContent, cvEd.k].join('|'), c = cvSeenC[it.id];
+    if (!c || c.key !== key){
+      if (it.r) e.style.setProperty('rotate', 'none', 'important');   // measured straight, turned again at once
+      var b = e.getBoundingClientRect(), x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, add = function(q){ if (q.width < 1 || q.height < 1) return; x0 = Math.min(x0, q.left); y0 = Math.min(y0, q.top); x1 = Math.max(x1, q.right); y1 = Math.max(y1, q.bottom); };
+      e.querySelectorAll('svg').forEach(function(v){ add(v.getBoundingClientRect()); });
+      if (it.type !== 'p-vtools'){ var tw = document.createTreeWalker(e, 4), n, rg = document.createRange(); while ((n = tw.nextNode())) if (n.data.trim()){ rg.selectNodeContents(n); [].forEach.call(rg.getClientRects(), add); } }
+      if (it.r) e.style.removeProperty('rotate');
+      x0 = Math.max(x0, b.left); y0 = Math.max(y0, b.top); x1 = Math.min(x1, b.right); y1 = Math.min(y1, b.bottom);
+      c = cvSeenC[it.id] = { key:key, f:x1 > x0 && y1 > y0 ? [(x0 - b.left) / b.width, (y0 - b.top) / b.height, (x1 - x0) / b.width, (y1 - y0) / b.height] : [0, 0, 1, 1] };
+    }
+    var f = c.f, w = f[2] * it.w, hh = f[3] * it.h, m = cvRot((f[0] + f[2] / 2 - .5) * it.w, (f[1] + f[3] / 2 - .5) * it.h, it.r || 0);
+    return { x:it.x + it.w / 2 + m[0] - w / 2, y:it.y + it.h / 2 + m[1] - hh / 2, w:w, h:hh, r:it.r || 0 };
+  }
+  function cvSelBox(){ var l = cvPicked(); return !l.length ? null : l.length === 1 ? cvSeen(l[0]) : cvBounds(l.map(cvSeen)); }
   function cvTo(e){ var A = cvArea(); return { x:(e.clientX - cvEd.ox) / cvEd.k - A.l, y:(e.clientY - cvEd.oy) / cvEd.k - A.t }; }
   function cvHit(p, all){   // what is under the finger, front first; small things get some room round them
     var out = [], a = cvDraft.items;
@@ -545,11 +586,14 @@
     cvDraft.items.forEach(function(i){ var d = T[i.type]; if (!d || i.hide) return; var s = cvSel(i), e = s && document.querySelector((d.fix ? '' : '#main ') + s);
       var gone = s && (!e || !e.getClientRects().length || (/^p-(title|artist|format)$/.test(i.type) && !e.textContent.replace(/[-\s]/g, '')) || (i.type === 'p-cc' && ![].some.call(e.children, function(c){ return c.getClientRects().length; })));
       if (gone || (i.type === 'p-shape' && !i.o.bx && !i.o.bd && !i.o.sh)) h += '<i class="pc-ghost" style="' + at(i) + '"><span>' + esc(cvName(i)) + '</span></i>'; });
-    if (l.length > 1) l.forEach(function(i){ h += '<i class="pc-one" style="' + at(i) + '"></i>'; });
+    if (l.length > 1) l.forEach(function(i){ h += '<i class="pc-one" style="' + at(cvSeen(i)) + '"></i>'; });
+    var hug = l.length === 1 ? cvHug(l[0]) : '';
+    // a line of text also shows the room it has (a long title scrolls in it), with the handles that change that room
+    if (hug === 't') h += '<div class="pc-room" style="' + at(cvRaw(l[0]), 3) + '">' + (l[0].lock ? '' : '<b class="pc-sx" data-h="1,0"></b><b class="pc-sx" data-h="-1,0"></b>') + '</div>';
     if (B){
       var small = B.w * k < 54 || B.h * k < 54, free = !l.some(function(i){ return i.lock; });
       h += '<div class="pc-sel' + (free ? '' : ' pc-locked') + '" style="' + at(B, 3) + '">' + (free ? '<b class="pc-rot">' + svg('redo') + '</b>' + (small ? '<b data-h="1,1"></b>' : ['-1,-1', '1,-1', '-1,1', '1,1'].map(function(x){ return '<b data-h="' + x + '"></b>'; }).join('')) +
-        (l.length === 1 ? (B.h * k > 26 || small ? '<b class="pc-sx" data-h="1,0"></b>' + (small ? '' : '<b class="pc-sx" data-h="-1,0"></b>') : '<b class="pc-sx" data-h="1,0"></b><b class="pc-sx" data-h="-1,0"></b>') + (small ? '' : '<b class="pc-sy" data-h="0,1"></b><b class="pc-sy" data-h="0,-1"></b>') : '') : '') + '</div>';
+        (l.length === 1 && !hug ? (B.h * k > 26 || small ? '<b class="pc-sx" data-h="1,0"></b>' + (small ? '' : '<b class="pc-sx" data-h="-1,0"></b>') : '<b class="pc-sx" data-h="1,0"></b><b class="pc-sx" data-h="-1,0"></b>') + (small ? '' : '<b class="pc-sy" data-h="0,1"></b><b class="pc-sy" data-h="0,-1"></b>') : '') : '') + '</div>';
     }
     cvGuides.forEach(function(g){ h += g[0] === 'x' ? '<u style="left:' + (cvEd.ox + (g[1] + A.l) * k) + 'px;top:' + cvEd.oy + 'px;height:' + innerHeight * k + 'px;width:1px"></u>' : '<u style="top:' + (cvEd.oy + (g[1] + A.t) * k) + 'px;left:' + cvEd.ox + 'px;width:' + innerWidth * k + 'px;height:1px"></u>'; });
     if (cvG && cvG.say) h += '<em style="left:' + (cvEd.ox + innerWidth * k / 2) + 'px;top:' + (cvEd.oy + 8) + 'px">' + cvG.say + '</em>';
@@ -559,7 +603,7 @@
   // ---------- fingers: move, resize, turn, pinch ----------
   function cvHandleAt(e){   // a handle near the finger: turning first, then corners, then sides
     var best = null, bd = 22; if (!cvEd.sel.length) return null;
-    cvUIEl.querySelectorAll('.pc-sel > b').forEach(function(b){ var r = b.getBoundingClientRect(), q = Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) + (b.classList.contains('pc-sx') || b.classList.contains('pc-sy') ? 5 : 0); if (q < bd){ bd = q; best = b; } });
+    cvUIEl.querySelectorAll('.pc-sel > b, .pc-room > b').forEach(function(b){ var r = b.getBoundingClientRect(), q = Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) + (b.classList.contains('pc-sx') || b.classList.contains('pc-sy') ? 5 : 0); if (q < bd){ bd = q; best = b; } });
     if (!best) return null;
     // a small item is all handles: its middle still moves it
     var s = cvUIEl.querySelector('.pc-sel').getBoundingClientRect(); if (Math.hypot(e.clientX - s.left - s.width / 2, e.clientY - s.top - s.height / 2) < Math.min(14, Math.min(s.width, s.height) / 2.4)) return null;
@@ -569,6 +613,7 @@
     cvG = { mode:mode, x0:e.clientX, y0:e.clientY, was:cvSnap(), box:cvSelBox(), items:cvPicked().filter(function(i){ return !i.lock; }).map(function(i){ return { it:i, x:i.x, y:i.y, w:i.w, h:i.h, r:i.r || 0 }; }), moved:false };
     if (mode === 'pinch') cvG.fing = cvFing();
     cvG.lines = cvLines();
+    var one = cvG.items.length === 1 && cvPicked().length === 1 && cvG.items[0].it; cvG.hug = one ? cvHug(one) : '';
   }
   function cvFing(){ var p = Object.keys(cvPts).map(function(k){ return cvPts[k]; }), dx = p[1].x - p[0].x, dy = p[1].y - p[0].y; return { d:Math.hypot(dx, dy) || 1, a:Math.atan2(dy, dx) * 180 / Math.PI, x:(p[0].x + p[1].x) / 2, y:(p[0].y + p[1].y) / 2 }; }
   function cvDown(e){
@@ -578,7 +623,9 @@
     if (n === 2 && cvEd.sel.length){ if (cvG && cvG.moved) cvEnd(); cvStart('pinch', e); return; }
     if (n > 1) return;
     var h = cvHandleAt(e);
-    if (h){ cvStart(h === 'rot' ? 'rot' : 'size', e); cvG.h = h.split(',').map(Number); return; }
+    if (h){ cvStart(h === 'rot' ? 'rot' : 'size', e); cvG.h = h.split(',').map(Number);
+      if (cvG.hug && /0/.test(h)){ cvG.hug = ''; cvG.box = cvRaw(cvG.items[0].it); }   // a side handle changes the room, not what is in it
+      return; }
     var p = cvTo(e), under = cvHit(p, true), mine = under.find(function(i){ return cvEd.sel.indexOf(i.id) >= 0; });
     // what is picked keeps moving even under something else; a tap (no move) picks the front one, or steps down the pile
     if (mine && !cvEd.multi){ cvStart('move', e); cvG.tap = under.length > 1 ? under[(under.indexOf(mine) + 1) % under.length] : mine; cvG.same = cvG.tap === mine; return; }
@@ -587,7 +634,7 @@
   }
   function cvLines(){   // where things can snap to: the screen's edges, margins and middle, and every other item
     var me = cvEd.sel, xs = [0, 16, cvDraft.rw / 2, cvDraft.rw - 16, cvDraft.rw], ys = [0, 16, cvDraft.rh / 2, cvDraft.rh - 16, cvDraft.rh];
-    cvDraft.items.forEach(function(i){ if (me.indexOf(i.id) >= 0 || i.hide || i.r) return; xs.push(i.x, i.x + i.w / 2, i.x + i.w); ys.push(i.y, i.y + i.h / 2, i.y + i.h); });
+    cvDraft.items.forEach(function(i){ if (me.indexOf(i.id) >= 0 || i.hide || i.r || !T[i.type]) return; i = cvSeen(i); xs.push(i.x, i.x + i.w / 2, i.x + i.w); ys.push(i.y, i.y + i.h / 2, i.y + i.h); });
     return { x:xs, y:ys };
   }
   function cvSnapTo(pts, lines){   // the smallest nudge that puts one of pts on a line
@@ -623,19 +670,21 @@
       var f = cvFing(), a = f.a - g.fing.a; a = ((a % 360) + 540) % 360 - 180; if (Math.abs(a) < 5) a = 0; if (cvPref.snap && Math.abs(B.r + a - Math.round((B.r + a) / 15) * 15) < 4) a = Math.round((B.r + a) / 15) * 15 - B.r;
       turn(Math.max(.15, Math.min(8, f.d / g.fing.d)), a, (f.x - g.fing.x) / k, (f.y - g.fing.y) / k); g.say = Math.round(g.items[0].it.w) + ' × ' + Math.round(g.items[0].it.h);
     } else if (g.mode === 'size'){
-      var hx = g.h[0], hy = g.h[1], q0 = g.items[0], many = g.items.length > 1, v = cvRot(dx, dy, -B.r), w = B.w + hx * v[0], h = B.h + hy * v[1];
+      var hx = g.h[0], hy = g.h[1], q0 = g.items[0], many = g.items.length > 1 || !!g.hug, v = cvRot(dx, dy, -B.r), w = B.w + hx * v[0], h = B.h + hy * v[1];
       if (!B.r){   // the edge being pulled snaps too
         var s1 = hx && cvSnapTo([hx > 0 ? B.x + w : B.x + B.w - w], g.lines.x), s2 = hy && cvSnapTo([hy > 0 ? B.y + h : B.y + B.h - h], g.lines.y);
         if (s1){ w += hx * s1.d; cvGuides.push(['x', s1.at]); } else if (hx) w = cvGrid(w); if (s2){ h += hy * s2.d; cvGuides.push(['y', s2.at]); } else if (hy) h = cvGrid(h);
       }
       w = Math.max(16, w); h = Math.max(12, h);
-      if (hx && hy && (many || T[q0.it.type].ar)){ var sc = Math.max(w / B.w, h / B.h); if (many) sc = Math.max(sc, .1); w = B.w * sc; h = B.h * sc; cvGuides = cvGuides.filter(function(z){ return z[0] === (Math.abs(sc - w / B.w) < 1e-6 ? 'x' : 'y'); }); }
+      if (hx && hy && (many || T[q0.it.type].ar)){ var sc = Math.max(w / B.w, h / B.h); if (many) sc = Math.max(sc, .1, g.hug ? 12 / Math.min(q0.w, q0.h) : 0); w = B.w * sc; h = B.h * sc; cvGuides = cvGuides.filter(function(z){ return z[0] === (Math.abs(sc - w / B.w) < 1e-6 ? 'x' : 'y'); }); }
       var sh = cvRot(hx * (w - B.w) / 2, hy * (h - B.h) / 2, B.r), nc = { x:c.x + sh[0], y:c.y + sh[1] };
-      if (many){ var s = w / B.w; g.items.forEach(function(q){ q.it.w = q.w * s; q.it.h = q.h * s; q.it.x = nc.x + (q.x + q.w / 2 - c.x) * s - q.it.w / 2; q.it.y = nc.y + (q.y + q.h / 2 - c.y) * s - q.it.h / 2; }); }
+      // text gets bigger or smaller with its corner; the room it has across stays as it is
+      if (g.hug === 't'){ var th = q0.h * w / B.w; q0.it.h = th; q0.it.y = hy > 0 ? q0.y : q0.y + q0.h - th; }
+      else if (many){ var s = w / B.w; g.items.forEach(function(q){ q.it.w = q.w * s; q.it.h = q.h * s; q.it.x = nc.x + (q.x + q.w / 2 - c.x) * s - q.it.w / 2; q.it.y = nc.y + (q.y + q.h / 2 - c.y) * s - q.it.h / 2; }); }
       else { q0.it.w = w; q0.it.h = h; q0.it.x = nc.x - w / 2; q0.it.y = nc.y - h / 2; }
       g.say = Math.round(w) + ' × ' + Math.round(h);
     }
-    cvLive(g); cvMarks();
+    cvLive(g); if (window.PPVideoFit && PPVideoFit.now && body.classList.contains('pl-vlay')) PPVideoFit.now(); cvMarks();
   }
   function cvSetR(it, r){ r = ((r % 360) + 540) % 360 - 180; if (Math.abs(r) < .05) delete it.r; else it.r = Math.round(r * 10) / 10; }
   // while a finger moves things only they are touched (placed by hand); the rules are written again when it lifts. A
