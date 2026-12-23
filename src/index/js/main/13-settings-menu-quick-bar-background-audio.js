@@ -202,20 +202,19 @@
       t.classList.toggle('qb-toggle-disabled', full); t.classList.toggle('qb-toggle-wait', wait);
     });
     const st = document.getElementById('qb-status');
-    if (st && canvasTools()) st.textContent = 'My player: a ticked tool goes on your design. Move it in the editor.';
-    else if (st){
-      const used = qbUsed(shown), max = quickBarMax(), waits = quickBarItems.length - shown.length;
-      st.textContent = (max >= qbUsed(QUICKBAR_ORDER) ? 'There is room for every button in ' + qbWhere() + '.'
-        : used >= max ? 'Full in ' + qbWhere() + ': ' + used + ' of ' + max + ' places used. Take a button off to add another.'
-        : used + ' of ' + max + ' places used in ' + qbWhere() + '.') +
-        (waits ? ' ' + waits + ' of your buttons ' + (waits > 1 ? 'have' : 'has') + ' no room here. ' + (waits > 1 ? 'They stay' : 'It stays') + ' ticked and ' + (waits > 1 ? 'come' : 'comes') + ' back where there is room.' : '');
+    if (st){   // only when a ticked button is not showing
+      const waits = canvasTools() ? 0 : quickBarItems.length - shown.length;
+      st.textContent = waits ? waits + ' of your buttons ' + (waits > 1 ? 'have' : 'has') + ' no room here. ' + (waits > 1 ? 'They stay' : 'It stays') + ' ticked and ' + (waits > 1 ? 'come' : 'comes') + ' back where there is room.' : ''; st.hidden = !waits;
     }
   }
 
   document.querySelectorAll('.qb-checkbox').forEach(cb => {
     cb.addEventListener('change', () => {
       const name = cb.dataset.qb;
-      if (canvasTools()){ window.PPCanvas.toggleTool(name, cb.checked); renderQuickBar(); return; }
+      if (canvasTools()){   // My player always has room
+        quickBarItems = quickBarItems.filter(x => x !== name).concat(cb.checked ? [name] : []); saveQuickBarConfig();
+        window.PPCanvas.toggleTool(name, cb.checked); renderQuickBar(); return;
+      }
       if (cb.checked){
         if (!qbFits(shownQuickBarItems().concat(name))){
           cb.checked = false;
@@ -242,6 +241,9 @@
         return { id, label: t ? t.textContent.trim() : id, icon: ic ? ic.outerHTML : '', on: shown.includes(id), wait: !shown.includes(id) && !canvasTools() && quickBarItems.includes(id), weight: qbWeight(id) };
       });
     },
+    picked: () => qbOrder().filter(x => quickBarItems.includes(x)),   // every ticked button, room or not
+    weight: qbWeight,
+    pick(ids, on){ quickBarItems = quickBarItems.filter(x => !ids.includes(x)).concat(on ? ids.filter((x, i) => QUICKBAR_ORDER.includes(x) && ids.indexOf(x) === i) : []); saveQuickBarConfig(); },
     refresh: () => renderQuickBar(),   // My player's design changed its tools
     max: () => quickBarMax(),
     all: () => qbUsed(QUICKBAR_ORDER),
