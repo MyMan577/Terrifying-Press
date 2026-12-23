@@ -14,6 +14,8 @@ msgs = [{'role': 'system', 'content': sysmsg}]
 for i, (u, r) in enumerate(turns, 1):
     msgs.append({'role': 'user', 'content': u})
     ids = tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=True)
+    if not isinstance(ids, list): ids = ids['input_ids']
+    ids = [int(x) for x in ids]
     open(f'{out}/p{i}.txt', 'w').write(','.join(map(str, ids)))
     print(i, len(ids))
     if r: msgs.append({'role': 'assistant', 'content': r})
