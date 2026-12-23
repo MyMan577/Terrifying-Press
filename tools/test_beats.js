@@ -12,7 +12,7 @@ for (const how of HOWS) for (let n = 1; n <= B.MAXHITS; n++) { const p = B.parts
 const PK = Object.keys(B.PERKS), perks = n => Object.fromEntries(Array.from({ length: n }, () => [PK[Math.floor(rnd() * PK.length)], 1])), showOf = c => B.learnable(c, 6, B.SHOWS)[0], other = t => B.LOOP[(B.LOOP.indexOf(t) + 1 + Math.floor(rnd() * 3)) % 4],
   faceOf = type => { const t = other(type); return { show: B.make('turn', clip(t)), face: { type: t, mv: tune(B.moveset([0, 1, 2, 3, 4].map(() => clip(rnd() < .6 ? t : null)), t, B.FACES)) } }; };
 const rp = () => Object.fromEntries(B.KEYS.map(k => [k, rnd()]));
-const mk = (n, o = {}) => { const type = o.type || B.LOOP[Math.floor(rnd() * 4)]; return B.buddy({ name: n, type, st: B.perked(B.stats(o.p || rp()), o.pk), crit: rnd() * 5, pk: o.pk || {}, show: o.show, face: o.face, at: o.at, moves: tune(o.moves || B.moveset([0, 1, 2, 3, 4].map(() => clip(rnd() < .6 ? type : null)), type)) }); };
+const mk = (n, o = {}) => { const type = o.type || B.LOOP[Math.floor(rnd() * 4)], st = B.stats(o.p || rp()); return B.buddy({ name: n, type, st: B.perked(st, o.pk), crit: rnd() * 5, pk: o.pk || {}, show: o.show, face: o.face, at: o.at, moves: tune(o.moves || B.moveset([0, 1, 2, 3, 4].map(() => ({ ...clip(rnd() < .6 ? type : null), st })), type)) }); };
 // one song each, or two whole bands (o as in Battle); acts: how the first side chooses
 function fight(a, b, sa = .6, sb = .6, o, tap = 0) {
   const F = new B.Battle([].concat(a), [].concat(b), rnd, o), all = F.team[0].concat(F.team[1]), enc = new Map();
@@ -37,8 +37,8 @@ const N = 7000, use = {}, win = {}, type = {}; let turns = [], first = 0, capped
 for (let i = 0; i < N; i++) { const a = mk('A'), b = mk('B'), F = fight(a, b); turns.push(F.n); if (F.n >= 100) capped++; if (F.over === 0) first++;
   F.team.map(t => t[0]).forEach((s, w) => { s.moves.forEach(q => { use[q.id] = (use[q.id] || 0) + 1; if (F.over === w) win[q.id] = (win[q.id] || 0) + 1; }); (type[s.own] = type[s.own] || [0, 0])[0]++; if (F.over === w) type[s.own][1]++; }); }
 turns.sort((a, b) => a - b); console.log('turns: median', turns[N >> 1], '10%', turns[N / 10], '90%', turns[N * .9], 'capped', capped, '| first side wins', (first / N).toFixed(3));
-ok(turns[N >> 1] >= 7 && turns[N >> 1] <= 12, 'fights are too short or too long'); console.log('type win rate', Object.entries(type).map(([k, v]) => k + ' ' + (v[1] / v[0]).toFixed(2)).join('  '));
-for (const k of B.KEYS) { let w = 0; for (let i = 0; i < 1200; i++) { const p = Object.fromEntries(B.KEYS.map(x => [x, .4])); p[k] = 1; w += fight(mk('A', { p }), mk('B', { p: Object.fromEntries(B.KEYS.map(x => [x, .5])) })).over === 0; } console.log('all into', k, (w / 1200).toFixed(2)); }
+ok(turns[N >> 1] >= 4 && turns[N >> 1] <= 6 && turns[N * .9] <= 8, 'fights are too short or too long'); console.log('type win rate', Object.entries(type).map(([k, v]) => k + ' ' + (v[1] / v[0]).toFixed(2)).join('  '));
+for (const k of B.KEYS) { let w = 0; for (let i = 0; i < 1200; i++) { const p = Object.fromEntries(B.KEYS.map(x => [x, .4])); p[k] = 1; w += fight(mk('A', { p }), mk('B', { p: Object.fromEntries(B.KEYS.map(x => [x, .5])) })).over === 0; } console.log('all into', k, (w / 1200).toFixed(2)); ok(w / 1200 > .42 && w / 1200 < .6, 'the stat ' + k + ' is worth too much or too little'); }
 }
 // every perk and every Showtime at work in fights: nothing breaks, and none is useless or a sure win
 if (on('shows')) {
@@ -77,7 +77,7 @@ if (on('bands')) {
 // whole tours, by someone who picks casually, gets some taps in time, catches what is worn down and takes cards at random
 const TR = [0, 1, 2].filter(t => on('tours' + t)); if (TR.length) { const seen = new Set(), PL = require('../www/games/beats/places.js'); let subs = 0, ambush = 0;
   const ids = Array.from({ length: 30 }, (_, i) => 's' + i), lib = {}; ids.forEach(id => { const type = B.LOOP[Math.floor(rnd() * 4)]; lib[id] = { id, type }; });
-  const tour = (t, show, me = .35, two) => { ids.forEach(id => { const l = lib[id]; l.st = B.stats(rp()); l.mv = B.moveset([0, 1, 2, 3, 4].map(() => clip(rnd() < .6 ? l.type : null)), l.type); });
+  const tour = (t, show, me = .35, two) => { ids.forEach(id => { const l = lib[id]; l.st = B.stats(rp()); l.mv = B.moveset([0, 1, 2, 3, 4].map(() => ({ ...clip(rnd() < .6 ? l.type : null), st: l.st })), l.type); });
     const lead = lib[ids[Math.floor(rnd() * 30)]], own = Object.fromEntries(ids.map(i => [i, lib[i].mv])), run = R.start({ songs: ids.filter(i => i !== lead.id).map(i => lib[i]), tour: t, lead: { id: lead.id, mv: lead.mv.slice(0, R.START) } }, rnd), tf = two && faceOf(lead.type), sw = tf ? tf.show : show ? showOf(clip()) : null; if (sw) run.show = 1; let turns = 0, fights = 0, c = 0;
     ok(run.map.length === R.ROWS && run.map.every((row, y) => row.every((n, k) => (y === R.ROWS - 1 || n.to.length) && (!n.foe || n.foe.every(f => lib[f]) && new Set(n.foe).size === n.foe.length) && (!y || run.map[y - 1].some(p => p.to.includes(k))))), 'a stop without a way in or out');
     // touches things at random until something jumps out (true) or there is nothing more to do here
@@ -96,16 +96,19 @@ const TR = [0, 1, 2].filter(t => on('tours' + t)); if (TR.length) { const seen =
 }
 // each move against the average: the same fight set with that move in the first slot
 if (on('moves1') || on('moves2')) {
-const rate = B.ALL.filter((id, i) => PART === 'all' || (i % 2 ? 'moves2' : 'moves1') === PART).map(id => { let w = 0; const n = 400; for (let i = 0; i < n; i++) { const a = mk('A'); if (!a.moves.some(q => q.id === id)) { const c = clip(a.type), q = B.make(id, c); q.left = B.M[id].u; const at = a.moves.findIndex(z => (B.M[z.id].c === 'X') === (B.M[id].c === 'X')); a.moves[at < 0 ? 0 : at] = q; } w += fight(a, mk('B'), .9, .6).over === 0; } return [id, w / n]; }).sort((a, b) => b[1] - a[1]);
+const rate = B.ALL.filter((id, i) => PART === 'all' || (i % 2 ? 'moves2' : 'moves1') === PART).map(id => { let w = 0; const n = 400; for (let i = 0; i < n; i++) { let a = mk('A'); for (let k = 0; k < 6 && B.suits(B.M[id], a.st) <= 0; k++) a = mk('A'); if (!a.moves.some(q => q.id === id)) { const c = clip(a.type), q = B.make(id, c); q.left = B.M[id].u; const at = a.moves.findIndex(z => (B.M[z.id].c === 'X') === (B.M[id].c === 'X')); a.moves[at < 0 ? 0 : at] = q; } w += fight(a, mk('B'), .9, .6).over === 0; } return [id, w / n]; }).sort((a, b) => b[1] - a[1]);
 console.log(rate.map(x => x[0] + ' ' + x[1].toFixed(2)).join(', '));
-ok(rate[0][1] < .75, 'a move is far too strong'); ok(rate[rate.length - 1][1] > .33, 'a move is far too weak');
+ok(rate[0][1] < .68, 'a move is far too strong'); ok(rate[rate.length - 1][1] > .38, 'a move is far too weak');
 }
 if (on('fights')) {
 // how varied the offers are
 // no move does the same as another, and none is simply worse than another of its kind
 { const list = [B.ALL, B.FACES, B.SHOWS], sig = q => q.fx.map(e => JSON.stringify(Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'ch')))), ac = q => q.a || 101;
   list.forEach((l, n) => { const text = {}; l.forEach(id => { const q = B.M[id], k = q.c + q.d; if (n < 2) ok(!text[k] || /^counter/.test(q.x || ''), id + ' reads the same as ' + text[k]); text[k] = id;
-    l.forEach(o => { const z = B.M[o]; if (o === id || z.c !== q.c || (q.x || '') !== (z.x || '') || n === 2 && q.t !== z.t) return; const mine = sig(q), his = sig(z), bad = z.fx.some(e => e.rc || e.sdn) && !q.fx.some(e => e.rc || e.sdn), more = mine.every(e => { const i = his.indexOf(e); return i >= 0 && (z.fx[i].ch || 100) >= (q.fx[mine.indexOf(e)].ch || 100); }); ok(!(more && !bad && z.p >= q.p && ac(z) >= ac(q) && z.u >= q.u && z.r >= q.r && !!z.cr >= !!q.cr && !!z.all >= !!q.all), id + ' is never better than ' + o); }); }); }); }
+    l.forEach(o => { const z = B.M[o]; if (o === id || z.c !== q.c || (q.x || '') !== (z.x || '') || q.use !== z.use || n === 2 && q.t !== z.t) return; const mine = sig(q), his = sig(z), bad = z.fx.some(e => e.rc || e.sdn) && !q.fx.some(e => e.rc || e.sdn), more = mine.every(e => { const i = his.indexOf(e); return i >= 0 && (z.fx[i].ch || 100) >= (q.fx[mine.indexOf(e)].ch || 100); }); ok(!(more && !bad && z.p >= q.p && ac(z) >= ac(q) && z.u >= q.u && z.r >= q.r && !!z.cr >= !!q.cr && !!z.all >= !!q.all), id + ' is never better than ' + o); }); }); }); }
+// what an attack hits for and what it does besides add up to about the same for all: no more damage for the same extras, no more extras for the same damage
+{ const ST = { burn: 32, haunt: 32, sleep: 40, skip: 30, daze: 30 }, K = { pow: 18, sol: 18, grd: 18, spi: 18, spd: 14, acc: 18 }, price = q => q.fx.reduce((t, e) => { const c = (e.ch || 100) / 100; return t + (e.st ? ST[e.st] * c : e.up || e.dn ? K[e.up || e.dn] * e.n * c * (e.n > 1 ? .7 : 1) : e.sdn ? -K[e.sdn] : e.fl ? e.fl * .4 : e.dr ? q.p * e.dr * .7 : e.rc ? -q.p * e.rc * .7 : e.hl ? e.hl * 90 : e.sg ? 12 : e.wl ? 12 : e.rs || e.cl ? 10 : e.lc ? 20 : e.sb ? 22 : 0); }, 0);
+  [[B.ALL, 78, 98], [B.FACES, 95, 126]].forEach(([l, lo, hi]) => { const v = l.filter(id => B.M[id].p && !B.M[id].x && B.M[id].c !== 'X').map(id => { const q = B.M[id]; return [id, Math.round((q.p + price(q)) * (q.a || 104) / 100 + (q.r > 0 ? 18 + 8 * (q.r - 1) : 0) + (q.cr ? q.p * .1 : 0))]; }).sort((a, b) => b[1] - a[1]); console.log('worth:', v.map(x => x.join(' ')).join(', ')); v.forEach(x => ok(x[1] >= lo && x[1] <= hi, x[0] + ' is worth ' + x[1] + ', not between ' + lo + ' and ' + hi)); }); }
 const top = {}; for (let i = 0; i < 3000; i++) B.learnable(clip(), 6).forEach(q => top[q.id] = (top[q.id] || 0) + 1);
 const t = Object.entries(top).sort((a, b) => b[1] - a[1]); console.log('moves', B.ALL.length, '| offered', t.length, '| most', t.slice(0, 5).map(x => x[0] + ' ' + (x[1] / 30).toFixed(0) + '%').join(', '), '| least', t.slice(-5).map(x => x[0] + ' ' + (x[1] / 30).toFixed(0) + '%').join(', '));
 ok(t.length === B.ALL.length, 'some moves are never offered');
