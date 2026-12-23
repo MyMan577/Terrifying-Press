@@ -1105,6 +1105,10 @@ class NativePlayerPlugin : Plugin() {
         main.post {
             val sv: SurfaceView? = MainActivity.playerView
             if (Build.VERSION.SDK_INT < 24 || sv == null || sv.width <= 0 || sv.height <= 0) { call.reject("no video on screen"); return@post }
+            // The view can have a size with nothing to draw on yet (a video still opening, or just closed). Asking for a
+            // copy then throws, and here, on the main thread, that closed the whole app.
+            if (!sv.isShown || !sv.holder.surface.isValid) { call.reject("no video on screen"); return@post }
+            try {
             val max = call.getInt("w") ?: 0
             val small = max in 1 until sv.width
             val bmp = Bitmap.createBitmap(if (small) max else sv.width, if (small) maxOf(1, sv.height * max / sv.width) else sv.height, Bitmap.Config.ARGB_8888)
@@ -1118,6 +1122,7 @@ class NativePlayerPlugin : Plugin() {
                     } catch (e: Exception) { call.reject(e.message ?: "encode failed") }
                 }.start()
             }, main)
+            } catch (e: Throwable) { call.reject("copy failed: ${e.message}") }
         }
     }
 
