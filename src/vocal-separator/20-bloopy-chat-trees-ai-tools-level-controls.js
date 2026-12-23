@@ -523,7 +523,7 @@
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-agent-on"> Allow Bloopy to run commands (play, playlists, tagging, volume\u2026)</label>' +
       '<label id="ppv-chatgpul" class="ppv-c" style="display:none"><input type="checkbox" id="ppv-chatgpu"> Use GPU (experimental, ~270 MB download)</label>' +
       '<label id="ppv-lmgpul" class="ppv-c" style="display:none"><input type="checkbox" id="ppv-lmgpu"> Run the app-only (LiteRT-LM) models on the phone GPU: much faster. Falls back to the CPU by itself. Applies the next time the model loads.</label>'+
-      '<label id="ppv-llmreusel" class="ppv-c" style="display:none"><input type="checkbox" id="ppv-llmreuse"> Speedworks (test): keep the chat\'s memory between messages (Qwen2.5 0.5B and the other non-LiteRT models). Bloopy starts answering sooner from the second message on; a reply can come out worded a little differently than without it. No download.</label>' +
+      '<label id="ppv-llmreusel" class="ppv-c" style="display:none"><input type="checkbox" id="ppv-llmreuse"> Speedworks (test): keep the chat\'s memory between messages. Bloopy starts answering sooner from the second message on; a reply can come out worded a little differently than without it. No download.</label>' +
       '<button id="ppv-chatfree" class="ppv-sec" type="button">Free up chat download</button></div>');
     { const co = p.querySelector('#ppv-chat-on'), cg = p.querySelector('#ppv-chatgpu'), cl = p.querySelector('#ppv-chatgpul');
       co.checked = mas.chat.isOn(); co.onchange = () => mas.chat.setOn(co.checked);

@@ -31,6 +31,17 @@ class LiteRtLlm {
     @Volatile private var activeSession: Session? = null
     @Volatile private var cancelled = false
     private var backendUsed = "CPU"
+    // Speedworks "keep the chat's memory": the last reply's conversation stays open, with what it was started from, so the next
+    // message only adds its own turn instead of running the whole chat again. Off unless reuse is passed.
+    private var kept: Conversation? = null
+    private var keptKey: String? = null                 // the system text and sampler settings it was made with
+    private var keptHist: List<Array<String>> = emptyList()
+    private var keptUser: String? = null
+
+    private fun dropKept() {
+        val c = kept; kept = null; keptKey = null; keptHist = emptyList(); keptUser = null
+        if (c != null) { try { c.close() } catch (_: Throwable) { } }
+    }
 
     @Synchronized
     fun load(model: File, cacheDir: File?, tryGpu: Boolean, cpuThreads: Int): String {
@@ -76,6 +87,7 @@ class LiteRtLlm {
     @Synchronized
     fun close() {
         cancel()
+        dropKept()
         val c = active; active = null
         if (c != null) { try { c.close() } catch (_: Throwable) { } }
         val e = engine; engine = null
@@ -88,18 +100,30 @@ class LiteRtLlm {
      */
     @Synchronized
     fun chat(system: String?, history: List<Array<String>>, user: String, maxNew: Int, temp: Double, topP: Double,
-             topK: Int, rep: Double, sink: TextSink?): String {
+             topK: Int, rep: Double, sink: TextSink?): String = chat(system, history, user, maxNew, temp, topP, topK, rep, sink, false)
+
+    @Synchronized
+    fun chat(system: String?, history: List<Array<String>>, user: String, maxNew: Int, temp: Double, topP: Double,
+             topK: Int, rep: Double, sink: TextSink?, reuse: Boolean): String {
         val e = engine ?: throw IllegalStateException("Chat model not loaded")
         cancelled = false
         val init = history.map { h -> if (h[0] == "assistant") Message.model(h[1]) else Message.user(h[1]) }
         val sys = if (system.isNullOrEmpty()) null else Contents.of(system)
         val sampler = SamplerConfig(topK = maxOf(1, topK), topP = topP.coerceIn(0.0, 1.0), temperature = maxOf(0.0, temp), seed = 0)
-        val cc = ConversationConfig(systemInstruction = sys, initialMessages = init, samplerConfig = sampler)
+        val key = (system ?: "") + "\u0000" + maxOf(1, topK) + "/" + topP.coerceIn(0.0, 1.0) + "/" + maxOf(0.0, temp)
+        // reuse: the kept conversation fits when it was made the same way and this chat is it plus the last exchange (the user's
+        // message as it was sent, then a reply; the conversation holds the reply as the model wrote it)
+        val fits = reuse && kept != null && key == keptKey && history.size == keptHist.size + 2 &&
+            (0 until keptHist.size).all { history[it][0] == keptHist[it][0] && history[it][1] == keptHist[it][1] } &&
+            history[keptHist.size][0] != "assistant" && history[keptHist.size][1] == keptUser && history[keptHist.size + 1][0] == "assistant"
         val out = StringBuilder()
         var err: Throwable? = null
         val done = CountDownLatch(1)
         var failure: Throwable? = null
-        val conv = e.createConversation(cc)
+        val conv: Conversation
+        if (fits) { conv = kept!!; kept = null }
+        else { dropKept(); conv = e.createConversation(ConversationConfig(systemInstruction = sys, initialMessages = init, samplerConfig = sampler)) }
+        var keep = false
         active = conv
         try {
             conv.sendMessageAsync(
@@ -117,11 +141,13 @@ class LiteRtLlm {
             )
             done.await()
             failure = err
+            keep = reuse && failure == null && !cancelled
         } catch (x: Throwable) {
             failure = x      // the template error is thrown right here, before any callback runs
         } finally {
             active = null
-            try { conv.close() } catch (_: Throwable) { }
+            if (keep) { kept = conv; keptKey = key; keptHist = history.map { arrayOf(it[0], it[1]) }; keptUser = user }
+            else { try { conv.close() } catch (_: Throwable) { } }
         }
         if (failure != null) {
             // Some community builds (the 4-bit Qwen ones) ship a chat template that cannot take LiteRT-LM's list-shaped message

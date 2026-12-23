@@ -443,6 +443,8 @@ public class OnnxSeparatorPlugin extends Plugin {
         final int maxNew = call.getInt("maxNew", 60);
         final Double t = call.getDouble("temp", 0.5), p = call.getDouble("topP", 0.9), r = call.getDouble("rep", 1.1);
         final int topK = call.getInt("topK", 40);
+        final Boolean reuseArg = call.getBoolean("reuse", false);
+        final boolean reuse = reuseArg != null && reuseArg;           // Speedworks: keep the chat's memory between messages
         new Thread(() -> {
             try { Process.setThreadPriority(5); } catch (Throwable ignored) { }
             try {
@@ -455,7 +457,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                     JSObject e = new JSObject();
                     e.put("text", piece);
                     notifyListeners("lmText", e);
-                });
+                }, reuse);
                 JSObject res = new JSObject();
                 res.put("text", out);
                 call.resolve(res);
