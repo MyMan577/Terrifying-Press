@@ -2,9 +2,10 @@
 # DrumSep, whose PyTorch checkpoint is no longer online) back into mdx23c_export.Net, so it can be exported for the app like the others.
 #
 # Intel's IR is the network alone (their forward has no STFT or iSTFT), the same spectrogram-in, spectrogram-out graph that
-# mdx23c_export.py writes. Every float weight of the IR is matched to the PyTorch parameter in the same place: parameters in the order
-# the network uses them (forward hooks), weights in the order the IR's operations use them, each pair checked by its shape. The result
-# is then checked against OpenVINO itself on random spectrograms; a wrong match cannot pass that check.
+# mdx23c_export.py writes. OpenVINO kept PyTorch's names on the weights: a conv or linear weight is "self.model.<parameter>_compressed",
+# an InstanceNorm's scale and shift are "__module.model.<norm>/aten::instance_norm/Reshape_compressed" and "..Reshape_1_compressed".
+# Each is matched by that name and checked by its shape; then the whole network is checked against OpenVINO itself on random
+# spectrograms (scale and shift are swapped once if that check fails), so a wrong match cannot pass.
 #
 # python3 tools/npu/ov_import.py model.xml config_name out.pt
 import sys, os, numpy as np, torch
@@ -69,24 +70,31 @@ if __name__ == '__main__':
     X = torch.randn(1, 4, C['dim_f'], T)
     order = forward_params(net, X); ws = ir_weights(m)
     print('parameters', len(order), 'IR float weights', len(ws))
-    j, sd = 0, {}
-    for n, p in order:
-        while j < len(ws) and fit(p, ws[j][2]) is None:
-            print('  skipped IR weight', ws[j][1], ws[j][2].shape); j += 1
-        assert j < len(ws), 'no IR weight left for ' + n + ' ' + str(tuple(p.shape))
-        sd[n] = torch.tensor(fit(p, ws[j][2])); j += 1
-    print('unused IR weights after the last:', len(ws) - j, [(q[1], q[2].shape) for q in ws[j:j + 5]])
-    net.load_state_dict(sd, strict=True)
-    comp = ov.Core().compile_model(m, 'CPU')
-    errs = []
-    for k in range(3):
-        x = (torch.randn(1, 4, C['dim_f'], T) * (10 ** k)).float()
-        with torch.no_grad(): r = net(x).numpy()
-        y = comp(x.numpy())[0]
-        print('IR output shape', y.shape, 'torch', r.shape)
-        y = y.reshape(r.shape)
-        errs.append(float(np.sqrt(np.mean((y - r) ** 2) / np.mean(r ** 2))))
-    print('torch (weights read from the IR) vs OpenVINO: rel rms err', ['%.2e' % e for e in errs])
+    params = dict(order)
+    def by_name(swap):
+        sd = {}
+        for _, nm, a in ws:
+            nm = nm.replace('_compressed', '')
+            if nm.startswith('self.model.'): k = nm[len('self.model.'):]
+            elif '/aten::instance_norm/Reshape' in nm:
+                mod = nm.split('/')[0].replace('__module.model.', ''); second = nm.endswith('Reshape_1')
+                k = mod + ('.bias' if second != swap else '.weight')
+            else: print('  unnamed IR weight', nm, a.shape); continue
+            assert k in params and k not in sd, k
+            v = fit(params[k], a); assert v is not None, (k, a.shape, tuple(params[k].shape)); sd[k] = torch.tensor(v)
+        missing = [k for k in params if k not in sd]; assert not missing, missing[:5]
+        return sd
+    comp = ov.Core().compile_model(m, 'CPU', {'INFERENCE_PRECISION_HINT': 'f32'})
+    xs = [(torch.randn(1, 4, C['dim_f'], T) * (10 ** k)).float() for k in range(3)]
+    ys = [comp(x.numpy())[0] for x in xs]
+    for swap in (False, True):
+        net.load_state_dict(by_name(swap), strict=True)
+        errs = []
+        for x, y in zip(xs, ys):
+            with torch.no_grad(): r = net(x).numpy()
+            errs.append(float(np.sqrt(np.mean((y.reshape(r.shape) - r) ** 2) / np.mean(r ** 2))))
+        print('torch (weights read from the IR, swap %s) vs OpenVINO: rel rms err' % swap, ['%.2e' % e for e in errs])
+        if max(errs) < 2e-2: break
     assert max(errs) < 2e-2, errs
     torch.save(net.state_dict(), out)
     print('saved', out)

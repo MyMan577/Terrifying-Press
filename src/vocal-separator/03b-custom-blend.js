@@ -158,7 +158,7 @@
   // The builder's star tags: what a model is recommended for in a blend. Dec 2026 test, the app's own engines on a song with
   // known stems (vocals SDR): ViperX 17.1 and Kim 17.0, averaged 17.3; SW 16.5, and well ahead of BS Conformer (13.9) on drums and bass; MDX23C
   // 16.1, the quickest of the strong ones. Demucs and DrumSep: from their published scores, not part of that test.
-  const BLEND_REC = { rofo_viperx: 'vocals', rofo_kim: 'vocals', mdx23c: 'quick vocals', rofo6: '4 to 6 stems', demucs4s: 'quick 4 stems', drumsep6: 'drum parts' };
+  const BLEND_REC = { rofo_viperx: 'vocals', rofo_kim: 'vocals', mdx23c: 'quick vocals', rofo6: '4 to 6 stems', demucs4s: 'quick 4 stems', drumsep5: 'drum parts' };
 
   function blendUI(box, c) {
     if (!document.getElementById('ppv-cb-css')) { const s = document.createElement('style'); s.id = 'ppv-cb-css'; s.textContent = BLEND_CSS; document.head.appendChild(s); }
