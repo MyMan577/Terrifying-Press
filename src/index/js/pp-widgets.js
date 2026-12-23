@@ -222,6 +222,7 @@
   }
   var undoStack = [], sigN = 0;
   function save(noUndo){
+    if (editing === 'canvas'){ cvCommit(); return; }   // My player keeps its designs itself (pp-widgets-canvas.js)
     sigN++;
     try { localStorage.setItem(KEY, JSON.stringify(L)); }
     catch(e){ toast('Could not save the layout: the phone’s app storage is full (big images?).'); }
@@ -229,8 +230,9 @@
   // Undo also covers where Settings' sections are (moved and removed in Edit layout, kept by pp-settings-groups.js).
   var SECS_KEY = 'ppSettingsArrV1';
   function secsNow(){ try { return localStorage.getItem(SECS_KEY) || ''; } catch(e){ return ''; } }
-  function remember(){ undoStack.push(JSON.stringify({ L: L, secs: secsNow() })); if (undoStack.length > 40) undoStack.shift(); }
+  function remember(){ if (editing === 'canvas'){ cvRemember(); return; } undoStack.push(JSON.stringify({ L: L, secs: secsNow() })); if (undoStack.length > 40) undoStack.shift(); }
   function undo(){
+    if (editing === 'canvas'){ cvDo('undo'); return; }
     if (!undoStack.length){ toast('Nothing to undo.'); return; }
     var u = JSON.parse(undoStack.pop()), was = u && u.L ? u : { L: u, secs: null };
     L = Object.assign(blank(), was.L); save(); if (window.__ppApplySizes) window.__ppApplySizes();
@@ -480,7 +482,7 @@
     function onScreen(){
       if (document.hidden || !el.offsetParent) return false;
       if (el.closest('#pp-ringscreen')) return true;
-      var inPlayer = !!el.closest('#pw-player-zone, #pw-player-top, #pw-video-zone'), playerOpen = body.hasAttribute('data-pl-player');
+      var inPlayer = !!el.closest('#pw-player-zone, #pw-player-top, #pw-video-zone, #pc-layer'), playerOpen = body.hasAttribute('data-pl-player');
       return inPlayer ? playerOpen : !playerOpen;
     }
     function frame(ts){

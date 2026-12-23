@@ -263,6 +263,7 @@
     if (focus && focus.indexOf('side') >= 0) return drawSide(v, P);
     if (base === 'art') return drawArt(v, P, lay);
     if (base === 'deck') return drawDeck(v, P);
+    if (base === 'mine' && window.PPCanvas) return window.PPCanvas.paint(P, CANVAS);
     // Disc: the app's own look
     P.r(0, 0, W, H, 0, BG, 'bg');
     topBar(P);
@@ -620,6 +621,10 @@
       return '<button type="button" ' + a.btn(c[0]) + ' title="' + esc(c[1]) + '" aria-label="' + esc(c[1]) + '"' + (c[0] === cur ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' +
         drawn[i] + '<span>' + esc(short(o.k, c)) + '</span></button>'; }).join('') + '</div></div>';
   }
-  window.PPBlueprint = { can:function(sid){ return !!DRAW[sid]; }, draw:draw, seg:seg, choices:choices, all:all, defs:defs };
+  // what a My player design is drawn with (pp-widgets-canvas.js: cvPaint)
+  var CANVAS = { c:{ bg:BG, cov:COV, cc:CC, a:A, t:T, d:D, l:L }, pic:pic, tri:tri,
+    skip:function(P, cx, cy, s, dir, tag, fill){ tri(P, cx - s * .2 * dir, cy, s * .7, fill, tag, dir); P.r(cx + s * .42 * dir - .35, cy - s * .38, .7, s * .76, 0, fill, tag); } };
+  function design(paint, cls){ defs(); var P = new Pad(null); paint(P, CANVAS); return P.svg(cls); }
+  window.PPBlueprint = { design:design, can:function(sid){ return !!DRAW[sid]; }, draw:draw, seg:seg, choices:choices, all:all, defs:defs };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', defs); else defs();
 })();

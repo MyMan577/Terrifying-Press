@@ -1,0 +1,107 @@
+  /* ===================== My player: the player you build yourself (pp-widgets-canvas.js) =====================
+     While it is on (body[data-lsa-mode="mine"]) the player's rows stop being boxes and everything in them is off; the
+     script then writes one rule per item of the design (#pc-css) that shows a control and puts it in its place.
+     Three .player-layout: above every rule the other layouts and the studio make for the same controls. */
+  #pc-probe{ position:fixed; left:0; top:0; width:0; height:0; visibility:hidden; pointer-events:none; box-sizing:content-box;
+    padding:env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+  #pc-layer, #pc-bg, #pc-ui[hidden]{ display:none; }
+  body.player-layout.player-layout.player-layout[data-pl-player][data-lsa-mode="mine"]:not(.pl-video):not(.immersive) #main{
+    display:block !important; padding:0 !important; overflow:hidden; }
+  body.player-layout.player-layout.player-layout[data-pl-player][data-lsa-mode="mine"]:not(.pl-video):not(.immersive) #main > #pc-layer{ display:contents; }
+  body.player-layout.player-layout.player-layout[data-pl-player][data-lsa-mode="mine"]:not(.pl-video):not(.immersive) :is(#controls-col, #now-playing, #transport, #extra-transport, #seek-row, #controls-footer) > *{ display:none !important; }
+  body.player-layout.player-layout.player-layout[data-pl-player][data-lsa-mode="mine"]:not(.pl-video):not(.immersive) :is(#main > #controls-col, #controls-col > :is(#now-playing, #transport, #extra-transport, #seek-row, #controls-footer)){ display:contents !important; }
+  body.player-layout.player-layout.player-layout[data-pl-player][data-lsa-mode="mine"]:not(.pl-video):not(.immersive) :is(#main, #controls-col, #now-playing, #transport, #extra-transport, #seek-row, #controls-footer):is(::before, ::after){ display:none !important; }
+  body.player-layout.player-layout.player-layout[data-pl-player][data-lsa-mode="mine"]:not(.pl-video):not(.immersive) :is(#viz-wrap, #art-backdrop, #vl-amb, #pl-next, #pw-player-top, .ls-spots){ display:none !important; }
+  body.player-layout.player-layout[data-pl-player][data-lsa-mode="mine"]:not(.pl-video):not(.immersive) :is(#pl-back, #immersive-btn, #pl-tb-own){ display:none !important; }
+  /* immersive: the cover alone, as in the other layouts */
+  body.player-layout[data-lsa-mode="mine"].immersive[data-pl-player]:not(.pl-video) #main #art-ring{ inset:0; border-radius:calc(18px*var(--ui-round,1)); }
+  body.player-layout[data-lsa-mode="mine"].immersive[data-pl-player]:not(.pl-video) #main{ display:flex; align-items:center; justify-content:center; }
+
+  body.player-layout[data-lsa-mode="mine"].immersive #pl-viz{ display:none; }
+
+  #pc-bg{ position:absolute; inset:0; z-index:0; overflow:hidden; }
+  #pc-bg > i{ position:absolute; inset:0; display:block; }
+  html.pp-native-video body.player-layout[data-pl-player].pl-vlay #pc-bg{ clip-path:var(--vl-hole, none); }
+  @keyframes pc-spin{ to{ rotate:360deg; } }
+
+  /* a widget in its box, and what stands behind a control */
+  .pc-w{ position:absolute; box-sizing:border-box; margin:0; min-height:0 !important; min-width:0; max-width:none; overflow:hidden; justify-content:center; }
+  .pc-w > .pc-in{ width:100%; flex:none; overflow-y:auto; overflow-x:hidden; max-height:100%; scrollbar-width:none; }
+  .pc-w:not(.pc-plate) > .pc-in::-webkit-scrollbar{ display:none; }
+  .pc-w.pw-va-top{ justify-content:flex-start; } .pc-w.pw-va-bottom{ justify-content:flex-end; }
+  .pc-w:is(.pw-t-image, .pw-t-viz, .pw-t-divider) > .pc-in{ height:100%; }
+  .pc-w:is(.pw-t-image, .pw-t-viz) > .pc-in > :is(.pw-img, .pw-viz){ height:100% !important; margin:0; }
+  .pc-w.pw-t-image{ padding:0; }
+  .pc-plate{ pointer-events:none; padding:0 !important; }
+  .pc-plate.pc-tap{ pointer-events:auto; }
+  .pw-bx-tint{ background:var(--art-c1, var(--accent)); color:#fff; border-radius:calc(16px*var(--ui-round,1)); padding:12px 14px; }
+  .pc-w:is(.pw-sh-soft, .pw-sh-deep, .pw-sh-glow){ overflow:visible; }
+
+  /* sideways the tools' pop-ups open in the middle of the screen, whatever corner their button is in (upright they are
+     sheets already: pp-sheets.css) */
+  @media (min-width:761px){
+    body.player-layout.player-layout.player-layout[data-pl-player][data-lsa-mode="mine"]:not(.pl-video) #extra-transport [id$="-dropdown"]{
+      position:fixed !important; left:50% !important; top:50% !important; right:auto !important; bottom:auto !important; translate:-50% -50% !important; transform:none !important; max-height:calc(100dvh - 24px) !important; overflow-y:auto; z-index:200 !important; }
+    body.player-layout[data-lsa-mode="mine"] #extra-transport > *:has(> [id$="-dropdown"]:is(.open, .show)){ z-index:200 !important; }
+  }
+
+  /* ---------------- the editor ---------------- */
+  body.pc-edit::after{ content:''; position:fixed; inset:0; z-index:69; background:var(--bg, #0c0d10); pointer-events:none; }
+  body.pc-edit.pc-edit #main{ box-shadow:0 0 0 2px var(--line), 0 30px 80px -20px #000; background-color:var(--bg, #0c0d10); }
+  body.pc-edit :is(#pl-tabbar, #pl-mini, #dc-widget, #dc-tab, #vl-tb, #bb-open){ visibility:hidden !important; }
+  body.pc-edit .pc-w *{ animation-play-state:running; }
+  #pc-ui{ position:fixed; inset:0; z-index:110; color:var(--text); user-select:none; -webkit-user-select:none; }
+  #pc-ov{ position:absolute; inset:0; touch-action:none; }
+  #pc-marks{ position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+  #pc-marks > *{ position:absolute; box-sizing:border-box; display:block; }
+  .pc-sel{ border:1.5px solid var(--accent); border-radius:4px; }
+  .pc-sel.pc-locked{ border-style:dashed; }
+  .pc-one{ border:1px dashed var(--accent); opacity:.7; }
+  .pc-sel > b{ position:absolute; width:13px; height:13px; margin:-6.5px; border-radius:50%; background:#fff; border:2px solid var(--accent); box-sizing:border-box; box-shadow:0 1px 5px rgba(0,0,0,.6); }
+  .pc-sel > b[data-h^="-1"]{ left:0; } .pc-sel > b[data-h^="1"]{ left:100%; } .pc-sel > b[data-h^="0"]{ left:50%; }
+  .pc-sel > b[data-h$=",-1"]{ top:0; } .pc-sel > b[data-h$=",1"]{ top:100%; } .pc-sel > b[data-h$=",0"]{ top:50%; }
+  .pc-sel > b.pc-sx{ width:7px; height:20px; margin:-10px -3.5px; border-radius:4px; } .pc-sel > b.pc-sy{ width:20px; height:7px; margin:-3.5px -10px; border-radius:4px; }
+  .pc-sel > b.pc-rot{ left:50%; top:-24px; width:24px; height:24px; margin:-12px; display:flex; align-items:center; justify-content:center; background:var(--accent); color:var(--on-accent, #08110f); border:none; }
+  .pc-rot svg{ width:14px; height:14px; }
+  .pc-ghost{ border:1px dashed color-mix(in srgb, var(--text) 45%, transparent); border-radius:6px; display:flex !important; align-items:center; justify-content:center; overflow:hidden; background:rgba(0,0,0,.25); }
+  .pc-ghost span{ font-size:10px; font-style:normal; color:#fff; white-space:nowrap; opacity:.85; }
+  .pc-grid{ background-image:linear-gradient(to right, color-mix(in srgb, var(--accent) 22%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--accent) 22%, transparent) 1px, transparent 1px); }
+  #pc-marks > u{ background:#ff4d8d; }
+  #pc-marks > em{ translate:-50% 0; font:700 12px/1 var(--font, inherit); font-style:normal; padding:6px 10px; border-radius:99px; background:rgba(0,0,0,.8); color:#fff; }
+  .pc-bar{ position:absolute; left:8px; right:8px; display:flex; align-items:center; gap:6px; }
+  .pc-top{ top:calc(env(safe-area-inset-top, 0px) + 8px); height:46px; }
+  .pc-bot{ bottom:calc(env(safe-area-inset-bottom, 0px) + 8px); height:66px; overflow-x:auto; scrollbar-width:none; }
+  .pc-bot::-webkit-scrollbar{ display:none; }
+  .pc-bar button{ flex:none; display:flex; align-items:center; justify-content:center; min-width:42px; height:42px; padding:0 10px; border:1px solid var(--line); border-radius:calc(12px*var(--ui-round,1)); background:var(--bg-elev); color:var(--text); font:inherit; font-size:13px; font-weight:650; }
+  .pc-bar button:disabled{ opacity:.35; }
+  .pc-bar svg{ width:19px; height:19px; flex:none; }
+  .pc-bot button{ flex-direction:column; gap:5px; height:60px; min-width:68px; padding:0 8px; font-size:11px; font-weight:600; white-space:nowrap; }
+  .pc-bot button:first-child{ margin-left:auto; } .pc-bot button:last-child{ margin-right:auto; }
+  .pc-bar :is(.pc-done, .pc-main){ background:var(--accent); color:var(--on-accent, #08110f); border-color:transparent; }
+  .pc-bar button.on{ border-color:var(--accent); color:var(--accent); }
+  .pc-bar .pc-danger{ color:#ff7b7b; }
+  .pc-bar .pc-name{ flex:1; min-width:0; flex-direction:column; align-items:flex-start; background:none; border-color:transparent; }
+  .pc-name b, .pc-name small{ display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.25; }
+  .pc-name small{ font-size:11px; font-weight:500; color:var(--text-dim); }
+  /* sideways: the bars stand at the sides */
+  @media (max-height:480px) and (orientation:landscape){
+    .pc-bar{ top:6px; bottom:6px; height:auto; flex-direction:column; overflow-y:auto; scrollbar-width:none; }
+    .pc-top{ left:calc(env(safe-area-inset-left, 0px) + 4px); right:auto; width:60px; }
+    .pc-bot{ right:calc(env(safe-area-inset-right, 0px) + 4px); left:auto; width:64px; }
+    .pc-bar button{ width:100%; min-width:0; } .pc-bot button{ height:52px; font-size:10px; padding:0 2px; } .pc-bot button:is(:first-child, :last-child){ margin:0; }
+    .pc-bar .pc-name{ flex:none; height:40px; padding:0 2px; font-size:10px; } .pc-name small{ font-size:9px; }
+  }
+  .pc-nums{ display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:6px; margin-top:8px; }
+  .pc-nums label{ font-size:11px; color:var(--text-dim); display:flex; flex-direction:column; gap:4px; }
+  .pc-nums input{ width:100%; box-sizing:border-box; padding:8px 4px; text-align:center; font:inherit; font-size:14px; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:calc(8px*var(--ui-round,1)); }
+  .pc-lrow .pw-arr-name{ background:none; border:0; color:inherit; font:inherit; text-align:left; padding:8px 0; } .pc-lrow small{ color:var(--text-dim); }
+  .pc-lrow.on{ border-color:var(--accent); } .pc-lrow.pc-off .pw-arr-name{ opacity:.45; } .pc-lrow > svg{ width:18px; height:18px; flex:none; }
+  .pc-sec[hidden], .pw-add-tile[hidden]{ display:none; }
+
+  /* the designs, in the editor and in Settings > Layout */
+  .pc-designs{ display:grid; grid-template-columns:repeat(auto-fill, minmax(84px, 1fr)); gap:8px; margin:8px 0 4px; }
+  .pc-design{ display:flex; flex-direction:column; align-items:center; gap:6px; padding:7px 6px; border:1px solid var(--line); border-radius:calc(12px*var(--ui-round,1)); background:var(--bg-elev); color:var(--text); font:inherit; min-width:0; }
+  .pc-design svg{ width:100%; max-width:72px; height:auto; border-radius:7px; outline:1px solid var(--line); }
+  .pc-design b{ font-size:12px; font-weight:600; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pc-design.on{ border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft, transparent); } .pc-design.on b{ color:var(--accent); }
+  .pc-go{ background:var(--accent) !important; color:var(--on-accent, #08110f) !important; border-color:transparent !important; }
