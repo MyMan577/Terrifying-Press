@@ -258,6 +258,11 @@
       tunedId = tuned2[0];
       if (!(await NP.exists({ id: tunedId })).ready) { status('Downloading the Speedworks 2x ' + tuned2[2] + '…'); await nativeFetch(tunedId, SPEEDWORKS + tuned2[1], status); }
     }
+    const rsx = SPEEDWORKS_RS[id], rs = !tunedId && rsx && +opts.rsplit === 1;
+    if (rs) {
+      tunedId = rsx[0];
+      if (!(await NP.exists({ id: tunedId })).ready) { status('Downloading the Speedworks quicker ' + rsx[2] + '…'); await nativeFetch(tunedId, SPEEDWORKS + rsx[1], status); }
+    }
     let out;
     try {
       status('Loading models…');
@@ -283,7 +288,7 @@
     } catch (e) { killTaps(); throw e; }
     finally { h.remove(); hr.remove(); clearInterval(ltick); if (hp) hp.remove(); }
     if (m.cpu) out.npuNote = '';                                       // runs on the CPU by design: nothing to warn about
-    window.__ppLastSep = ' (' + Math.round(out.seconds + tPrep) + ' s on ' + out.accel + sepTimes(out, tPrep) + (cf > 1 ? ', Speedworks 2x faster ' + tuned2[2] : +opts.coarse === 2 && m.kind !== 'spleeter' ? ', a normal split: Speedworks 2x covers ViperX and Kim only' : '') + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
+    window.__ppLastSep = ' (' + Math.round(out.seconds + tPrep) + ' s on ' + out.accel + sepTimes(out, tPrep) + (rs ? ', Speedworks quicker ' + rsx[2] : cf > 1 ? ', Speedworks 2x faster ' + tuned2[2] : +opts.coarse === 2 && m.kind !== 'spleeter' ? ', a normal split: Speedworks 2x covers ViperX and Kim only' : '') + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
     try { localStorage.setItem(accKey, /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     await stemsAfter(out.files, opts, nm, hid, status, onProgress);
     const res = {};
