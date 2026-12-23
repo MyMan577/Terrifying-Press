@@ -11,7 +11,7 @@
 # the same input and output as for BS-RoFormer. Each of its transformers ends in an RMSNorm, and it has no final norm.
 # In:  X [1, T, 4100]  spectrogram, last axis ((freq * 2 + stereo) * 2 + re/im)   Out: [1, S, T, 4100] complex masks, same layout.
 # Usage: rofo_export.py <weights .safetensors or .ckpt> <T> <out npu fp32.onnx> <out app.onnx (fp16 weights, fp32 maths)> [model]
-#   model: sw (default), kara (anvuew BS-RoFormer karaoke), melvoc (Kim Mel-Band RoFormer vocals), melderev (anvuew dereverb),
+#   model: sw (default), kara (anvuew BS-RoFormer karaoke), kara2 (frazer and becruily BS-RoFormer karaoke), melvoc (Kim Mel-Band RoFormer vocals), melderev (anvuew dereverb),
 #          melcrowd (crowd removal), meldenoise (noise removal), malefemale (male / female voices), viperx (BS-RoFormer ViperX 1297 vocals),
 #          mega-trunk / mega-head:<instrument>: MVSep Mega (ZFTurbo, MIT; 53 instruments) cut in two, so each instrument downloads on its own:
 #            trunk: spectrogram in, the shared band features out: X [1, T, 4100] -> feats [1, 62, T, 256] (band split, the 24 transformers, final norm)
@@ -26,6 +26,7 @@ SW = (2,) * 24 + (4,) * 12 + (12,) * 8 + (24,) * 8 + (48,) * 8 + (128, 129)
 CFGS = {
     'sw':       dict(dim=256, depth=12, heads=8, dim_head=64, num_stems=6, freqs_per_bands=SW),   # BS-Rofo-SW-Fixed.yaml
     'kara':     dict(dim=256, depth=12, heads=8, dim_head=64, num_stems=1, freqs_per_bands=SW),   # karaoke_bs_roformer_anvuew.yaml
+    'kara2':    dict(dim=256, depth=12, heads=8, dim_head=64, num_stems=1, freqs_per_bands=SW),   # config_karaoke_frazer_becruily.yaml (same design)
     'melvoc':   dict(dim=384, depth=6, heads=8, dim_head=64, num_stems=1, mel_bands=60),          # config_vocals_mel_band_roformer_kj.yaml
     'melderev': dict(dim=384, depth=6, heads=8, dim_head=64, num_stems=1, mel_bands=60),          # dereverb_mel_band_roformer_anvuew.yaml
     'melcrowd': dict(dim=384, depth=6, heads=8, dim_head=64, num_stems=1, mel_bands=60),          # model_mel_band_roformer_crowd.yaml (aufr33, viperx)

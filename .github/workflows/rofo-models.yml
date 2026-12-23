@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c, mega (MVSep Mega: trunk + 53 instrument heads), conf (BS Conformer 4 stems), bandit (BandIt v2: speech, music, effects), clap2 (CLAP2-M for Sound Search; publish it to clap2-1), clap2check (Sound Search: how different its answers are, nothing published), drumsep6 (DrumSep MDX23C: kick, snare, toms, hi-hat, ride, crash; also compared with DrumSep v2 on test drums), drumsep6check (that comparison again on the published file, more grooves and chunk overlaps, nothing published), drumsep5 (DrumSep 5 parts by jarredou, from the OpenVINO copy by Intel: kick, snare, toms, hi-hat, cymbals; compared with both drum splits above on test drums), drumsep5check (that comparison on other grooves, nothing published)'
+        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c, mega (MVSep Mega: trunk + 53 instrument heads), conf (BS Conformer 4 stems), bandit (BandIt v2: speech, music, effects), clap2 (CLAP2-M for Sound Search; publish it to clap2-1), clap2check (Sound Search: how different its answers are, nothing published), drumsep6 (DrumSep MDX23C: kick, snare, toms, hi-hat, ride, crash; also compared with DrumSep v2 on test drums), drumsep6check (that comparison again on the published file, more grooves and chunk overlaps, nothing published), drumsep5 (DrumSep 5 parts by jarredou, from the OpenVINO copy by Intel: kick, snare, toms, hi-hat, cymbals; compared with both drum splits above on test drums), drumsep5check (that comparison on other grooves, nothing published), kara2 (BS-RoFormer karaoke by frazer and becruily; compared with kara on MUSDB songs with added harmonies), karacheck (that comparison on more songs, published files, nothing published)'
         default: '["kara","melvoc","melderev"]'
       release:
         description: 'Pre-release to publish to (must match the file addresses in MODELS)'
@@ -38,6 +38,8 @@ jobs:
         run: |
           case "${{ matrix.model }}" in
             kara)     url=https://huggingface.co/anvuew/karaoke_bs_roformer/resolve/main/karaoke_bs_roformer_anvuew.ckpt; size=204486925; out=bsrofo_karaoke.onnx ;;
+            # BS-RoFormer karaoke by frazer and becruily (no licence stated by the authors, so used non-commercially): same design as kara
+            kara2)    url=https://huggingface.co/becruily/bs-roformer-karaoke/resolve/main/bs_roformer_karaoke_frazer_becruily.ckpt; size=204436907; out=bsrofo_karaoke_becruily.onnx ;;
             melvoc)   url=https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt; size=913106900; out=melrofo_vocals_kim.onnx ;;
             melderev) url=https://huggingface.co/anvuew/dereverb_mel_band_roformer/resolve/main/dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt; size=913107578; out=melrofo_dereverb.onnx ;;
             melcrowd) url=https://huggingface.co/oulianov/mel_band_roformer_crowd_aufr33_viperx/resolve/main/mel_band_roformer_crowd_aufr33_viperx_sdr_8.7144.ckpt; size=913096801; out=melrofo_crowd.onnx ;;
@@ -58,7 +60,7 @@ jobs:
             # DrumSep 5 parts (jarredou, MDX23C): its PyTorch checkpoint is no longer online, so the weights are read from Intel's
             # OpenVINO copy of it (CC BY-NC-SA 4.0) by tools/npu/ov_import.py, which checks the result against OpenVINO itself
             drumsep5) url=-; size=-; out=drumsep5_mdx23c.onnx ;;
-            clap2|clap2check|drumsep6check|drumsep5check) url=-; size=-; out=- ;;   # Sound Search: tools/npu/clap2_export.py fetches LAION's files itself
+            clap2|clap2check|drumsep6check|drumsep5check|karacheck) url=-; size=-; out=- ;;   # Sound Search: tools/npu/clap2_export.py fetches LAION's files itself
             *) echo "unknown model ${{ matrix.model }}"; exit 2 ;;
           esac
           if [ "${{ matrix.model }}" = clap2check ]; then   # prints numbers only: no file is made or published
@@ -80,6 +82,11 @@ jobs:
             for f in drumsep6_mdx23c drumsep5_mdx23c; do curl -fsSL --retry 4 -O "https://github.com/$GITHUB_REPOSITORY/releases/download/rofo-cpu-1/$f.onnx"; done
             curl -fsSL --retry 4 -o drumsep2.onnx https://huggingface.co/Acapellas/drumsep-v2-onnx/resolve/main/drumsep_v2_w10_f16w.onnx
             NEW5=drumsep5_mdx23c.onnx SEED=2026 OVERLAPS=0.75 OVERLAP5=0.75 python tools/npu/drumsep_check.py drumsep6_mdx23c.onnx drumsep2.onnx - /tmp/drums /usr/share/sounds/sf2/FluidR3_GM.sf2 /usr/share/sounds/sf2/TimGM6mb.sf2; exit 0
+          fi
+          if [ "${{ matrix.model }}" = karacheck ]; then   # both karaoke models (published files) on more MUSDB songs; nothing published
+            pip install -q musdb==0.4.2 librosa==0.10.2.post1; which ffmpeg || { sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg >/dev/null; }
+            for f in bsrofo_karaoke bsrofo_karaoke_becruily; do curl -fsSL --retry 4 -O "https://github.com/$GITHUB_REPOSITORY/releases/download/rofo-cpu-1/$f.onnx"; done
+            N=${KC_N:-12} SKIP=${KC_SKIP:-12} python tools/npu/karaoke_check.py anvuew=bsrofo_karaoke.onnx becruily=bsrofo_karaoke_becruily.onnx; exit 0
           fi
           if [ "${{ matrix.model }}" = clap2 ]; then
             pip install -q "torch==2.6.0" "torchvision==0.21.0" --index-url https://download.pytorch.org/whl/cpu
@@ -126,6 +133,11 @@ jobs:
               python tools/npu/rofo_export.py w.ckpt 256 npu.onnx "dist/mega_$i.onnx" "mega-head:$i"
             done
           else python tools/npu/rofo_export.py w.ckpt 512 npu.onnx "dist/$out" ${{ matrix.model }}; fi
+          if [ "${{ matrix.model }}" = kara2 ]; then   # the karaoke model the app has against the new one, on MUSDB songs with added harmonies
+            rm -f npu.onnx w.ckpt; pip install -q musdb==0.4.2 librosa==0.10.2.post1; which ffmpeg || { sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg >/dev/null; }
+            curl -fsSL --retry 4 -O "https://github.com/$GITHUB_REPOSITORY/releases/download/rofo-cpu-1/bsrofo_karaoke.onnx"
+            N=${KC_N:-12} python tools/npu/karaoke_check.py anvuew=bsrofo_karaoke.onnx "becruily=dist/$out"
+          fi
           ls -la dist
       - uses: actions/upload-artifact@v4
         with:
@@ -135,7 +147,7 @@ jobs:
 
   publish:
     needs: export
-    if: ${{ !cancelled() && !contains(inputs.models, 'clap2check') && !contains(inputs.models, 'drumsep6check') && !contains(inputs.models, 'drumsep5check') }}   # publish whichever models exported
+    if: ${{ !cancelled() && !contains(inputs.models, 'clap2check') && !contains(inputs.models, 'drumsep6check') && !contains(inputs.models, 'drumsep5check') && !contains(inputs.models, 'karacheck') }}   # publish whichever models exported
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
