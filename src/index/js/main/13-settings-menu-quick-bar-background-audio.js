@@ -144,7 +144,10 @@
   }
   // Pills actually shown right now: the saved list, in the order they were picked, as far as this layout has room.
   // The rest stay in the saved list, and in the menu, and come back where there is room.
+  // My player (pp-widgets-canvas.js): the tools of its design, wherever they stand on the screen.
+  const canvasTools = () => { const C = window.PPCanvas; return C ? C.tools() : null; };
   function shownQuickBarItems(){
+    const mine = canvasTools(); if (mine) return mine.filter(x => QUICKBAR_ORDER.includes(x));
     const out = [];
     for (const x of quickBarItems) if (qbFits(out.concat(x))) out.push(x);
     return out;
@@ -191,15 +194,16 @@
     let at = quickBarEl.firstElementChild;
     want.forEach(x => { if (x === at) at = at.nextElementSibling; else quickBarEl.insertBefore(x, at); });
     document.querySelectorAll('.qb-checkbox').forEach(cb => {
-      const name = cb.dataset.qb, on = shown.includes(name), wait = !on && quickBarItems.includes(name), t = cb.closest('.qb-toggle');
+      const name = cb.dataset.qb, on = shown.includes(name), wait = !on && !canvasTools() && quickBarItems.includes(name), t = cb.closest('.qb-toggle');
       cb.checked = on || wait;
       // A box that can't be ticked is dimmed but still answers a tap, with the reason.
-      const full = !on && !wait && !qbFits(shown.concat(name));
+      const full = !on && !wait && !canvasTools() && !qbFits(shown.concat(name));
       if (full) cb.setAttribute('aria-disabled', 'true'); else cb.removeAttribute('aria-disabled');
       t.classList.toggle('qb-toggle-disabled', full); t.classList.toggle('qb-toggle-wait', wait);
     });
     const st = document.getElementById('qb-status');
-    if (st){
+    if (st && canvasTools()) st.textContent = 'My player: a ticked tool goes on your design. Move it in the editor.';
+    else if (st){
       const used = qbUsed(shown), max = quickBarMax(), waits = quickBarItems.length - shown.length;
       st.textContent = (max >= qbUsed(QUICKBAR_ORDER) ? 'There is room for every button in ' + qbWhere() + '.'
         : used >= max ? 'Full in ' + qbWhere() + ': ' + used + ' of ' + max + ' places used. Take a button off to add another.'
@@ -211,6 +215,7 @@
   document.querySelectorAll('.qb-checkbox').forEach(cb => {
     cb.addEventListener('change', () => {
       const name = cb.dataset.qb;
+      if (canvasTools()){ window.PPCanvas.toggleTool(name, cb.checked); renderQuickBar(); return; }
       if (cb.checked){
         if (!qbFits(shownQuickBarItems().concat(name))){
           cb.checked = false;
@@ -234,9 +239,10 @@
       return qbOrder().map(id => {
         const slot = getMenuSlot(id), item = slot && slot.closest('.menu-item'), t = item && item.querySelector('.menu-item-title');
         const ic = t && t.querySelector('svg');
-        return { id, label: t ? t.textContent.trim() : id, icon: ic ? ic.outerHTML : '', on: shown.includes(id), wait: !shown.includes(id) && quickBarItems.includes(id), weight: qbWeight(id) };
+        return { id, label: t ? t.textContent.trim() : id, icon: ic ? ic.outerHTML : '', on: shown.includes(id), wait: !shown.includes(id) && !canvasTools() && quickBarItems.includes(id), weight: qbWeight(id) };
       });
     },
+    refresh: () => renderQuickBar(),   // My player's design changed its tools
     max: () => quickBarMax(),
     all: () => qbUsed(QUICKBAR_ORDER),
     where: qbWhere,

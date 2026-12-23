@@ -85,13 +85,17 @@
       return '<div class="ls-opt"><label>' + esc(o.label) + '</label><div class="ls-seg">' + o.c.map(function(c){
         return '<button type="button" ' + btn(c[0]) + (c[0] === v ? ' class="on"' : '') + '>' + esc(c[1]) + '</button>'; }).join('') + '</div></div>';
     }).join('') : '';
+    // My player: its designs, and the way into its editor, instead of ready-made looks and options
+    var mine = cur === 'mine' && window.PPCanvas ? window.PPCanvas.panel : null;
     var top = bodyEl.querySelector('.pls-tiles'), sx = top ? top.scrollLeft : 0;
     bodyEl.innerHTML = '<div class="pls-tiles">' + tiles + '</div>' + head + tabs + (optsHTML ? '<div class="pls-opts">' + optsHTML + '</div>' : '') +
-      '<div class="pls-foot"><button type="button" class="settings-toggle-btn" data-pls-studio="1">Every part of the player…</button></div>';
+      (mine ? '<div class="pls-mine">' + mine.html() + '</div>' : '') +
+      (mine ? '' : '<div class="pls-foot"><button type="button" class="settings-toggle-btn" data-pls-studio="1">Every part of the player…</button></div>');
     var nt = bodyEl.querySelector('.pls-tiles'); if (nt && sx) nt.scrollLeft = sx;
   }
   sec.addEventListener('click', function(e){
     var S = St(), b; if (!S) return;
+    if (window.PPCanvas && window.PPCanvas.panel.tap(e, bodyEl, render)) return;
     if ((b = e.target.closest('[data-pls-mode]'))){
       var to = b.dataset.plsMode;
       // the first look of a layout, so a layout picked here opens as it was designed; its choices from before are kept
@@ -108,6 +112,8 @@
       setTimeout(function(){ if (S.lookSheet) S.lookSheet('aud'); }, 350);
     }
   });
+  ['input', 'change'].forEach(function(n){ sec.addEventListener(n, function(e){ if (window.PPCanvas) window.PPCanvas.panel.field(e, render); }); });
+  window.addEventListener('ppcanvas', render);
   window.addEventListener('ppstudio', render);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render); else setTimeout(render, 0);
 })();

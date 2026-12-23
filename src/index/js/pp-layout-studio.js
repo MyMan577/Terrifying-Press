@@ -1003,6 +1003,8 @@
       var K = kit();
       cur = K && K.playerOpen() ? (body.classList.contains('pl-video') ? 'vid' : 'aud') : K && K.view() === 'library' ? 'lib' : K && K.view() === 'playlists' ? 'pls' : K && K.view() === 'settings' ? 'set' : 'aud';
     }
+    // My player has an editor of its own (pp-widgets-canvas.js)
+    if (cur === 'aud' && window.PPCanvas && window.PPCanvas.on() && kit() && kit().hasTrack()){ window.PPCanvas.edit(); return; }
     var ov = document.getElementById('customize-modal-overlay'); if (ov) ov.classList.remove('open');
     if (!body.classList.contains('player-layout')){ toast('The layout studio needs the phone layout (Settings > Layout: turn Retro layout off).'); }
     if (window.PPWidgets && window.PPWidgets.stopEdit) window.PPWidgets.stopEdit();

@@ -62,6 +62,9 @@
     ['.pq-row, #pl-home .ph-lrow, #pl-home .ph-trk, #pl-home .ph-pl-head', T.card, 4],
     ['#pl-home .ph-chip, .pgr-sb, .pp-sg-row', T.card, 5],
     // (the player's button bars move and tip as whole bars: their buttons slide into place with their own animation)
+    // (My player has no bars: each control moves by itself, level with the box behind it)
+    ['body[data-lsa-mode="mine"]:not(.pl-video) :is(#transport, #extra-transport) > *', T.card, 5],
+    ['body[data-lsa-mode="mine"]:not(.pl-video) :is(#np-title, #np-artist, #seek-row > *, #vol-row)', T.card, 0],
     ['#transport, #extra-transport, #seek-row, #vol-row, .plx-pv-m', T.card, 4],
     // back: the visualizer ring behind the cover, and the preview's backdrop
     ['body:not(.pl-video) #viz, .plx-pv-b', T.back, 0],

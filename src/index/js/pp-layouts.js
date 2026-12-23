@@ -101,4 +101,15 @@
       { part:'Cover', k:'deck-label', label:'Label size', c:[['m','Real record size'],['l','Large'],['s','Small']] }
     ]
   });
+
+  // ---- My player: built by the person using it, anything anywhere (pp-widgets-canvas.js) ----
+  // It places every control itself, so none of the shared choices count while it is on. Its designs are not options:
+  // they have their own save ('ppCanvasV1'), editor and list in Settings > Layout.
+  L.add({
+    id:'mine', name:'My player', ownTitle:true,
+    note:'Yours to build: every button, bar, cover and widget anywhere, at any size',
+    replaces:['title', 'talign', 'cover', 'shape', 'sedge', 'seek', 'wave', 'times', 'btn', 'play', 'spread', 'tbar', 'tools', 'tname', 'tpos', 'vol', 'lq', 'panel'],
+    sk:[[4,5,18,18,2,'t'],[25,6,9,9,4,'a'],[25,18,9,5,1,'d'],[3,28,30,3,1,'t'],[3,34,20,2,1],[3,40,30,1,1,'a'],[4,45,12,12,6,'a'],[20,47,14,8,2,'d']],
+    presets:[{ id:'std', name:'My player', v:{} }]
+  });
 })();

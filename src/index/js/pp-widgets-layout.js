@@ -70,6 +70,7 @@
             { id:uid(), type:'nowplaying', w:'full', o:{} }, { id:uid(), type:'random', o:{} }];
   }
   function zoneItems(zone, create){
+    if (zone === 'canvas') return cvDraft ? cvDraft.items : null;   // My player's design (pp-widgets-canvas.js)
     if (zone === 'home' && !L.zones.home && !create) return newHome() ? homeDefCached() : null;
     if (!L.zones[zone] && create){ L.zones[zone] = zone === 'home' ? homeDefCached() : zone.indexOf('page:') === 0 ? pageDefault('My page') : []; if (zone === 'home') homeDef = null; }
     // Library, Settings and Pendulum always have their own parts (checked when drawn, never halfway through a change)
@@ -101,7 +102,7 @@
   function isEd(zone){ return !!editing && zonesOf(editing).indexOf(zone) >= 0; }
   function okCol(v){ return typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : ''; }
   function okImg(v){ return typeof v === 'string' && v.indexOf('data:image/') === 0 ? v : ''; }
-  var RAD = { '0':0, s:8, m:16, l:24, xl:34 };
+  var RAD = { '0':0, s:8, m:16, l:24, xl:34, c:999 };
   var TZ = { xs:0.8, s:0.9, l:1.15, xl:1.3, xxl:1.5 };   // "Text size" for a whole widget
   // The look every widget can have (Settings > "Every widget"): what is behind it, corners, room inside, text colour,
   // height, and what a tap or a long press does. Used for boxes and for the pages of a stack.
@@ -361,6 +362,7 @@
   function renderPlayer(){
     var a = fillZone(playerZoneEl, 'player', 'pw-has-player-zone'), b = fillZone(playerTopEl, 'player-top', 'pw-has-player-top');
     if (a || b){ startTick(); liveUpdate(); }
+    if (typeof cvOn === 'function' && cvOn()) cvRender();   // (the alarm page is built without it)
     renderVideo();
   }
   function videoOpt(){ var o = (L.zopt && L.zopt.video) || {}; return { pos: o.pos === 'bottom' ? 'bottom' : 'top', show: o.show === 'always' ? 'always' : 'ui' }; }
@@ -1396,6 +1398,8 @@
   window.__ppPwEdit = function(zone){ startEdit(zone || currentZoneOnScreen()); };   // the tutorial's "do it for me" on Hold an empty spot
   function startEdit(zone){
     var K = kit();
+    if (editing === 'canvas') cvLeave();
+    if (zone === 'player' && K && K.on() && typeof cvOn === 'function' && cvOn()){ cvEdit(); return; }   // My player has an editor of its own
     if (!K || !K.on()){ toast('Layout editing works in the media player layout (Settings).'); return; }
     // Work out first whether the spot can be shown; if not, say why and leave everything as it is.
     if (zone.indexOf('page:') === 0 && !pageById(zone.slice(5))){ toast('That page no longer exists.'); return; }
@@ -1433,12 +1437,14 @@
   }
   function stopEdit(){
     if (!editing) return;
+    if (editing === 'canvas'){ cvStop(); return; }
     var wasRing = editing === 'ring';
     editing = null; edZone = null; body.classList.remove('pw-editing'); edBar.hidden = true; closeSheet(); partsStop();
     refreshAll(); if (wasRing) rsRender(); toast('Layout saved.');
   }
   function refreshZone(){
-    if (editing === 'home' || editing === 'playlists'){ var K = kit(); if (K) K.renderHome(true); if (editing === 'playlists') renderMid('pls-mid', true); }
+    if (editing === 'canvas') cvRender();
+    else if (editing === 'home' || editing === 'playlists'){ var K = kit(); if (K) K.renderHome(true); if (editing === 'playlists') renderMid('pls-mid', true); }
     else if (editing === 'player') renderPlayer();
     else if (editing === 'library'){ renderLibrary(); renderMid('lib-mid', true); }
     else if (editing === 'settings') renderSettingsZones();
@@ -1537,7 +1543,7 @@
   document.addEventListener('pointercancel', endDrag, true);
 
   // ---- add sheet ----
-  function zoneKind(z){ return z === 'ring' || z.indexOf('page:') === 0 || z === 'playlists' || z === 'library' || z === 'lib-mid' || z === 'pls-mid' || z === 'pend-top' || z.indexOf('set-') === 0 ? 'page' : z === 'player-top' ? 'player' : z; }
+  function zoneKind(z){ return z === 'canvas' ? 'player' : z === 'ring' || z.indexOf('page:') === 0 || z === 'playlists' || z === 'library' || z === 'lib-mid' || z === 'pls-mid' || z === 'pend-top' || z.indexOf('set-') === 0 ? 'page' : z === 'player-top' ? 'player' : z; }
   function addSheet(){
     if (!edZone || !isEd(edZone)) edZone = zonesOf(editing)[zonesOf(editing).length - 1];
     var zk = zoneKind(edZone), present = items().map(function(x){ return x.type; });
@@ -1624,6 +1630,7 @@
   function stackable(type){ var d = T[type]; return d && d.kind === 'box' && !d.builtin && !d.hidden && ['stack','spacer','divider'].indexOf(type) < 0; }
   // What every widget (box) can have: shown in each box's settings under "Every widget".
   function commonFields(it, top){
+    if (top && editing === 'canvas') return cvFields(it);
     var o = it.o, f = '<div class="pw-sh-h">Every widget</div>';
     if (top) f += fieldHTML(['when', 'Show it', 'seg', [['','Always'],['playing','While something plays'],['idle','When nothing plays']]], o);
     f += fieldHTML(['bx', 'Behind it', 'seg', [['','Nothing'],['card','Card'],['glass','Glass'],['accent','Accent'],['color','Colour'],['gradient','Gradient'],['image','Picture'],['cover','Cover art']]], o);
@@ -1669,32 +1676,34 @@
   function settingsSheet(id){
     var loc = locate(id); if (!loc) return;
     var it = loc.it, def = T[it.type], top = !loc.parent, isBox = def.kind === 'box'; it.o = it.o || {};
-    var widths = isBox && top ? '<div class="pw-f"><label>Width</label><div class="pw-seg pw-wseg">' + W.map(function(w){ return '<button type="button" data-w="' + w + '"' + ((it.w || def.w) === w ? ' class="on"' : '') + '>' + W_LABEL[w] + '</button>'; }).join('') + '</div></div>' : '';
+    var canvas = editing === 'canvas';
+    var widths = isBox && top && !canvas ? '<div class="pw-f"><label>Width</label><div class="pw-seg pw-wseg">' + W.map(function(w){ return '<button type="button" data-w="' + w + '"' + ((it.w || def.w) === w ? ' class="on"' : '') + '>' + W_LABEL[w] + '</button>'; }).join('') + '</div></div>' : '';
     var fields = (def.fields || []).filter(function(f){ return typeof f[4] === 'function' ? f[4](it.o) : !(f[2] === 'page' && it.o.action !== 'page'); }).map(function(f){ return fieldHTML(f, it.o); }).join('');
     if (it.type === 'stack') fields += stackFields(it);
-    if (isBox) fields += commonFields(it, top);
+    if (isBox || canvas) fields += commonFields(it, top);
     else if (top) fields += '<div class="pw-sh-h">Every widget</div>' + fieldHTML(['when', 'Show it', 'seg', [['','Always'],['playing','While something plays'],['idle','When nothing plays']]], it.o);
-    var nextIt = top ? loc.arr[loc.i + 1] : null, canStack = top && isBox && stackable(it.type) && nextIt && (nextIt.type === 'stack' || stackable(nextIt.type));
-    openSheet((loc.parent ? 'Stack · ' : '') + def.name,
+    var nextIt = top ? loc.arr[loc.i + 1] : null, canStack = top && isBox && !canvas && stackable(it.type) && nextIt && (nextIt.type === 'stack' || stackable(nextIt.type));
+    openSheet((loc.parent ? 'Stack · ' : '') + (canvas && top ? cvName(it) : def.name),
       (loc.parent ? '<div class="pw-sh-actions pw-sh-top"><button type="button" class="pw-mini" data-back="1">' + svg('up') + 'Back to the stack</button></div>' : '') +
       widths + fields +
       (def.builtin && !(def.fields || []).length && def.kind === 'block' ? '<p class="pw-note">A built-in part of the app. Move it, or remove it and put something else in its place.</p>' : '') +
       '<div class="pw-sh-actions">' +
-        '<button type="button" class="pw-mini" data-mv="-1">' + svg('up') + (loc.parent ? 'Earlier' : 'Move up') + '</button>' +
-        '<button type="button" class="pw-mini" data-mv="1">' + svg('down') + (loc.parent ? 'Later' : 'Move down') + '</button>' +
+        '<button type="button" class="pw-mini" data-mv="-1">' + svg('up') + (loc.parent ? 'Earlier' : canvas ? 'Back' : 'Move up') + '</button>' +
+        '<button type="button" class="pw-mini" data-mv="1">' + svg('down') + (loc.parent ? 'Later' : canvas ? 'Forward' : 'Move down') + '</button>' +
         (def.builtin ? '' : '<button type="button" class="pw-mini" data-dup="1">' + svg('copy') + 'Duplicate</button>') +
         (canStack ? '<button type="button" class="pw-mini" data-stk="1">' + svg('layers') + 'Stack with the next one</button>' : '') +
-        (it.type === 'stack' && (it.kids || []).length ? '<button type="button" class="pw-mini" data-unstk="1">' + svg('layers') + 'Unstack</button>' : '') +
-        (loc.parent ? '<button type="button" class="pw-mini" data-out="1">' + svg('layers') + 'Take out of the stack</button>' : '') +
-        '<button type="button" class="pw-mini pw-danger" data-rm="1">' + svg('x') + 'Remove</button>' +
+        (it.type === 'stack' && !canvas && (it.kids || []).length ? '<button type="button" class="pw-mini" data-unstk="1">' + svg('layers') + 'Unstack</button>' : '') +
+        (loc.parent && !canvas ? '<button type="button" class="pw-mini" data-out="1">' + svg('layers') + 'Take out of the stack</button>' : '') +
+        (canvas && top && CV_KEEP[it.type] ? '' : '<button type="button" class="pw-mini pw-danger" data-rm="1">' + svg('x') + 'Remove</button>') +
       '</div>');
+    if (canvas && top) cvWire(id);
     var again = function(){ settingsSheet(id); };
     var keep = function(){ var y = sheetBody.scrollTop; again(); sheetBody.scrollTop = y; };
     var set = function(k, v, rerender){
       remember(); if (v === '' || v == null) delete it.o[k]; else it.o[k] = v; save(); refreshZone();
       if (rerender) keep();
     };
-    var RERENDER = ['bx', 'action', 'tap', 'hold', 'bd', 'look', 'style'];
+    var RERENDER = ['bx', 'action', 'tap', 'hold', 'bd', 'look', 'style'].concat(canvas ? ['fgm', 'shape'] : []);
     sheetBody.querySelectorAll('.pw-wseg button').forEach(function(b){ b.addEventListener('click', function(){
       sheetBody.querySelectorAll('.pw-wseg button').forEach(function(x){ x.classList.toggle('on', x === b); });
       remember(); it.w = b.dataset.w; save(); refreshZone(); }); });
@@ -1721,9 +1730,9 @@
       var l = locate(id); if (!l) return; var k = l.i + (+b.dataset.mv); if (k < 0 || k >= l.arr.length) return;
       change(function(){ var x = l.arr[l.i]; l.arr[l.i] = l.arr[k]; l.arr[k] = x; }); }); });
     on('[data-back]', function(){ settingsSheet(loc.parent.id); });
-    on('[data-dup]', function(){ var l = locate(id); if (!l) return; var c = clone(it); c.id = uid(); if (c.kids) c.kids.forEach(function(k){ k.id = uid(); });
+    on('[data-dup]', function(){ var l = locate(id); if (!l) return; if (canvas && !l.parent){ closeSheet(); cvDup([id]); return; } var c = clone(it); c.id = uid(); if (c.kids) c.kids.forEach(function(k){ k.id = uid(); });
       change(function(){ l.arr.splice(l.i + 1, 0, c); }); if (l.parent) settingsSheet(l.parent.id); else closeSheet(); });
-    on('[data-rm]', function(){ var l = locate(id); if (!l) return; change(function(){ l.arr.splice(l.i, 1); });
+    on('[data-rm]', function(){ var l = locate(id); if (!l) return; if (canvas && !l.parent){ closeSheet(); cvDel([id]); return; } change(function(){ l.arr.splice(l.i, 1); });
       if (l.parent) settingsSheet(l.parent.id); else closeSheet(); toast(def.name + ' removed. Undo brings it back.'); });
     on('[data-stk]', function(){
       var l = locate(id); if (!l) return; var nx = l.arr[l.i + 1]; if (!nx) return;
