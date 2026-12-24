@@ -1,15 +1,9 @@
 {
-"visualizer": "#pl-viz,#viz{display:none!important}",
-"controls": "#controls-col{display:none!important}",
-"controls painted": "#controls-col{visibility:hidden!important}",
-"cover glow": "#viz-wrap::before{display:none!important}",
-"cover glow still": "#viz-wrap{--art-beat:0!important}#viz-wrap::before{box-shadow:0 0 70px 0 #842!important}",
-"breathing": "#viz-wrap,#art-ring{scale:none!important;transform:none!important}",
-"cover": "#art-ring{display:none!important}",
-"backdrop": "#art-backdrop{display:none!important}",
-"panel frosting": "body.player-layout.player-layout.player-layout.player-layout[data-pl-player] #controls-col::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}",
+"viz canvas": "#viz{display:none!important}",
+"front canvas": "#viz-front{display:none!important}",
+"spare": "#viz-spare{visibility:hidden!important}",
+"ring filter": "*,*::before,*::after{filter:none!important}",
 "shadows": "*,*::before,*::after{box-shadow:none!important}",
-"filters": "*,*::before,*::after{filter:none!important}",
-"masks": "*,*::before,*::after{-webkit-mask-image:none!important;mask-image:none!important}",
-"transitions": "*,*::before,*::after{transition:none!important}"
+"cover": "#art-ring{display:none!important}",
+"blend": "*{mix-blend-mode:normal!important}"
 }

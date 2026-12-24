@@ -168,6 +168,8 @@
     gx.shadowColor = 'rgba(' + (m ? m[1].split(',').slice(0, 3).join(',') : '136,170,221') + ',' + (0.28 + v * 0.52).toFixed(3) + ')';
     gx.shadowBlur = (70 + v * 90) * gk; gx.shadowOffsetX = far; gx.fillStyle = '#000';
     gx.beginPath(); gx.roundRect((gb.l - sp) * gk - far, (gb.t - sp) * gk, (gb.w + 2 * sp) * gk, (gb.h + 2 * sp) * gk, r * gk); gx.fill();
+    // like the CSS shadow, nothing under the box itself (its edge is hidden by the cover)
+    gx.shadowColor = 'transparent'; gx.globalCompositeOperation = 'destination-out'; gx.beginPath(); gx.roundRect(gb.l * gk + 1, gb.t * gk + 1, gb.w * gk - 2, gb.h * gk - 2, Math.max(0, gb.r * gk - 1)); gx.fill(); gx.globalCompositeOperation = 'source-over';
   }
   function wants(){
     var g = body.getAttribute('data-lsa-art-glow'), m = body.getAttribute('data-lsa-art-motion');

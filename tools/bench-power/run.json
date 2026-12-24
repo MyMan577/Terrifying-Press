@@ -1,28 +1,16 @@
 {
 "jobs": [
 {
-"name": "gl",
-"run": "node tools/bench-power/gl.js"
-},
-{
 "name": "glow",
 "run": "(CHIP=1 TAG=old WHO=0 STEPS=glow-alive,glow-circleglow node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=glow-alive,glow-circleglow node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/glow.py /tmp/shots; python3 tools/bench-power/sheet.py glow /tmp/shots/*glow*.png"
 },
 {
-"name": "st-classic",
-"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-classic node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-classic node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots classic"
-},
-{
-"name": "v-alive",
-"run": "bash tools/bench-power/tri.sh v-alive playing"
-},
-{
 "name": "z-wave",
-"run": "bash tools/bench-power/tri.sh z-wave playing"
+"run": "ABLATE=1 CHIP=1 TAG=new WHO=0 PROF=. SECS=2 ONLY=playing STEPS=z-wave node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "z-scope",
-"run": "bash tools/bench-power/tri.sh z-scope playing"
+"name": "z-disc3d",
+"run": "ABLATE=1 CHIP=1 TAG=new WHO=0 PROF=. SECS=2 ONLY=playing STEPS=z-disc3d node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 }
 ]
 }
