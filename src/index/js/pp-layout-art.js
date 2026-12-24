@@ -12,6 +12,9 @@
   bd.innerHTML = '<i class="ab-img"></i><i class="ab-tint"></i><i class="ab-shade"></i>';
   main.insertBefore(bd, main.firstChild);
   var abImg = bd.firstChild;
+  // the same backdrop once more, frosted, for inside the panel (see glass() below)
+  var gls = document.createElement('div'); gls.id = 'art-glass'; gls.setAttribute('aria-hidden', 'true');
+  var bd2 = bd.cloneNode(true); bd2.id = 'art-behind'; gls.appendChild(bd2); var pcv = document.createElement('canvas'); gls.appendChild(pcv);
   var on = function(){ var m = body.getAttribute('data-lsa-mode'); return !!m && m !== 'classic'; };   // every layout but Disc uses the cover's colors
   var shown = function(){ return body.getAttribute('data-lsa-base') === 'art' && body.hasAttribute('data-pl-player') && !body.classList.contains('pl-video'); };
 
@@ -62,8 +65,8 @@
     if (!on()) return;
     var src = hasPic() ? img.currentSrc || img.src : '';
     var u = src ? 'url("' + src.replace(/"/g, '%22') + '")' : 'none';
-    abImg.style.backgroundImage = u; body.style.setProperty('--art-url', u);
-    bd.classList.toggle('ab-none', !src);
+    abImg.style.backgroundImage = bd2.firstChild.style.backgroundImage = u; body.style.setProperty('--art-url', u);
+    bd.classList.toggle('ab-none', !src); bd2.classList.toggle('ab-none', !src);
     shape();
     if (src !== lastSrc){ lastSrc = src; colors(); }
   }
@@ -75,7 +78,9 @@
   // Frosting reads back what is behind the panel and works on it again for every frame, and beside a moving visualizer that
   // was about 40% of the drawing in Artwork and Up next. With one plain color behind the panel the result is one plain
   // color too, so it is worked out here once and the frosting is left out (body[data-glass="flat"] with --glass-c, see
-  // pp-layout-art.css). With anything else behind it (a picture, a gradient, the blurred cover, a glow that beats) it stays.
+  // pp-layout-art.css). With the player's own backdrop behind
+  // it (the blurred cover, its colors) or the glow that beats, the panel shows a copy that was frosted once
+  // (body[data-glass="copy"], #art-glass). With anything else behind it (a theme's picture or gradient) it stays.
   var glassT = 0, glassT2 = 0;
   function hit(a, b){ return a.width > 1 && b.width > 1 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }
   // the one color behind the panel, or null
@@ -94,12 +99,35 @@
     var l = 0.213 * c[0] + 0.715 * c[1] + 0.072 * c[2];
     return c.map(function(v){ return Math.max(0, Math.min(255, l + (v - l) * s)); });
   }
+  // is anything else of the player behind the panel?
+  function covered(r){
+    return ['viz-wrap', 'viz', 'pl-next', 'video-wrap', 'dc-widget'].some(function(id){
+      var e = document.getElementById(id); if (!e || getComputedStyle(e).visibility === 'hidden') return false;
+      var b = e.getBoundingClientRect(), z = id === 'viz-wrap' && e.offsetWidth ? b.width / e.offsetWidth : 1;       // the cover as it is between two beats
+      return hit(z > 1 ? { left:b.left + b.width * (1 - 1 / z) / 2, right:b.right - b.width * (1 - 1 / z) / 2, top:b.top + b.height * (1 - 1 / z) / 2, bottom:b.bottom - b.height * (1 - 1 / z) / 2, width:b.width / z, height:b.height / z } : b, r);
+    });
+  }
+  // what the frosted copy lies on: 'none' when the player's own backdrop is there, the plain frosted color when only the
+  // glow is, null when the panel has to be frosted live
+  function glassUnder(){
+    if (!body.hasAttribute('data-pl-player') || body.classList.contains('pl-video') || body.classList.contains('pl-vlay') || body.getAttribute('data-lsa-base') !== 'art' || body.getAttribute('data-lsa-art-dock') === 'none') return null;
+    var cc = document.getElementById('controls-col'), own = getComputedStyle(bd).display !== 'none'; if (!cc) return null;
+    if (body.getAttribute('data-lsa-art-glow') === 'beat' && !body.hasAttribute('data-glow')) return null;
+    var r = cc.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || covered(r)) return null;
+    if (own){
+      if (gls.parentNode !== cc) return 'none';
+      var a = bd.getBoundingClientRect(), b = bd2.getBoundingClientRect();
+      return !b.width || Math.abs(a.left - b.left) + Math.abs(a.top - b.top) + Math.abs(a.width - b.width) + Math.abs(a.height - b.height) < 2 ? 'none' : null;
+    }
+    var c = plainBehind(); if (!c) return null;
+    return 'rgb(' + richer(c, 1.5).map(Math.round).join(',') + ')';
+  }
   function glassColour(){
     if (!body.hasAttribute('data-pl-player') || body.classList.contains('pl-video') || body.classList.contains('pl-vlay')) return null;
     var cc = document.getElementById('controls-col'), art = body.getAttribute('data-lsa-base') === 'art'; if (!cc || (!art && body.getAttribute('data-lsa-panel') !== 'glass')) return null;
     if (art && (/^(blur|tint|solid)$/.test(body.getAttribute('data-lsa-art-bg')) || body.getAttribute('data-lsa-art-room') === 'screen' || body.getAttribute('data-lsa-art-glow') === 'beat')) return null;
     var r = cc.getBoundingClientRect();
-    if (['viz-wrap', 'viz', 'pl-next', 'video-wrap', 'dc-widget'].some(function(id){ var e = document.getElementById(id); return e && getComputedStyle(e).visibility !== 'hidden' && hit(e.getBoundingClientRect(), r); })) return null;
+    if (covered(r)) return null;
     var c = plainBehind(); if (!c) return null;
     if (!art){ c = richer(c, 1.4); return 'rgb(' + c.map(function(v){ return Math.round(v + (255 - v) * 0.07); }).join(',') + ')'; }
     // Artwork's panel is see-through, and the cover's glow shows a little at its top edge: its own color is moved by what
@@ -110,6 +138,13 @@
   function glass(){
     var c = glassColour();
     if (c){ if (body.style.getPropertyValue('--glass-c') !== c) body.style.setProperty('--glass-c', c); if (body.getAttribute('data-glass') !== 'flat') body.setAttribute('data-glass', 'flat'); }
+    else if ((c = glassUnder())){
+      var cc = document.getElementById('controls-col'); if (gls.parentNode !== cc) cc.appendChild(gls);
+      if (body.style.getPropertyValue('--glass-b') !== c) body.style.setProperty('--glass-b', c === 'none' ? 'transparent' : c);
+      if (body.getAttribute('data-glass') !== 'copy') body.setAttribute('data-glass', 'copy');
+      gLast = '';
+      if (c === 'none' && glassUnder() === null) body.removeAttribute('data-glass');       // it does not stand where the backdrop does
+    }
     else if (body.hasAttribute('data-glass')) body.removeAttribute('data-glass');
   }
   // while the page is still moving into place the panel is frosted as before; looked at again once it has settled
@@ -149,9 +184,10 @@
     g.key = [W, H, g.l, g.t, g.cw, g.ch, g.r].map(Math.round).join();
     return g;
   }
+  var lvl = 0;
   function glow(v){
     var vw = document.getElementById('viz-wrap'), on = vw && body.getAttribute('data-lsa-art-glow') === 'beat' && shown(), now = performance.now();
-    if (!on){ if (gcv && gcv.isConnected){ gcv.remove(); body.removeAttribute('data-glow'); gLast = ''; } return; }
+    if (!on){ if (gcv && gcv.isConnected){ gcv.remove(); body.removeAttribute('data-glow'); gLast = ''; under(); glassSoon(); } return; }
     if (!gcv){ gcv = document.createElement('canvas'); gcv.id = 'art-glow-cv'; gcv.setAttribute('aria-hidden', 'true'); gx = gcv.getContext('2d'); if (!gx || !gx.roundRect){ gcv = null; return; } }
     if (vw.firstChild !== gcv){ vw.insertBefore(gcv, vw.firstChild); gb = null; }
     if (!gb || now - gAt > 500){
@@ -159,10 +195,10 @@
       if (!gb || g.key !== gb.key){
         gb = g; gLast = ''; gcv.width = g.cw; gcv.height = g.ch; var s = gcv.style;
         s.left = (vw.offsetWidth * 0.06 - g.l) + 'px'; s.top = (vw.offsetHeight * 0.06 - g.t) + 'px'; s.width = g.cw / gk + 'px'; s.height = g.ch / gk + 'px';
-        body.setAttribute('data-glow', '1');
+        if (!body.hasAttribute('data-glow')){ body.setAttribute('data-glow', '1'); glassSoon(); }
       }
     }
-    var ink = body.style.getPropertyValue('--art-ink') || 'rgb(136,170,221)', m = /rgba?\(([^)]+)\)/.exec(ink), key = v + ink; if (key === gLast) return; gLast = key;
+    var ink = body.style.getPropertyValue('--art-ink') || 'rgb(136,170,221)', m = /rgba?\(([^)]+)\)/.exec(ink), key = v + ink; lvl = v; if (key === gLast) return; gLast = key;
     v = +v; var sp = v * 22, r = gb.r < sp ? gb.r + sp * (1 + Math.pow(gb.r / sp - 1, 3)) : gb.r + sp, far = 4000;
     gx.setTransform(1, 0, 0, 1, 0, 0); gx.clearRect(0, 0, gcv.width, gcv.height);
     gx.shadowColor = 'rgba(' + (m ? m[1].split(',').slice(0, 3).join(',') : '136,170,221') + ',' + (0.28 + v * 0.52).toFixed(3) + ')';
@@ -170,6 +206,31 @@
     gx.beginPath(); gx.roundRect((gb.l - sp) * gk - far, (gb.t - sp) * gk, (gb.w + 2 * sp) * gk, (gb.h + 2 * sp) * gk, r * gk); gx.fill();
     // like the CSS shadow, nothing under the box itself (its edge is hidden by the cover)
     gx.shadowColor = 'transparent'; gx.globalCompositeOperation = 'destination-out'; gx.beginPath(); gx.roundRect(gb.l * gk + 1, gb.t * gk + 1, gb.w * gk - 2, gb.h * gk - 2, Math.max(0, gb.r * gk - 1)); gx.fill(); gx.globalCompositeOperation = 'source-over';
+    under();
+  }
+  // The part of the glow behind the panel, frosted like the rest of it (blur 26, saturate 1.5, the edges mirrored as the
+  // browser does it): a few thousand dots, so it costs next to nothing.
+  var pctx = null, tcv = null, tctx = null, pr = null, prAt = 0;
+  function under(){
+    if (body.getAttribute('data-glass') !== 'copy' || !gcv || !gcv.isConnected){ if (pr){ pr = null; pcv.width = pcv.width; } return; }
+    var now = performance.now();
+    if (!pr || now - prAt > 500){
+      prAt = now; var vw = gcv.parentNode, p = gls.getBoundingClientRect(), v = vw.getBoundingClientRect(), z = vw.offsetWidth ? v.width / vw.offsetWidth : 1;
+      // the glow's place inside the panel, measured from the middle of the cover (which stays put while it grows)
+      pr = { w:Math.max(2, Math.round(p.width * gk)), h:Math.max(2, Math.round(p.height * gk)), x:v.left + v.width / 2 - p.left, y:v.top + v.height / 2 - p.top, ox:gcv.offsetLeft - vw.offsetWidth / 2, oy:gcv.offsetTop - vw.offsetHeight / 2, kx:0, ky:0 };
+      pr.kx = pr.w / p.width; pr.ky = pr.h / p.height;
+      if (!tcv){ tcv = document.createElement('canvas'); tctx = tcv.getContext('2d'); pctx = pcv.getContext('2d'); }
+      var M = 14; if (pcv.width !== pr.w || pcv.height !== pr.h){ pcv.width = pr.w; pcv.height = pr.h; } if (tcv.width !== pr.w + 2 * M || tcv.height !== pr.h + 2 * M){ tcv.width = pr.w + 2 * M; tcv.height = pr.h + 2 * M; }
+    }
+    var m = 14, z2 = 1 + (body.getAttribute('data-lsa-art-motion') === 'breathe' && !body.classList.contains('viz-no-thump') ? +lvl * 0.028 : 0), W = pr.w, H = pr.h;
+    tctx.setTransform(1, 0, 0, 1, 0, 0); tctx.clearRect(0, 0, tcv.width, tcv.height);
+    for (var i = -1; i < 2; i++) for (var j = -1; j < 2; j++){       // the panel, and its mirror pictures round it
+      tctx.save(); tctx.beginPath(); tctx.rect(m + i * W, m + j * H, W, H); tctx.clip();
+      tctx.setTransform(i ? -1 : 1, 0, 0, j ? -1 : 1, m + (i < 0 ? 0 : i ? 2 * W : 0), m + (j < 0 ? 0 : j ? 2 * H : 0));
+      tctx.drawImage(gcv, (pr.x + pr.ox * z2) * pr.kx, (pr.y + pr.oy * z2) * pr.ky, gcv.width / gk * z2 * pr.kx, gcv.height / gk * z2 * pr.ky);
+      tctx.restore();
+    }
+    pctx.clearRect(0, 0, W, H); pctx.filter = 'blur(' + (26 * gk).toFixed(2) + 'px) saturate(1.5)'; pctx.drawImage(tcv, -m, -m); pctx.filter = 'none';
   }
   function wants(){
     var g = body.getAttribute('data-lsa-art-glow'), m = body.getAttribute('data-lsa-art-motion');
