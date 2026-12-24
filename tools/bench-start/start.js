@@ -87,6 +87,12 @@ function summarizeProfile(p, tag){
     const seen = new Set(); let c = id;
     while (c !== undefined){ const m = byId.get(c).callFrame, k = (m.functionName || '(anon)') + ' ' + m.url.split('/').pop().split('?')[0] + ':' + (m.lineNumber + 1); if (!seen.has(k)){ seen.add(k); total[k] = (total[k] || 0) + us; } c = parent.get(c); }
   }
+  const kids = new Map(); p.nodes.forEach(n => kids.set(n.id, n.children || []));
+  const tot = new Map(); const sum = id => { if (tot.has(id)) return tot.get(id); let v = hits.get(id) || 0; for (const c of kids.get(id)) v += sum(c); tot.set(id, v); return v; };
+  const lines = []; const walk = (id, d) => { const n = byId.get(id), v = sum(id); if (v < 25000 || d > 18) return; const cf = n.callFrame;
+    lines.push('  '.repeat(d) + Math.round(v / 1000) + 'ms (' + Math.round((hits.get(id) || 0) / 1000) + ') ' + (cf.functionName || '(anon)') + ' ' + cf.url.split('/').pop().split('?')[0] + ':' + (cf.lineNumber + 1));
+    kids.get(id).slice().sort((a, b) => sum(b) - sum(a)).forEach(c => walk(c, d + 1)); };
+  walk(p.nodes[0].id, 0); console.log('PROFILE-TREE', tag, '\n' + lines.join('\n'));
   const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => Math.round(v / 1000) + 'ms ' + k);
   console.log('PROFILE-SELF', tag, '\n  ' + top(fn, 60).join('\n  '));
   console.log('PROFILE-TOTAL', tag, '\n  ' + top(total, 80).join('\n  '));
@@ -99,6 +105,11 @@ function summarizeTrace(ev, tag){
   const tasks = mine.filter(e => e.name === 'RunTask' || e.name === 'ThreadControllerImpl::RunTask').sort((a, b) => b.dur - a.dur).slice(0, 12);
   const t0 = Math.min(...mine.map(e => e.ts));
   console.log('TRACE-NAMES', tag, '\n  ' + Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => Math.round(v / 1000) + 'ms ' + k).join('\n  '));
+  const stk = e => { const d = (e.args && (e.args.beginData || e.args.data)) || {}, st = d.stackTrace || (e.args && e.args.data && e.args.data.stackTrace); return st ? st.slice(0, 3).map(f => (f.functionName || '(anon)') + '@' + (f.lineNumber + 1)).join(' < ') : ''; };
+  for (const nm of ['UpdateLayoutTree', 'Layout']){
+    const ev2 = mine.filter(e => e.name === nm).sort((a, b) => b.dur - a.dur);
+    console.log('TRACE-' + nm, tag, 'count', ev2.length, 'total', Math.round(ev2.reduce((a, e) => a + e.dur, 0) / 1000) + 'ms', '\n  ' + ev2.slice(0, 25).map(e => '@' + Math.round((e.ts - t0) / 1000) + ' ' + Math.round(e.dur / 1000) + 'ms ' + JSON.stringify((e.args && e.args.elementCount) || (e.args && e.args.beginData && e.args.beginData.dirtyObjects) || '') + ' ' + stk(e)).join('\n  '));
+  }
   console.log('TRACE-LONG', tag, '\n  ' + tasks.map(t => {
     const inner = mine.filter(e => e.ts >= t.ts && e.ts + e.dur <= t.ts + t.dur && e !== t && e.dur > 20000).sort((a, b) => b.dur - a.dur).slice(0, 6)
       .map(e => Math.round(e.dur / 1000) + ' ' + e.name + (e.args && e.args.data ? ' ' + (e.args.data.url || '').split('/').pop().slice(0, 30) + (e.args.data.lineNumber ? '@' + e.args.data.lineNumber : '') + (e.args.data.functionName ? ' ' + e.args.data.functionName : '') + (e.args.data.type ? ' ' + e.args.data.type : '') : ''));
