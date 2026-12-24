@@ -5,6 +5,8 @@
 #pp-pod[hidden]{ display:none; }
 /* an alarm that rings has a screen of its own */
 body:has(> #pp-ringscreen:not([hidden])) #pp-pod{ display:none; }
+/* pp-pod-ai.js works these from the small screen: they stay out of sight */
+  html.pp-pod body :is(#ppv-chat, #ppv-cfab, #ppm, #pp-sound-panel){ visibility:hidden !important; pointer-events:none !important; }
 html.pp-pod #toast-stack{ visibility:hidden; }
 /* The app under it is not drawn until Pod mode is left. (content-visibility:hidden would also leave out its layout, but then
    any change in it while a song plays makes Chrome ask for a new, empty frame of the page at the full rate of the screen.) */
