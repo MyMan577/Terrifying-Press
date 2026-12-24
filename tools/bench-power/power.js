@@ -115,6 +115,17 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
     if (process.env.SHOW && new RegExp(process.env.SHOW).test(name)) console.log('SHOT', TAG + '-' + name, (await pg.screenshot({ type:'jpeg', quality:45, scale:'css' })).toString('base64'));
     await pg.screenshot({ path: path.join(OUT, TAG + '-' + name + '.png'), scale:'css' });
   }
+  // what each part of a screen costs: the same screen with that part switched off
+  async function ablate(name, pg, cdp){
+    if (!process.env.ABLATE || !/playing/.test(name)) return;
+    const parts = Object.assign({ nothing:'' }, JSON.parse(fs.readFileSync(__dirname + '/ablate.json', 'utf8')), { 'nothing again':'' });
+    for (const k in parts){
+      await pg.evaluate(c => { let s = document.getElementById('__ab'); if (!s){ s = document.createElement('style'); s.id = '__ab'; document.head.appendChild(s); } s.textContent = c; }, parts[k]); await pg.waitForTimeout(700);
+      const m0 = await perf(cdp), p0 = await procs(); await pg.waitForTimeout(2500); const m1 = await perf(cdp), p1 = await procs(), s = m1.Timestamp - m0.Timestamp;
+      console.log('PART', name.padEnd(24), ('without ' + k).padEnd(44), 'page', String(Math.round((m1.TaskDuration - m0.TaskDuration) / s * 1000)).padStart(4), 'process', String(Math.round(by(p0, p1, 'renderer') / s * 1000)).padStart(4), 'drawing', String(Math.round(by(p0, p1, 'GPU') / s * 1000)).padStart(4));
+    }
+    await pg.evaluate(() => { document.getElementById('__ab').textContent = ''; });
+  }
   async function profile(name, pg, cdp){
     if (!process.env.PROF || !new RegExp(process.env.PROF).test(name)) return;
     await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval:200 }); await cdp.send('Profiler.start'); await pg.waitForTimeout(4000); const { profile:p } = await cdp.send('Profiler.stop');
@@ -166,7 +177,7 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
   for (const w of (process.env.STEPS || Object.keys(S).join()).split(',')){
     if (!S[w]){ console.log('FAIL no step', w); continue; }
     const f = await fresh(S[w].save); 
-    try { await S[w].run(f.pg, async n => { await measure(n, f.pg, f.cdp); await profile(n, f.pg, f.cdp); }); } catch (e){ console.log('FAIL', w, String(e).slice(0, 500)); }
+    try { await S[w].run(f.pg, async n => { await measure(n, f.pg, f.cdp); await profile(n, f.pg, f.cdp); await ablate(n, f.pg, f.cdp); }); } catch (e){ console.log('FAIL', w, String(e).slice(0, 500)); }
     console.log('STATE', w, w === 'blank' ? '' : await f.pg.evaluate(() => document.body.className.slice(0, 200) + ' | mode ' + document.body.getAttribute('data-lsa-mode') + ' | playing ' + document.getElementById('play-btn').getAttribute('aria-label')).catch(e => String(e)));
     if (f.errs.length) console.log('ERRORS', JSON.stringify(f.errs.slice(0, 6)));
     await f.ctx.close();

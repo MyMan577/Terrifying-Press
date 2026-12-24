@@ -1,28 +1,36 @@
 {
 "jobs": [
 {
-"name": "web",
-"run": "git clone -q --depth 1 -b claude/pressed-rest-v290 https://github.com/MyMan577/Press-Play-Media /tmp/web && node tools/bench-power/web.js /tmp/web"
+"name": "p-classic",
+"run": "TAG=new WHO=0 SECS=1 ABLATE=1 ONLY=playing STEPS=p-classic node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "who-p-classic",
-"run": "TAG=new PROF=playing TOP=25 ONLY=playing SHOW=playing STEPS=p-classic,p-deck node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "p-deck",
+"run": "TAG=new WHO=0 SECS=1 ABLATE=1 ONLY=playing STEPS=p-deck node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "who-p-art",
-"run": "TAG=new PROF=playing TOP=25 ONLY=playing SHOW=playing STEPS=p-art,p-big node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "p-art",
+"run": "TAG=new WHO=0 SECS=1 ABLATE=1 ONLY=playing STEPS=p-art node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "who-p-next",
-"run": "TAG=new PROF=playing TOP=25 ONLY=playing SHOW=playing STEPS=p-next,p-mine node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "p-big",
+"run": "TAG=new WHO=0 SECS=1 ABLATE=1 ONLY=playing STEPS=p-big node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "who-video",
-"run": "TAG=new PROF=playing TOP=25 ONLY=playing SHOW=playing STEPS=video,tabs node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "p-next",
+"run": "TAG=new WHO=0 SECS=1 ABLATE=1 ONLY=playing STEPS=p-next node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "who-home",
-"run": "TAG=new PROF=playing TOP=25 ONLY=playing SHOW=playing STEPS=home node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "p-mine",
+"run": "TAG=new WHO=0 SECS=1 ABLATE=1 ONLY=playing STEPS=p-mine node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
+"name": "video",
+"run": "TAG=new WHO=0 SECS=1 ABLATE=1 ONLY=playing STEPS=video node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
+"name": "home",
+"run": "TAG=new WHO=0 SECS=1 ABLATE=1 ONLY=playing STEPS=home node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 }
 ]
 }

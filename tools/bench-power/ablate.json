@@ -1,0 +1,14 @@
+{
+"glass behind the controls": "#controls-col::after{backdrop-filter:none !important}",
+"visualizer canvases": "#pl-viz,#viz{display:none !important}",
+"cover thump": "#art-ring{scale:none !important}",
+"cover glow": "#viz-wrap::before{display:none !important}",
+"blurred backdrop": "#art-backdrop{display:none !important}",
+"blurred cover in the card": "#art-ring::before{display:none !important}",
+"app background": "body,html{background-image:none !important}body::before,body::after{display:none !important}",
+"library under the player": "#sidebar,#pl-home{visibility:hidden !important;content-visibility:hidden !important}",
+"record groove and shine": ".tt-rec::after,.tt-rec::before,.tt-rec{display:none !important}",
+"tonearm": ".tt-arm{display:none !important}",
+"masks": "*{mask-image:none !important;-webkit-mask-image:none !important}",
+"all shadows": "*,*::before,*::after{box-shadow:none !important;filter:none !important}"
+}
