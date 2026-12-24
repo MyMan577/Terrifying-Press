@@ -51,6 +51,10 @@
 {
 "name": "p-deck",
 "run": "bash tools/bench-power/tri.sh p-deck playing"
+},
+{
+"name": "v-blur",
+"run": "bash tools/bench-power/tri.sh v-blur playing"
 }
 ]
 }

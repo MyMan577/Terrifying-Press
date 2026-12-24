@@ -14,7 +14,9 @@
   var abImg = bd.firstChild;
   // the same backdrop once more, frosted, for inside the panel (see glass() below)
   var gls = document.createElement('div'); gls.id = 'art-glass'; gls.setAttribute('aria-hidden', 'true');
-  var bd2 = bd.cloneNode(true); bd2.id = 'art-behind'; gls.appendChild(bd2); var pcv = document.createElement('canvas'); gls.appendChild(pcv);
+  var bds = [0, 1].map(function(k){ var c = bd.cloneNode(true); c.removeAttribute('id'); c.className = 'art-behind' + (k ? ' ab-frost' : ''); gls.appendChild(c); return c; });
+  var ows = [0, 1].map(function(k){ var c = document.createElement('div'); c.className = 'art-own' + (k ? ' ab-frost' : ''); gls.appendChild(c); return c; });
+  var pcv = document.createElement('canvas'); gls.appendChild(pcv);
   var on = function(){ var m = body.getAttribute('data-lsa-mode'); return !!m && m !== 'classic'; };   // every layout but Disc uses the cover's colors
   var shown = function(){ return body.getAttribute('data-lsa-base') === 'art' && body.hasAttribute('data-pl-player') && !body.classList.contains('pl-video'); };
 
@@ -65,8 +67,8 @@
     if (!on()) return;
     var src = hasPic() ? img.currentSrc || img.src : '';
     var u = src ? 'url("' + src.replace(/"/g, '%22') + '")' : 'none';
-    abImg.style.backgroundImage = bd2.firstChild.style.backgroundImage = u; body.style.setProperty('--art-url', u);
-    bd.classList.toggle('ab-none', !src); bd2.classList.toggle('ab-none', !src);
+    abImg.style.backgroundImage = u; bds.forEach(function(c){ c.firstChild.style.backgroundImage = u; }); body.style.setProperty('--art-url', u);
+    bd.classList.toggle('ab-none', !src); bds.forEach(function(c){ c.classList.toggle('ab-none', !src); });
     shape();
     if (src !== lastSrc){ lastSrc = src; colors(); }
   }
@@ -112,15 +114,38 @@
   function glassUnder(){
     if (!body.hasAttribute('data-pl-player') || body.classList.contains('pl-video') || body.classList.contains('pl-vlay') || body.getAttribute('data-lsa-base') !== 'art' || body.getAttribute('data-lsa-art-dock') === 'none') return null;
     var cc = document.getElementById('controls-col'), own = getComputedStyle(bd).display !== 'none'; if (!cc) return null;
+    gls.classList.toggle('back', own);
     if (body.getAttribute('data-lsa-art-glow') === 'beat' && !body.hasAttribute('data-glow')) return null;
     var r = cc.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || covered(r)) return null;
     if (own){
       if (gls.parentNode !== cc) return 'none';
-      var a = bd.getBoundingClientRect(), b = bd2.getBoundingClientRect();
+      var a = bd.getBoundingClientRect(), b = bds[1].getBoundingClientRect();
+      gls.classList.remove('own-bg');
       return !b.width || Math.abs(a.left - b.left) + Math.abs(a.top - b.top) + Math.abs(a.width - b.width) + Math.abs(a.height - b.height) < 2 ? 'none' : null;
     }
-    var c = plainBehind(); if (!c) return null;
-    return 'rgb(' + richer(c, 1.5).map(Math.round).join(',') + ')';
+    var c = plainBehind(); if (c) gls.classList.remove('own-bg');
+    return c ? 'rgb(' + richer(c, 1.5).map(Math.round).join(',') + ')' : ownBg() ? 'none' : null;
+  }
+  // A gradient or picture of your own behind the panel, standing still: its look is copied onto the two .art-own boxes
+  var LOOK = ['backgroundImage', 'backgroundColor', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat', 'backgroundOrigin', 'backgroundClip'];
+  function ownBg(){
+    var plain = /^(none|normal)$/, e = document.getElementById('main'), c;
+    for (; e; e = e.parentElement){
+      c = getComputedStyle(e);
+      if (['::before', '::after'].some(function(w){ var x = getComputedStyle(e, w); return !plain.test(x.content) && x.display !== 'none' && (x.backgroundImage !== 'none' || !/, 0\)$/.test(x.backgroundColor)); })) return false;
+      if (c.backgroundImage !== 'none') break;
+      if (!/, 0\)$/.test(c.backgroundColor)) return false;
+    }
+    if (!e || c.animationName !== 'none' || c.transitionDuration !== '0s' && e.classList.contains('ppxp-anim-bg') || c.backgroundAttachment !== 'scroll' || c.filter !== 'none' || +c.opacity !== 1) return false;
+    var r = (e === body ? document.documentElement : e).getBoundingClientRect(), m = gls.parentNode ? 1 : 0;
+    ows.forEach(function(o){
+      LOOK.forEach(function(k){ if (o['_' + k] !== c[k]) o.style[k] = o['_' + k] = c[k]; });
+      o.style.left = r.left + 'px'; o.style.top = r.top + 'px'; o.style.width = r.width + 'px'; o.style.height = r.height + 'px';
+    });
+    gls.classList.add('own-bg');
+    if (!m || body.getAttribute('data-glass') !== 'copy') return true;
+    var b = ows[1].getBoundingClientRect();
+    return Math.abs(r.left - b.left) + Math.abs(r.top - b.top) + Math.abs(r.width - b.width) + Math.abs(r.height - b.height) < 2;
   }
   function glassColour(){
     if (!body.hasAttribute('data-pl-player') || body.classList.contains('pl-video') || body.classList.contains('pl-vlay')) return null;

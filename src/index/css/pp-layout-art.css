@@ -5,7 +5,7 @@
      Every rule waits for body[data-lsa-base="art"] (Layout studio / Settings > Layout). The doubled .player-layout
      weighs these over the Disc layout's own rules and the studio's, which they replace. */
 
-  :is(#art-backdrop, #art-behind){ display:none; }
+  :is(#art-backdrop, .art-behind){ display:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]{
     --art-top:calc(var(--cv-t) + 48px + var(--pw-top-h, 0px));
     --art-gx:20px;                                        /* the cover's side margin */
@@ -39,33 +39,33 @@
   /* ---------------- the backdrop ---------------- */
   /* The default backdrop is the app's own background (nothing is drawn: themes and custom backgrounds show as
      always). Blurred cover and Cover colors draw this layer behind the player. */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:is([data-lsa-art-bg="blur"], [data-lsa-art-bg="tint"]) :is(#art-backdrop, #art-behind){
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:is([data-lsa-art-bg="blur"], [data-lsa-art-bg="tint"]) :is(#art-backdrop, .art-behind){
     display:block; position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden;
     background:color-mix(in srgb, var(--art-c2, #16171c) 40%, #0a0b0e);
     transition:background-color .8s ease;
   }
-  :is(#art-backdrop, #art-behind) > i{ position:absolute; inset:0; display:block; }
-  :is(#art-backdrop, #art-behind) .ab-img{
+  :is(#art-backdrop, .art-behind) > i{ position:absolute; inset:0; display:block; }
+  :is(#art-backdrop, .art-behind) .ab-img{
     inset:-14%; background:center / cover no-repeat; transform:scale(1.1);
     filter:blur(52px) saturate(1.7) brightness(.6);
   }
-  :is(#art-backdrop, #art-behind).ab-none .ab-img{ display:none; }
-  :is(#art-backdrop, #art-behind) .ab-tint{
+  :is(#art-backdrop, .art-behind).ab-none .ab-img{ display:none; }
+  :is(#art-backdrop, .art-behind) .ab-tint{
     background:
       radial-gradient(110% 70% at 15% 5%, color-mix(in srgb, var(--art-c1, #2a2c34) 60%, transparent), transparent 62%),
       radial-gradient(120% 80% at 95% 105%, color-mix(in srgb, var(--art-c2, #16171c) 80%, transparent), transparent 70%);
     opacity:.5;
   }
-  :is(#art-backdrop, #art-behind) .ab-shade{
+  :is(#art-backdrop, .art-behind) .ab-shade{
     background:linear-gradient(to bottom, rgba(0,0,0,.42), rgba(0,0,0,.08) 26%, rgba(0,0,0,.2) 55%, rgba(0,0,0,.72));
   }
   /* Spare room > Fill the screen: the same blurred copy as the cards, over the whole screen (whatever Backdrop says) */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] :is(#art-backdrop, #art-behind){ display:block; position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; background:#000; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] :is(#art-backdrop, #art-behind) .ab-img{ display:block; inset:-30px; transform:none; filter:blur(28px) saturate(1.4) brightness(.62); }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] :is(#art-backdrop, #art-behind) .ab-tint{ display:none; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] :is(#art-backdrop, #art-behind) .ab-shade{ background:linear-gradient(to bottom, rgba(0,0,0,.3), transparent 18%, transparent 62%, rgba(0,0,0,.45)); }
-  body[data-lsa-art-bg="tint"] :is(#art-backdrop, #art-behind) .ab-img{ display:none; }
-  body[data-lsa-art-bg="tint"] :is(#art-backdrop, #art-behind) .ab-tint{ opacity:1; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] :is(#art-backdrop, .art-behind){ display:block; position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; background:#000; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] :is(#art-backdrop, .art-behind) .ab-img{ display:block; inset:-30px; transform:none; filter:blur(28px) saturate(1.4) brightness(.62); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] :is(#art-backdrop, .art-behind) .ab-tint{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] :is(#art-backdrop, .art-behind) .ab-shade{ background:linear-gradient(to bottom, rgba(0,0,0,.3), transparent 18%, transparent 62%, rgba(0,0,0,.45)); }
+  body[data-lsa-art-bg="tint"] :is(#art-backdrop, .art-behind) .ab-img{ display:none; }
+  body[data-lsa-art-bg="tint"] :is(#art-backdrop, .art-behind) .ab-tint{ opacity:1; }
 
   /* ---------------- the cover ---------------- */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #main{
@@ -160,14 +160,21 @@
   /* one plain color behind it: the frosted color is worked out once instead (glass() in pp-layout-art.js) */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video):is([data-lsa-base="art"], [data-lsa-panel="glass"])[data-glass="flat"] #controls-col::after{ -webkit-backdrop-filter:none; backdrop-filter:none; background:var(--glass-c); }
   /* the player's own backdrop behind it (blurred cover, its colors): a second copy of that backdrop, frosted once and kept,
-     shown only inside the panel, instead of frosting the screen again for every picture. #art-behind stands where
+     shown only inside the panel, instead of frosting the screen again for every picture. .art-behind stands where
      #art-backdrop does and shares all its rules; the glow that beats is added on a small canvas (pp-layout-art.js). */
   #art-glass{ display:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-glass="copy"] #controls-col::after{ -webkit-backdrop-filter:none; backdrop-filter:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-glass="copy"] #controls-col > #art-glass{
     display:block; position:absolute; inset:0; z-index:-1; pointer-events:none; margin:0; border-radius:inherit; clip-path:inset(0 round calc(26px*var(--ui-round,1))); will-change:opacity; background:var(--glass-b, transparent);
   }
-  body #art-glass > #art-behind#art-behind{ filter:blur(26px) saturate(1.5); }
+  /* two of them: the lower one is only richer in color, and fills in where the frosted one fades out at the screen's edge */
+  body #art-glass#art-glass > .art-behind{ filter:saturate(1.5); }
+  #art-glass#art-glass:not(.back) > .art-behind{ display:none !important; }
+  body #art-glass#art-glass > .art-behind.ab-frost{ filter:blur(26px) saturate(1.5); }
+  /* a background of your own (a gradient or a picture): the same, with its look copied over */
+  body #art-glass#art-glass > .art-own{ display:none; position:fixed; pointer-events:none; filter:saturate(1.5); }
+  body #art-glass#art-glass > .art-own.ab-frost{ filter:blur(26px) saturate(1.5); }
+  #art-glass.own-bg > .art-own.art-own{ display:block !important; }
   #art-glass > canvas{ position:absolute; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-dock="none"] #controls-col::after{ display:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-dock="none"] #controls-col{ padding-top:6px; }
@@ -212,11 +219,11 @@
     body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="top"] #main{ justify-content:flex-start; }
   }
   /* ---- Backdrop > One color from the cover: a deep shade of it, flat ---- */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-bg="solid"] :is(#art-backdrop, #art-behind){
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-bg="solid"] :is(#art-backdrop, .art-behind){
     display:block; position:fixed; inset:0; z-index:0; pointer-events:none; background:color-mix(in srgb, var(--art-c1, #3a1b20) 34%, #08080a);
   }
-  body[data-lsa-art-bg="solid"] :is(#art-backdrop, #art-behind) > i{ display:none; }
-  body[data-lsa-big-shade="dark"][data-lsa-art-bg="solid"] :is(#art-backdrop, #art-behind){ background:color-mix(in srgb, var(--art-c1, #3a1b20) 14%, #060607) !important; }
+  body[data-lsa-art-bg="solid"] :is(#art-backdrop, .art-behind) > i{ display:none; }
+  body[data-lsa-big-shade="dark"][data-lsa-art-bg="solid"] :is(#art-backdrop, .art-behind){ background:color-mix(in srgb, var(--art-c1, #3a1b20) 14%, #060607) !important; }
   body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-art-bg="solid"] #dc-widget{ z-index:71; }
   /* ---- Frame > Circle: a round box; the corners of a square cover are trimmed (the one frame that crops) ---- */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="circle"]{ --art-car:1; --art-r:50%; }
