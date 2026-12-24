@@ -486,7 +486,7 @@
     try { const o = await infer('ss_audio', w, [1, WIN]); return o.length < D + H ? null : Array.from(o.slice(D, D + H)); } finally { letGo('ss_audio', 60000); }
   }
   const emotions = async () => { await loadAll(); const o = {}; songs.forEach((r, id) => { o[id] = Array.from(r.h); }); return o; };
-  // Pod mode (pp-pod-ai.js): the same search without this page
+  // PressPod (pp-pod-ai.js): the same search without this page
   const look = async q => { await loadAll(); const l = rank(await readText(q), { a: 0, v: 0 }); return cut(l).map(s => s.i); };
   const state = () => ({ on: job.on, heard: known().length, left: waiting().length, err: job.err || '' });
   const hear2 = async on => { if (on) { isReady = await ready(); if (isReady && !job.on) { await loadAll(); listen(); } } else { job.stop = true; ls('ppSndOn', '0'); } };

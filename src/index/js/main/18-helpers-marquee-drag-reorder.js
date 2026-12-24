@@ -42,7 +42,7 @@
     if (shown === ppListShown) for (const [el, y] of spots) if (el.scrollTop !== y) el.scrollTop = y;
     ppListShown = shown;
   }
-  // What the Library shows, worked out in one place for the list itself (buildPlaylist) and for Pod mode's Library, so the
+  // What the Library shows, worked out in one place for the list itself (buildPlaylist) and for PressPod's Library, so the
   // two are always the same: the view (all, split tracks, a playlist), the opened group, the sort and the search box.
   // key: the group to look in; left out, it is the one opened in the Library, and null is the list of groups itself.
   //   list     the tracks shown. With br set and key null they are what the groups are made of (ppShownGroups)

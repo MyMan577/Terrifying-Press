@@ -120,7 +120,7 @@
     function did(what){ window.ppBack.last = what; return true; }
     window.ppBack = function(){
       try {
-        if (window.PPPod){ var pod = window.PPPod.back(); if (pod !== null){ did('pod'); return pod; } }   // Pod mode covers the app: one screen back, then out
+        if (window.PPPod){ var pod = window.PPPod.back(); if (pod !== null){ did('pod'); return pod; } }   // PressPod covers the app: one screen back, then out
         // (The on-screen keyboard takes the first Back itself, before it ever reaches the app, so there is no step for it here.)
         var a = document.activeElement;
         if (a && a !== body && a.blur) try { a.blur(); } catch(e){}

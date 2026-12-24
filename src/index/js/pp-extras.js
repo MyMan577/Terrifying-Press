@@ -8,7 +8,7 @@
 //   hide      what disappears while it is off (CSS selectors); tool:1 adds its button in the player menu and quick bar
 //   off, on   put its effect back to normal / as it was. off() may return a text: the reason it cannot go off now
 //   own       the id of its own switch somewhere else (Tilt, Bloopy)
-//   get, set  a mode the app goes into: on is being in it (Pod mode)
+//   get, set  a mode the app goes into: on is being in it (PressPod)
 //   open      [label, function]: the button on its page
 (function(){
   if (!window.ppExtra) return;
@@ -87,8 +87,8 @@
       hide:['.pp-games-btn', '[data-pp-games]', '#ppx-toast', '#pgr-fab', '.pw-t-game', '.pw-t-games', '.pw-t-playground', '.pw-add-tile[data-type="game"]', '.pw-add-tile[data-type="games"]', '.pw-add-tile[data-type="playground"]'], more:'Your game saves and Points are kept while it is off.' },
     { id:'clicker', name:'Disc clicker', group:'Fun', tool:1, line:'Tap the disc, build an empire', where:[MENU, BAR, 'A button widget', 'A tab at the side, if you want it (Progress & games)'], open:['Play', function(){ if (window.PPClicker) window.PPClicker.show(); }],
       hide:['#dc-widget', '#dc-sheet', '.settings-section:has(#dc-sidebar-toggle)', '.settings-section:has(#dc-background-earn-toggle)'], more:'Your grooves and everything you own are kept while it is off.' },
-    { id:'pod', name:'Pod mode', group:'Fun', line:'The app as a small screen and a scroll wheel', where:['Customize'], get:function(){ return !!window.PPPod && window.PPPod.on(); }, set:function(v){ if (window.PPPod) window.PPPod[v ? 'enter' : 'leave'](); }, more:'Switch it on and the app becomes a tiny screen with music and video, and a wheel you turn and press. To come back: Settings, then Leave Pod mode.' },
-    { id:'podai', name:'AI in Pod mode', group:'Fun', line:'Stems, Bloopy and the rest on the small screen', where:['Pod mode’s main menu', 'A song’s options in Pod mode'], more:'Adds an AI tools menu to Pod mode: split songs, mix the parts, write and translate lyrics, tag songs, talk to Bloopy. Switched off, Pod mode stays just music and video. The AI in the rest of the app is not changed.' },
+    { id:'pod', name:'PressPod', group:'Fun', line:'The app as a small screen and a scroll wheel', where:['Customize'], get:function(){ return !!window.PPPod && window.PPPod.on(); }, set:function(v){ if (window.PPPod) window.PPPod[v ? 'enter' : 'leave'](); }, more:'Switch it on and the app becomes a tiny screen with music and video, and a wheel you turn and press. To come back: Settings, then Leave PressPod.' },
+    { id:'podai', name:'AI in PressPod', group:'Fun', line:'Stems, Bloopy and the rest on the small screen', where:['PressPod’s main menu', 'A song’s options in PressPod'], more:'Adds an AI tools menu to PressPod: split songs, mix the parts, write and translate lyrics, tag songs, talk to Bloopy. Switched off, PressPod stays just music and video. The AI in the rest of the app is not changed.' },
     { id:'tilt', name:'Tilt', group:'Fun', line:'Depth when you move the phone', where:['The background and the cover', 'Videos, with their own switch'], own:'pp-plx-toggle', more:'' }
   ];
   var BY = {}; MODS.forEach(function(m){ BY[m.id] = m; });
@@ -170,6 +170,6 @@
   document.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('.pp-sg[data-sg="feat"] .pp-sg-back') && up()){ e.preventDefault(); e.stopPropagation(); } }, true);
   // Settings groups (pp-settings-groups.js) picks the section up. Opening it again starts at the cards.
   window.addEventListener('ppsetgroup', function(e){ if (e.detail === 'feat') detail(''); });
-  window.addEventListener('pppod', function(){ if (cur) detail(cur); else draw(); });   // Pod mode was left: its switch is off again
+  window.addEventListener('pppod', function(){ if (cur) detail(cur); else draw(); });   // PressPod was left: its switch is off again
   root.classList.add('pp-features');
 })();
