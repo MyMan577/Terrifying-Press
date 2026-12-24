@@ -1,44 +1,28 @@
 {
 "jobs": [
 {
-"name": "gl",
-"run": "node tools/bench-power/gl.js"
-},
-{
-"name": "who-new",
-"run": "TAG=new WHO=0 PROF=playing ONLY=playing SHOW=playing STEPS=p-classic,p-art,p-next node tools/bench-power/power.js www /tmp/covers /tmp/shots"
-},
-{
 "name": "p-classic",
-"run": "bash tools/bench-power/pair.sh p-classic playing"
+"run": "SHOW=playing bash tools/bench-power/tri.sh p-classic playing"
 },
 {
 "name": "p-deck",
-"run": "bash tools/bench-power/pair.sh p-deck playing"
+"run": "SHOW=playing bash tools/bench-power/tri.sh p-deck playing"
 },
 {
 "name": "p-art",
-"run": "bash tools/bench-power/pair.sh p-art playing"
+"run": "SHOW=playing bash tools/bench-power/tri.sh p-art playing"
 },
 {
 "name": "p-big",
-"run": "bash tools/bench-power/pair.sh p-big playing"
+"run": "SHOW=playing bash tools/bench-power/tri.sh p-big playing"
 },
 {
 "name": "p-next",
-"run": "bash tools/bench-power/pair.sh p-next playing"
+"run": "SHOW=playing bash tools/bench-power/tri.sh p-next playing"
 },
 {
 "name": "p-mine",
-"run": "bash tools/bench-power/pair.sh p-mine playing"
-},
-{
-"name": "same-p-classic",
-"run": "SHOW=paused bash tools/bench-power/same.sh p-classic,p-art"
-},
-{
-"name": "same-p-next",
-"run": "SHOW=paused bash tools/bench-power/same.sh p-next,p-big"
+"run": "SHOW=playing bash tools/bench-power/tri.sh p-mine playing"
 }
 ]
 }

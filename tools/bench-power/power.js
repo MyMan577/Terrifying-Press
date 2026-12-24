@@ -62,12 +62,13 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
 (async () => {
   await new Promise(r => srv.listen(0, r)); const URL0 = 'http://localhost:' + srv.address().port + '/';
   fs.mkdirSync(OUT, { recursive:true });
-  const br = await chromium.launch({ channel:'chrome', headless:true, args:['--autoplay-policy=no-user-gesture-required', '--mute-audio'] }), bcdp = await br.newBrowserCDPSession();
+  const br = await chromium.launch({ channel:'chrome', headless:true, args:['--autoplay-policy=no-user-gesture-required', '--mute-audio'].concat(process.env.CHIP ? ['--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []) }), bcdp = await br.newBrowserCDPSession();
   async function fresh(extra){
     const ctx = await br.newContext({ viewport:{ width:412, height:891 }, deviceScaleFactor:+(process.env.DSF || 2), isMobile:true, hasTouch:true });
     const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
     await pg.addInitScript(bridge); await pg.addInitScript(seed, { N, extra: Object.assign({}, EXTRA, extra) });
     const cdp = await ctx.newCDPSession(pg); await cdp.send('Performance.enable');
+    if (process.env.NOGL) await pg.addInitScript(() => Object.defineProperty(window, 'PPGL2D', { get:() => () => null, set(){} }));
     await pg.goto(URL0, { waitUntil:'domcontentloaded' });
     await pg.waitForFunction(() => window.__ppLoading === false, null, { timeout:120000 }).catch(() => errs.push('loader never left'));
     await pg.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Got it'); if (b) b.click(); });
@@ -76,14 +77,17 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
   }
   const perf = async cdp => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m => [m.name, m.value]));
   const procs = async () => { const o = {}; (await bcdp.send('SystemInfo.getProcessInfo')).processInfo.forEach(p => o[p.type + ':' + p.id] = p.cpuTime); return o; };
+  // the GPU process by thread: SwiftShader's own workers stand in for the graphics chip, the rest is processor work on a phone too
+  const threads = async () => { const o = { chip:0, cpu:0 }, pid = ((await bcdp.send('SystemInfo.getProcessInfo')).processInfo.find(p => p.type === 'GPU') || {}).id; try { for (const t of fs.readdirSync('/proc/' + pid + '/task')){ const x = fs.readFileSync('/proc/' + pid + '/task/' + t + '/stat', 'utf8'), n = x.slice(x.indexOf('(') + 1, x.lastIndexOf(')')), f = x.slice(x.lastIndexOf(')') + 2).split(' '), v = (+f[11] + +f[12]) * 10; o[/^Thread<|marl|SwiftShader/i.test(n) ? 'chip' : 'cpu'] += v; o['t:' + n] = (o['t:' + n] || 0) + v; } } catch(e){ o.err = String(e); } return o; };
   const by = (a, b, t) => Object.keys(b).filter(k => k.startsWith(t)).reduce((s, k) => s + b[k] - (a[k] || 0), 0);
   async function measure(name, pg, cdp){
     if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return;
     if (CPU > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate:CPU });
     await pg.waitForTimeout(1500);
     // 1: the plain cost
-    const m0 = await perf(cdp), p0 = await procs(), c0 = await pg.evaluate(() => Object.assign({}, window.__calls)); await pg.waitForTimeout(SECS * 1000);
+    const h0 = await threads(), m0 = await perf(cdp), p0 = await procs(), c0 = await pg.evaluate(() => Object.assign({}, window.__calls)); await pg.waitForTimeout(SECS * 1000);
     const m1 = await perf(cdp), p1 = await procs(), c1 = await pg.evaluate(() => Object.assign({}, window.__calls)), s = m1.Timestamp - m0.Timestamp, d = k => (m1[k] - m0[k]) / s;
+    const h1 = await threads(), H = k => Math.round((h1[k] - (h0[k] || 0)) / s); if (process.env.CHIP) console.log('    THREADS', TAG, name, h1.err || Object.keys(h1).filter(k => /^t:/.test(k) && H(k) > 2).map(k => k.slice(2) + ' ' + H(k)).join(', '));
     // 2: frames, paint and raster from a trace
     const ev = [], on = x => ev.push(...x.value); cdp.on('Tracing.dataCollected', on);
     await cdp.send('Tracing.start', { transferMode:'ReportEvents', traceConfig:{ includedCategories:['devtools.timeline', 'disabled-by-default-devtools.timeline', 'cc', 'viz', 'blink.animations', '__metadata'] } });
@@ -93,7 +97,7 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
       const seen = {}; ev.forEach(e => { if (!/Animation|RequestMain|SetNeeds|ScheduleStyle/.test(e.name) || !e.args) return; const k = e.name + ' ' + JSON.stringify(e.args).slice(0, 330); seen[k] = (seen[k] || 0) + 1; }); Object.entries(seen).sort((a, b) => b[1] - a[1]).slice(0, 25).forEach(x => console.log('    WHY', x[1], x[0])); }
     const per = n => T[n] ? +(T[n][0] / 3).toFixed(1) : 0, ms = n => T[n] ? +(T[n][1] / 3).toFixed(1) : 0;
     const row = { main:+(d('TaskDuration') * 1000).toFixed(1), script:+(d('ScriptDuration') * 1000).toFixed(1), style:+(d('RecalcStyleDuration') * 1000).toFixed(1), layout:+(d('LayoutDuration') * 1000).toFixed(1), styles:+d('RecalcStyleCount').toFixed(1), layouts:+d('LayoutCount').toFixed(1),
-      renderer:Math.round(by(p0, p1, 'renderer') / s * 1000), gpu:Math.round(by(p0, p1, 'GPU') / s * 1000), mainFrames:per('Commit') || per('PrePaint'), paint:ms('Paint') , paints:per('Paint'), rasterMs:ms('RasterTask'), rasters:per('RasterTask'), drawn:per('DrawFrame'), prepaint:ms('PrePaint'), layerize:ms('Layerize'), commit:ms('Commit') };
+      renderer:Math.round(by(p0, p1, 'renderer') / s * 1000), gpu:Math.round(by(p0, p1, 'GPU') / s * 1000), mainFrames:per('Commit') || per('PrePaint'), paint:ms('Paint') , paints:per('Paint'), rasterMs:ms('RasterTask'), rasters:per('RasterTask'), drawn:per('DrawFrame'), prepaint:ms('PrePaint'), layerize:ms('Layerize'), commit:ms('Commit'), chip:H('chip'), gcpu:H('cpu') };
     console.log('ROW', TAG, name.padEnd(26), JSON.stringify(row));
     // 3: who
     if (process.env.WHO !== '0'){

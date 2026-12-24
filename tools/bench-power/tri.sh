@@ -1,0 +1,2 @@
+# tri.sh <steps> [only]: old build, new build, and the new build with its visualizer still on a plain canvas, turn about, with the graphics work done through the GPU path a phone uses
+for r in 1 2; do for t in old new plain; do w=www; [ $t = old ] && w=www-old; g=; [ $t = plain ] && g=1; CHIP=1 NOGL=$g TAG=$t ONLY=$2 STEPS=$1 WHO=0 SECS=${SECS:-4} node tools/bench-power/power.js $w /tmp/covers /tmp/shots; done; done
