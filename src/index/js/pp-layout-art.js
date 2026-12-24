@@ -78,8 +78,8 @@
   // Frosting reads back what is behind the panel and works on it again for every frame, and beside a moving visualizer that
   // was about 40% of the drawing in Artwork and Up next. With one plain color behind the panel the result is one plain
   // color too, so it is worked out here once and the frosting is left out (body[data-glass="flat"] with --glass-c, see
-  // pp-layout-art.css). With the player's own backdrop behind
-  // it (the blurred cover, its colors) or the glow that beats, the panel shows a copy that was frosted once
+  // pp-layout-art.css). With the player's own backdrop behind it (the
+  // blurred cover, its colors) or the glow that beats, the panel shows a copy that was frosted once and kept
   // (body[data-glass="copy"], #art-glass). With anything else behind it (a theme's picture or gradient) it stays.
   var glassT = 0, glassT2 = 0;
   function hit(a, b){ return a.width > 1 && b.width > 1 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }
@@ -140,7 +140,7 @@
     if (c){ if (body.style.getPropertyValue('--glass-c') !== c) body.style.setProperty('--glass-c', c); if (body.getAttribute('data-glass') !== 'flat') body.setAttribute('data-glass', 'flat'); }
     else if ((c = glassUnder())){
       var cc = document.getElementById('controls-col'); if (gls.parentNode !== cc) cc.appendChild(gls);
-      if (body.style.getPropertyValue('--glass-b') !== c) body.style.setProperty('--glass-b', c === 'none' ? 'transparent' : c);
+      var fill = c === 'none' ? 'transparent' : c; if (body.style.getPropertyValue('--glass-b') !== fill) body.style.setProperty('--glass-b', fill);
       if (body.getAttribute('data-glass') !== 'copy') body.setAttribute('data-glass', 'copy');
       if (c === 'none' && glassUnder() === null) body.removeAttribute('data-glass');       // it does not stand where the backdrop does
       else { gLast = ''; softGlow(); }
