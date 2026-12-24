@@ -24,9 +24,8 @@ jobs:
           google-chrome --version
       - name: Measure
         run: bash tools/bench-start/run.sh ${{ matrix.n }}
-        env: { NODE_PATH: /tmp/b/node_modules, RUNS: 3, PROF: 0 }
+        env: { NODE_PATH: /tmp/b/node_modules, RUNS: 5, PROF: 0 }
   look:
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

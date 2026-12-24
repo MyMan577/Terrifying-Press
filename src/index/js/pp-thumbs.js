@@ -68,6 +68,11 @@
   // time, which stopped the app over and over while a list came into view. Here the browser opens the file and shrinks
   // it in the background, two at a time, and only the 96 px copy is looked at on the page.
   var BARS = 1;   // raise it when findBars changes, so saved answers are worked out again
+  // Four pictures are looked up at a time (most were looked at on an earlier day: the file is only read and its saved
+  // answer found), and still only two are opened at a time to be looked at, as a full-size cover takes a lot of memory.
+  var opens = 0, openWait = [];
+  function opening(){ if (opens < 2){ opens++; return Promise.resolve(); } return new Promise(function(r){ openWait.push(r); }); }
+  function opened(){ var n = openWait.shift(); if (n) n(); else opens--; }
   var looks = [], looking = 0, looked = new Map(), idleFns = [];
   function askTrim(img, box){
     var src = img.currentSrc || img.src, q = looked.get(src);
@@ -75,13 +80,13 @@
     looked.set(src, new Set([box])); looks.push([src, img]); nextLook();
   }
   function nextLook(){
-    while (looking < 2 && looks.length){ looking++; look.apply(null, looks.shift()).then(function(){ looking--; nextLook(); }); }
+    while (looking < 4 && looks.length){ looking++; look.apply(null, looks.shift()).then(function(){ looking--; nextLook(); }); }
     if (!looking && !looks.length) idleFns.splice(0).forEach(function(f){ f(); });
     if (shownWait) shownCheck();
   }
   // The loading screen waits only for the pictures on the first screen (settled(true)), and those are looked at first.
-  // It used to wait for every picture asked for, some fifty with Home's rows, which kept it up about a second longer on
-  // a slow phone, for boxes nobody could see yet; those are shaped a moment later, still out of sight.
+  // It used to wait for every picture asked for, some fifty with Home's rows, most of them out of sight; those are
+  // shaped a moment later, still out of sight.
   var shownWait = null;
   function onScreen(src){
     var b = looked.get(src); if (!b) return false;
@@ -105,8 +110,9 @@
     if (!trims.has(src)) try {
       var c = await PPCovers.open(src), res = PPCovers.bars(c.key, BARS);   // found on an earlier day (pp-covers.js)
       if (res === undefined){
+        await opening();
         var W = img.naturalWidth, H = img.naturalHeight, k = 96 / Math.max(W, H), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
-        var small = await createImageBitmap(c.file, { resizeWidth: w, resizeHeight: h, resizeQuality: 'low' });
+        var small; try { small = await createImageBitmap(c.file, { resizeWidth: w, resizeHeight: h, resizeQuality: 'low' }); } finally { opened(); }
         if (!tc) tc = document.createElement('canvas');
         tc.width = w; tc.height = h;
         var g = tc.getContext('2d', { willReadFrequently: true }); g.drawImage(small, 0, 0); small.close();
