@@ -79,7 +79,7 @@
     return Math.max(0, Math.min(1, v / max));
   }
   function syncProgress(){
-    if (body.hasAttribute('data-pl-player') && on) return;       // covered by the player page
+    if ((body.hasAttribute('data-pl-player') || ppPodOn()) && on) return;       // covered by the player page, or by Pod mode
     const p = progNow();
     if (Math.abs(p - progAt) < 0.00005) return;
     // scaleX instead of width: no layout of the page
@@ -91,12 +91,14 @@
   // the next step comes when the line has moved by one dot of the screen (at most 10 times a second, at least twice)
   function progLoop(){
     clearTimeout(progT);
-    if (!on) return;
+    if (!on || ppPodOn()) return;                                // (goes on when Pod mode is left)
     syncProgress();
     const moving = !document.hidden && !body.hasAttribute('data-pl-player') && playBtn.getAttribute('aria-label') === 'Pause';
     const dots = (mini.clientWidth || 360) * (window.devicePixelRatio || 1), secs = parseFloat(seek.max) || 100;
     progT = setTimeout(progLoop, moving ? Math.max(100, Math.min(500, secs / dots * 1000)) : 500);
   }
+
+  window.addEventListener('pppodcover', progLoop);
 
   // ----- Browse screens (Library / Settings) -----
   function setView(v){

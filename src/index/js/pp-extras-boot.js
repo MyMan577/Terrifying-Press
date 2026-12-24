@@ -25,6 +25,9 @@
     c.toggle('pp-x-noclicker', st.clicker === false);
     for (var k in st) c.toggle('pp-off-' + k, st[k] === false);
   }
+  // Pod mode covers the whole app (pp-pod.js): nothing under it is seen, so what only draws waits until it is left. The
+  // window event 'pppodcover' says when that changes.
+  window.ppPodOn = function(){ return document.documentElement.classList.contains('pp-pod'); };
   window.ppExtra = function(n){ return st[n] !== false; };
   window.ppExtraSet = function(n, v){
     st[n] = !!v;

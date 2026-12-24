@@ -303,7 +303,7 @@
   // alone said "visible" and the ring was drawn every frame behind Home and the Library, slowing their animations.
   function vizIsVisible(){
     if (window.ppLite) return false;   // Lite has no visualizer: nothing is drawn
-    if (vizStyle === 'off') return false;
+    if (vizStyle === 'off' || ppPodOn()) return false;
     const b = document.body;
     if (b.classList.contains('player-layout') && !b.hasAttribute('data-pl-player')) return false;
     if (window.PPLayoutViz && PPLayoutViz.owns()) return false;   // Artwork, Big cover, Up next, Turntable draw their own (pp-layout-viz.js)
@@ -341,7 +341,7 @@
     const hapticOnly = !shown && live && !document.hidden && (hapticBass > 0 || (window.__ppVizWant || 0) > performance.now() - 700);
     return !((!shown && !hapticOnly) || (vizIdle && !live));
   }
-  function vizWait(){ setTimeout(() => { if (vizNeeds()) requestAnimationFrame(drawViz); else vizWait(); }, document.hidden ? 250 : 100); }
+  function vizWait(){ setTimeout(() => { if (vizNeeds()) requestAnimationFrame(drawViz); else vizWait(); }, document.hidden || ppPodOn() ? 250 : 100); }
   function drawViz(ts){
     const vizLive = audioCtx && isPlaying && currentIndex !== -1;
     const vizShown = vizIsVisible();
@@ -351,7 +351,8 @@
     const widgetWants = (window.__ppVizWant || 0) > performance.now() - 700;
     const hapticOnly = !vizShown && (hapticBass > 0 || widgetWants) && vizLive && !document.hidden;
     if ((!vizShown && !hapticOnly) || (vizIdle && !vizLive)){ vizLast = 0; vizWait(); return; }
-    requestAnimationFrame(drawViz);
+    // Under Pod mode only its own visualizer (15 pictures a second) or the haptics read the levels: no frames for that
+    if (ppPodOn()) setTimeout(() => drawViz(performance.now()), hapticBass > 0 ? 30 : 60); else requestAnimationFrame(drawViz);
     // 60 fps: smooth falls and peaks without paying for 120. Lite and Focus draw at 30 (the motion is time-based, so it moves the same).
     // A layout's own visualizer (pp-layout-viz.js) is on screen though this canvas is not: full rate for it too.
     const layoutWants = (window.__ppVizLayoutWant || 0) > performance.now() - 700;

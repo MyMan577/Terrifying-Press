@@ -118,7 +118,7 @@
     g.strokeStyle = 'rgba(255,255,255,.11)'; g.lineWidth = Math.max(1, w);
     [r0, r1].forEach(function(r){ g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2); g.stroke(); });
   }
-  setInterval(function(){ trace(); if (body.getAttribute('data-lsa-mode') === 'deck') grooves(); }, 500);
+  setInterval(function(){ if (ppPodOn()) return; trace(); if (body.getAttribute('data-lsa-mode') === 'deck') grooves(); }, 500);
   // CC (captions and lyrics) and Back to video sit in the top bar, left of fullscreen and of any buttons the studio put
   // there, in every music layout: on the cover's corners they covered the record, the picture and each other. They go
   // back on the cover box when the player is closed, on a video, or on the classic page.
@@ -149,5 +149,5 @@
   }
   window.addEventListener('ppstudio', function(){ sig = ''; tick(); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tick); else tick();
-  setInterval(function(){ if (body.hasAttribute('data-pl-player')) tick(); }, 1000);
+  setInterval(function(){ if (body.hasAttribute('data-pl-player') && !ppPodOn()) tick(); }, 1000);
 })();

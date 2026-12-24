@@ -379,7 +379,7 @@
   const MQ_FADE = 260;
   var mqAll = new Set(), mqSeen = null;                   // var: the list can be drawn before this line is reached
   function mqShown(m){                                    // on screen, and not behind the player page or in a hidden box
-    if (!m.near || document.hidden || !m.box.isConnected) return false;
+    if (!m.near || document.hidden || ppPodOn() || !m.box.isConnected) return false;
     if (document.body.hasAttribute('data-pl-player') && document.body.classList.contains('player-layout') && m.box.closest('#sidebar, #pl-home, #pl-mini')) return false;
     return m.box.checkVisibility ? m.box.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : true;
   }
@@ -421,7 +421,7 @@
   function mqStart(box, tr, dist, key){
     if (!mqSeen && 'IntersectionObserver' in window){
       mqSeen = new IntersectionObserver(es => es.forEach(e => { const m = e.target.__mqOf; if (m){ m.near = e.isIntersecting; mqSync(m); } }));
-      document.addEventListener('visibilitychange', mqSyncAll);
+      document.addEventListener('visibilitychange', mqSyncAll); window.addEventListener('pppodcover', mqSyncAll);
       new MutationObserver(mqSyncAll).observe(document.body, { attributes: true, attributeFilter: ['class', 'data-pl-player', 'data-pl-view'] });
       setInterval(() => { if (!document.hidden && mqAll.size) mqAll.forEach(mqSync); }, 2000);   // boxes shown or hidden in other ways
     }

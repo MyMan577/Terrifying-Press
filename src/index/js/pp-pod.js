@@ -4,8 +4,10 @@
 // Screens are a stack of { id, arg, name, sel, off }: LISTS makes the rows of a list, VIEWS names what is not a list.
 // render() writes the screen as HTML and patch() changes only what is different, so it can run as often as it likes.
 // Video: the page's own <video> is drawn small into a canvas (rVFC keeps a hidden video going). With Android's own video
-// player on, the player opens behind this layer and its picture is copied (html.pp-pod keeps the page solid: sendRect in
-// native-bridge.js).
+// player on, that draws small behind this layer and its picture is copied (film(); sendRect in native-bridge.js).
+// This is the mode that has to use the least battery: the app under it is not laid out or drawn (pp-pod.css), what moves
+// there rests (ppPodOn(), event 'pppodcover'), and here the clock moves once a second (pace), a picture is drawn only when
+// it is another one, and the graphics chip makes the shades of a video (chip). Nothing here may run every frame.
 (function(){
   'use strict';
   if (window.__ppAlarmPage || !window.__ppApi) return;
@@ -359,7 +361,8 @@
   function on(b){ return b ? ' pod-on' : ''; }
   function html(){
     var v = view(), e = top(), t = song(), m = time(), o = '', picture = v === 'video' || v === 'viz', vol = mode === 'vol', seek = mode === 'seek';
-    var d = m.d || (t && t.duration) || 0, pct = vol ? A.tune.vol() : d ? m.t / d * 100 : 0;
+    // the bar and both times step together, once a second (a short song's bar a few times more, so it does not jump)
+    var d = m.d || (t && t.duration) || 0, at = seek ? m.t : Math.floor(m.t * steps(d)) / steps(d), left2 = Math.max(0, Math.round(d) - Math.floor(m.t)), pct = vol ? A.tune.vol() : d ? at / d * 100 : 0;
     if (!picture){
       var b = Math.ceil(batt.level * 3), title = e.id === 'lyrics' && t ? t.title : e.name || NAMES[e.id] || '';
       o += '<div class="pod-bar"><svg width="18" height="18" viewBox="0 0 9 9" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="' + (playing() ? 'M1 0h2v1h2v1h2v1h1v3H7v1H5v1H3v1H1z' : 'M1 0h3v9H1zM5 0h3v9H5z') + '"></path></svg><span>' + esc(title) + '</span>' +
@@ -375,7 +378,7 @@
       o += '<div class="pod-col" style="padding:10px 12px 12px"><div class="pod-2" style="font-size:22px;line-height:1"><span>' + (left > 0 ? left + ' more in the queue' : left ? '' : 'Last in the queue') + '</span><span>' + (t && t.kind === 'video' ? 'Has video' : '') + '</span></div>' +
         '<div style="display:flex;gap:14px;align-items:center"><canvas class="pod-cov' + (P.full ? '' : ' pod-px') + '" data-tap="cover" data-pic="cover" width="' + (P.full ? 406 : Math.round(58 * P.px / 160)) + '" height="' + (P.full ? 406 : Math.round(58 * P.px / 160)) + '" role="img" aria-label="Album cover"></canvas>' +
         '<div style="display:flex;flex-direction:column;gap:4px;font-size:23px;line-height:1.1;overflow:hidden"><span style="font-size:29px;line-height:1.05;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere">' + esc(t ? t.title : 'Nothing playing') + '</span><span class="pod-cut">' + esc(t ? t.artist : '') + '</span><span class="pod-cut">' + esc(t ? t.album : '') + '</span></div></div>' +
-        '<div data-tap="bar">' + bar(pct) + '<div class="pod-2" style="margin-top:4px;font-size:24px;line-height:1"><span>' + (vol ? 'Volume' : clock(m.t)) + '</span><span>' + (seek ? 'Seek' : '') + '</span><span>' + (vol ? A.tune.vol() : '-' + clock(d - m.t)) + '</span></div></div></div>';
+        '<div data-tap="bar">' + bar(pct) + '<div class="pod-2" style="margin-top:4px;font-size:24px;line-height:1"><span>' + (vol ? 'Volume' : clock(m.t)) + '</span><span>' + (seek ? 'Seek' : '') + '</span><span>' + (vol ? A.tune.vol() : '-' + clock(left2)) + '</span></div></div></div>';
     } else if (picture){
       var big = v === 'video' && P.full, W = wide ? 192 : 160, k = big ? pics() : v === 'video' ? P.px / 160 : 1, show = v === 'viz' ? mode !== 'time' : osd, sub = v === 'video' && P.subs ? subs() : '';
       o += '<canvas class="pod-pic' + (big ? '' : ' pod-px') + '" data-tap="picture" data-pic="' + v + '" width="' + Math.round(W * k) + '" height="' + Math.round(128 * k) + '" role="img" aria-label="' + (v === 'viz' ? 'Bars moving to the music' : 'Video') + '"></canvas>' +
@@ -416,7 +419,7 @@
       if (!x) a.appendChild(y);
       else {
         var nx = x.nextSibling;
-        if (x.nodeName !== y.nodeName) a.replaceChild(y, x);
+        if (x.nodeName !== y.nodeName || (x.dataset && x.dataset.pic !== y.dataset.pic)) a.replaceChild(y, x);
         else if (x.nodeType === 3){ if (x.data !== y.data) x.data = y.data; }
         else {
           var i, at = x.attributes; for (i = at.length - 1; i >= 0; i--) if (!y.hasAttribute(at[i].name)) x.removeAttribute(at[i].name);
@@ -429,9 +432,24 @@
     }
     while (x){ n = x.nextSibling; a.removeChild(x); x = n; }
   }
+  // What the app does by itself (time, the queue, a sleep timer) is looked at once a second, right as the second changes, and
+  // more often only where words follow the sound. Play, pause, a seek and a new song say so themselves (build).
+  function steps(d){ return d > 0 ? lim(Math.ceil(84 / d), 1, 4) : 1; }
+  var paceT = 0, paceAt = 0;
+  function pace(){
+    if (!P.on || document.hidden){ clearTimeout(paceT); paceT = 0; return; }
+    var v = view(), w = 1000, n = performance.now();
+    if (playing()){
+      if ((v === 'lyrics' && lyr().timed) || (v === 'video' && P.subs)) w = 250;
+      else if (v !== 'viz'){ var m = time(), k = v === 'now' || v === 'video' ? steps(m.d) : 1, r = Math.max(0.1, (A.media && A.media().playbackRate) || 1); w = lim((1 - m.t * k % 1) / k / r * 1000 + 15, 60, 1000); }
+    }
+    if (paceT && paceAt <= n + w && paceAt > n) return;
+    clearTimeout(paceT); paceAt = n + w; paceT = setTimeout(function(){ paceT = 0; moved(); }, w);
+  }
   var lastHtml = '', tpl = document.createElement('template');
   function render(){
-    if (!P.on || !el) return;
+    if (!P.on || !el || document.hidden) return;
+    pace();
     var h = html(); if (h !== lastHtml){ lastHtml = h; tpl.innerHTML = h; patch(lcd, tpl.content); }
     var c = lcd.querySelector('canvas'), k = c ? c.dataset.pic : '';
     if (k === 'cover') cover(c); else if (k) film(c);
@@ -464,10 +482,17 @@
     else { var u = w / 58; g.fillStyle = '#d5d8d2'; g.fillRect(0, 0, w, w); g.fillStyle = '#20302f'; [[20, 14, 4, 26], [38, 10, 4, 26], [20, 12, 22, 6], [12, 36, 12, 8], [30, 32, 12, 8]].forEach(function(r){ g.fillRect(r[0] * u, r[1] * u, r[2] * u, r[3] * u); }); }
     if (!P.full) dither(g, w, w, depth());
   }
-  // One loop draws whatever moves on the screen. A video frame is asked for (rVFC), so nothing is drawn twice.
-  var run = 0, opened = false;
-  function film(c){ if (film.c === c && film.k === c.dataset.pic + c.width) { if (c.dataset.pic === 'video' && !playing()) frame(c); return; } film.c = c; film.k = c.dataset.pic + c.width; loop(++run); }
+  // One loop draws whatever moves on the screen. A video frame is asked for (rVFC), so nothing is drawn twice, and while
+  // the picture stands still the loop rests (film.rest) until wake().
+  var run = 0;
+  function film(c){
+    var k = c.dataset.pic + c.width;
+    if (film.c === c && film.k === k){ if (c.dataset.pic === 'video') again(c); return; }
+    if (film.c !== c) drop(film.c);
+    film.c = c; film.k = k; film.rest = 0; film.until = performance.now() + 1500; film.look = look(c); loop(++run);
+  }
   function live(c, id){ return id === run && P.on && c.isConnected; }
+  function wake(ms){ film.until = Math.max(film.until || 0, performance.now() + ms); if (film.rest && film.rest === run && film.c){ film.rest = 0; loop(run); } }
   function native(){ var N = window.PPNative; return !!(N && N.videoActive && N.videoActive()); }
   // How long until the next frame is due (0: draw now), at the chosen frame rate
   var due = 0;
@@ -477,19 +502,28 @@
     if (n < due - 5) return due - n;
     due = Math.max(due + step, n + step / 2); return 0;
   }
+  // Android's own video player draws behind this layer, only as large as the copy made of it needs (sendRect in
+  // native-bridge.js asks for this width; 0 while no video is on the screen)
+  function copyW(){ return P.full ? 720 : Math.max(320, film.c ? film.c.width : P.px); }
+  function want(){ return P.on && top().id === 'video' && native() ? Math.min(1440, copyW() * 2) : 0; }
+  var rectWas = 0;
+  function rect(){ var w = want(); if (w !== rectWas){ rectWas = w; if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect(); if (w) wake(1500); } }
   function loop(id){
-    var c = film.c; if (!live(c, id)){ if (id === run) film.c = null; return; }
-    if (document.hidden){ setTimeout(loop, 400, id); return; }
-    if (c.dataset.pic === 'viz'){ viz(c); setTimeout(loop, 66, id); return; }
+    var c = film.c; if (!live(c, id)){ if (id === run){ drop(c); film.c = null; } return; }
+    var kind = c.dataset.pic;
+    if (document.hidden){ film.rest = id; return; }
+    if (kind === 'viz'){ if (viz(c) || playing()) setTimeout(loop, 66, id); else film.rest = id; return; }
+    if (!playing() && c._any && performance.now() > film.until){ film.rest = id; return; }   // a paused picture is drawn once
     if (native()){
-      if (!opened && H.playerOpen && !H.playerOpen()){ opened = true; H.openPlayer(); }
-      var ms = wait(); if (ms){ setTimeout(loop, ms, id); return; }
-      PPNative.snapshot({ w:P.full ? 720 : Math.max(320, c.width) }).then(createImageBitmap).then(function(b){ if (live(c, id)) draw(c, b, b.width, b.height, true); b.close(); film.miss = 0; loop(id); }, function(){ film.miss = (film.miss || 0) + 1; if (film.miss > 8) still(c); setTimeout(loop, 300, id); });
+      rect(); var ms = wait(); if (ms){ setTimeout(loop, ms, id); return; }
+      PPNative.snapshot({ w:copyW() }).then(createImageBitmap).then(function(b){ if (live(c, id)) draw(c, b, b.width, b.height, true); b.close(); film.miss = 0; if (playing()) loop(id); else setTimeout(loop, 200, id); }, function(){ film.miss = (film.miss || 0) + 1; if (film.miss > 8) still(c); setTimeout(loop, 300, id); });
       return;
     }
     var v = $('video-el'); if (!v || v.paused || !wait()) frame(c);
-    var done = false, next = function(){ if (!done){ done = true; loop(id); } };
-    if (v && v.requestVideoFrameCallback && !v.paused){ v.requestVideoFrameCallback(next); setTimeout(next, 250); } else setTimeout(next, 100);
+    var done = false, t = 0, next = function(){ if (!done){ done = true; clearTimeout(t); loop(id); } };
+    if (!v || !v.requestVideoFrameCallback || v.paused){ setTimeout(next, 100); return; }
+    // asked for just before a frame is due, so a video with more frames than the setting does not wake the page for each
+    setTimeout(function(){ if (live(c, id) && !v.paused){ v.requestVideoFrameCallback(next); t = setTimeout(next, 250); } else next(); }, P.fps ? Math.max(0, due - performance.now() - 14) : 0);
   }
   function frame(c){
     if (native()) return;
@@ -498,33 +532,97 @@
     if (w && h && (s !== v || v.readyState >= 2)) draw(c, s, w, h); else if (!c._any) still(c);
   }
   function still(c){ var im = art(); if (im) draw(c, im, im.naturalWidth, im.naturalHeight); }
+  // What a picture is drawn with: when that changes, the one that is there is drawn again
+  function look(c){ return [c.width, c.height, P.fit, P.full || depth(), screenName()].join('|'); }
+  function again(c){ var k = look(c); if (k === film.look) return; film.look = k; if (c._gl && c._any) paint(c); else wake(300); }
   function draw(c, s, sw, sh, crop){
-    var W = c.width, H2 = c.height, g = c.getContext('2d', { willReadFrequently:true }), sx = 0, sy = 0;
+    var g = chip(c); if (g === false) return;
     // Android's copy is of its whole box: leave out the black round the picture
+    var sx = 0, sy = 0, tw = sw, th = sh;
     if (crop){ var a = $('video-el'), r = a && a.videoWidth ? a.videoWidth / a.videoHeight : 0; if (r){ if (sw / sh > r * 1.02){ var nw = sh * r; sx = (sw - nw) / 2; sw = nw; } else if (sw / sh < r / 1.02){ var nh = sw / r; sy = (sh - nh) / 2; sh = nh; } } }
-    var fill = P.fit === 'Fill' && sw > sh, k = (fill ? Math.max : Math.min)(W / sw, H2 / sh), w = Math.round(sw * k), h = Math.round(sh * k);
-    g.fillStyle = '#000'; g.fillRect(0, 0, W, H2); g.imageSmoothingQuality = 'medium';
-    try { g.drawImage(s, sx, sy, sw, sh, Math.round((W - w) / 2), Math.round((H2 - h) / 2), w, h); } catch(e){ return; }
-    c._any = 1; if (!P.full) dither(g, W, H2, depth());
-  }
-  var peaks = [];
-  function viz(c){
-    var w = c.width, h = c.height, g = c.getContext('2d', { willReadFrequently:true }), n = Math.floor(w / 8), b = null;
-    window.__ppVizWant = performance.now(); try { b = window.__ppVizLevels().bands; } catch(e){}
-    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
-    for (var i = 0; i < n; i++){
-      var v = b && b.length ? b[Math.floor(i / n * b.length * 0.85)] || 0 : 0, y = playing() ? Math.round((h - 12) * lim(v, 0, 1) / 5) : 0;
-      peaks[i] = Math.max(y, (peaks[i] || 0) - 0.35);
-      for (var j = 0; j < y; j++){ g.fillStyle = j > 15 ? '#d2452d' : j > 9 ? '#e88a2a' : '#1c4a7c'; g.fillRect(i * 8 + 1, h - 6 - j * 5, 6, 4); }
-      g.fillStyle = '#101418'; g.fillRect(i * 8 + 1, h - 6 - Math.round(peaks[i]) * 5, 6, 2);
+    if (g){
+      try { g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, s); } catch(e){ return noChip(c); }   // (a video from the web that may not be read)
+      c._src = [sx, sy, sw, sh, tw, th]; c._any = 1; paint(c); return;
     }
-    dither(g, w, h, '512');
+    var W = c.width, H2 = c.height, x = c.getContext('2d', { willReadFrequently:true }), p = place2(sw, sh, W, H2);
+    x.fillStyle = '#000'; x.fillRect(0, 0, W, H2); x.imageSmoothingQuality = 'medium';
+    try { x.drawImage(s, sx, sy, sw, sh, p[0], p[1], p[2], p[3]); } catch(e){ return; }
+    c._any = 1; if (!P.full) dither(x, W, H2, depth());
+  }
+  function place2(sw, sh, W, H2){ var fill = P.fit === 'Fill' && sw > sh, k = (fill ? Math.max : Math.min)(W / sw, H2 / sh), w = Math.round(sw * k), h = Math.round(sh * k); return [Math.round((W - w) / 2), Math.round((H2 - h) / 2), w, h]; }
+  // The graphics chip draws the video: it makes it small (the middle of a few spots for each dot) and gives it the same
+  // shades, in the same pattern, as dither(). On the processor each frame first had to be fetched back from the chip whole.
+  var VSH = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.0,1.0);}';
+  var FSH = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n' +
+    'uniform sampler2D t;uniform vec4 D;uniform vec4 S;uniform float H;uniform vec2 N;uniform vec4 Q;uniform vec3 P[4];' +
+    'float two(vec2 a){return 2.0*a.x+3.0*a.y-4.0*a.x*a.y;}' +                                          // the 4 x 4 pattern of BAYER
+    'void main(){vec2 q=vec2(gl_FragCoord.x,H-gl_FragCoord.y),u=(q-D.xy)/D.zw;vec3 c=vec3(0.0);' +
+    'if(u.x>0.0&&u.y>0.0&&u.x<1.0&&u.y<1.0){vec2 k=S.zw/D.zw,o=S.xy+u*S.zw-k*0.5;' +
+      'for(int y=0;y<8;y++){if(float(y)>=N.y)break;for(int x=0;x<8;x++){if(float(x)>=N.x)break;c+=texture2D(t,o+k*(vec2(float(x),float(y))+0.5)/N).rgb;}}c/=N.x*N.y;}' +
+    'vec2 g=floor(q),a=mod(g,2.0),b=floor(mod(g,4.0)/2.0);float e=(4.0*two(a)+two(b)+0.5)/16.0;' +
+    'if(Q.x>1.5){float l=floor(dot(c,vec3(0.35,0.5,0.15))*3.0+e);c=l<0.5?P[0]:l<1.5?P[1]:l<2.5?P[2]:P[3];}' +
+    'else if(Q.x>0.5){c=min(Q.yzw,floor(c*Q.yzw+e))/Q.yzw;}' +
+    'gl_FragColor=vec4(c,1.0);}';
+  var chipOff = false, lost = 0;
+  function chip(c){   // the canvas's WebGL, null: draw it the plain way, false: not now
+    if (c._gl) return c._gl.isContextLost() ? false : c._gl;
+    if (chipOff || c._flat) return null;
+    var g = null; try { g = c.getContext('webgl', { alpha:false, antialias:false, depth:false, stencil:false, powerPreference:'low-power' }); } catch(e){}
+    if (!g){ chipOff = true; return null; }
+    try {
+      var pr = g.createProgram(), add = function(type, src){ var s = g.createShader(type); g.shaderSource(s, src); g.compileShader(s); if (!g.getShaderParameter(s, g.COMPILE_STATUS)) throw new Error('pod shader: ' + g.getShaderInfoLog(s)); g.attachShader(pr, s); };
+      add(g.VERTEX_SHADER, VSH); add(g.FRAGMENT_SHADER, FSH); g.linkProgram(pr); if (!g.getProgramParameter(pr, g.LINK_STATUS)) throw new Error('pod program: ' + g.getProgramInfoLog(pr));
+      g.useProgram(pr); c._u = {}; ['D', 'S', 'H', 'N', 'Q', 'P'].forEach(function(n){ c._u[n] = g.getUniformLocation(pr, n); });
+      g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
+      var at = g.getAttribLocation(pr, 'p'); g.enableVertexAttribArray(at); g.vertexAttribPointer(at, 2, g.FLOAT, false, 0, 0);
+      g.bindTexture(g.TEXTURE_2D, g.createTexture());
+      [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]].forEach(function(x){ g.texParameteri(g.TEXTURE_2D, x[0], x[1]); });
+    } catch(e){ return noChip(c); }
+    // the chip's memory can be taken back while the app is away: a new canvas then, and after a few times the plain way
+    c.addEventListener('webglcontextlost', function(){ if (!c.isConnected || film.c !== c) return; if (++lost > 3) chipOff = true; anew(c); });
+    return (c._gl = g);
+  }
+  function noChip(c){ chipOff = true; anew(c); return false; }
+  function anew(c){ c.remove(); lastHtml = ''; setTimeout(render, 0); }
+  function drop(c){ if (c && c._gl){ var x = c._gl.getExtension('WEBGL_lose_context'), g = c._gl; c._gl = null; c._flat = 1; if (x && !g.isContextLost()) x.loseContext(); } }
+  function paint(c){
+    var g = c._gl, u = c._u, s = c._src, W = c.width, H2 = c.height, p = place2(s[2], s[3], W, H2), pal = P.full ? null : screen().pal, d = P.full ? 'All' : depth();
+    var n = function(a, b){ return lim(Math.ceil(a / b / 2), 1, 8); }, q = pal ? [2, 0, 0, 0] : d === 'All' ? [0, 1, 1, 1] : d === '65K' ? [1, 31, 63, 31] : [1, 7, 7, 7];
+    g.viewport(0, 0, W, H2); g.uniform4f(u.D, p[0], p[1], p[2], p[3]); g.uniform4f(u.S, s[0] / s[4], s[1] / s[5], s[2] / s[4], s[3] / s[5]); g.uniform1f(u.H, H2);
+    g.uniform2f(u.N, n(s[2], p[2]), n(s[3], p[3])); g.uniform4f(u.Q, q[0], q[1], q[2], q[3]);
+    var f = new Float32Array(12); if (pal) pal.forEach(function(x, i){ for (var k = 0; k < 3; k++) f[i * 3 + k] = x[k] / 255; }); g.uniform3fv(u.P, f);
+    g.drawArrays(g.TRIANGLES, 0, 3);
+  }
+  // The visualizer: all its bars lit, the empty screen and the peaks' color are each made once in the screen's shades, and
+  // only a column that changed is copied from them. True while something still moves.
+  var peaks = [], vz = null;
+  function vizArt(w, h){
+    var k = [w, h, screenName()].join('|'); if (vz && vz.k === k) return vz;
+    var make = function(paper, bars){ var x = document.createElement('canvas'); x.width = w; x.height = h; var g = x.getContext('2d', { willReadFrequently:true }); g.fillStyle = paper; g.fillRect(0, 0, w, h);
+      if (bars) for (var i = 0; i * 8 + 8 <= w; i++) for (var j = 0; h - 6 - j * 5 > 0; j++){ g.fillStyle = j > 15 ? '#d2452d' : j > 9 ? '#e88a2a' : '#1c4a7c'; g.fillRect(i * 8 + 1, h - 6 - j * 5, 6, 4); }
+      dither(g, w, h, '512'); return x; };
+    return (vz = { k:k, none:make('#fff'), lit:make('#fff', 1), peak:make('#101418') });
+  }
+  function viz(c){
+    var w = c.width, h = c.height, g = c.getContext('2d'), n = Math.floor(w / 8), b = null, on = playing(), A2 = vizArt(w, h), moves = false;
+    if (c._art !== A2){ c._art = A2; c._cols = []; g.imageSmoothingEnabled = false; g.drawImage(A2.none, 0, 0); }
+    if (on){ window.__ppVizWant = performance.now(); try { b = window.__ppVizLevels().bands; } catch(e){} }
+    for (var i = 0; i < n; i++){
+      var v = b && b.length ? b[Math.floor(i / n * b.length * 0.85)] || 0 : 0, y = on ? Math.round((h - 12) * lim(v, 0, 1) / 5) : 0;
+      peaks[i] = Math.max(y, (peaks[i] || 0) - 0.35); if (peaks[i] > 0) moves = true;
+      var p = Math.round(peaks[i]), k = y * 100 + p; if (c._cols[i] === k) continue; c._cols[i] = k;
+      var x = i * 8, line = y ? h - 6 - (y - 1) * 5 : h;
+      if (line > 0) g.drawImage(A2.none, x, 0, 8, line, x, 0, 8, line);
+      if (y) g.drawImage(A2.lit, x, line, 8, h - line, x, line, 8, h - line);
+      var t = h - 6 - p * 5; if (t >= 0) g.drawImage(A2.peak, x + 1, t, 6, 2, x + 1, t, 6, 2);
+    }
+    return moves;
   }
   // The song changed, or the screen did: a song has no video screen, and Android's player is only open behind it.
   function moved(){
     var t = song();
     if (top().id === 'video' && t && t.kind !== 'video'){ top().id = 'now'; mode = 'time'; osd = true; }
-    if (opened && top().id !== 'video'){ opened = false; if (H.playerOpen && H.playerOpen()) H.closePlayer(); }
+    rect();
     render();
   }
 
@@ -621,11 +719,13 @@
     el.addEventListener('contextmenu', function(e){ e.preventDefault(); });
     el.addEventListener('mousedown', function(e){ e.preventDefault(); });   // a tap's own mouse press would close the keyboard again
     window.addEventListener('resize', function(){ if (P.on && document.activeElement !== typer) place(); });
-    document.addEventListener('visibilitychange', function(){ if (!document.hidden) render(); });
+    document.addEventListener('visibilitychange', function(){ if (document.hidden) return clearTimeout(paceT), paceT = 0; if (P.on){ moved(); wake(600); } });
+    // the app's player says when it plays, pauses, moves or takes another song
+    var said = 0, hear = function(e){ if (!P.on) return; if (e.type !== 'ratechange' && e.type !== 'ended') wake(e.type === 'pause' ? 300 : 900); if (!said) said = setTimeout(function(){ said = 0; moved(); }, 0); };
+    ['audio', 'video-el'].forEach(function(id){ var m = $(id); if (m) ['play', 'playing', 'pause', 'ended', 'seeked', 'loadedmetadata', 'loadeddata', 'ratechange'].forEach(function(n){ m.addEventListener(n, hear); }); });
     // what the app says in its own messages is said on the small screen
     var ts = $('toast-stack'); if (ts) new MutationObserver(function(l){ if (!P.on) return; l.forEach(function(m){ [].forEach.call(m.addedNodes, function(n){ if (n.nodeType === 1 && n.textContent.trim()) say(n.textContent.trim().slice(0, 90)); }); }); }).observe(ts, { childList:true });
     if (navigator.getBattery) navigator.getBattery().then(function(b){ batt = b; b.addEventListener('levelchange', render); }).catch(function(){});
-    setInterval(function(){ if (P.on && !document.hidden) moved(); }, 250);
   }
   function place(){
     if (!el || !P.on) return;
@@ -648,18 +748,19 @@
   }
 
   // ---------- going in and out ----------
+  function covers(){ try { window.dispatchEvent(new Event('pppodcover')); } catch(e){} }
   function begin(){
     if (!el) build();
-    P.on = true; ROOT.classList.add('pp-pod'); el.hidden = false; stack = [{ id:'main', sel:2 }]; mode = 'time'; msg = '';   // (on Music)
+    P.on = true; ROOT.classList.add('pp-pod'); covers(); el.hidden = false; stack = [{ id:'main', sel:2 }]; mode = 'time'; msg = '';   // (on Music)
     if (song() && playing()) stack.push({ id:'now', sel:0 });
     if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect();
     dress(); place();
   }
   function enter(){ if (P.on && el && !el.hidden) return; begin(); save(); }
   function off(){
-    if (!P.on) return; if (opened){ opened = false; if (H.playerOpen && H.playerOpen()) H.closePlayer(); }
-    P.on = false; save(); ROOT.classList.remove('pp-pod'); el.hidden = true; run++; film.c = null;
-    window.dispatchEvent(new Event('pppod'));
+    if (!P.on) return;
+    P.on = false; save(); ROOT.classList.remove('pp-pod'); el.hidden = true; run++; rectWas = 0; drop(film.c); film.c = null; clearTimeout(paceT); paceT = 0; lastHtml = ''; lcd.textContent = '';
+    covers(); window.dispatchEvent(new Event('pppod'));
     var m = document.querySelector('meta[name="theme-color"]'); if (m && themeWas !== null) m.content = themeWas; themeWas = null;
     if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect();
   }
@@ -673,6 +774,6 @@
     if (did){ e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 
-  window.PPPod = { enter:enter, leave:off, on:function(){ return !!P.on; }, back:phoneBack, look:function(k){ if (k && SKINS[k]){ P.look = k; save(); if (el) dress(); } return P.look; }, _:{ stack:function(){ return stack; }, rows:rows, turn:turn, press:press, key:key, hold:hold, P:P } };
+  window.PPPod = { enter:enter, leave:off, on:function(){ return !!P.on; }, full:function(){ return !!P.full; }, film:want, back:phoneBack, look:function(k){ if (k && SKINS[k]){ P.look = k; save(); if (el) dress(); } return P.look; }, _:{ stack:function(){ return stack; }, rows:rows, turn:turn, press:press, key:key, hold:hold, P:P } };
   if (P.on) begin();
 })();

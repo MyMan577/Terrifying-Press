@@ -66,6 +66,7 @@
   // while it plays, and on a paused video once per new frame (a seek), until the shape is known
   var lastT = -1;
   function wantSample(){
+    if (ppPodOn()) return false;
     if (!(body.classList.contains('pl-vlay') || body.classList.contains('pl-video')) || !body.hasAttribute('data-pl-player')) return false;
     if (!V.paused) return true;
     if (F.good >= 3 || V.currentTime === lastT) return false;
@@ -451,6 +452,7 @@
   }
   var tick = 0;
   setInterval(function(){
+    if (ppPodOn()) return;
     if (!body.hasAttribute('data-pl-player') || !(body.classList.contains('pl-vlay') || body.classList.contains('pl-video'))){ if (last !== '{}') { body.classList.remove('vl-placed'); setVars({}); } if (fpsKey || (fps && fps.parentNode === body)) fpsPlace(null); return; }
     tools(); place(); subSize(); ambient(false); if (++tick % 4 === 0) coverPic(false);
   }, 250);
