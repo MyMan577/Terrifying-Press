@@ -140,7 +140,7 @@ public class VlcPlugin extends Plugin {
         call.resolve();
     }
 
-    /** The page's colours ({accent, onAccent, surface, text, textDim, round}), so the VLC player looks like the app. */
+    /** The page's colors ({accent, onAccent, surface, text, textDim, round}), so the VLC player looks like the app. */
     private void saveTheme(PluginCall call) {
         com.getcapacitor.JSObject th = call.getObject("theme");
         if (th != null) VlcPlayerActivity.saveTheme(getContext(), th.toString());

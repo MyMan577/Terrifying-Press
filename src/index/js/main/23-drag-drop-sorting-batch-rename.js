@@ -342,7 +342,7 @@
     renameModalOverlay.classList.remove('open');
   }
 
-  // On phones the on-screen keyboard covers the bottom of the page without resizing it, so this fixed, centred dialog ended up
+  // On phones the on-screen keyboard covers the bottom of the page without resizing it, so this fixed, centered dialog ended up
   // behind the keyboard. Size the overlay to the visible area (visualViewport) while it is open, so the dialog sits above the keyboard
   // and the focused field is scrolled into view.
   (function(){

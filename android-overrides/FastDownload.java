@@ -25,7 +25,7 @@ final class FastDownload {
         HttpError(int code) { super("Download failed (HTTP " + code + ")"); this.code = code; }
     }
     static void pause(int attempt) throws IOException {
-        try { Thread.sleep(700L * attempt); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Download cancelled"); }
+        try { Thread.sleep(700L * attempt); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Download canceled"); }
     }
 
     private static final int CONNS = 6, PIECE = 4 << 20, MIN_PARALLEL = 8 << 20, TRIES = 4;

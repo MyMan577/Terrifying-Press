@@ -2,7 +2,7 @@
    One look for every bar that shows work being done: Stems, tagging, Whisper, the cutter's export, storage, and the
    jobs in the beat bubble. The app still sets each bar's inner element width as before; that element is hidden, and
    the bar draws its own fill from --ppb-p (0..1), which pp-bars.js moves smoothly toward the real value, so the bar
-   slides instead of jumping from step to step. Size, look, colour and the percentage come from Settings. */
+   slides instead of jumping from step to step. Size, look, color and the percentage come from Settings. */
 :root{
   --ppb-h: 10px; --ppb-r: 999px;
   --ppb-c1: var(--accent, #6ee7d0);
@@ -26,7 +26,7 @@ html[data-ppb-shape="square"]{ --ppb-r: 3px; }
   content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--ppb-p, 0) * 100%);
   border-radius: inherit; pointer-events: none;
   background: linear-gradient(90deg, var(--ppb-c1), var(--ppb-c2));
-  /* the colours span the whole bar, so the fill uncovers them instead of squeezing them */
+  /* the colors span the whole bar, so the fill uncovers them instead of squeezing them */
   background-size: calc(100% / max(var(--ppb-p, 0), .001)) 100%;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(0,0,0,.15);
 }
@@ -47,7 +47,7 @@ html[data-ppb-color="rainbow"] :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, 
 html[data-ppb-color="rainbow"][data-ppb-look="striped"] :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo)::after{
   background-image: repeating-linear-gradient(-45deg, rgba(255,255,255,.22) 0 8px, transparent 8px 16px), linear-gradient(90deg, #f87171, #fbbf24, #34d399, #60a5fa, #a78bfa);
 }
-/* storage keeps its warning colours */
+/* storage keeps its warning colors */
 #storage-usage-bar:has(.storage-warn){ --ppb-c1: #e0b95f; --ppb-c2: #f3d58f; }
 #storage-usage-bar:has(.storage-danger){ --ppb-c1: var(--danger, #ef5b5b); --ppb-c2: #ff9b9b; }
 
@@ -63,7 +63,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo)::after{ animation: none !important; }
 }
 
-/* Settings: the live preview and the colour picker */
+/* Settings: the live preview and the color picker */
 #ppb-section .ppb-demo{ margin: 10px 0 4px; }
 #ppb-section select{
   -webkit-appearance: none; appearance: none; flex: none; max-width: 52%; min-height: 36px; padding: 0 32px 0 12px;

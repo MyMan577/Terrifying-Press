@@ -424,7 +424,7 @@
   #subtitle-overlay span.on{ display:inline-block; }
   #subtitle-overlay span{ white-space:pre-line; max-width:100%; overflow-wrap:anywhere; }
   #subtitle-overlay{ transition:bottom .2s, top .2s; }
-  /* Free placement: (--sub-x, --sub-y) is the centre of the text as a fraction of the video area (the whole box, black bars included).
+  /* Free placement: (--sub-x, --sub-y) is the center of the text as a fraction of the video area (the whole box, black bars included).
      JS derives it from the position saved relative to the picture itself, so it follows the picture across rotations and resizes. */
   #subtitle-overlay.pos-custom{
     left:calc(var(--sub-x, .5) * 100%); top:calc(var(--sub-y, .85) * 100%);

@@ -22,7 +22,7 @@ FB = mel_bank(); assert FB.shape == (513, 128), FB.shape
 HANN = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(1024) / 1024)
 
 
-def patches(x):                                                            # the same maths as SoundHear.java
+def patches(x):                                                            # the same math as SoundHear.java
     y = np.pad(x, 512, mode='reflect'); f = np.stack([y[i * 320:i * 320 + 1024] for i in range(1504)]) * HANN
     p = np.abs(np.fft.rfft(f)) ** 2; mel = 10 * np.log10(np.maximum(p @ FB, 1e-10))
     return mel.reshape(94, 16, 8, 16).transpose(2, 0, 3, 1).reshape(1, 752, 256).astype(np.float32)

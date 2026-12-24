@@ -356,7 +356,7 @@
   let subtitlesOn = false;
   let subtitleSize = 'm';
   let subtitlePos = 'bottom';   // 'bottom' | 'top' | 'custom'
-  let subtitleX = 0.5, subtitleY = 0.85; // custom placement: centre of the text, as a fraction of the PICTURE (can go past 0..1 into the black bars)
+  let subtitleX = 0.5, subtitleY = 0.85; // custom placement: center of the text, as a fraction of the PICTURE (can go past 0..1 into the black bars)
   let subtitlePreview = false;  // show a sample line while the subtitle menu is open so it can be dragged
   let subtitleColor = '#ffffff';
   let subtitleFont = 'default';
@@ -388,7 +388,7 @@
   let memcMode = 'off';   // 'off' | 'blend' (Simple) | 'motion' (Advanced)
   try { const m = localStorage.getItem(MEMC_KEY); if (m === 'blend' || m === 'motion' || m === 'ultra') memcMode = m; } catch (e){}
   // Processing-quality tiers: how large the frame ring is, how much GPU memory it may use,
-  // and how fine the motion analysis is. Tier 0 is the original behaviour.
+  // and how fine the motion analysis is. Tier 0 is the original behavior.
   const MEMC_TIERS = [
     { name: 'Low',    motionW: 960,  simpleW: 1280, mb: 96,   ana: 384 },
     { name: 'Medium', motionW: 1600, simpleW: 1920, mb: 256,  ana: 448 },

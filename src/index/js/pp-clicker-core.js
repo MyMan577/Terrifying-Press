@@ -101,7 +101,7 @@
       { id:'night',  icon:'moon',  name:'Night shift',  max:5, cost:n => 5 + n * 8,  text:n => 'Machines earn ' + (10 + n * 10) + '% while you are away' },
       { id:'auto',   icon:'hand',  name:'Auto-DJ',      max:5, cost:n => 8 + n * 12, text:n => n + (n === 1 ? ' tap' : ' taps') + ' a second by itself, while open' }
     ];
-    const VENUES = ['Garage', 'School hall', 'Café', 'Small club', 'Rooftop', 'Beach bar', 'Big club', 'Theatre', 'Arena', 'Stadium', 'Festival', 'Main stage'];
+    const VENUES = ['Garage', 'School hall', 'Café', 'Small club', 'Rooftop', 'Beach bar', 'Big club', 'Theater', 'Arena', 'Stadium', 'Festival', 'Main stage'];
     const GOALS = [
       { id:'taps',   unit:n => 'Tap the disc ' + n + ' times',             n:l => Math.min(600, 80 + l * 20) },
       { id:'groove', unit:n => 'Hit the mark ' + n + ' times',             n:l => Math.min(80, 10 + l * 3) },

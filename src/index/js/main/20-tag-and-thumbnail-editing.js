@@ -275,7 +275,7 @@
     if (window.PPImageEdit){
       try { blob = await PPImageEdit.open(files, { preset:'track', title: 'Cover for ' + list.length + (list.length === 1 ? ' song' : ' songs') }); }
       catch(e){ showToast('Could not read that image'); return; }
-      if (!blob) return;   // cancelled
+      if (!blob) return;   // canceled
     } else blob = await shrinkCoverImage(files[0]);
     const n = list.length;
     setCoverForTracks(list, blob);
@@ -510,7 +510,7 @@
     // explicitly typed as audio so it's indistinguishable from any other
     // audio file from here on, including in the background.
     let rewrapOk = false;
-    // A file on the device plays through the native player, which does not care what the file is labelled as:
+    // A file on the device plays through the native player, which does not care what the file is labeled as:
     // nothing to re-wrap. (This used to read the whole video into memory and save a second copy of it.)
     if (t.nativeUri || t.remoteUrl) rewrapOk = true;
     else try {

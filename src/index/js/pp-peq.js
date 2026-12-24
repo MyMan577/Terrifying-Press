@@ -46,7 +46,7 @@
   }
   function active(){ return Math.abs(preDb()) >= 0.05 || allBands().length > 0; }
 
-  // ---------- coefficients (normalised: a0 = 1) ----------
+  // ---------- coefficients (normalized: a0 = 1) ----------
   function coefs(b, sr){
     var A = Math.pow(10, b.g / 40), w = 2 * Math.PI * Math.min(b.f, sr * 0.49) / sr, c = Math.cos(w), al = Math.sin(w) / (2 * Math.max(b.q, 0.05));
     var r;

@@ -1,7 +1,7 @@
   // ================= Visualizer: beat tracking, stem visuals, wave modes and the 3D disc =================
   // drawViz (above) computes the band levels and calls in here. Everything below is only used by it.
 
-  // ---------- small colour helpers ----------
+  // ---------- small color helpers ----------
   function vizHueShift(rgb, deg, light){
     let [r, g, b] = rgb.map(x => x / 255);
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
@@ -18,7 +18,7 @@
     return [Math.round((a1 + m) * 255), Math.round((b1 + m) * 255), Math.round((c1 + m) * 255)];
   }
   let vizPalKey = '', vizPal = null;
-  // drums / beat = the accent, bass a little deeper, vocals on the other side of the colour wheel
+  // drums / beat = the accent, bass a little deeper, vocals on the other side of the color wheel
   function vizPalette(rgb){
     const k = rgb.join(',');
     if (k !== vizPalKey){ vizPalKey = k; vizPal = { acc: rgb, bass: vizHueShift(rgb, -38, -0.04), voc: vizHueShift(rgb, 150, 0.08), other: vizHueShift(rgb, 60, 0.12) }; }
@@ -380,14 +380,14 @@
     const grad = c.createLinearGradient(0, 0, W, 0);
     const lineC = pal.acc.map(v => Math.round(v + (255 - v) * (0.3 + pulse * 0.5)));
     grad.addColorStop(0, vizRgba(lineC, 0)); grad.addColorStop(0.12, vizRgba(lineC, 1)); grad.addColorStop(0.88, vizRgba(lineC, 1)); grad.addColorStop(1, vizRgba(lineC, 0));
-    if (st && st.has.vocals && st.vocals > 0.03){    // vocals: a soft band of their own colour behind the line
+    if (st && st.has.vocals && st.vocals > 0.03){    // vocals: a soft band of their own color behind the line
       const g2 = c.createLinearGradient(0, cy - H * 0.2, 0, cy + H * 0.2);
       g2.addColorStop(0, vizRgba(pal.voc, 0)); g2.addColorStop(0.5, vizRgba(pal.voc, 0.16 * st.vocals)); g2.addColorStop(1, vizRgba(pal.voc, 0));
       c.fillStyle = g2; c.fillRect(0, cy - H * 0.2, W, H * 0.4);
     }
     c.beginPath();
     for (let i = 0; i < N; i++){
-      const x = W * i / (N - 1), edge = Math.sin(Math.PI * i / (N - 1));   // ends pinned to the centre line
+      const x = W * i / (N - 1), edge = Math.sin(Math.PI * i / (N - 1));   // ends pinned to the center line
       const y = cy - Math.max(-1, Math.min(1, vizWav[s0 + i] * gain)) * amp * edge;
       if (i) c.lineTo(x, y); else c.moveTo(x, y);
     }
@@ -453,7 +453,7 @@
       const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
       v3.buf.quad = quad; v3.buf.bars = gl.createBuffer();
-      // the record's edge: a short dark band under the rim (bar format: pos, normal, colour)
+      // the record's edge: a short dark band under the rim (bar format: pos, normal, color)
       const E = 96, ev = [];
       for (let i = 0; i < E; i++){
         const a0 = i / E * Math.PI * 2, a1 = (i + 1) / E * Math.PI * 2, p = [];
@@ -549,7 +549,7 @@
         const phi = side * (k + 0.5) / VIZ_BANDS * Math.PI;
         const px = Math.sin(phi) * R, pz = -Math.cos(phi) * R;              // k = 0 at the back
         const tx = Math.cos(phi), tz = Math.sin(phi), nx = Math.sin(phi), nz = -Math.cos(phi);
-        // shorter towards the front, so the bars never hide the record
+        // shorter toward the front, so the bars never hide the record
         const hw = (isB ? 0.034 : 0.026), hd = 0.022, h = 0.025 + lv * (isB ? 0.9 : 0.7) * (0.45 + 0.55 * (1 + Math.cos(phi)) / 2);
         const white = lv * lv * 0.55;
         let base = pal.acc;

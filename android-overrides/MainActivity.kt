@@ -47,7 +47,7 @@ class MainActivity : BridgeActivity() {
         /** Between onStart and onStop: the app is on screen (or in picture-in-picture), so the page is running. */
         @Volatile var visible = false
         private const val PREFS = "pp_video"
-        private const val PAGE_BG = 0xFF0C0D10.toInt()   // until the page reports its own colour
+        private const val PAGE_BG = 0xFF0C0D10.toInt()   // until the page reports its own color
     }
 
     /** Main thread. See [PageAwake]. */
@@ -239,7 +239,7 @@ class MainActivity : BridgeActivity() {
 
     // ---------- Fullscreen (the page's requestFullscreen) ----------
     /**
-     * Capacitor's own WebChromeClient answers every fullscreen request by cancelling it straight away and never showing the
+     * Capacitor's own WebChromeClient answers every fullscreen request by canceling it straight away and never showing the
      * fullscreen view, so the page went into fullscreen with nothing on screen: a black screen. Here the WebView's fullscreen
      * view is really shown over the whole window, with the status and navigation bars hidden (swipe from an edge to peek)
      * and the camera cutout used too. Back leaves fullscreen. The page's exitFullscreen() comes back through onHideCustomView.

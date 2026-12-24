@@ -64,7 +64,7 @@ d.text([
  ["Unlocks a village action: for 50% of your gold", "Unlocks Invasive Species in the village: pay half your gold (at least 5,000g) to make a creature common in an area for 5 minutes."],
 ])
 
-# ---- Kanata without the "Chronicle" armour overlay ----
+# ---- Kanata without the "Chronicle" armor overlay ----
 # A later layer painted a teal tunic with a gold V and ring emblem over his
 # silhouette in battle. His normal drawing (black silhouette, red toque) stays.
 d.sub("drawHero = function(t){ legacyDrawHeroForChronicle(t); drawChronicleHeroDetails(t); };", "")

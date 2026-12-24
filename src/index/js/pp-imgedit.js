@@ -3,7 +3,7 @@
 // pictures and the ringing screen. Several pictures can go into one frame and each moves, sizes and turns on its own (drag,
 // pinch, or the sliders). The previews show how the result is cut in each shape it is shown in.
 //
-//   PPImageEdit.open(sources, opts) -> Promise<Blob|null>   (null: cancelled; rejects when no picture could be opened)
+//   PPImageEdit.open(sources, opts) -> Promise<Blob|null>   (null: canceled; rejects when no picture could be opened)
 //     sources: Files, Blobs, image URLs, canvases or images
 //     opts: { title, preset: 'track' | 'playlist' | 'screen' | 'free', out (longest side in px), transparent (allow
 //             see-through), auto (no editor: laid out as it would open, then saved straight away), quality, aspects: [[label, ratio]] (0 = the first picture's own), previews: [[label, shape, ratio, height]] }
@@ -25,7 +25,7 @@
     return { aspects:[['Original', 0], ['Square', 1], ['4:3', 4 / 3], ['16:9', 16 / 9], ['Banner', 3], ['3:4', 3 / 4], ['9:16', 9 / 16]], out:1280,
       previews:[['Banner', 'r10', 3, 44], ['Card', 'r10', 16 / 9, 64], ['Square', 'r10', 1, 64], ['Circle', 'circle', 1, 64]] };
   }
-  var BGS = [['dark', 'Dark'], ['light', 'Light'], ['accent', 'Accent'], ['blur', 'Blurred'], ['clear', 'See-through'], ['color', 'Colour…']];
+  var BGS = [['dark', 'Dark'], ['light', 'Light'], ['accent', 'Accent'], ['blur', 'Blurred'], ['clear', 'See-through'], ['color', 'Color…']];
   // The library rows take the shape chosen in the layout studio.
   var LIST_SHAPES = { square:'sq', circle:'circle', squircle:'r30', leaf:'leaf', arch:'arch', hexagon:'hex' };
 
@@ -329,7 +329,7 @@
     });
   }
   function drawPreviews(){
-    // one small render of the result, cut to each shape the way the app shows it (filling the space, centred)
+    // one small render of the result, cut to each shape the way the app shows it (filling the space, centered)
     var mw, mh, r = S.r; if (r >= 1){ mw = 340; mh = Math.round(340 / r); } else { mh = 340; mw = Math.round(340 * r); }
     var m = S.mc || (S.mc = document.createElement('canvas')); m.width = mw; m.height = mh;
     var mx = m.getContext('2d'); mx.clearRect(0, 0, mw, mh); renderTo(mx, mw, mh, false);

@@ -1,5 +1,5 @@
   // ---------- Tutorial hooks (pp-tutorial.js) ----------
-  // The tour practises on Bloopy's demo songs: tracks marked _tut live only in memory (never saved: saveLibraryMeta skips
+  // The tour practices on Bloopy's demo songs: tracks marked _tut live only in memory (never saved: saveLibraryMeta skips
   // them, and no bytes go to the database), so a reload or a crash mid-tour leaves the library exactly as it was.
   // While a chapter runs, the user's own tracks can be hidden from the Library list (renderPlaylist asks ppTutKeep);
   // one of them can be "revealed" by searching for it (Chapter 1's find-your-song step).

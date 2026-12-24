@@ -105,7 +105,7 @@
   }, true);
   T.phonefolders = { name:'Phone folders', icon:'folder', kind:'block', zones:['home','page'], desc:'Every folder on the phone with songs or videos (Camera, Download…): open, hide or delete them',
     fields:[['title','Heading','text','Folders'],['kind','Show','seg',[['all','Everything'],['audio','Music'],['video','Videos']]],['shape','Folder look','seg',SHAPES],
-            ['tint','Folder colour','seg',[['accent','Accent'],['auto','Each its own'],['custom','My colour']]],['color','My colour','color',''],['size','Size','seg',[['s','Small'],['m','Medium'],['l','Large']]],
+            ['tint','Folder color','seg',[['accent','Accent'],['auto','Each its own'],['custom','My color']]],['color','My color','color',''],['size','Size','seg',[['s','Small'],['m','Medium'],['l','Large']]],
             ['count','Show how many files','toggle',true]],
     render:function(o, c, ctx, it){ return phoneFoldersHTML(o, it); } };
 
@@ -205,7 +205,7 @@
     var sk = function(a){ return S && S.sketch ? S.sketch(a) : ''; };
     var tog = function(id, name){ var on = hlHasTab(id); return '<button type="button" class="settings-toggle-btn' + (on ? ' active' : '') + '" data-hl-tab="' + id + '" aria-pressed="' + on + '">' + name + ' tab: ' + (on ? 'On' : 'Off') + '</button>'; };
     hlSec.innerHTML = '<div class="settings-section-label">Home layout</div>' +
-      '<div class="settings-row-sub" style="margin:-4px 0 10px">Home’s starting widgets and the look of the folders, shortcuts, mini player and tab bar. Change or add widgets afterwards as always; Undo brings back your old Home.</div>' +
+      '<div class="settings-row-sub" style="margin:-4px 0 10px">Home’s starting widgets and the look of the folders, shortcuts, mini player and tab bar. Change or add widgets afterward as always; Undo brings back your old Home.</div>' +
       '<div class="pls-tiles">' + HOME_LOOKS.map(function(l){
         return '<button type="button" class="pls-tile' + (l.id === cur ? ' on' : '') + '" data-hl="' + l.id + '" aria-pressed="' + (l.id === cur) + '" title="' + esc(l.note) + '">' + sk(l.sk) + '<b>' + esc(l.name) + '</b><small>' + esc(l.note) + '</small></button>'; }).join('') + '</div>' +
       (function(){ var me = HOME_LOOKS.find(function(l){ return l.id === cur; }); return me ? '<div class="pls-note"><b>' + esc(me.name) + '</b> · ' + esc(me.note) + '</div>' : ''; })() +

@@ -1,6 +1,6 @@
 # Demucs frequency-branch DConv: Transpose(0,2,1,3) -> Reshape[F,C,T] -> {1-D convs, GroupNorm(1) as Reshape/InstanceNorm/Reshape,
 # Gelu, GLU, residual} -> Reshape[1,F,C,T] -> Transpose(0,2,1,3). Rewritten to run on [1,C,F,T] (batch 1): Conv1d k -> Conv2d 1xk,
-# GroupNorm(1) per row -> mean/var over axes (1,3). Same maths.
+# GroupNorm(1) per row -> mean/var over axes (1,3). Same math.
 import sys, onnx, numpy as np
 from onnx import shape_inference, numpy_helper as nh, helper
 m=onnx.load(sys.argv[1]); g=m.graph

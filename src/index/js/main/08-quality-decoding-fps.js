@@ -37,7 +37,7 @@
   videoWrap.appendChild(enhSplit);
   // Where the picture really is on screen, in the video box's own coordinates (its padding box, which #enh-split is
   // placed in). Fit, Fill, Stretch and the forced ratios (object-fit), then the zoom, pan and ratio scaling that
-  // Fit & zoom puts on the picture's element as a transform around its centre. The visible element is the smoothing
+  // Fit & zoom puts on the picture's element as a transform around its center. The visible element is the smoothing
   // canvas when it is on, the native player's box (the whole video box) in the app, and the <video> otherwise.
   // vis: the part of the box the picture covers (the box clips the rest).
   function enhPicRect(){
@@ -163,7 +163,7 @@
       quicksrnet_medium: { n: 'QuickSRNet medium', pro: 'the sharpest photo model here', con: 'the heaviest photo model, about 2.5x SESR-M5; weaker GPUs may drop frames', use: 'Films and TV on a strong phone.' },
       anime4k_s:         { n: 'Anime4K S', pro: 'very light: smooth on almost any phone', con: 'the softest of the anime models', use: 'Anime and cartoons on older or low-power phones.' },
       anime4k_m:         { n: 'Anime4K M', pro: 'sharper lines than S and still very light', con: 'less detail than L and VL', use: 'A good everyday pick for anime on most phones.' },
-      anime4k_l:         { n: 'Anime4K L', pro: 'sharper than M, and it sharpens colour as well as brightness', con: 'about 5x the work of S, though still light', use: 'Anime on a mid-range or better phone.' },
+      anime4k_l:         { n: 'Anime4K L', pro: 'sharper than M, and it sharpens color as well as brightness', con: 'about 5x the work of S, though still light', use: 'Anime on a mid-range or better phone.' },
       anime4k_vl:        { n: 'Anime4K VL', pro: 'the sharpest Anime4K', con: 'the heaviest Anime4K, about as heavy as SESR-M5', use: 'Anime on a recent phone.' },
       artcnn_c4f16:      { n: 'ArtCNN C4F16', pro: 'clean, sharp line art', con: 'heavier than Anime4K L', use: 'Anime when Anime4K looks rough around the lines.' },
       artcnn_c4f32:      { n: 'ArtCNN C4F32', pro: 'the cleanest lines here', con: 'among the heaviest here, like QuickSRNet medium', use: 'Anime on a strong phone.' },
@@ -318,7 +318,7 @@
       });
     }
     // Initial state only: the normal startup path applies the filter and delay
-    // engines later (and honours light mode), so don't touch them this early.
+    // engines later (and honors light mode), so don't touch them this early.
     document.body.classList.toggle('perf-light', perfLightActive());
 
     // Auto: watch the browser's dropped-frame counter while playing. A few

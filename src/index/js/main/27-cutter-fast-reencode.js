@@ -76,7 +76,7 @@
     const closers = [];
     cutterExportAbort = () => { aborted = true; };
     const check = () => {
-      if (aborted){ const e = new Error('Export cancelled.'); e.cancelled = true; throw e; }
+      if (aborted){ const e = new Error('Export canceled.'); e.cancelled = true; throw e; }
       if (failure) throw failure;
     };
     // Wait for a codec queue to drain (event based, so it isn't slowed by background-tab timer throttling).
@@ -333,7 +333,7 @@
       showExportBanner('Enhanced copy ready', file.name);
     } catch (err){
       const msg = err && err.message ? err.message : 'unknown error';
-      if (err && (err.cancelled || msg === 'Export cancelled.')){ say('Cancelled.'); }
+      if (err && (err.cancelled || msg === 'Export canceled.')){ say('Canceled.'); }
       else { say('Failed: ' + msg); showExportBanner('Enhanced copy failed', msg, 'err'); }
     } finally {
       enhCopyBusy = false;
@@ -482,7 +482,7 @@
       pollId = setInterval(check, 40);
       await stopped;
 
-      if (aborted) throw new Error('Export cancelled.');
+      if (aborted) throw new Error('Export canceled.');
       if (!chunks.length) throw new Error('No video data was recorded.');
       if (onProgress) onProgress(1, 'Done');
       return new Blob(chunks, { type: CUTTER_VIDEO_REC.mime.split(';')[0] });

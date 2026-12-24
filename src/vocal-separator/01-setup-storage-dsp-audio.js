@@ -18,7 +18,7 @@
     rofo_kim: ['rofo_kim_c2', 'melrofo_vocals_kim_c2.onnx', 'Kim'],
   };
   // Speedworks "quicker SW": BS-RoFormer SW with its rotary step written with half the sums (tools/npu/rofo_export.py sw_rs): the same
-  // maths, so the same stems up to rounding; its own files (Speedworks release; NPU file in Accel.PREBUILT). [model id, file, name]
+  // math, so the same stems up to rounding; its own files (Speedworks release; NPU file in Accel.PREBUILT). [model id, file, name]
   const SPEEDWORKS_RS = { rofo6: ['rofo6_rs', 'bsrofo_sw_rs.onnx', 'SW'] };
   // MVSep Mega (ZFTurbo and MVSep, MIT): one BS-RoFormer for 53 instruments, cut in parts by tools/npu/rofo_export.py: a shared trunk
   // (mega.onnx, spectrogram -> band features) and a small head per instrument (mega_<name>.onnx, band features -> its mask). Each
@@ -52,7 +52,7 @@
   // overlap 0.75 (the authors' default, 4 tries per spot): chunks overlap and are cross-faded. On 7 test grooves (tools/npu/drumsep_check.py, SEED 7)
   // against no overlap: kick 9.0 -> 11.1 dB, snare 7.9 -> 9.4, cymbals 6.9 -> 7.4, for about 3x the model time (0.5: 10.0, 8.8, 7.2 at 1.8x)
   const DS6 = { kind: 'drumsep', arch: 'mdx23c', key: 'drumsep6', file: RF + 'drumsep6_mdx23c.onnx', nfft: 2048, hop: 512, dimF: 1024, dimT: 256, overlap: 0.75, stems: ['Kick', 'Snare', 'Toms', 'Hi-hat', 'Ride', 'Crash'] };
-  // DrumSep 5 parts (jarredou, MDX23C; no licence stated, so non-commercial like DS6): kick, snare, toms, hi-hat, and ride and crash as one
+  // DrumSep 5 parts (jarredou, MDX23C; no license stated, so non-commercial like DS6): kick, snare, toms, hi-hat, and ride and crash as one
   // Cymbals. Same design and settings as DS6 (tools/npu/mdx23c_export.py reads them from its config); stems in the model's own order.
   const DS5 = { kind: 'drumsep', arch: 'mdx23c', key: 'drumsep5', file: RF + 'drumsep5_mdx23c.onnx', nfft: 2048, hop: 512, dimF: 1024, dimT: 256, overlap: 0.75, stems: ['Kick', 'Snare', 'Toms', 'Hi-hat', 'Cymbals'] };
   const MODELS = {
@@ -131,7 +131,7 @@
                  passes: [FT('vocals'), FT('drums'), FT('bass'), FT('other')] },
     // Drum kit: Demucs (the small file, so it shares its download and NPU version with demucs4s) splits the song, then DrumSep v2
     // (inagoy's HDemucs drum model fine-tuned by Gridshift, 10 s re-export by Acapellas; MIT) splits its drums. DrumSep: NPU with its ready-made file (Snapdragon 8 Gen 3), else CPU.
-    // Drum kit, 6 parts: the same Demucs, then DrumSep MDX23C (aufr33 and jarredou, ep 141, TFC-TDF-Net v3; the authors state no licence, so it
+    // Drum kit, 6 parts: the same Demucs, then DrumSep MDX23C (aufr33 and jarredou, ep 141, TFC-TDF-Net v3; the authors state no license, so it
     // is treated as non-commercial, like SW). Kick, snare, toms, hi-hat, ride and crash. MVSep's drum test: kick 18.3, snare 13.6, toms 13.3 dB
     // against the older DrumSep's 14.1, 8.4 and 5.7. The app's MDX path with hop 512 and all six parts out (StemNative.mdxStems); exported by
     // tools/npu/mdx23c_export.py (drumsep6) on rofo-cpu-1 (NPU file next to it, build.sh mdx23c_drumsep6) and compared with DrumSep v2 by tools/npu/drumsep_check.py.
@@ -368,7 +368,7 @@
   const HB = (() => {
     const n = 63, c = 31, ix = [], w = []; let sum = 0;
     for (let i = 0; i < n; i++) {
-      const k = i - c; if (k !== 0 && k % 2 === 0) continue;                  // every even tap but the centre is exactly zero
+      const k = i - c; if (k !== 0 && k % 2 === 0) continue;                  // every even tap but the center is exactly zero
       const h = (k === 0 ? 0.5 : Math.sin(Math.PI * k / 2) / (Math.PI * k)) * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1)));
       ix.push(k); w.push(h); sum += h;
     }
@@ -459,7 +459,7 @@
         const V = (await sessions.vocals.run(mkFeed())).y.data;
         await tick();
         const A = sessions.accomp ? (await sessions.accomp.run(mkFeed())).y.data : null;
-        for (let c = 0; c < 2; c++) for (let t = ctx; t < T - ctx; t++) {      // only the centre frames are kept
+        for (let c = 0; c < 2; c++) for (let t = ctx; t < T - ctx; t++) {      // only the center frames are kept
           const fr = fr0 + t; if (fr >= nFrames) break;
           const base = c * T * F + t * F;
           for (let k = 0; k < F; k++) {

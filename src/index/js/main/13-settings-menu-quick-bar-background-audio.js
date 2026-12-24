@@ -54,7 +54,7 @@
   let quickBarItems = loadQuickBarConfig();
 
   // How many buttons each item puts on the bar: Frame step is two (back, forward) and fit & zoom three (Fit, Zoom, Reset),
-  // so they count as that many towards the cap instead of one.
+  // so they count as that many toward the cap instead of one.
   const QUICKBAR_WEIGHT = { framestep: 2, viewmode: 3, cast: 2 };
   const qbWeight = name => QUICKBAR_WEIGHT[name] || 1;
   const qbUsed = list => list.reduce((n, x) => n + qbWeight(x), 0);

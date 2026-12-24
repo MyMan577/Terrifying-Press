@@ -335,7 +335,7 @@
 
   // Where the picture sits inside the video box (which also holds the black bars), as fractions of that box.
   function subtitlePicRect(){
-    const vs = window.__ppViewScale;                                      // a forced aspect ratio: the picture is that shape, centred in the box
+    const vs = window.__ppViewScale;                                      // a forced aspect ratio: the picture is that shape, centered in the box
     if (vs) return { x:(1 - vs.sx) / 2, y:(1 - vs.sy) / 2, w:vs.sx, h:vs.sy };
     const area = subtitleOverlay.parentElement, W = area.clientWidth, H = area.clientHeight, vw = videoEl.videoWidth, vh = videoEl.videoHeight;
     if (!W || !H || !vw || !vh) return { x:0, y:0, w:1, h:1 };           // audio or not loaded yet: the whole box

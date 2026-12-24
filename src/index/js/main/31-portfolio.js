@@ -260,7 +260,7 @@
       return bestKey === null ? null : { key: bestKey, value: obj[bestKey] };
     }
 
-    // Small deterministic scatter of soft grey bubbles behind each banner's
+    // Small deterministic scatter of soft gray bubbles behind each banner's
     // content, seeded per-banner so the layout varies without being random
     // on every render.
     function bubblesHtml(seed){

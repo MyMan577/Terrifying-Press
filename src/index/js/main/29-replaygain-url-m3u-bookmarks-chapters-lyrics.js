@@ -452,7 +452,7 @@ async function ppMp4Chapters(blob){
     const at = ws.map((w, i) => { const lo = i ? ws[i - 1].b : 0; let t = null; for (const k of marks) if (k.p >= lo && k.p <= w.a) t = k.t; return t; });   // tags inside a word (syllables) are skipped
     if (at[0] == null) at[0] = Math.max(0, t0 - offset);
     let end = null; for (const k of marks) if (k.p >= ws[ws.length - 1].b){ end = k.t; break; }
-    for (let i = 1; i < at.length; i++) if (at[i] == null){      // words without a tag of their own: spread them out between their neighbours
+    for (let i = 1; i < at.length; i++) if (at[i] == null){      // words without a tag of their own: spread them out between their neighbors
       let j = i; while (j < at.length && at[j] == null) j++;
       const b = j < at.length ? at[j] : end;
       for (let k = i; k < j; k++) at[k] = b != null ? at[i - 1] + (b - at[i - 1]) * (k - i + 1) / (j - i + 1) : at[k - 1] + 0.35;
@@ -654,7 +654,7 @@ async function ppMp4Chapters(blob){
         refreshFxUI(); applyFxAll();
       }
     },
-    subs: {   // subtitle size, spot, colour, font and style (the timing offset is already kept per video)
+    subs: {   // subtitle size, spot, color, font and style (the timing offset is already kept per video)
       host: 'subtitle-dropdown', where: 'start', label: 'Override subtitle look for this video', videoOnly: true,
       get: () => ({ z: subtitleSize, p: subtitlePos, x: subtitleX, y: subtitleY, c: subtitleColor, f: subtitleFont, st: Object.assign({}, subtitleStyle) }),
       set: (v) => {
@@ -788,7 +788,7 @@ async function ppMp4Chapters(blob){
   // The model's engine. Self-contained (it is sent to the worker as text): nothing from outside it may be used here.
   // The weights are data in a uniform buffer. The player's version (srSpec) writes them into the shaders as thousands
   // of numbers, which is quickest per frame of video but takes the phone's graphics driver seconds to compile; here the
-  // shaders are a few lines, shared by all layers of one shape. Same maths, same picture.
+  // shaders are a few lines, shared by all layers of one shape. Same math, same picture.
   // Only for models that are one plain chain of layers, as QuickSRNet is.
   function artSharpEngine(M, mkCanvas){
     let S = null, idle = 0;

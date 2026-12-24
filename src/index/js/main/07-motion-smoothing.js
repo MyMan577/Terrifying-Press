@@ -4,7 +4,7 @@
   // from the audio-delay canvas (videoDelayActive() returns false), doing the
   // Bluetooth latency hold itself from the same frame ring it needs anyway.
   //
-  //   Simple   - cross-fades the two neighbouring frames. One cheap pass.
+  //   Simple   - cross-fades the two neighboring frames. One cheap pass.
   //   Advanced - block-matching motion estimation (per source frame) and a
   //              motion-compensated warp (per screen refresh).
   //   Ultra    - finer (4px) fields in both directions.
@@ -135,7 +135,7 @@
       + 'float lenPen(vec2 d){ return 0.0006 * min(length(d), 8.0); }\n';
 
     // Coarse field, one vector per 8px block, pointing from uCur into uPrev. Candidates: no motion, the previous
-    // field (followed along its own track, plus 4 neighbours); where those do not already match well, a coarse
+    // field (followed along its own track, plus 4 neighbors); where those do not already match well, a coarse
     // search on the quarter-size luma (mip 2, 32px window: an 11x11 grid 20px apart, then +-8/4px; reaches
     // +-112px); then +-4/2/1 px refinement around the best and a sub-pixel fit.
     const FS_ME = 'uniform sampler2D uCur; uniform sampler2D uPrev; uniform ivec2 uSize; uniform float uLambda;\n'
@@ -221,16 +221,16 @@
       + '    if (dx > 1e-5) sub.x = clamp(0.5 * (xm - xp) / dx, -0.5, 0.5);\n'
       + '    if (dy > 1e-5) sub.y = clamp(0.5 * (ym - yp) / dy, -0.5, 0.5);\n'
       + '  }\n'
-      // flat blocks say little about motion: weak say when MED weighs neighbours
+      // flat blocks say little about motion: weak say when MED weighs neighbors
       + '  float cf = trust(bestSad, za, moving) * (0.25 + 0.75 * smoothstep(0.004, 0.03, za.y));\n'
       + '  oc = mvEnc(vec2(best) + sub, cf);\n'
       + '}\n';
 
-    // Vector clean-up (replaces a plain 3x3 vote). Each block re-tests its 3x3 neighbours' vectors, no motion and
+    // Vector clean-up (replaces a plain 3x3 vote). Each block re-tests its 3x3 neighbors' vectors, no motion and
     // the previous field's vector on ITS OWN pixels, and keeps the cheapest: match error + no-motion bias + a
-    // pull toward trusted neighbours and the previous track. A small fast object keeps its vector because only that
+    // pull toward trusted neighbors and the previous track. A small fast object keeps its vector because only that
     // vector matches its pixels; noisy vectors in busy still areas lose to no motion; flat blocks (no evidence either
-    // way) follow their neighbours instead of defaulting to no motion. Then a steady track is eased
+    // way) follow their neighbors instead of defaulting to no motion. Then a steady track is eased
     // toward the previous field (less sub-pixel jitter). Block size = uSize / uGrid (8 Advanced, 4 Ultra).
     // Output .b = trust for drawing.
     const FS_MED = 'uniform sampler2D uRaw; uniform ivec2 uGrid;\n'
@@ -291,7 +291,7 @@
       + '    vec2 o = p - (vec2(q) + 0.5) * float(bs);\n'
       + '    float h = clamp(dot(o, v) / (L * L), 0.0, 1.0);\n'
       + '    if (length(o - v * h) > reach) continue;\n'
-      // a lone vector (or a small group) is more likely a stray match than an object: need 3 neighbours moving the same way
+      // a lone vector (or a small group) is more likely a stray match than an object: need 3 neighbors moving the same way
       + '    float tl = 0.2 * L + 1.0; int sup = 0;\n'
       + '    for (int n = 0; n < 9; n++){\n'
       + '      if (n == 4) continue;\n'
@@ -485,7 +485,7 @@
       + '}\n';
 
     // Ultra: refine the 8px vectors to 4px blocks (8x8 window). Candidates: no motion, the parent's and its
-    // neighbours' vectors, the previous field's vector (followed along its track), then a local +-1 search and a
+    // neighbors' vectors, the previous field's vector (followed along its track), then a local +-1 search and a
     // parabolic sub-pixel fit. Same no-motion bias and trust as FS_ME.
     const FS_REF = 'uniform sampler2D uCur; uniform sampler2D uPrev; uniform sampler2D uRaw; uniform sampler2D uPrior; uniform float uHasPrior; uniform ivec2 uSize; uniform ivec2 uGrid;\n'
       + MVL
@@ -563,7 +563,7 @@
       + '}\n';
 
     // Advanced: warp both frames along the full vector (trust never shortens it). Near a fast object the
-    // background takes its colour only from the frame where the object does not cover it. Where the field is not
+    // background takes its color only from the frame where the object does not cover it. Where the field is not
     // trusted (its block did not match), ease toward a soft cross-fade weighted to the nearer frame. Trust is read
     // from the bilinear field, so the change is spatially smooth: no per-pixel switching. uFall carries Strength.
     const FS_MC = SAMP + MVT + 'uniform sampler2D uF0; uniform sampler2D uF1; uniform sampler2D uMv; uniform sampler2D uMvD;\n'
@@ -598,7 +598,7 @@
     // Ultra: uses BOTH the forward field (at the later frame) and the backward field (at the earlier frame), each
     // giving a track through this pixel. A track holds if its vector matches the field where it starts. The
     // forward/backward check then says whether the track's point is also visible in the other frame: if not (covered
-    // or uncovered area) it takes its colour from its own frame alone, still moving along its vector. The tracks are
+    // or uncovered area) it takes its color from its own frame alone, still moving along its vector. The tracks are
     // weighed softly (holds, visibility, trust, how well their ends match; a one-frame track counts as a small fixed
     // mismatch, so a track that matches in both frames wins over it). Where NEITHER track holds, where the field is not
     // trusted, or where the warped pair agrees clearly worse than the plain frames, it eases toward fallback(): the
@@ -646,10 +646,10 @@
     // and dragged fragments behind fast objects. So each in-between picture now chooses its motion per pixel, the way TV
     // chips and dedicated players do:
     //  - FS_PIX (at the analysis size, per in-between picture): candidates are the tracked forward and backward vectors,
-    //    the vectors of the neighbouring blocks of both fields, and zero (static logos, captions). Each is scored by how
+    //    the vectors of the neighboring blocks of both fields, and zero (static logos, captions). Each is scored by how
     //    well the two frames agree along it (5-tap luma match, both ways from this pixel). A candidate the fields do not
     //    confirm at both ends pays a little; where only one end confirms it (an area being covered or uncovered), it may
-    //    take its colour from that one frame for a fixed cost. Output: vector, weight of the later frame, cost.
+    //    take its color from that one frame for a fixed cost. Output: vector, weight of the later frame, cost.
     //  - FS_MC3 (output size): the 4 nearest per-pixel choices are each warped and weighed by how well their two frames
     //    agree here, so an edge takes the right side's vector instead of a blend of two vectors. Where one choice rules
     //    (almost everywhere) the frames are read with the sharp bicubic filter, so in-between pictures are as sharp as
@@ -1748,7 +1748,7 @@
     if (smoothOn && nowMs - memcLastDrawMs < 800 / memcOutFps) return;
 
     // While interpolating, repeated (held) frames are not anchors: blend between the
-    // neighbouring UNIQUE frames so held pictures glide instead of sitting still then snapping.
+    // neighboring UNIQUE frames so held pictures glide instead of sitting still then snapping.
     let f0 = null, f1 = null, f0a = null, oldest = null, any = false;
     for (let i = 0; i < memcRing.length; i++){
       const s = memcRing[i];
@@ -1925,7 +1925,7 @@
     if (!row || !window.ppPickList) return;
     const MEMC_INFO = {
       off:    { n: 'Off', pro: 'the video plays as it was made, with no extra frame of delay', con: '24 and 30 fps video can look juddery on a fast screen', use: 'When you like the original look, or to save battery.' },
-      blend:  { n: 'Simple', pro: 'light on the GPU: works on almost any phone', con: 'blends neighbouring frames, so fast motion looks soft or doubled rather than smooth', use: 'Older or low-power phones.' },
+      blend:  { n: 'Simple', pro: 'light on the GPU: works on almost any phone', con: 'blends neighboring frames, so fast motion looks soft or doubled rather than smooth', use: 'Older or low-power phones.' },
       motion: { n: 'Advanced', pro: 'tracks motion between frames, so pans and movement look smooth', con: 'needs a stronger GPU; fast or busy motion can warp around edges', use: 'Most recent phones. The strength slider trades smoothness against artifacts.' },
       ultra:  { n: 'Ultra', pro: 'finer motion tracking in both directions, with cleaner edges around moving objects', con: 'the heaviest mode: needs a strong GPU and uses the most battery', use: 'Recent high-end phones.' }
     };

@@ -12,8 +12,8 @@
     { id: 'sw', label: 'Down left',  deg: 150 },
     { id: 'nw', label: 'Up left',    deg: -150 }
   ];
-  var R = 96;        // finger to each command's centre
-  var DEAD = 34;     // closer than this to the centre picks nothing
+  var R = 96;        // finger to each command's center
+  var DEAD = 34;     // closer than this to the center picks nothing
   var el = null, box, ring, hub, cur = null;
 
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }

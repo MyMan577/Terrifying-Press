@@ -97,10 +97,10 @@
     if (boxes) boxes.forEach(queue);
   }
   // Inside the picture: { x, y, w, h } as parts of 1, or null when there are no bars. Bars come in pairs, on opposite
-  // sides and about the same size: solid ones (one colour, as when a square cover is padded out to 16:9), or blurred
+  // sides and about the same size: solid ones (one color, as when a square cover is padded out to 16:9), or blurred
   // ones (the cover blown up and blurred behind itself) that end in a straight, sharp edge and leave a squarish picture.
-  // A single strip (a coloured frame, the sky in a video) is part of the picture and is kept. Bars can sit inside bars
-  // (black above and below, then coloured ones at the sides), so it looks again inside what is left, up to three times.
+  // A single strip (a colored frame, the sky in a video) is part of the picture and is kept. Bars can sit inside bars
+  // (black above and below, then colored ones at the sides), so it looks again inside what is left, up to three times.
   function findBars(d, w, h){
     function px(x, y){ var i = (y * w + x) * 4; return [d[i], d[i + 1], d[i + 2]]; }
     function far(a, b){ return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2])); }
@@ -149,7 +149,7 @@
       var X = axis(true), Y = axis(false);
       if (!X[0] && !Y[0]) break;
       R = { x0: R.x0 + X[0], y0: R.y0 + Y[0], x1: R.x1 - X[1], y1: R.y1 - Y[1] };
-      if (R.x1 - R.x0 < w * 0.3 || R.y1 - R.y0 < h * 0.3) return null;   // nearly all one colour: leave it whole
+      if (R.x1 - R.x0 < w * 0.3 || R.y1 - R.y0 < h * 0.3) return null;   // nearly all one color: leave it whole
     }
     var cw = R.x1 - R.x0, ch = R.y1 - R.y0, ar = cw / ch;
     if (cw === w && ch === h) return null;
@@ -193,7 +193,7 @@
     var homeRow = box.classList.contains('ph-thumb') && !!box.closest('.ph-row:not(.expanded)');
     if (!homeRow && !box.classList.contains('th-h') && !box.classList.contains('th-w')){
       // big art that fills its container's width, or a box with a size of its own (list rows, small widgets, the mini
-      // player)? The second keeps that size as its slot, and the picture sits in it, centred, in its own shape, so the
+      // player)? The second keeps that size as its slot, and the picture sits in it, centered, in its own shape, so the
       // text beside it still lines up row after row.
       var p = box.parentElement, bw = box.offsetWidth, bh = box.offsetHeight, pw = p ? p.clientWidth : 0;
       if (!bw || !bh){ m.wait = true; return m; }   // not laid out yet (a row off screen): look again when it comes into view

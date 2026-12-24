@@ -349,7 +349,7 @@
           sprintStatusEl.querySelector('#ppxp-expshop-sprint-cancel-btn').addEventListener('click', () => {
             cancelSprint();
             render();
-            if (typeof showToast === 'function') showToast('Sprint cancelled.');
+            if (typeof showToast === 'function') showToast('Sprint canceled.');
           });
         } else {
           sprintStatusEl.style.display = 'none';

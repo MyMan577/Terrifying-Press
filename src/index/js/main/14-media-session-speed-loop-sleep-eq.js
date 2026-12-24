@@ -436,7 +436,7 @@
 
   // ---------- Sleep timer ----------
   // Minutes (quick picks or any number), a clock time, the end of this track or after a few tracks, with an optional
-  // fade-out at the end. The fade lowers the players' volume and puts it back afterwards.
+  // fade-out at the end. The fade lowers the players' volume and puts it back afterward.
   const SLEEP_FADE_KEY = 'ppSleepFade';
   let sleepFade = 0; try { sleepFade = +localStorage.getItem(SLEEP_FADE_KEY) || 0; } catch(e){}
   let sleepFaded = false;
@@ -590,7 +590,7 @@
   // rebuilt when they unlock), but their slider is hidden via the `pro`
   // flag until then, and every non-pro preset leaves them at 0 (no effect)
   // so a base-tier listener never hears them regardless.
-  // 10-band EQ. Older 8-value presets/saves get a 31 Hz band and a 16K band added at half the gain of their neighbour.
+  // 10-band EQ. Older 8-value presets/saves get a 31 Hz band and a 16K band added at half the gain of their neighbor.
   window.__ppEqNorm = function(a){
     if (!Array.isArray(a)) return new Array(10).fill(0);
     if (a.length === 10) return a.slice();

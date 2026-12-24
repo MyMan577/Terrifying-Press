@@ -47,7 +47,7 @@
       if (sp.kind === 'foryou') msg += r.usedHistory ? (n - r.newN) + ' you already like and ' + r.newN + ' you have not played yet, across ' + plural(r.artists, 'artist') + '.' : 'I have no listening history yet, so this is a varied mix from your tags. It gets personal as you listen.';
       else if (sp.kind === 'discover') msg += 'All unplayed, picked to sit close to your taste' + (r.usedHistory ? '' : ' (no history yet, so mostly variety)') + '.';
       else if (sp.kind === 'redisc') msg += 'Songs you used to play and have not lately.';
-      else if (sp.kind === 'similar') msg += 'Starts with ' + sp.said.seed.join(', ') + ', then the closest ' + (r.emb ? 'by sound' : 'by tags (analysing the song with the tagger gives better matches)') + ', spread over ' + plural(r.artists, 'artist') + '.';
+      else if (sp.kind === 'similar') msg += 'Starts with ' + sp.said.seed.join(', ') + ', then the closest ' + (r.emb ? 'by sound' : 'by tags (analyzing the song with the tagger gives better matches)') + ', spread over ' + plural(r.artists, 'artist') + '.';
       else msg += r.forced ? plural(r.forced, 'song') + ' you asked for, and the rest picked to fit them.' : '';
       if (sp.said.exc.length) msg += ' Left out: ' + sp.said.exc.join(', ') + '.';
       if (sp.said.inc.length && !r.forced) msg += ' Included: ' + sp.said.inc.join(', ') + '.';
@@ -348,7 +348,7 @@
       const L = blTaughtGet().filter(e => e.p !== p); L.push({ p, c }); blTaughtSet(L);
       return blDone('Learned it. When you say \u201c' + p + '\u201d, I will do \u201c' + c + '\u201d.' + (p.includes('*') ? ' The * stands for whatever word you put there.' : ''));
     }
-    // ---------- Keyword matching: commands from any wording. Words are normalised (synonyms, endings, filler words) and each
+    // ---------- Keyword matching: commands from any wording. Words are normalized (synonyms, endings, filler words) and each
     // intent lists groups of words; an intent fires when every group has a word in the message and no excluded word is there.
     const KW_FILLER = new Set(['the', 'a', 'an', 'please', 'can', 'could', 'would', 'will', 'you', 'your', 'i', 'im', 'me', 'to', 'of', 'just', 'now', 'some', 'bit', 'little', 'bloop', 'bloopy', 'hey', 'ok', 'okay', 'do', 'so', 'be', 'maybe', 'kinda', 'kind', 'sort', 'slightly', 'perhaps', 'really']);
     const KW_SYN = { loud: 'volume', sound: 'volume', tunes: 'music', tune: 'song', songs: 'song', tracks: 'track', whats: 'what', louder: 'up', raise: 'up', increase: 'up', boost: 'up', bump: 'up', crank: 'up', higher: 'up', quieter: 'down', softer: 'down', lower: 'down', reduce: 'down', decrease: 'down', pause: 'stop', halt: 'stop', hold: 'stop', freeze: 'stop', unpause: 'resume', continue: 'resume', skip: 'next', another: 'next', prev: 'previous', back: 'back', silence: 'mute', randomize: 'shuffle', random: 'shuffle', quicker: 'faster', quick: 'faster', slow: 'slow', heard: 'hear', similar: 'similar', lyrics: 'lyric', words: 'lyric', separate: 'split', karaoke: 'split', isolate: 'split', analyse: 'analyze', tempo: 'bpm', collection: 'library', remaining: 'left', remain: 'left' };

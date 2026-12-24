@@ -13,7 +13,7 @@ import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.Arrays;
 
-/** Native Spleeter 4-stem and MDX-Net separation. Same maths as the JS versions, same STFT as SpleeterNative. */
+/** Native Spleeter 4-stem and MDX-Net separation. Same math as the JS versions, same STFT as SpleeterNative. */
 final class StemNative {
     private static final int SR = SpleeterNative.SR, N = SpleeterNative.N, HOP = SpleeterNative.HOP,
             T = SpleeterNative.T, F = SpleeterNative.F, BINS = SpleeterNative.BINS, PAD = SpleeterNative.PAD;

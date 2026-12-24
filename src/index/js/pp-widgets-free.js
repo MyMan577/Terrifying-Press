@@ -128,7 +128,7 @@
   }
   function frTidy(){ var z = frZoneEl(), p = pageOf(editing); if (!z || !p) return; change(function(){ var l = items(), k = frKey(p), was; for (var n = 0; n < 6; n++){ was = JSON.stringify(l.map(function(i){ return i[k]; })); frTidyOnce(l, k, z.clientWidth); if (JSON.stringify(l.map(function(i){ return i[k]; })) === was) break; } }); toast('Tidied. Undo puts it back.'); }
 
-  // ---- a page as a whole: in rows or free, its colour, sideways ----
+  // ---- a page as a whole: in rows or free, its color, sideways ----
   function pageFreeSet(id, on){
     var p = pageById(id); if (!p || !!p.free === !!on) return; var l = L.zones['page:' + id] || [];
     remember();
@@ -144,7 +144,7 @@
     var p = pageOf(editing); if (!p) return; pick(null);
     openSheet('This page', layPick(p.free ? 'free' : 'rows') +
       (p.free ? '<div class="pw-sh-actions"><button type="button" class="pw-mini" data-pgtidy="1">' + svg('tidy') + 'Tidy up</button></div><label class="pw-f pw-f-tog"><span>Its own arrangement sideways</span><input type="checkbox" data-pgside="1"' + (p.side ? ' checked' : '') + '></label>' : '') +
-      fieldHTML(['bg', 'Page colour', 'color', ''], p));
+      fieldHTML(['bg', 'Page color', 'color', ''], p));
     editSheet('');
     sheetBody.querySelectorAll('[data-lay]').forEach(function(b){ b.addEventListener('click', function(){ pageFreeSet(p.id, b.dataset.lay === 'free'); pageSheet(); }); });
     var q = function(s, ev, fn){ var e = sheetBody.querySelector(s); if (e) e.addEventListener(ev, fn); };
@@ -160,7 +160,7 @@
   function szHTML(el, sk, kinds){
     var v = (L.sizes || {})[sk.k] || {}, o = { z:v.z ? Math.round(v.z * 100) : null, w:v.w ? Math.round(v.w * 100) : null, h:v.h || null, bg:v.bg, fg:v.fg, rad:v.rad, op:v.op, when:v.when };
     var re = function(h){ return h.replace(/data-k="/g, 'data-zk="').replace(/data-clear="/g, 'data-zclear="'); };
-    return { look:re(fieldHTML(['bg', 'Behind it', 'color', ''], o) + fieldHTML(['rad', 'Corners', 'range', [0, 40, 1, 'px', 0]], o) + fieldHTML(['op', 'Opacity', 'range', [15, 100, 5, '%', 100]], o) + fieldHTML(['fg', 'Text colour', 'color', ''], o)),
+    return { look:re(fieldHTML(['bg', 'Behind it', 'color', ''], o) + fieldHTML(['rad', 'Corners', 'range', [0, 40, 1, 'px', 0]], o) + fieldHTML(['op', 'Opacity', 'range', [15, 100, 5, '%', 100]], o) + fieldHTML(['fg', 'Text color', 'color', ''], o)),
       size:re(fieldHTML(['z', 'Size', 'range', [60, 160, 5, '%', 100]], o) + (kinds === 'z' ? '' : fieldHTML(['w', 'Width', 'range', [40, 100, 5, '%', 100]], o) + fieldHTML(['h', 'Height', 'range', [0, 800, 10, 'autopx', 0]], o))) + (sk.k in (L.sizes || {}) ? '<div class="pw-sh-actions"><button type="button" class="pw-mini" data-zreset="1">' + svg('undo') + 'Back to how it was</button></div>' : ''),
       when:re(fieldHTML(['when', 'Show it', 'seg', [['', 'Always'], ['playing', 'Playing'], ['idle', 'Not playing']]], o)) };
   }

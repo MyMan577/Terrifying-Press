@@ -104,7 +104,7 @@
   function okImg(v){ return typeof v === 'string' && v.indexOf('data:image/') === 0 ? v : ''; }
   var RAD = { '0':0, s:8, m:16, l:24, xl:34, c:999 };
   var TZ = { xs:0.8, s:0.9, l:1.15, xl:1.3, xxl:1.5 };   // "Text size" for a whole widget
-  // The look every widget can have (Settings > "Every widget"): what is behind it, corners, room inside, text colour,
+  // The look every widget can have (Settings > "Every widget"): what is behind it, corners, room inside, text color,
   // height, and what a tap or a long press does. Used for boxes and for the pages of a stack.
   function styleOf(o){
     var cls = '', st = [], data = '';
@@ -504,7 +504,7 @@
   function secLabel(el){ var t = el && el.querySelector('.settings-section-label, .settings-row-title'); return t ? t.textContent.replace(/\s+/g, ' ').trim() : 'Settings section'; }
   function partKnown(src, key){ return src === 'sec' ? !!key : !!partDef(src, key); }
   function partLabel(src, key){ return src === 'sec' ? secLabel(secEl(key)) : partName(src, key); }
-  // Customize and Credits (the licences require the credits to stay available) can be moved but never removed.
+  // Customize and Credits (the licenses require the credits to stay available) can be moved but never removed.
   function partEssential(src, key){ if (src === 'sec'){ var e = secEl(key); return !!e && (e.id === 'pw-customize-section' || e.id === 'credits-section'); } var d = partDef(src, key); return !!(d && d[3]); }
   // where a part is now: the zone holding it (its own screen when nothing else does)
   function partWhere(src, key){ var z = null; Object.keys(L.zones).forEach(function(zn){ (L.zones[zn] || []).forEach(function(x){ if (x && x.type === 'part' && x.o && x.o.key === key && (x.o.src || zn) === src && (x.o.src && x.o.src !== zn)) z = zn; }); }); return z; }
@@ -664,7 +664,7 @@
   // songs and playlists taken off their screen: hidden there (never deleted), faded while editing
   function goRows(){
     var list = document.querySelector('#pp-sg-root .pp-sg-list'); if (!list) return; var S = window.__ppSettings, def = S ? S.groups.map(function(g){ return g[0]; }) : [], own = L.goOrder || [], hid = L.goHide || [];
-    var rows = [].slice.call(list.children), at = function(k){ var i = own.indexOf(k); if (i >= 0) return i; for (var j = def.indexOf(k) - 1; j >= 0; j--){ i = own.indexOf(def[j]); if (i >= 0) return i + (def.indexOf(k) - j) / 100; } return -1 + def.indexOf(k) / 100; };   // a group newer than the list stays after its neighbour
+    var rows = [].slice.call(list.children), at = function(k){ var i = own.indexOf(k); if (i >= 0) return i; for (var j = def.indexOf(k) - 1; j >= 0; j--){ i = own.indexOf(def[j]); if (i >= 0) return i + (def.indexOf(k) - j) / 100; } return -1 + def.indexOf(k) / 100; };   // a group newer than the list stays after its neighbor
     var want = rows.slice().sort(function(a, b){ return at(a.dataset.go) - at(b.dataset.go); }); if (want.some(function(x, i){ return x !== rows[i]; })) want.forEach(function(x){ list.appendChild(x); });
     rows.forEach(function(x){ x.classList.toggle('pw-hid', hid.indexOf(x.dataset.go) >= 0 && x.dataset.go !== 'layout' && x.dataset.go !== 'about'); });
   }
@@ -1590,8 +1590,8 @@
     if (type === 'range'){ var r = def, val = v == null ? (r[4] != null ? r[4] : r[3] === 'all' ? 0 : r[0] === 60 ? 160 : r[0] === 4 ? 24 : 12) : v;
       return row('<div class="pw-range"><input type="range" data-k="' + k + '" data-unit="' + esc(r[3] || '') + '" min="' + (r[3] === 'all' ? 0 : r[0]) + '" max="' + r[1] + '" step="' + r[2] + '" value="' + val + '"><output>' + rangeLabel(r[3], val) + '</output></div>'); }
     if (type === 'color'){ var pal = window.PPChoice.colours, mine = v && pal.indexOf(v.toLowerCase()) < 0;
-      return row('<div class="pw-dots"><button type="button" class="pw-dot-t' + (v ? '' : ' on') + '" data-clear="' + k + '">Theme</button>' + pal.map(function(p){ return '<button type="button" data-dot="' + p + '" style="--dot:' + p + '" aria-label="Colour ' + p + '"' + (v && v.toLowerCase() === p ? ' class="on"' : '') + '></button>'; }).join('') +
-        '<label aria-label="Any colour"' + (mine ? ' class="on" style="--dot:' + esc(v) + '"' : '') + '><input type="color" data-k="' + k + '" value="' + esc(v || '#6ee7d0') + '"></label></div>'); }
+      return row('<div class="pw-dots"><button type="button" class="pw-dot-t' + (v ? '' : ' on') + '" data-clear="' + k + '">Theme</button>' + pal.map(function(p){ return '<button type="button" data-dot="' + p + '" style="--dot:' + p + '" aria-label="Color ' + p + '"' + (v && v.toLowerCase() === p ? ' class="on"' : '') + '></button>'; }).join('') +
+        '<label aria-label="Any color"' + (mine ? ' class="on" style="--dot:' + esc(v) + '"' : '') + '><input type="color" data-k="' + k + '" value="' + esc(v || '#6ee7d0') + '"></label></div>'); }
     if (type === 'swatch'){ var P0 = { image:svg('image') }; return row('<div class="pw-seg pw-sws' + (f[4] ? ' pw-shapes' : '') + '" data-k="' + k + '">' + def.map(function(x){ var on = (o[k] || '') === x[0]; return '<button type="button" data-v="' + x[0] + '"' + (on ? ' class="on"' : '') + '><i style="' + (f[4] ? x[2] : 'background:' + (x[2] || 'none')) + '">' + (f[4] ? '' : P0[x[0]] || '') + '</i>' + esc(x[1]) + '</button>'; }).join('') + '</div>'); }
     if (type === 'steps'){ var at = Math.max(0, def.findIndex(function(x){ return x[0] === (o[k] == null ? '' : o[k]); })); return row('<div class="pw-range"><input type="range" data-ks="' + k + '" data-steps="' + esc(JSON.stringify(def)) + '" min="0" max="' + (def.length - 1) + '" step="1" value="' + at + '"><output>' + esc(def[at][1]) + '</output></div>'); }
     if (type === 'action') return row('<select data-k="' + k + '">' + Object.keys(ACTIONS).map(function(a){ return '<option value="' + a + '"' + ((v || def) === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
@@ -1631,7 +1631,7 @@
   }
   function stackable(type){ var d = T[type]; return d && d.kind === 'box' && !d.builtin && !d.hidden && ['stack','spacer','divider'].indexOf(type) < 0; }
   // What every widget (box) can have: shown in each box's settings under "Every widget".
-  var BX = [['card','Card','var(--bg-elev)'],['glass','Glass','linear-gradient(135deg, rgba(255,255,255,.34), rgba(255,255,255,.08))'],['accent','Accent','var(--accent)'],['tint','Cover tint','var(--art-c1, #7d5fd0)'],['color','Colour',''],['gradient','Gradient',''],['image','Picture',''],['cover','Cover art','linear-gradient(135deg, #ffb056, #f0566e 55%, #7a4ad0)']];
+  var BX = [['card','Card','var(--bg-elev)'],['glass','Glass','linear-gradient(135deg, rgba(255,255,255,.34), rgba(255,255,255,.08))'],['accent','Accent','var(--accent)'],['tint','Cover tint','var(--art-c1, #7d5fd0)'],['color','Color',''],['gradient','Gradient',''],['image','Picture',''],['cover','Cover art','linear-gradient(135deg, #ffb056, #f0566e 55%, #7a4ad0)']];
   function moreHTML(name, h){ return h ? '<details class="pw-more"' + (sheetMore[name] ? ' open' : '') + ' data-more="' + name + '"><summary>' + name + '</summary>' + h + '</details>' : ''; }
   // What is behind a widget, its corners, outline, shadow and opacity: the same on every screen.
   function lookFields(it, c){
@@ -1639,8 +1639,8 @@
     if (plate){
       f += fieldHTML(['bx', c && c.shape ? 'Made of' : 'Behind it', 'swatch', (c && c.shape ? [] : [['', 'Nothing', 'linear-gradient(to top right, transparent 48%, var(--text-dim) 49%, var(--text-dim) 51%, transparent 52%)']]).concat(BX.filter(function(x){ return c || x[0] !== 'tint'; }).map(function(x){
         return x[0] === 'color' ? [x[0], x[1], okCol(o.bxc) || '#6a8fd8'] : x[0] === 'gradient' ? [x[0], x[1], 'linear-gradient(135deg, ' + (okCol(o.bxc) || 'var(--accent)') + ', ' + (okCol(o.bxc2) || '#b58cff') + ')'] : x; }))], o);
-      if (o.bx === 'color' || o.bx === 'gradient') f += fieldHTML(['bxc', o.bx === 'gradient' ? 'First colour' : 'Its colour', 'color', ''], o);
-      if (o.bx === 'gradient') f += fieldHTML(['bxc2', 'Second colour', 'color', ''], o);
+      if (o.bx === 'color' || o.bx === 'gradient') f += fieldHTML(['bxc', o.bx === 'gradient' ? 'First color' : 'Its color', 'color', ''], o);
+      if (o.bx === 'gradient') f += fieldHTML(['bxc2', 'Second color', 'color', ''], o);
       if (o.bx === 'image') f += fieldHTML(['bxi', 'Picture', 'image', ''], o);
       if (o.bx === 'cover') f += fieldHTML(['bxb', 'Blur', 'seg', [['0','None'],['','Soft'],['30','Strong']]], o);
       if (o.bx === 'cover' || o.bx === 'image') f += fieldHTML(['bxd', 'Darken it', 'range', [0, 80, 5, '%', 35]], o);
@@ -1648,12 +1648,12 @@
     // corners only show on something with an edge
     if (c ? key === 'cover' ? !o.shape : o.bx || o.bd || o.sh : o.bx || o.bd || o.sh || o.rad != null) f += fieldHTML(['rad', 'Corners', 'steps', [['0','Square'],['s','Slight'],['m','Round']].concat(c && c.btn ? [['l','Rounder'],['xl','Very round'],['','Circle']] : [['','Normal'],['l','Rounder'],['xl','Very round']], c && !c.btn ? [['c','Pill']] : [])], o);
     f += fieldHTML(['op', 'Opacity', 'range', [c ? 10 : 15, 100, 5, '%', 100]], o);
-    return f + moreHTML('Outline, shadow and effects', fieldHTML(['bd', 'Outline', 'seg', [['','None'],['thin','Thin'],['thick','Thick'],['dashed','Dashed'],['accent','Accent']]], o) + (o.bd && o.bd !== 'accent' ? fieldHTML(['bdc', 'Outline colour', 'color', ''], o) : '') +
+    return f + moreHTML('Outline, shadow and effects', fieldHTML(['bd', 'Outline', 'seg', [['','None'],['thin','Thin'],['thick','Thick'],['dashed','Dashed'],['accent','Accent']]], o) + (o.bd && o.bd !== 'accent' ? fieldHTML(['bdc', 'Outline color', 'color', ''], o) : '') +
       fieldHTML(['sh', 'Shadow', 'seg', [['','None'],['soft','Soft'],['deep','Deep'],['glow','Glow']]], o) + (c ? fieldHTML(['bl', 'Blur', 'range', [0, 40, 1, 'px', 0]], o) : '') +
       (!c || !c.part || c.shape ? fieldHTML(['an', 'Animation', 'seg', [['','None'],['fade','Fade in'],['pop','Pop in'],['float','Float'],['pulse','Pulse'],['wiggle','Wiggle']]], o) : ''));
   }
   function textFields(o, c){
-    return fieldHTML(['font', 'Font', 'font', ''], o) + fieldHTML(['tz', 'Text size', 'steps', [['xs','XS'],['s','S'],['','Normal'],['l','L'],['xl','XL'],['xxl','XXL']]], o) + (c ? '' : fieldHTML(['fg', 'Text colour', 'color', ''], o)) +
+    return fieldHTML(['font', 'Font', 'font', ''], o) + fieldHTML(['tz', 'Text size', 'steps', [['xs','XS'],['s','S'],['','Normal'],['l','L'],['xl','XL'],['xxl','XXL']]], o) + (c ? '' : fieldHTML(['fg', 'Text color', 'color', ''], o)) +
       (c && c.part ? fieldHTML(['bold', 'Bold', 'toggle', false], o) : '') + fieldHTML(['caps', 'All capitals', 'toggle', false], o) + fieldHTML(['tsh', 'Text shadow', 'toggle', false], o);
   }
   // What every widget (box) can have, as tabs of its settings sheet: { look, size, text, when }.
@@ -2030,7 +2030,7 @@
     if (!pane || document.getElementById('pw-customize-section')) return;
     var sec = document.createElement('div'); sec.className = 'settings-section'; sec.id = 'pw-customize-section';
     sec.innerHTML = '<div class="settings-row"><div class="settings-row-text"><div class="settings-row-title">Customize</div>' +
-      '<div class="settings-row-sub">Every screen, the mini player, tab bar, song rows, colours, fonts and backgrounds.</div></div>' +
+      '<div class="settings-row-sub">Every screen, the mini player, tab bar, song rows, colors, fonts and backgrounds.</div></div>' +
       '<button type="button" class="settings-toggle-btn" data-cz-open="1">Open</button></div>';
     pane.appendChild(sec);
   }

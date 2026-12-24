@@ -23,7 +23,7 @@ import java.util.Map;
 
 /**
  * Spleeter 2-stem separation, entirely native: decode, STFT, ONNX inference,
- * soft masking, inverse STFT and WAV output. Same maths as the browser version.
+ * soft masking, inverse STFT and WAV output. Same math as the browser version.
  */
 final class SpleeterNative {
 
@@ -238,7 +238,7 @@ final class SpleeterNative {
         final float[][] ovV = new float[2][RB], ovA = new float[2][RB];   // rolling overlap-add buffers
         final float[][] sRe = new float[2][T * BINS], sIm = new float[2][T * BINS];
         final float[] x = new float[2 * T * F];
-        // the two channels run side by side (each has its own scratch): the same maths in the same order as one after the other
+        // the two channels run side by side (each has its own scratch): the same math in the same order as one after the other
         final float[][] cre = new float[2][N], cim = new float[2][N], cm = new float[2][BINS];
         final float[] Va = new float[2 * T * F], Aa = new float[2 * T * F];   // the models' outputs, copied out in one read each
         final java.util.concurrent.ExecutorService two = java.util.concurrent.Executors.newFixedThreadPool(2);

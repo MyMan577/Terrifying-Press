@@ -384,7 +384,7 @@
     new MutationObserver(sync).observe(v, { childList:true, characterData:true, subtree:true });
     sync();
   })();
-  // Pill dropdowns for the items split out of Latency / EQ (same open/close behaviour as Latency).
+  // Pill dropdowns for the items split out of Latency / EQ (same open/close behavior as Latency).
   [['memc-btn','memc-dropdown'],['upscale-btn','upscale-dropdown'],['boost-btn','boost-dropdown'],['fx-btn','fx-dropdown']].forEach(([bid, did]) => {
     const b = document.getElementById(bid), d = document.getElementById(did);
     if (!b || !d) return;

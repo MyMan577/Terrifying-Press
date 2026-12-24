@@ -132,14 +132,14 @@
   // Each band's own range in this song: lo follows its quiet moments, hi its loud ones. A bar shows where the band is
   // inside that range, so a loud, steady (compressed) song still moves instead of sitting at one height.
   const vizLo = new Float32Array(VIZ_BANDS), vizHi = new Float32Array(VIZ_BANDS); let vizRangeT = 0;
-  const vizGroup = new Float32Array(VIZ_BANDS);   // level of a bar together with its neighbours (for the glow)
+  const vizGroup = new Float32Array(VIZ_BANDS);   // level of a bar together with its neighbors (for the glow)
   const VIZ_BASS = 9;                             // the lowest bands (to about 200 Hz) get extra weight
   let vizBandPos = null, vizBandPosFor = '';      // [first bin, last bin] (fractional) per band
   let vizBassAvg = 0, vizPulse = 0, vizBeatAt = 0, vizWave = 0, vizScaleSet = '';
-  const vizWaves = [];                            // 'pulse' style: several rings can be travelling at once
+  const vizWaves = [];                            // 'pulse' style: several rings can be traveling at once
   const vizBandV = new Float32Array(VIZ_BANDS);  // each band's raw level this frame (for the beat tracker)
   // style: bars | blocks | pulse | wave | scope | disc3d (see 17b) | off.  haptics: 0 off, 1 light, 2 strong
-  // Off draws nothing (the kick still vibrates and the Visualiser widget still gets its levels).
+  // Off draws nothing (the kick still vibrates and the Visualizer widget still gets its levels).
   const VIZ_STYLES = ['bars', 'blocks', 'pulse', 'wave', 'scope', 'disc3d', 'off'];
   // cover: ring (round cover, visualizer around it) | square (whole cover, bars round its edges) | below (whole cover, bars under it)
   const VIZ_PRES = ['ring', 'square', 'below'];
@@ -305,7 +305,7 @@
     if (window.PPLayoutViz && PPLayoutViz.owns()) return false;   // Artwork, Big cover, Up next, Turntable draw their own (pp-layout-viz.js)
     return !document.hidden && vizWrap.offsetParent !== null && vizWrap.style.display !== 'none';
   }
-  // The levels the ring draws (32 bands, 0..1) and the kick, for the Visualiser widget and the layouts' own visualizer
+  // The levels the ring draws (32 bands, 0..1) and the kick, for the Visualizer widget and the layouts' own visualizer
   // (pp-layout-viz.js), with the chosen style, Spin, and when the last beat landed (a rAF time). Read only, never changed.
   window.__ppVizLevels = () => ({ bands: vizLevel, pulse: Math.min(1, vizPulse * vizSensitivity), style: vizStyle, video: vizVideo, spin: vizSpinOn, beatAt: vizBeatAt });
   let vizLast = 0, vizIdle = false, vizEverLive = false;
@@ -322,7 +322,7 @@
     const vizShown = vizIsVisible();
     // Haptics follow the kick anywhere in the app, so the analysis keeps running (without drawing) while the
     // ring is off screen, as long as the app itself is on screen.
-    // A Visualiser widget (pp-widgets.js) on Home or a page wants the levels too: it stamps __ppVizWant while it is on screen.
+    // A Visualizer widget (pp-widgets.js) on Home or a page wants the levels too: it stamps __ppVizWant while it is on screen.
     const widgetWants = (window.__ppVizWant || 0) > performance.now() - 700;
     const hapticOnly = !vizShown && (hapticBass > 0 || widgetWants) && vizLive && !document.hidden;
     if ((!vizShown && !hapticOnly) || (vizIdle && !vizLive)){ vizLast = 0; vizWait(); return; }
@@ -359,7 +359,7 @@
     for (let k = 0; k < VIZ_BANDS; k++){
       let target = 0;
       if (raw){
-        // v is on the analyser's dB scale (0 = -100 dB, 1 = -30 dB), tilted up towards the treble, which is
+        // v is on the analyser's dB scale (0 = -100 dB, 1 = -30 dB), tilted up toward the treble, which is
         // naturally much quieter than the bass.
         const v = Math.min(1, vizBandPeak(raw, vizBandPos[k], vizBandPos[k + 1]) * (1 + 0.42 * k / (VIZ_BANDS - 1)));
         vizBandV[k] = v;
@@ -480,7 +480,7 @@
       ctx.beginPath(); ctx.arc(cx, cy, baseR + maxLen * (0.15 + 0.85 * vizWave), 0, Math.PI * 2); ctx.stroke();
     }
     // Soft glow behind a GROUP of bars that are up together (not an outline around single bars): one faint
-    // wedge of light per band, fading outwards, whose strength follows the band and its neighbours. Neighbouring
+    // wedge of light per band, fading outwards, whose strength follows the band and its neighbors. Neighboring
     // wedges overlap into one patch of light. The bass glows sooner and brighter, and flares on a kick.
     for (let k = 0; k < VIZ_BANDS; k++){
       const l0 = vizLevel[Math.max(0, k - 2)], l1 = vizLevel[Math.max(0, k - 1)], l3 = vizLevel[Math.min(VIZ_BANDS - 1, k + 1)], l4 = vizLevel[Math.min(VIZ_BANDS - 1, k + 2)];
@@ -529,7 +529,7 @@
     ctx.beginPath(); ctx.arc(cx, cy, baseR - S * 0.004, 0, Math.PI * 2); ctx.stroke();
   }
   // Square and Bars below (Visualizer > Cover): the same 32 levels, as straight bars around the square cover
-  // (bass at the top centre, mirrored down both sides) or as a mirrored row under it (bass in the middle).
+  // (bass at the top center, mirrored down both sides) or as a mirrored row under it (bass in the middle).
   // The cover box is the canvas shrunk by 1.2 (see #viz); the cover's place in it matches the CSS for .pres-*.
   function vizDrawFlat(w, h, S, rgb, pulse, blocks){
     const [cr, cg, cb] = rgb, B = S / 1.2, cx = w / 2, cy = h / 2;
@@ -567,7 +567,7 @@
         }
       };
       const N = VIZ_BANDS * 2, gap = P / N, bw = Math.max(2, gap * 0.46), L0 = S * 0.17, lim = S * 0.47, g = S * 0.01, bSeg = L0 / SEGS;
-      const top0 = sx;                                           // the top centre, measured along the outline
+      const top0 = sx;                                           // the top center, measured along the outline
       if (vizWave > 0){                                         // the outline thrown off by a kick
         const d = L0 * (0.15 + 0.85 * vizWave);
         ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.34 * (1 - vizWave)).toFixed(3)})`; ctx.lineWidth = S * 0.006 * (1 - vizWave) + 1;

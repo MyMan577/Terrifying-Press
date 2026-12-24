@@ -422,7 +422,7 @@
   ltSlider.addEventListener('input', () => ltSetLatency(parseFloat(ltSlider.value) || 0));
   window.addEventListener('resize', () => { if (ltOpenNow && ltTab === 'measure') ltDrawScale(); });
 
-  // ---------- Credits (Settings, at the bottom): everything Press Play uses, and the licence texts ----------
+  // ---------- Credits (Settings, at the bottom): everything Press Play uses, and the license texts ----------
   (function(){
     const sheet = document.getElementById('pp-licences'), btn = document.getElementById('licences-btn');
     if (!sheet || !btn) return;
@@ -433,7 +433,7 @@
       fetch('CREDITS.txt').then(r => r.text()).then(t => renderCredits(t, pre)).catch(() => { pre.textContent = 'Could not open the credits.'; });
     });
     document.getElementById('pp-licences-close').addEventListener('click', close);
-    // CREDITS.txt is plain text (the legal copy). Shown as headed sections and one card per credit; licence texts
+    // CREDITS.txt is plain text (the legal copy). Shown as headed sections and one card per credit; license texts
     // (Part 2, and the upscalers' own notices after a ---- line) stay as written, in monospace.
     function renderCredits(t, box){
       box.replaceChildren();
@@ -448,16 +448,16 @@
           const title = (lines[i + 1] || '').trim(), part = l[0] === '#';
           add(part ? 'h3' : 'h4', part ? 'cr-part' : 'cr-sec', title);
           if (part) inPart2 = /^PART 2/.test(title);
-          raw = inPart2;                                   // a new section starts as prose in Part 1, as licence text in Part 2
+          raw = inPart2;                                   // a new section starts as prose in Part 1, as license text in Part 2
           i += 3; continue;
         }
-        if (/^-{20,}$/.test(l)){ flush(); raw = true; i++; continue; }          // a licence text follows
+        if (/^-{20,}$/.test(l)){ flush(); raw = true; i++; continue; }          // a license text follows
         if (!raw && /^\* /.test(l)){
           flush();
           const card = add('div', 'cr-item'), h = document.createElement('b');
           h.textContent = l.slice(2); card.appendChild(h); i++;
           while (i < lines.length && /^    \S/.test(lines[i])){
-            const s = lines[i].trim(), d = document.createElement('div'), m = /^(By|Why|Licence):\s*(.*)$/.exec(s);
+            const s = lines[i].trim(), d = document.createElement('div'), m = /^(By|Why|License):\s*(.*)$/.exec(s);
             if (/^https?:\/\//.test(s)){ d.className = 'cr-link'; d.textContent = s; }
             else if (m){ const k = document.createElement('span'); k.className = 'cr-k'; k.textContent = m[1] + ': '; d.append(k, m[2]); }
             else d.textContent = s;
@@ -948,7 +948,7 @@
     // Apply to EVERY graph, not just the "current" one. While a video plays with
     // audio-lead active, the sound comes out of the 'audio' graph even though the
     // current track is a video, so updating only currentGraph() left the audible
-    // graph's trackGain stale. Master gain is neutralised on all graphs when the
+    // graph's trackGain stale. Master gain is neutralized on all graphs when the
     // override is on, so the track gain has to be kept in step on all of them too.
     const v = (trackBoostOverrideActive ? trackBoost : 1) * rgFactor();
     Object.values(graphs).forEach(g => { if (g && g.trackGain) rampParam(g.trackGain.gain, v); });

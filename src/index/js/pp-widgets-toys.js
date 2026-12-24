@@ -9,7 +9,7 @@
   function songBpm(st){ var c = st && st.has ? tagOf(st.t) : null; return c && c.bpm ? +c.bpm : 0; }
 
   // ---------- Beat pad ----------
-  // Nine drum pads made from synthesised sounds (no samples to download), lit up as you hit them. Loop records two bars
+  // Nine drum pads made from synthesized sounds (no samples to download), lit up as you hit them. Loop records two bars
   // at the song's tempo (from the smart tags; 100 BPM otherwise) and plays them round until you stop it.
   var PADS = [['kick','Kick','#ff5f6d'],['snare','Snare','#ffc371'],['hat','Hi-hat','#42e695'],['clap','Clap','#3bb2b8'],['tom','Tom','#a18cd1'],['open','Open hat','#5ee7df'],['cow','Cowbell','#f6d365'],['rim','Rim','#fbc2eb'],['zap','Zap','#7f7fd5']];
   var noiseBuf = null;
@@ -312,7 +312,7 @@
       '<defs><radialGradient id="pwPetG" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></radialGradient></defs></svg></div>';
   }
   T.pet = { name:'Bloopy pet', icon:'blob', kind:'box', zones:['home','page','player'], w:'full', desc:'Bloopy lives here: dances to fast songs, naps when it’s quiet, loves a pat',
-    fields:[['talk','Talks','toggle',true],['h','Size','range',[120, 320, 10, 'px', 180]],['color','Colour (when the mascot is off)','color','']],
+    fields:[['talk','Talks','toggle',true],['h','Size','range',[120, 320, 10, 'px', 180]],['color','Color (when the mascot is off)','color','']],
     render:function(o, c, ctx, it){
       var h = Math.max(120, Math.min(320, +o.h || 180));
       return '<div class="pw-pet" data-pw-live="pet" data-id="' + esc(it ? it.id : 'x') + '" data-talk="' + (o.talk === false ? 0 : 1) + '" style="height:' + h + 'px' + (okCol(o.color) ? ';--pw-fc:' + o.color : '') + '">' +
@@ -371,7 +371,7 @@
   // finger to scratch through the song (round and round, forwards or back), and drag the arm to move through the song.
   var RPM = 33.3, ARM_REST = 4, ARM_OUT = 18, ARM_IN = 38;
   T.turntable = { name:'Record player', icon:'spinner', kind:'box', zones:FZ, w:'full', desc:'The cover on a spinning record. Scratch it to move through the song, drag the arm to jump',
-    fields:[['h','Size','range',[160, 380, 10, 'px', 240]],['deck','Deck','seg',[['','Wood'],['black','Black'],['white','White'],['theme','Theme colour']]],['buzz','Vibrate','toggle',true]],
+    fields:[['h','Size','range',[160, 380, 10, 'px', 240]],['deck','Deck','seg',[['','Wood'],['black','Black'],['white','White'],['theme','Theme color']]],['buzz','Vibrate','toggle',true]],
     render:function(o, c, ctx, it){
       var h = Math.max(160, Math.min(380, +o.h || 240));
       return '<div class="pw-fd pw-tt2 pw-tt2-' + esc(o.deck || 'wood') + '"' + fdData(it, o, ['buzz']) + ' data-pw-live="turntable" style="height:' + h + 'px">' +
@@ -417,7 +417,7 @@
     arm.addEventListener('pointerdown', function(e){ if (editing || !f.has) return; armId = e.pointerId; try { arm.setPointerCapture(armId); } catch(x){} f.armDrag = true; e.preventDefault(); e.stopPropagation(); });
     arm.addEventListener('pointermove', function(e){
       if (e.pointerId !== armId) return;
-      // the arm hangs down from its pivot and turns clockwise towards the middle of the record: the angle from the
+      // the arm hangs down from its pivot and turns clockwise toward the middle of the record: the angle from the
       // pivot to the finger (0 = straight down, more = further left) picks the place in the song
       var pv = arm.querySelector('.pw-tt2-pivot').getBoundingClientRect(), px = pv.left + pv.width / 2, py = pv.top + pv.height / 2;
       var phi = Math.atan2(-(e.clientX - px), e.clientY - py) * 180 / Math.PI;

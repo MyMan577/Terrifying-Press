@@ -81,7 +81,7 @@
   }
 
   // ---- what is not worth noting ----
-  var REFUSED = { AbortError: 1, NotAllowedError: 1 };                 // a play() cut short, something cancelled, a permission turned down
+  var REFUSED = { AbortError: 1, NotAllowedError: 1 };                 // a play() cut short, something canceled, a permission turned down
   function harmless(e, kind){
     var msg = String((e && e.message) || e || ''), name = (e && e.name) || '';
     if (!msg && !name) return true;

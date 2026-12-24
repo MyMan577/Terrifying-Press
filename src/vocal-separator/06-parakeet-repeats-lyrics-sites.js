@@ -689,7 +689,7 @@
     if (/^(shiitake|shitake|scunthorpe|cocktail|cockpit|cockroach|peacock|hancock|dickens|assume|assess|class|bass|grass|glass|pass|mass)/.test(v)) return false;
     return CL_STRONG.some(r => r.test(v)) || (o.mild && CL_MILD.some(r => r.test(v))) || (o.extra || []).some(r => r.test(v));
   }
-  // Whisper may split one sung word into pieces ("mother" "fucker"): neighbours that touch are also tried joined.
+  // Whisper may split one sung word into pieces ("mother" "fucker"): neighbors that touch are also tried joined.
   function clSpans(words, o) {
     const sp = [], hit = [];
     for (let i = 0; i < words.length; i++) {
@@ -875,7 +875,7 @@
         }
         for (const c of (out.chunks || [])) {
           const a = c.timestamp && c.timestamp[0] != null ? c.timestamp[0] : 0, b = c.timestamp && c.timestamp[1] != null ? c.timestamp[1] : null, stt = a + s0;
-          if (stt < p.own0 - 1e-3 || (!last && stt >= p.own1)) continue;   // that line sits in the overlap and the neighbouring piece owns it
+          if (stt < p.own0 - 1e-3 || (!last && stt >= p.own1)) continue;   // that line sits in the overlap and the neighboring piece owns it
           raw.push({ start: stt, end: b == null ? 0 : b + s0, text: c.text });
         }
         doneS += p.own1 - p.own0;

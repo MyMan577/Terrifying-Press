@@ -155,7 +155,7 @@ internal const val FILTER_FRAGMENT = """
               return clamp(c, 0.0, 1.0);
             }
 
-            // Everything before op `end`, so neighbours are sampled in the same colour space as the centre pixel
+            // Everything before op `end`, so neighbors are sampled in the same color space as the center pixel
             vec3 pre(vec3 c, int end) {
               for (int i = 0; i < 24; i++) {
                 if (i >= end) break;
@@ -179,7 +179,7 @@ internal const val FILTER_FRAGMENT = """
                   vec3 n = tapAt(vec2(0.0, -1.0), i) + tapAt(vec2(0.0, 1.0), i) + tapAt(vec2(-1.0, 0.0), i) + tapAt(vec2(1.0, 0.0), i);
                   c = clamp(c * a.y + n * a.z, 0.0, 1.0);
                 } else {
-                  // Clarity: c + amount * (c - gaussianBlur(c)); blur = centre + two rings of taps
+                  // Clarity: c + amount * (c - gaussianBlur(c)); blur = center + two rings of taps
                   float s = max(a.z, 1.0);
                   vec3 acc = c; float ws = 1.0;
                   for (int k = 0; k < 8; k++) {

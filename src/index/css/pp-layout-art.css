@@ -1,6 +1,6 @@
   /* ===================== Music player layout: Artwork (pp-layouts.js, run-time bits in pp-layout-art.js) =====================
      The whole cover, at its own shape and never cropped, as big as the screen allows, over a backdrop made from it
-     (blurred, or its colours, or plain dark). A big title, the artist in the cover's colour, the controls on a frosted
+     (blurred, or its colors, or plain dark). A big title, the artist in the cover's color, the controls on a frosted
      panel. Sideways: the cover fills the height on one side, the controls stand in a column on the other.
      Every rule waits for body[data-lsa-base="art"] (Layout studio / Settings > Layout). The doubled .player-layout
      weighs these over the Disc layout's own rules and the studio's, which they replace. */
@@ -38,7 +38,7 @@
 
   /* ---------------- the backdrop ---------------- */
   /* The default backdrop is the app's own background (nothing is drawn: themes and custom backgrounds show as
-     always). Blurred cover and Cover colours draw this layer behind the player. */
+     always). Blurred cover and Cover colors draw this layer behind the player. */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:is([data-lsa-art-bg="blur"], [data-lsa-art-bg="tint"]) #art-backdrop{
     display:block; position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden;
     background:color-mix(in srgb, var(--art-c2, #16171c) 40%, #0a0b0e);
@@ -80,7 +80,7 @@
     scale:calc(1 + var(--art-motion-on, 0) * var(--art-beat, 0) * .028);
     transition:width .45s cubic-bezier(.2,.8,.2,1), height .45s cubic-bezier(.2,.8,.2,1);
   }
-  /* Spare room, upright. Together (the default): the cover sits on the controls and the two are centred as one, the
+  /* Spare room, upright. Together (the default): the cover sits on the controls and the two are centered as one, the
      room left over split above and below them, so no gap opens between the cover and the controls. */
   @media not all and (max-height:480px) and (orientation:landscape){
     body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:not([data-lsa-art-room]) #main{ justify-content:flex-end; padding-bottom:calc(var(--art-ctl) + var(--art-slack) / 2); }
@@ -104,7 +104,7 @@
     background:var(--art-url, none) center / cover no-repeat; filter:blur(28px) saturate(1.4) brightness(.62);
   }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:is([data-lsa-art-room="square"], [data-lsa-art-room="fill"]) #viz-wrap #art-img{ position:relative; z-index:1; }
-  /* the glow behind it: soft in the cover's colour, or pulsing with the beat */
+  /* the glow behind it: soft in the cover's color, or pulsing with the beat */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #viz-wrap::before{
     content:""; position:absolute; inset:6%; z-index:-1; pointer-events:none; border-radius:var(--art-r);
     box-shadow:0 0 90px 6px color-mix(in srgb, var(--art-c1, #2a2c34) 55%, transparent);
@@ -155,7 +155,7 @@
   }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-dock="none"] #controls-col::after{ display:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-dock="none"] #controls-col{ padding-top:6px; }
-  /* the cover's colour for the play button, the bars and the switches on the player */
+  /* the cover's color for the play button, the bars and the switches on the player */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-accent="cover"] :is(#main, #controls-col){
     --accent:var(--art-ink); --accent-dim:color-mix(in srgb, var(--art-ink) 45%, transparent); --accent-soft:color-mix(in srgb, var(--art-ink) 16%, transparent);
   }
@@ -195,7 +195,7 @@
   @media not all and (max-height:480px) and (orientation:landscape){
     body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="top"] #main{ justify-content:flex-start; }
   }
-  /* ---- Backdrop > One colour from the cover: a deep shade of it, flat ---- */
+  /* ---- Backdrop > One color from the cover: a deep shade of it, flat ---- */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-bg="solid"] #art-backdrop{
     display:block; position:fixed; inset:0; z-index:0; pointer-events:none; background:color-mix(in srgb, var(--art-c1, #3a1b20) 34%, #08080a);
   }
