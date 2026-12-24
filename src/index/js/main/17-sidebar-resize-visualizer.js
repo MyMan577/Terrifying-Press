@@ -341,7 +341,7 @@
     const hapticOnly = !shown && live && !document.hidden && (hapticBass > 0 || (window.__ppVizWant || 0) > performance.now() - 700);
     return !((!shown && !hapticOnly) || (vizIdle && !live));
   }
-  function vizWait(){ setTimeout(() => { if (vizNeeds()) requestAnimationFrame(drawViz); else vizWait(); }, document.hidden || ppPodOn() ? 250 : 100); }
+  function vizWait(){ setTimeout(() => { if (vizNeeds()) requestAnimationFrame(drawViz); else vizWait(); }, ppPodOn() ? 500 : document.hidden ? 250 : 100); }
   function drawViz(ts){
     const vizLive = audioCtx && isPlaying && currentIndex !== -1;
     const vizShown = vizIsVisible();

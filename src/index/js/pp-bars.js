@@ -83,7 +83,7 @@
     var p = 0;
     var step = function(){
       if (!host.isConnected) return;
-      if (host.getClientRects().length) {       // only while Settings is open
+      if (!ppPodOn() && host.getClientRects().length) {       // only while Settings is open
         p = p >= 100 ? 0 : Math.min(100, p + 6 + Math.random() * 16);
         d.style.width = p.toFixed(1) + '%';
       }
