@@ -1,6 +1,6 @@
 // Pod mode (window.PPPod): the whole app as a small screen and a wheel. It is one layer over the app (#pp-pod) and plays
 // through the app's own player, queue, playlists and settings: nothing is copied, so leaving it changes nothing.
-//   ppPodV1  { on, look, px, col, fps, full, fit, speed, clicks, vib, touch, hold, side, subs }
+//   ppPodV1  { on, look, body, px, col, fps, full, fit, speed, clicks, vib, touch, hold, side, subs }
 // Screens are a stack of { id, arg, name, sel, off }: LISTS makes the rows of a list, VIEWS names what is not a list.
 // render() writes the screen as HTML and patch() changes only what is different, so it can run as often as it likes.
 // Video: the page's own <video> is drawn small into a canvas (rVFC keeps a hidden video going). With Android's own video
@@ -11,7 +11,7 @@
   if (window.__ppAlarmPage || !window.__ppApi) return;
   var KEY = 'ppPodV1', ROOT = document.documentElement, $ = function(id){ return document.getElementById(id); };
   var A = window.__ppApi, H = window.__ppHomeKit || {};
-  var P = { on:false, look:'classic', px:220, col:'65K', fps:24, full:false, fit:'Fit', speed:'Normal', clicks:false, vib:true, touch:true, hold:'Options', side:'Right', subs:true };
+  var P = { on:false, look:'classic', body:0, px:220, col:'65K', fps:24, full:false, fit:'Fit', speed:'Normal', clicks:false, vib:true, touch:true, hold:'Options', side:'Right', subs:true };
   try { Object.assign(P, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch(e){}
   function save(){ try { localStorage.setItem(KEY, JSON.stringify(P)); } catch(e){} }
 
@@ -22,6 +22,17 @@
     coral:{ label:'Coral', pal:[[13,47,74],[54,103,137],[108,163,194],[169,220,242]], v:{ pb:'#e8614d', pz:'#8f3022', pl:'#a9dcf2', pi:'#0d2f4a', ps:'#0d2f4a', psink:'inset 0 2px 4px rgba(0,0,0,.45), 0 1px 0 #f58a78', pwell:'#a8402f', pwelle:'0 1px 0 rgba(255,255,255,.2)', pw:'linear-gradient(180deg, #f6ebe3, #ecdfd6)', pwe:'inset 0 1px 1px rgba(255,255,255,.5), inset 0 -1px 2px rgba(120,60,40,.14)', pc:'linear-gradient(180deg, #e8644f, #dd5a46)', pce:'inset 0 1px 1px rgba(255,255,255,.5), inset 0 -1px 2px rgba(120,60,40,.14)', pcp:'#c94c39', pd0:'rgba(110,50,30,.46)', pd1:'rgba(110,50,30,.09)', pm:'#8a2c1d', pg:'.3' } }
   };
   function skin(){ return SKINS[P.look] || SKINS.classic; }
+  // The case can have a color of its own; its shades, the wheel's marks and the center are made from that one color.
+  var CASES = [['As the look'], ['White', 'classic'], ['Black', 'color'], ['Silver', '#c3c7cb'], ['Blue', '#5f9fd0'], ['Green', '#8fbf5a'], ['Pink', '#e58bb0'], ['Gold', '#d3b26a'], ['Orange', '#ee8a33'], ['Coral', 'coral'], ['Red', '#c22a35'], ['Purple', '#8765b5']];
+  function mix(c, to, k){ return '#' + [1, 3, 5].map(function(i){ return Math.round(parseInt(c.substr(i, 2), 16) * (1 - k) + to * k).toString(16).padStart(2, '0'); }).join(''); }
+  function shell(){
+    var c = CASES[P.body] && CASES[P.body][1]; if (!c) return null;
+    var o = {}, v = SKINS[c] ? SKINS[c].v : null;
+    if (v){ Object.keys(v).forEach(function(k){ if (!/^p[lis]$/.test(k)) o[k] = v[k]; }); return o; }   // (the screen's own colors stay the look's)
+    var edge = 'inset 0 1px 1px rgba(255,255,255,.5), inset 0 -1px 2px rgba(0,0,0,.12)';
+    return { pb:c, pz:mix(c, 0, 0.45), psink:'inset 0 2px 4px rgba(0,0,0,.45), 0 1px 0 ' + mix(c, 255, 0.35), pwell:mix(c, 0, 0.3), pwelle:'0 1px 0 rgba(255,255,255,.25)', pw:'linear-gradient(180deg, #f1f1ef, #e6e6e3)', pwe:edge,
+      pc:'linear-gradient(180deg, ' + mix(c, 255, 0.06) + ', ' + mix(c, 0, 0.05) + ')', pce:edge, pcp:mix(c, 0, 0.14), pd0:'rgba(50,50,50,.46)', pd1:'rgba(50,50,50,.09)', pm:mix(c, 0, 0.55), pg:'.3' };
+  }
 
   // ---------- the screen: how fine pictures and video are, how many colors they have, and how many frames a second ----------
   // A generation sets all three. 'Look' is the look's own colors; 0 frames is as many as the video has. Full res shows a video as it is.
@@ -135,6 +146,7 @@
     sleep:{ lo:0, hi:120, step:5, fmt:function(v){ return v ? v + 'm' : 'Off'; }, note:'Then the music stops', get:function(){ if (sleepPick !== null) return sleepPick; var s = A.w.sleep(); return s.mode === 'duration' ? Math.ceil(s.ms / 60000) : 0; }, set:function(v){ sleepPick = v; } },
     latency:{ lo:-500, hi:1000, step:10, fmt:function(v){ return v + 'ms'; }, note:'Lines sound up with video', get:function(){ return A.tune.latency(); }, set:function(v){ A.tune.latency(v); } },
     subsize:{ lo:50, hi:250, step:10, fmt:function(v){ return v + '%'; }, note:'Shown on videos', get:function(){ return +$('sub-scale').value; }, set:function(v){ slide($('sub-scale'), v); } },
+    body:{ lo:0, hi:CASES.length - 1, step:1, fmt:function(v){ return (CASES[v] || CASES[0])[0]; }, note:'Scroll to try them on', get:function(){ return P.body; }, set:function(v){ if (v !== P.body){ P.body = v; save(); dress(); } } },
     screen:{ lo:0, hi:4, step:1, get:function(){ if (P.full) return 4; for (var i = 3; i > 0 && GENS[i][1] > P.px; i--); return i; }, set:function(v){ if (v > 3){ P.full = true; save(); } else setGen(GENS[v]); },
       fmt:function(v){ return v > 3 ? 'Full res' : GENS[v][0] + ' ' + GENS[v][1]; }, get note(){ return P.full ? 'Video just as it is' : (P.col === 'Look' ? 'Few colors' : P.col === 'All' ? 'All colors' : P.col + ' colors') + ', ' + (P.fps ? P.fps + ' frames a second' : 'full frame rate'); } },
     fade:{ lo:1, hi:12, step:1, fmt:function(v){ return v + 's'; }, note:'Songs blend together', get:function(){ return +($('xf-secs') || {}).value || 5; }, set:function(v){ slide($('xf-secs'), v); } }
@@ -216,7 +228,7 @@
     presets:function(){ return [].slice.call(document.querySelectorAll('#eq-preset-row [data-eq-preset]')).filter(function(b){ return !/^\ud83d\udd12/.test(b.textContent.trim()); }).map(function(b){ return { name:b.textContent.trim(), side:b.classList.contains('active') ? 'On' : '', act:function(){ b.click(); } }; }); },
     add:function(){ return [{ name:'Files', side:'', act:function(){ click('add-files-btn'); } }, { name:'Folder', side:'', act:function(){ click('add-folder-btn'); } }].concat(window.PPNative && PPNative.enabled ? [{ name:'Scan this phone', side:'', act:function(){ click('add-device-btn'); } }] : [], A.found().length ? [go('New on this phone', 'found', null, String(A.found().length))] : []); },
     found:function(){ var f = A.found(); return (f.length ? [{ name:'Add them all', side:String(f.length), act:function(){ A.takeFound(f.slice()); say('Added'); back(); } }] : []).concat(f.map(function(x){ return { name:x.title || x.name, side:x.kind === 'video' ? 'Video' : 'Add', act:function(){ A.takeFound([x]); say('Added'); } }; })); },
-    settings:function(){ return [{ name:'Look', side:skin().label, act:function(){ var k = Object.keys(SKINS); P.look = k[(k.indexOf(P.look) + 1) % k.length]; save(); dress(); } }, dial('Screen', 'screen'), go('Wheel, controls', 'wheel'), go('Playback, audio', 'playback'), go('Video, subtitles', 'picture'), go('Library', 'library'), go('Privacy', 'privacy'), go('Features', 'features'), go('Updates, about', 'about'), go('Leave Pod mode', 'note', 'leave')]; },
+    settings:function(){ return [{ name:'Look', side:skin().label, act:function(){ var k = Object.keys(SKINS); P.look = k[(k.indexOf(P.look) + 1) % k.length]; save(); dress(); } }, dial('Case color', 'body'), dial('Screen', 'screen'), go('Wheel, controls', 'wheel'), go('Playback, audio', 'playback'), go('Video, subtitles', 'picture'), go('Library', 'library'), go('Privacy', 'privacy'), go('Features', 'features'), go('Updates, about', 'about'), go('Leave Pod mode', 'note', 'leave')]; },
     wheel:function(){ return [choice('Wheel speed', ['Slow', 'Normal', 'Fast'], P.speed, function(v){ P.speed = v; save(); }), mine('Wheel clicks', 'clicks'), mine('Vibrate', 'vib'), choice('Hold center for', ['Options', 'Seek', 'Screen'], P.hold, function(v){ P.hold = v; save(); }), choice('Wheel side', ['Right', 'Left'], P.side, function(v){ P.side = v; save(); place(); }), mine('Touch screen', 'touch')]; },
     playback:function(){ var x = $('xf-mode'); return [shuffleRow(), repeatRow(), pick('Between songs', 'xf-mode'), x && x.value === 'crossfade' ? dial('Crossfade', 'fade') : null, sw('Keep my place', 'remember-position-toggle'), sw('Even loudness', 'rg-toggle'), sw('Hi-res output', 'hires-toggle'), sw('Upconvert 16-bit', 'up16-toggle'), sw('USB DAC direct', 'bitperfect-toggle'), pick('Audio decoder', 'adec-select')]; },
     picture:function(){ return [choice('Picture shape', ['Fit', 'Fill'], P.fit, function(v){ P.fit = v; save(); }), mine('Subtitles', 'subs'), dial('Latency', 'latency'), choice('Colors', ['Look', '4', '512', '65K', 'All'], P.col, function(v){ P.col = v; P.full = false; save(); }), choice('Frame rate', ['12', '15', '24', '30', 'Full'], P.fps ? String(P.fps) : 'Full', function(v){ P.fps = v === 'Full' ? 0 : +v; P.full = false; save(); }), sw('Lossless latency', 'lossless-latency-toggle'), pick('Video decoder', 'vdec-select')]; },
@@ -338,7 +350,7 @@
         '<div class="pod-2" style="padding:0 4px;font-size:25px;line-height:1.1"><span>' + M.full(band) + '</span><span>' + M.fmt(g[band] || 0) + '</span></div><div style="padding:0 4px;font-size:20px;line-height:1.1">Center moves to the next one</div></div>';
     } else if (v === 'dial'){
       var D = DIALS[e.arg], x = D.get();
-      o += '<div class="pod-col" style="padding:12px 14px;text-align:center;font-size:25px;line-height:1"><div>' + D.note + '</div><div style="font-size:' + (e.arg === 'screen' ? 66 : 92) + 'px;line-height:74px">' + D.fmt(x) + '</div>' + bar((x - D.lo) / (D.hi - D.lo) * 100) + '<div data-tap="go" style="font-size:24px">Center: done</div></div>';
+      o += '<div class="pod-col" style="padding:12px 14px;text-align:center;font-size:25px;line-height:1"><div>' + D.note + '</div><div style="font-size:' + (/^(screen|body)$/.test(e.arg) ? 60 : 92) + 'px;line-height:74px">' + D.fmt(x) + '</div>' + bar((x - D.lo) / (D.hi - D.lo) * 100) + '<div data-tap="go" style="font-size:24px">Center: done</div></div>';
     } else if (v === 'lyrics'){
       var L = lyr(), at = line();
       o += '<div class="pod-col" style="justify-content:center;text-align:center">' + [-2, -1, 0, 1, 2].map(function(i){ return '<div class="pod-line' + on(!i) + '" data-tap="line:' + i + '" style="height:46px;display:flex;align-items:center;justify-content:center;padding:0 8px;font-size:' + (((L.rows[at + i] || {}).s || '').length > 34 ? 20 : 25) + 'px;line-height:1;overflow:hidden">' + esc((L.rows[at + i] || {}).s) + '</div>'; }).join('') + '</div>';
@@ -496,7 +508,7 @@
     var dx = (e.clientX - t.x) / zoom, dy = (e.clientY - t.y) / zoom, v = view();
     if (!t.moved){ if (Math.hypot(dx, dy) < 10) return; t.moved = true; }
     if (t.bar) return jump(e);
-    var M = v === 'mix' ? MIX[t.at.arg] : null, size = v === 'list' ? 40 : v === 'text' ? 32 : v === 'lyrics' ? 46 : v === 'letters' ? 38 : M ? 138 / (M.hi - M.lo) : v === 'dial' ? (t.at.arg === 'screen' ? 40 : 16) : 0;
+    var M = v === 'mix' ? MIX[t.at.arg] : null, size = v === 'list' ? 40 : v === 'text' ? 32 : v === 'lyrics' ? 46 : v === 'letters' ? 38 : M ? 138 / (M.hi - M.lo) : v === 'dial' ? (/^(screen|body)$/.test(t.at.arg) ? 40 : 16) : 0;
     if (!size || (M && t.what !== 'band')) return;
     var n = Math.trunc((v === 'letters' ? -dx : -dy) / size), d = n - t.done; if (!d) return; t.done = n;
     if (M){ var g = M.get(); M.set(band, lim(g[band] + d, M.lo, M.hi)); clack(); return render(); }
@@ -594,7 +606,7 @@
   function probe(){ var p = $('pod-safe'); if (!p){ p = document.createElement('div'); p.id = 'pod-safe'; p.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)'; el.appendChild(p); } return p; }
   var themeWas = null;
   function dress(){
-    var v = skin().v; Object.keys(v).forEach(function(k){ el.style.setProperty('--' + k, v[k]); });
+    var v = Object.assign({}, skin().v, shell()); Object.keys(v).forEach(function(k){ el.style.setProperty('--' + k, v[k]); });
     var m = document.querySelector('meta[name="theme-color"]'); if (m){ if (themeWas === null) themeWas = m.content; m.content = v.pb; }
     lastHtml = ''; lcd.querySelectorAll('canvas').forEach(function(c){ c._k = ''; }); render();
   }
