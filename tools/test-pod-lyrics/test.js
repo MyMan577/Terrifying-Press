@@ -33,6 +33,7 @@ function covers(){
     pg.on('console', m => /under the finger/.test(m.text()) && console.log('DRAG', m.text())); pg.on('pageerror', e => errs.push(String(e).slice(0, 200))); await pg.addInitScript(bridge); await pg.addInitScript(seed);
     await pg.goto('http://localhost:' + s.address().port + '/'); await pg.waitForFunction(() => window.__ppLoading === false, null, { timeout:90000 }).catch(() => errs.push('loader never left')); await pg.waitForTimeout(2000);
     await pg.evaluate(covers);
+    await pg.evaluate(() => { [...document.querySelectorAll('button')].filter(b => b.textContent.trim() === 'Got it').forEach(b => b.click()); });
     await pg.evaluate(() => { const A = window.__ppApi; window.__t = 0; window.__on = true; A.w.time = () => ({ t:window.__t, d:200 }); A.playing = () => window.__on; PPPod.enter(); });
     const song = async (id, t, cov) => { await pg.evaluate(([id, t, cov]) => { const A = window.__ppApi, T = A.tracks(), i = T.findIndex(x => x.dbId === id); T[i].artUrl = cov ? window.__cov[cov] : null; window.__t = t; const S = PPPod._.stack(); S.length = 1; S[0].sel = 0; A.play(i, T.map((x, k) => k)); S.push({ id:'now', sel:0 }); }, [id, t, cov]); await pg.waitForTimeout(700); };
     const set = async (o, t) => { await pg.evaluate(([o, t]) => { Object.assign(PPPod._.P, o); if (t != null) window.__t = t; PPPod.look(PPPod._.P.look); }, [o || {}, t]); await pg.waitForTimeout(400); };
