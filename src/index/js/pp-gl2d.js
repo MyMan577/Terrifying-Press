@@ -7,9 +7,9 @@
 // It knows only this much, which is all they use:
 //   lines (moveTo / lineTo, round or flat ends, setLineDash with an even pattern), whole circles (arc), rounded boxes
 //   (rect / roundRect), stroked; the band between two arcs round the same middle, filled with a radial gradient from the
-//   inner to the outer one (up to three stops, one colour); fillRect with one colour or an up-and-down gradient; clearRect
+//   inner to the outer one (up to three stops, one color); fillRect with one color or an up-and-down gradient; clearRect
 //   (always the whole canvas: it starts a new picture); setTransform with one scale.
-// Colours are 'rgba(...)' texts or [r, g, b, a] (a from 0 to 1), which saves making and reading a text for every bar.
+// Colors are 'rgba(...)' texts or [r, g, b, a] (a from 0 to 1), which saves making and reading a text for every bar.
 // The picture is handed over by itself when the drawing code has finished.
 (function(){
   'use strict';
@@ -31,7 +31,7 @@
     'float o=al*v;gl_FragColor=vec4(c.rgb*o,o);}';
   var F = 18, MAX = 3000, SEG = 48;   // numbers per corner, most boxes in one picture, pieces of a circle
   var cache = new Map();
-  function colour(s){
+  function color(s){
     if (typeof s !== 'string') return s;
     var c = cache.get(s); if (c) return c;
     var m = /rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,\/]+([\d.]+))?/i.exec(s);
@@ -112,7 +112,7 @@
     createRadialGradient: function(x, y, r0, x1, y1, r1){ return new Grad(x, y, r0, y1, r1); },
     createLinearGradient: function(x0, y0, x1, y1){ return new Grad(x0, y0, 0, y1, 0); },
     stroke: function(){
-      var k = this.k, hw = this.lineWidth * k / 2, c = colour(this.strokeStyle), i;
+      var k = this.k, hw = this.lineWidth * k / 2, c = color(this.strokeStyle), i;
       if (!(c[3] > 0) || !(hw > 0)) return;
       var round = this.lineCap === 'round' ? 1 : 0, ds = this.dash ? (this.dash[0] + this.dash[1]) * k : 0, on = this.dash ? this.dash[0] * k : 0;
       for (i = 0; i < this.L.length; i += 4){
@@ -150,9 +150,9 @@
     },
     fillRect: function(x, y, w, h){
       var k = this.k, g = this.fillStyle; x *= k; y *= k; w *= k; h *= k;
-      var grad = g instanceof Grad, s = grad ? g.s : null, a = grad ? s[0][1] : colour(g), b = grad ? s[s.length - 1][1] : a;
+      var grad = g instanceof Grad, s = grad ? g.s : null, a = grad ? s[0][1] : color(g), b = grad ? s[s.length - 1][1] : a;
       if (!(w > 0) || !(h > 0)) return;
-      // a gradient runs from its first line to its last; outside them the end colours go on
+      // a gradient runs from its first line to its last; outside them the end colors go on
       var y0 = grad ? g.y0 * k : y, y1 = grad ? g.y1 * k : y + h, me = this;
       function band(t, u, c, d){
         t = Math.max(t, y); u = Math.min(u, y + h); if (u - t < 0.001) return;

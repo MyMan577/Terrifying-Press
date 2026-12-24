@@ -1190,7 +1190,7 @@
     draw();
   }
 
-  window.PPCanvas = {
+  window.PPCanvas = { clean:cvClean,
     on: cvOn, edit: cvEdit, render: cvRender,
     room: function(on){ if (!cvEd || !!cvEd.room === !!on) return; cvEd.room = !!on; Object.assign(cvEd, cvStage()); cvRender(); },   // a sheet stands over the lower part (sideways: the right)
     // the quick bar's buttons while My player is on (null: the quick bar's own list)

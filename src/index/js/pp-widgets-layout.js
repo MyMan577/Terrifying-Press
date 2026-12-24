@@ -1929,18 +1929,23 @@
     var blob = new Blob([JSON.stringify({ kind:'press-play-layout', v:1, layout:L }, null, 1)], { type:'application/json' });
     if (window.ppSaveBlob) window.ppSaveBlob(blob, 'press-play-layout.json');
   }
+  // A layout from a file: only known widgets, their known parts and safe pictures
+  function cleanLayout(d){
+      var x = Object.assign(blank(), d);
+      var cleanO = function(o){ o = o && typeof o === 'object' ? o : {}; ['img', 'bxi'].forEach(function(k){ if (o[k] && !okImg(o[k])) delete o[k]; }); return o; };
+      Object.keys(x.zones).forEach(function(z){ x.zones[z] = (Array.isArray(x.zones[z]) ? x.zones[z] : []).filter(function(it){ return it && T[it.type] && !T[it.type].hidden; }).map(function(it){
+        var out = { id: String(it.id || uid()), type: it.type, w: W.indexOf(it.w) >= 0 ? it.w : undefined, o: cleanO(it.o) };
+        ['f', 'fs'].forEach(function(q){ var fr = frClean(it[q]); if (fr) out[q] = fr; }); if (it.hide) out.hide = true;
+        if (it.type === 'stack') out.kids = (Array.isArray(it.kids) ? it.kids : []).filter(function(k){ return k && stackable(k.type); }).map(function(k){ return { id: String(k.id || uid()), type: k.type, o: cleanO(k.o) }; });
+        return out; }); });
+      return x;
+  }
   function importLayout(file, after){
     var r = new FileReader();
     r.onload = function(){
       try {
         var d = JSON.parse(r.result); if (!d || d.kind !== 'press-play-layout' || !d.layout || d.layout.v !== 1) throw new Error('not a layout');
-        var x = Object.assign(blank(), d.layout);
-        var cleanO = function(o){ o = o && typeof o === 'object' ? o : {}; ['img', 'bxi'].forEach(function(k){ if (o[k] && !okImg(o[k])) delete o[k]; }); return o; };
-        Object.keys(x.zones).forEach(function(z){ x.zones[z] = (Array.isArray(x.zones[z]) ? x.zones[z] : []).filter(function(it){ return it && T[it.type] && !T[it.type].hidden; }).map(function(it){
-          var out = { id: String(it.id || uid()), type: it.type, w: W.indexOf(it.w) >= 0 ? it.w : undefined, o: cleanO(it.o) };
-          ['f', 'fs'].forEach(function(q){ var fr = frClean(it[q]); if (fr) out[q] = fr; }); if (it.hide) out.hide = true;
-          if (it.type === 'stack') out.kids = (Array.isArray(it.kids) ? it.kids : []).filter(function(k){ return k && stackable(k.type); }).map(function(k){ return { id: String(k.id || uid()), type: k.type, o: cleanO(k.o) }; });
-          return out; }); });
+        var x = cleanLayout(d.layout);
         remember(); L = x; save(); closePage(); refreshAll(); if (after) after(); toast('Layout loaded.');
       } catch(e){ toast('That file is not a Press Play layout.'); }
     };
@@ -1972,7 +1977,7 @@
     own: function(){ return [['player', 'Widgets on the player'], ['video', 'Widgets on the video'], ['home', 'Home'], ['library', 'Library'], ['playlists', 'Playlists'], ['pendulum', 'Pendulum'], ['settings', 'Settings']].map(function(z){ return { zone:z[0], name:z[1] }; }); },
     resetZone: function(z){ if (z === 'home'){ window.PPHomeLooks.use('std'); return; } remember(); zonesOf(z).concat(z).forEach(function(k){ delete L.zones[k]; }); save(); refreshAll(); },
     resetAll: function(){ remember(); L = blank(); save(); closePage(); applyTabs(); refreshAll(); toast('Layouts are back to the default.'); },
-    exportFile: exportLayout, importFile: importLayout,
+    exportFile: exportLayout, importFile: importLayout, cleanLayout: cleanLayout, actions: function(){ return ACTIONS; },
     // The tabs for Customize > Tab bar: those on the bar in their order, then what can be added. Settings always stays.
     tabs: function(){
       var on = tabList().filter(function(t){ return !(PEND_OFF && t.type === 'page' && t.page === POMO_ID); }), has = function(f){ return on.some(f); };

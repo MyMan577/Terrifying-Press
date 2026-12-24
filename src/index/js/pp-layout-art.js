@@ -73,12 +73,12 @@
 
   // ---- the frosted panel behind the controls ----
   // Frosting reads back what is behind the panel and works on it again for every frame, and beside a moving visualizer that
-  // was about 40% of the drawing in Artwork and Up next. With one plain colour behind the panel the result is one plain
-  // colour too, so it is worked out here once and the frosting is left out (body[data-glass="flat"] with --glass-c, see
+  // was about 40% of the drawing in Artwork and Up next. With one plain color behind the panel the result is one plain
+  // color too, so it is worked out here once and the frosting is left out (body[data-glass="flat"] with --glass-c, see
   // pp-layout-art.css). With anything else behind it (a picture, a gradient, the blurred cover, a glow that beats) it stays.
   var glassT = 0, glassT2 = 0;
   function hit(a, b){ return a.width > 1 && b.width > 1 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }
-  // the one colour behind the panel, or null
+  // the one color behind the panel, or null
   function plainBehind(){
     var e = document.getElementById('main');
     for (; e; e = e.parentElement){
@@ -102,7 +102,7 @@
     if (['viz-wrap', 'viz', 'pl-next', 'video-wrap', 'dc-widget'].some(function(id){ var e = document.getElementById(id); return e && getComputedStyle(e).visibility !== 'hidden' && hit(e.getBoundingClientRect(), r); })) return null;
     var c = plainBehind(); if (!c) return null;
     if (!art){ c = richer(c, 1.4); return 'rgb(' + c.map(function(v){ return Math.round(v + (255 - v) * 0.07); }).join(',') + ')'; }
-    // Artwork's panel is see-through, and the cover's glow shows a little at its top edge: its own colour is moved by what
+    // Artwork's panel is see-through, and the cover's glow shows a little at its top edge: its own color is moved by what
     // the frosting would have added, so that it can stay see-through
     var up = richer(c, 1.5), P = [12, 13, 17].map(function(v, i){ return v + (up[i] - c[i]) * 0.66 / 0.34; });
     return P.every(function(v){ return v > -1 && v < 256; }) ? 'rgba(' + P.map(function(v){ return Math.max(0, Math.round(v)); }).join(',') + ',.34)' : null;

@@ -20,6 +20,8 @@
     'nebula', 'toque', 'wbChase', 'wbSpeed', 'wormz'];
   const PROGRESS_BACKUP_SKIP = [
     /^ppvAccel/,           // which processor ran a model fastest, measured on this phone
+    /^ppAutoLiveV1$/,      // which automatic changes are on right now
+    /^ppQueueNow$/,        // the queue as it was, for opening the app while a song plays
     /^ppErrorLog/,         // problems the app ran into here
     /^ppNativeFolders$/, /^ppIgnoredUris$/, /^ppFoundV1$/,   // this phone's folders, their permissions and scan results
     /^pp_backup_speed$/,   // measured copy speed

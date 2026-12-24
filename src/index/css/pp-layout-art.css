@@ -153,7 +153,7 @@
     -webkit-backdrop-filter:blur(26px) saturate(1.5); backdrop-filter:blur(26px) saturate(1.5);
     box-shadow:0 18px 50px rgba(0,0,0,.35);
   }
-  /* one plain colour behind it: the frosted colour is worked out once instead (glass() in pp-layout-art.js) */
+  /* one plain color behind it: the frosted color is worked out once instead (glass() in pp-layout-art.js) */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video):is([data-lsa-base="art"], [data-lsa-panel="glass"])[data-glass="flat"] #controls-col::after{ -webkit-backdrop-filter:none; backdrop-filter:none; background:var(--glass-c); }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-dock="none"] #controls-col::after{ display:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-dock="none"] #controls-col{ padding-top:6px; }

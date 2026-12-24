@@ -1,3 +1,27 @@
+    // --- small changes made at once, for Automatic (pp-setups.js): the value for all songs, not one song's own ---
+    queuePl: () => queuePlId,
+    playing: () => !!isPlaying,
+    tune: {
+      latency: v => { if (v != null) ltSetLatency(v); return subtitleLatencyMs; },
+      measure: () => ltOpen(),
+      vol: v => { if (v != null){ volume.value = v; volume.dispatchEvent(new Event('input', { bubbles: true })); volume.dispatchEvent(new Event('change', { bubbles: true })); saveSettings(); } return +volume.value; },
+      fx: (k, v) => {
+        if (v != null){ v = Math.max(0, Math.min(1, +v || 0)); if (k === 'bass') bassBoost = v; else reverbMix = v; refreshFxUI(); applyFxAll(); saveSettings(); }
+        return k === 'bass' ? bassBoost : reverbMix;
+      },
+      // v: a preset's name, or { gains, enabled } as it was
+      eq: v => {
+        if (v != null){
+          const g = typeof v === 'string' ? EQ_PRESETS[v] : v.gains;
+          if (Array.isArray(g) && g.length === EQ_BANDS.length){
+            globalEqGains = g.slice(); globalEqEnabled = typeof v === 'string' ? true : !!v.enabled;
+            if (!trackEqOverrideActive){ eqGains = globalEqGains.slice(); refreshEqSlidersUI(); updateEqPresetHighlight(); setEqEnabled(globalEqEnabled); }
+            saveSettings();
+          }
+        }
+        return { gains: globalEqGains.slice(), enabled: globalEqEnabled };
+      }
+    },
     // --- hooks used by vocal-separator.js (smart tags, auto-EQ, Whisper) ---
     setTrackEqPreset: (dbId, name) => {
       const pre = EQ_PRESETS[name]; if (!pre) return false;
@@ -179,7 +203,7 @@
     return c;
   }
   function ppPlayAs(t){ return ppCleanCopyOf(t) || t; }
-  function loadTrack(i, autoplay){
+  function loadTrack(i, autoplay, resumeAt){   // resumeAt: start here (seconds) instead of the place saved for the song
     if (i < 0 || i >= tracks.length) return;
     noteQueuePlay(i);
     if (autoplay && window.__ppOnPlay){ try { window.__ppOnPlay(tracks[i]); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
@@ -269,11 +293,12 @@
     // Resume where this track left off, once we know its duration (so we
     // can sanity-check the saved position isn't past the end - e.g. a
     // shorter re-encode of the same title).
-    if (rememberPlaybackPosition){
-      const savedPos = getSavedPlaybackPosition(t.dbId);
+    if (rememberPlaybackPosition || resumeAt != null){
+      const savedPos = resumeAt != null ? resumeAt : getSavedPlaybackPosition(t.dbId);
       if (savedPos != null && savedPos > 3){
         const resumeEl = t.kind === 'video' ? videoEl : audioEl;
         resumeEl.addEventListener('loadedmetadata', function applyResume(){
+          if (PPNative.tookOver && PPNative.tookOver(resumeEl)) return;   // the phone's player was already in the middle of it
           if (savedPos < resumeEl.duration - 2) resumeEl.currentTime = savedPos;
         }, { once: true });
       }
