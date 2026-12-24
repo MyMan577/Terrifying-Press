@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   bench:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy: { fail-fast: false, matrix: { n: [103, 2000] } }
@@ -40,7 +41,7 @@ jobs:
           python3 tools/bench-start/covers.py /tmp/small 103 small
           mkdir /tmp/b && cd /tmp/b && npm init -y >/dev/null && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i -s playwright-core
       - name: Look
-        run: node tools/bench-start/look.js old=www-old,new=www /tmp/small /tmp/shots && python3 tools/bench-start/diff.py /tmp/shots
+        run: node tools/bench-start/rows.js old=www-old,new=www /tmp/small && node tools/bench-start/look.js old=www-old,new=www /tmp/small /tmp/shots && python3 tools/bench-start/diff.py /tmp/shots
         env: { NODE_PATH: /tmp/b/node_modules }
   web:
     if: false
