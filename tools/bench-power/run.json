@@ -1,12 +1,20 @@
 {
  "jobs": [
   {
-   "name": "shades",
-   "run": "CHIP=1 TAG=new SECS=5 STEPS=pod-shades node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+   "name": "web-works",
+   "run": "git clone -q --depth 1 -b claude/pod-light-web https://github.com/MyMan577/Press-Play-Media /tmp/web && CHIP=1 TAG=web SECS=5 STEPS=pod-works node tools/bench-power/power.js /tmp/web /tmp/covers /tmp/shots"
   },
   {
-   "name": "shades2",
-   "run": "CHIP=1 TAG=new SECS=5 STEPS=pod-shades node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+   "name": "web-back",
+   "run": "git clone -q --depth 1 -b claude/pod-light-web https://github.com/MyMan577/Press-Play-Media /tmp/web && CHIP=1 TAG=web SECS=5 STEPS=pod-back node tools/bench-power/power.js /tmp/web /tmp/covers /tmp/shots"
+  },
+  {
+   "name": "web-shades",
+   "run": "git clone -q --depth 1 -b claude/pod-light-web https://github.com/MyMan577/Press-Play-Media /tmp/web && CHIP=1 TAG=web SECS=5 STEPS=pod-shades node tools/bench-power/power.js /tmp/web /tmp/covers /tmp/shots"
+  },
+  {
+   "name": "web-lyrics",
+   "run": "git clone -q --depth 1 -b claude/pod-light-web https://github.com/MyMan577/Press-Play-Media /tmp/web && CHIP=1 TAG=web SECS=5 STEPS=pod-lyrics,pod-now node tools/bench-power/power.js /tmp/web /tmp/covers /tmp/shots"
   }
  ]
 }
