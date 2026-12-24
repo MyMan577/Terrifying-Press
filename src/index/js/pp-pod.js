@@ -541,6 +541,7 @@
     var sx = 0, sy = 0, tw = sw, th = sh;
     if (crop){ var a = $('video-el'), r = a && a.videoWidth ? a.videoWidth / a.videoHeight : 0; if (r){ if (sw / sh > r * 1.02){ var nw = sh * r; sx = (sw - nw) / 2; sw = nw; } else if (sw / sh < r / 1.02){ var nh = sw / r; sy = (sh - nh) / 2; sh = nh; } } }
     if (g){
+      if (!crop && s.nodeName === 'VIDEO' && window.__podHalf !== 0) s = half(s, sw, sh, c);
       try { g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, s); } catch(e){ return noChip(c); }   // (a video from the web that may not be read)
       c._src = [sx, sy, sw, sh, tw, th]; c._any = 1; paint(c); return;
     }
@@ -548,6 +549,12 @@
     x.fillStyle = '#000'; x.fillRect(0, 0, W, H2); x.imageSmoothingQuality = 'medium';
     try { x.drawImage(s, sx, sy, sw, sh, p[0], p[1], p[2], p[3]); } catch(e){ return; }
     c._any = 1; if (!P.full) dither(x, W, H2, depth());
+  }
+  var small = null;
+  function half(v, w, h, c){
+    if (w < c.width * 4 || h < 4) return v;
+    var W = w >> 1, H2 = h >> 1; if (!small) small = document.createElement('canvas'); if (small.width !== W || small.height !== H2){ small.width = W; small.height = H2; }
+    var x = small.getContext('2d', { alpha:false }); x.imageSmoothingQuality = 'low'; x.drawImage(v, 0, 0, W, H2); return small;
   }
   function place2(sw, sh, W, H2){ var fill = P.fit === 'Fill' && sw > sh, k = (fill ? Math.max : Math.min)(W / sw, H2 / sh), w = Math.round(sw * k), h = Math.round(sh * k); return [Math.round((W - w) / 2), Math.round((H2 - h) / 2), w, h]; }
   // The graphics chip draws the video: it makes it small (the middle of a few spots for each dot) and gives it the same
@@ -748,10 +755,17 @@
   }
 
   // ---------- going in and out ----------
-  function covers(){ try { window.dispatchEvent(new Event('pppodcover')); } catch(e){} }
+  // The app is not laid out while it is covered (pp-pod.css), and a list that is not laid out can forget where it was.
+  var spots = [];
+  function covers(on){
+    if (on){ spots = []; document.querySelectorAll('#app, #app *, #pl-home, #pl-home *').forEach(function(e){ if (e.scrollTop || e.scrollLeft) spots.push([e, e.scrollTop, e.scrollLeft]); }); }
+    ROOT.classList.toggle('pp-pod', on);
+    if (!on){ spots.forEach(function(s){ if (!s[0].isConnected) return; if (s[0].scrollTop !== s[1]) s[0].scrollTop = s[1]; if (s[0].scrollLeft !== s[2]) s[0].scrollLeft = s[2]; }); spots = []; }
+    try { window.dispatchEvent(new Event('pppodcover')); } catch(e){}
+  }
   function begin(){
     if (!el) build();
-    P.on = true; ROOT.classList.add('pp-pod'); covers(); el.hidden = false; stack = [{ id:'main', sel:2 }]; mode = 'time'; msg = '';   // (on Music)
+    P.on = true; covers(true); el.hidden = false; stack = [{ id:'main', sel:2 }]; mode = 'time'; msg = '';   // (on Music)
     if (song() && playing()) stack.push({ id:'now', sel:0 });
     if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect();
     dress(); place();
@@ -759,8 +773,8 @@
   function enter(){ if (P.on && el && !el.hidden) return; begin(); save(); }
   function off(){
     if (!P.on) return;
-    P.on = false; save(); ROOT.classList.remove('pp-pod'); el.hidden = true; run++; rectWas = 0; drop(film.c); film.c = null; clearTimeout(paceT); paceT = 0; lastHtml = ''; lcd.textContent = '';
-    covers(); window.dispatchEvent(new Event('pppod'));
+    P.on = false; save(); el.hidden = true; run++; rectWas = 0; drop(film.c); film.c = null; clearTimeout(paceT); paceT = 0; lastHtml = ''; lcd.textContent = '';
+    covers(false); window.dispatchEvent(new Event('pppod'));
     var m = document.querySelector('meta[name="theme-color"]'); if (m && themeWas !== null) m.content = themeWas; themeWas = null;
     if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect();
   }
