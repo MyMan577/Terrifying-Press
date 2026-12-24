@@ -475,7 +475,7 @@
     if (editing) stopEdit();
     closePage(); K.openPlayer();
     if (body.classList.contains('immersive')) click('immersive-btn');
-    var ov = document.getElementById('customize-modal-overlay'); if (ov) ov.classList.remove('open');
+    if (window.PPCustomize) window.PPCustomize.close();
     cvInit(); cvUndoS = []; cvRedoS = [];
     editing = 'canvas'; edZone = 'canvas'; body.classList.add('pw-editing', 'pc-edit'); edBar.hidden = true;
     cvEd = Object.assign({ sel:[], multi:false }, cvStage()); cvOpenDraft();
@@ -506,7 +506,7 @@
     cvSeenC = {}; [].forEach.call(cvLayer ? cvLayer.children : [], function(b){ b._pcFit = ''; });
     cvRender(); window.dispatchEvent(new Event('pcedit'));
   }
-  function cvStop(){ var n = cvUndoS.length; cvLeave(); if (n) toast('“' + cvCur().name + '” saved.'); window.dispatchEvent(new CustomEvent('ppcanvas')); }
+  function cvStop(){ var n = cvUndoS.length; cvLeave(); if (n) toast('“' + cvCur().name + '” saved.'); window.dispatchEvent(new CustomEvent('ppcanvas')); window.dispatchEvent(new Event('ppeditend')); }
   window.addEventListener('resize', function(){
     if (cvEd){ var A = cvArea(); if (cvDraft && (Math.abs(cvDraft.rw - A.w) > 1 || Math.abs(cvDraft.rh - A.h) > 1)){
       // a keyboard only shortens the screen: wait until it is gone. A turned phone opens the other arrangement.

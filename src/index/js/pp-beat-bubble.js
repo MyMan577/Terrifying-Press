@@ -604,7 +604,6 @@
   }
   function openSheet(){
     var cs = getComputedStyle(body); el.style.fontFamily = cs.fontFamily; el.style.color = cs.color;
-    var ov = document.getElementById('customize-modal-overlay'); if (ov) ov.classList.remove('open');
     el.hidden = false; buildMock(); render();
   }
   function closeSheet(){ el.hidden = true; save(); }
@@ -654,26 +653,8 @@
   });
   window.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !el.hidden) closeSheet(); });
 
-  // ---------- ways in: a button in Customize (Settings) and a row in its Layout panel ----------
-  function entryRow(){
-    var panel = document.getElementById('customize-layout-panel'); if (!panel || panel.querySelector('.bbs-entry')) return;
-    var row = document.createElement('div'); row.className = 'ls-entry bbs-entry';
-    row.innerHTML = '<div class="ls-entry-ic">' + svg('bubble') + '</div><div><b>Beat Bubble</b><small>The card that opens when you hold the mini player: its shape, look, motion, progress bar and contents.</small></div>' +
-      '<button type="button" class="settings-toggle-btn" data-bb-open="1">Open</button>';
-    var ls = panel.querySelector('.ls-entry'); if (ls && ls.nextSibling) panel.insertBefore(row, ls.nextSibling); else panel.insertBefore(row, panel.firstChild);
-  }
-  function gridButton(){
-    var grid = document.querySelector('#pw-customize-section .pw-cz-grid'); if (!grid || grid.querySelector('[data-bb-open]')) return;
-    var b = document.createElement('button'); b.type = 'button'; b.className = 'pw-cz'; b.dataset.bbOpen = '1';
-    b.innerHTML = svg('bubble') + '<span>Bubble</span>'; grid.appendChild(b);
-  }
+  // ---------- the way in: Customize > On every screen (pp-customize.js) ----------
   document.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('[data-bb-open]')) openSheet(); });
-  function watch(){
-    var panel = document.getElementById('customize-layout-panel');
-    if (panel && typeof MutationObserver === 'function') new MutationObserver(function(){ if (!panel.querySelector('.bbs-entry')) entryRow(); }).observe(panel, { childList:true });
-    var pane = document.getElementById('sidebar-pane-settings');
-    if (pane && typeof MutationObserver === 'function'){ var t = 0; new MutationObserver(function(){ clearTimeout(t); t = setTimeout(gridButton, 80); }).observe(pane, { childList:true }); }
-  }
   window.PPBeatBubble = { open: openSheet, close: closeSheet, get: function(){ return JSON.parse(JSON.stringify(S)); } };
 
   // ---------- the live island (Customize > Beat Bubble > Island) ----------
@@ -1121,6 +1102,4 @@
 
   apply();
   islTick();
-  function boot(){ entryRow(); gridButton(); setTimeout(function(){ entryRow(); gridButton(); }, 1500); watch(); }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

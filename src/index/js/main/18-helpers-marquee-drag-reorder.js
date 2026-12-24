@@ -190,6 +190,7 @@
         `;
       }
 
+      if (window.PPRows) window.PPRows.dress(row, t, i);   // Customize > Song rows
       const selCheck = document.createElement('span');
       selCheck.className = 'track-sel-check';
       row.insertBefore(selCheck, row.firstChild);

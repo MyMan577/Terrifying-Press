@@ -427,10 +427,8 @@
 
   { const ev = document.getElementById('customize-everywhere');
     if (ev) ev.addEventListener('change', () => { uiCustomization.app.everywhere = ev.checked; if (customizeActiveTab === 'app') applyActiveTabLive(); else { applyStyleTo(document.body, uiCustomization.app); saveCustomization(); } }); }
-  customizeBtn.addEventListener('click', () => {
-    customizeModalOverlay.classList.add('open');
-    refreshCustomizeControls();
-  });
+  customizeBtn.addEventListener('click', () => { if (window.PPCustomize) window.PPCustomize.open(); });
+  window.__ppBgControls = refreshCustomizeControls;   // Customize > Style shows these controls (pp-customize.js)
   customizeDoneBtn.addEventListener('click', () => customizeModalOverlay.classList.remove('open'));
   customizeModalOverlay.addEventListener('click', (e) => {
     if (e.target === customizeModalOverlay) customizeModalOverlay.classList.remove('open');

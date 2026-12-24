@@ -628,3 +628,13 @@
       return true;
     },
     detailedMode: () => !!detailedPlaylistMode,
+    redrawList: () => { if (tracks.length) renderPlaylist(); },
+    // Hearts (pp-own.js): a playlist called Liked songs, made with the first one. Its id is kept, so it can be renamed.
+    liked: t => { let id = ''; try { id = localStorage.getItem('ppLikedPl') || ''; } catch(e){} return !!id && (t.playlistIds || []).includes(id); },
+    like: i => {
+      const t = tracks[i]; if (!t) return false;
+      let id = ''; try { id = localStorage.getItem('ppLikedPl') || ''; } catch(e){}
+      if (!playlists.some(p => p.id === id)){ id = createPlaylist('Liked songs').id; try { localStorage.setItem('ppLikedPl', id); } catch(e){} }
+      toggleTrackInPlaylist(i, id);
+      return t.playlistIds.includes(id);
+    },

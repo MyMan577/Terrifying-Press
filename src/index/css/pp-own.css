@@ -1,0 +1,76 @@
+/* Mini player, tab bar and song rows, as set in Customize (pp-own.js). Every rule needs an attribute that is only there once
+   something was chosen, so an app nobody changed has none of this. */
+
+/* ---- mini player ---- */
+#pl-mini:has(#pl-mini-heart, #pl-mini-queue, #pl-mini-sleep) button{ width:38px; } #pl-mini:has(#pl-mini-heart, #pl-mini-queue, #pl-mini-sleep){ gap:4px; } #pl-mini:has(#pl-mini-heart, #pl-mini-queue, #pl-mini-sleep) #pl-mini-text{ margin-left:6px; }
+#pl-mini-heart.on svg{ fill:currentColor; color:var(--accent); }
+body[data-mini="line"].pl-has-track:not(.pl-info-face){ --pl-mini:50px; }
+body[data-mini="big"].pl-has-track:not(.pl-info-face){ --pl-mini:106px; }
+body[data-mini="bubble"].pl-has-track:not(.pl-info-face){ --pl-mini:0px; }
+body.player-layout[data-mini="line"].pl-has-track:not(.pl-info-face):not([data-pl-player]) #pl-mini{ height:44px !important; padding:0 12px 0 4px; gap:4px; }
+body[data-mini="line"].pl-has-track:not(.pl-info-face) #pl-mini:not(.pq-flipped) :is(#pl-mini-art, #pl-mini-artist){ display:none !important; }
+body[data-mini="line"].pl-has-track:not(.pl-info-face) #pl-mini-play{ order:-1; }
+body[data-mini="line"].pl-has-track:not(.pl-info-face) #pl-mini-prog{ order:9; position:relative; flex:0 1 32%; min-width:44px; height:4px; margin-left:6px; border-radius:99px; overflow:hidden; background:color-mix(in srgb, var(--text) 14%, transparent); }
+body[data-mini="line"].pl-has-track:not(.pl-info-face) #pl-mini button{ width:36px; height:36px; }
+body.player-layout[data-mini="big"].pl-has-track:not(.pl-info-face):not([data-pl-player]) #pl-mini{ height:100px !important; padding:0 10px 0 12px; gap:12px; }
+body[data-mini="big"].pl-has-track:not(.pl-info-face) #pl-mini-art{ width:76px; height:76px; }
+body[data-mini="big"].pl-has-track:not(.pl-info-face) :is(#pl-mini-text, #pl-mini-info, #pl-mini button){ margin-bottom:18px; }
+body[data-mini="big"].pl-has-track:not(.pl-info-face) #pl-mini-title{ font-size:15px; }
+body[data-mini="big"].pl-has-track:not(.pl-info-face) #pl-mini-prog{ left:100px; right:16px; bottom:16px; height:5px; border-radius:99px; overflow:hidden; background:color-mix(in srgb, var(--text) 14%, transparent); }
+/* the bubble: only the cover, with the song's progress round it. A paused song shows the play button. */
+body.player-layout[data-mini="bubble"].pl-has-track:not(.pl-info-face):not([data-pl-player]) #pl-mini{ --mb:66px; width:var(--mb); height:var(--mb) !important; padding:4px !important; right:auto !important; bottom:auto !important; border:0 !important; border-radius:50% !important;
+  left:calc(var(--tb-l, 0px) + 10px + (100vw - var(--tb-l, 0px) - var(--mb) - 20px) * var(--mb-x, 1)) !important;
+  top:calc(env(safe-area-inset-top, 0px) + var(--tb-t, 0px) + 10px + (100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(--tb-t, 0px) - var(--pl-bar) - var(--mb) - 20px) * var(--mb-y, .8)) !important;
+  background:conic-gradient(var(--accent) calc(var(--mp, 0)*360deg), var(--bg-elev) 0) !important; -webkit-backdrop-filter:none; backdrop-filter:none; }
+body[data-mini="bubble"].pl-has-track:not(.pl-info-face) #pl-mini > :not(#pl-mini-art, #pl-mini-play){ display:none !important; }
+body[data-mini="bubble"].pl-has-track:not(.pl-info-face) #pl-mini-art{ display:flex !important; width:58px; height:58px; border-radius:50% !important; }
+body[data-mini="bubble"].pl-has-track:not(.pl-info-face) #pl-mini-play{ position:absolute; inset:0; margin:auto; width:38px !important; height:38px !important; color:#fff !important; background:rgba(0,0,0,.6); }
+body[data-mini="bubble"].pl-has-track:not(.pl-info-face) #pl-mini-play[aria-label="Pause"]{ display:none !important; }
+/* a design of your own (its places are written by pp-own.js) */
+body[data-mini="free"].pl-has-track:not(.pl-info-face) #pl-mini #pl-mini-info{ display:none !important; }
+body[data-mini="free"].pl-has-track:not(.pl-info-face) #pl-mini button svg, .cz-mfree button svg{ width:var(--i, 22px) !important; height:var(--i, 22px) !important; }
+
+/* ---- tab bar ---- */
+body[data-tb]{ --tb-h:54px; } 
+body[data-tb="float"]{ --pl-bar:66px; } body[data-tb="top"]{ --pl-bar:0px; --tb-t:var(--tb-h); } body[data-tb="side"]{ --pl-bar:0px; --tb-l:calc(66px + env(safe-area-inset-left, 0px)); } body[data-tb="hidden"]{ --pl-bar:18px; }
+@media (max-height:480px) and (orientation:landscape){ body[data-tb]{ --tb-h:42px; } body[data-tb="float"]{ --pl-bar:52px; } }
+body.player-layout[data-tb="float"] #pl-tabbar, body.player-layout[data-tb="hidden"] #pl-tabbar{ left:12px; right:12px; bottom:calc(env(safe-area-inset-bottom, 0px) + 8px); height:var(--tb-h); padding-bottom:0; border:1px solid var(--line); border-radius:calc(24px*var(--ui-round,1)); box-shadow:0 12px 32px -10px rgba(0,0,0,.75); }
+body.player-layout[data-tb="hidden"]:not(.tb-peek) #pl-tabbar{ display:none; }
+body.tb-peek #pl-mini{ --pl-bar:66px; }
+body.player-layout[data-tb="hidden"].tb-peek #pl-tabbar{ z-index:62; background:var(--bg-elev); }
+#tb-grip{ display:none; }
+body.player-layout[data-tb="hidden"]:not([data-pl-player]):not(.tb-peek) #tb-grip{ display:flex; position:fixed; z-index:61; left:50%; bottom:0; translate:-50% 0; width:150px; height:calc(18px + env(safe-area-inset-bottom, 0px)); padding:7px 0 0; border:0; background:none; justify-content:center; align-items:flex-start; touch-action:none; }
+#tb-grip i{ width:52px; height:5px; border-radius:99px; background:color-mix(in srgb, var(--text) 46%, transparent); }
+body.player-layout[data-tb="top"] #pl-tabbar{ top:0; bottom:auto; height:calc(var(--tb-h) + env(safe-area-inset-top, 0px)); padding:env(safe-area-inset-top, 0px) 0 0; border-top:0; border-bottom:1px solid var(--line); }
+body.pp-refined.player-layout[data-tb="top"][data-pl-player] #pl-tabbar{ translate:0 -100%; }
+body.player-layout[data-tb="top"] #pl-tab-ind{ top:calc(env(safe-area-inset-top, 0px) + 5px) !important; }
+body.player-layout[data-tb="top"] #sidebar, body.player-layout[data-tb="top"][data-pl-view] #pl-home, body.player-layout[data-tb="top"][data-pw-page] #pw-page{ top:calc(var(--tb-h) + env(safe-area-inset-top, 0px)); }
+body.player-layout[data-tb="top"]:not(.pw-editing)[data-pl-view] #pl-home, body.player-layout[data-tb="top"]:not(.pw-editing)[data-pw-page] #pw-page{ padding-top:14px; }
+body.player-layout[data-tb="top"] #sidebar-header{ padding-top:14px; }
+body.player-layout[data-tb="side"] #pl-tabbar{ top:0; bottom:0; right:auto; width:var(--tb-l); height:auto; box-sizing:border-box; flex-direction:column; justify-content:center; gap:6px; padding:calc(env(safe-area-inset-top, 0px) + 10px) 0 calc(env(safe-area-inset-bottom, 0px) + 10px) env(safe-area-inset-left, 0px); border-top:0; border-right:1px solid var(--line); overflow:hidden auto !important; scrollbar-width:none; touch-action:pan-y; }
+body.pp-refined.player-layout[data-tb="side"][data-pl-player] #pl-tabbar{ translate:-100% 0; }
+body.player-layout[data-tb="side"] #pl-tabbar button{ flex:0 1 62px; min-height:44px; width:58px; margin:0 auto; padding:4px 0; flex-direction:column; gap:4px; font-size:10.500px; border-radius:calc(14px*var(--ui-round,1)); }
+body.player-layout[data-tb="side"] #pl-tabbar button span{ max-width:58px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+body.player-layout[data-tb="side"] #pl-tabbar button.active{ background:color-mix(in srgb, var(--accent) 16%, transparent); }
+body.player-layout[data-tb="side"] :is(#pl-tab-ind, .pw-tb-arrow){ display:none !important; }
+body.player-layout[data-tb="side"] #sidebar, body.player-layout[data-tb="side"][data-pl-view] #pl-home, body.player-layout[data-tb="side"][data-pw-page] #pw-page{ left:var(--tb-l); --ph-l:18px; }
+body.player-layout[data-tb="side"]:not([data-mini="bubble"]) #pl-mini{ left:calc(var(--tb-l) + 8px); }
+body.player-layout[data-tb="side"] .track.detailed .track-info{ min-width:90px; flex-basis:90px; }
+body.player-layout[data-tbl="icon"] #pl-tabbar button span, body.player-layout[data-tbl="name"] #pl-tabbar button svg{ display:none; }
+body.player-layout[data-tbl="icon"] #pl-tabbar button svg{ width:26px; height:26px; }
+body.player-layout[data-tbl="name"] #pl-tabbar button{ font-size:13.500px; font-weight:700; }
+body.player-layout[data-tb="side"][data-tbl="name"] #pl-tabbar button{ font-size:11.500px; }
+body.player-layout[data-tbl="name"] #pl-tab-ind{ height:34px !important; }
+
+/* ---- song rows ---- */
+.rx-r{ flex:none; display:flex; align-items:center; gap:4px; align-self:center; margin-left:auto; }
+.rx-len{ font-size:12px; color:var(--text-dim); font-variant-numeric:tabular-nums; }
+.rx-heart{ flex:none; display:grid; place-items:center; width:36px; height:36px; margin:-4px 0; color:var(--text-dim); cursor:pointer; align-self:center; }
+.rx-heart svg, .ph-trk .rx-heart svg{ width:19px; height:19px; color:inherit; } .rx-heart.on{ color:var(--accent); } .rx-heart.on svg{ fill:currentColor; }
+.rx-under{ margin-top:3px; font-size:11px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.rx-sub{ display:block; margin-top:2px; font-size:11.500px; font-weight:400; color:var(--text-dim); overflow:hidden; text-overflow:ellipsis; }
+body[data-rx] .track.detailed:has(.rx-r) .track-detailed-actions{ margin-left:0; } body[data-rx] .track.detailed .track-info{ min-width:90px; flex-basis:90px; }
+body:is([data-rx-len="off"], [data-rx-len="under"]) :is(#playlist .track-dur, .ph-trk-dur){ display:none; }
+body[data-rx-cover="right"] #playlist .track > :is(.track-thumb, .track-type-icon), body[data-rx-cover="right"] .ph-trk > .ph-thumb{ order:2; } body[data-rx-cover="right"] #playlist .track > .rx-r, body[data-rx-cover="right"] .ph-trk > :is(.ph-trk-dur, .rx-heart:not(:first-child)){ order:1; } body[data-rx-cover="right"] #playlist .track > .track-detailed-actions, body[data-rx-cover="right"] .ph-trk > .ph-trk-acts{ order:3; }
+body[data-rx-hide] .ph-trk > .ph-thumb{ display:none; }
+body:is([data-lsl-view="grid2"], [data-lsl-view="grid3"]) #playlist .rx-r{ margin:0; justify-content:space-between; width:100%; }

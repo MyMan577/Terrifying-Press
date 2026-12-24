@@ -93,14 +93,14 @@
       css.push(P + ' .ph-app-title,' + P + ' .ph-sec-head h2,' + P + ' .pw-title,' + P + ' .pp-sg-title{font-weight:' + fw + '!important}'); }
     if (st.glass === 'off') css.push(P + ' #pl-tabbar,' + P + ' #pl-mini{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:var(--bg-elev)!important}');
     if (st.glass === 'strong') css.push(P + ' #pl-tabbar,' + P + ' #pl-mini{-webkit-backdrop-filter:blur(40px) saturate(1.9)!important;backdrop-filter:blur(40px) saturate(1.9)!important;background:color-mix(in srgb, var(--bg-elev) 50%, transparent)!important}');
-    if (st.tabbar === 'icons') css.push(P + ' #pl-tabbar button span{display:none!important}', P + ' #pl-tabbar button svg{width:26px!important;height:26px!important}');
-    if (st.tabbar === 'labels') css.push(P + ' #pl-tabbar button svg{display:none!important}', P + ' #pl-tabbar button{font-size:13.5px!important;font-weight:700!important}');
-    if (st.tabbar === 'float') css.push(P + '.player-layout #pl-tabbar{left:12px!important;right:12px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 8px)!important;height:calc(var(--pl-bar) - 4px)!important;padding-bottom:0!important;' +
+    if (st.tabbar === 'icons' && !window.__ppTabBarOwn) css.push(P + ' #pl-tabbar button span{display:none!important}', P + ' #pl-tabbar button svg{width:26px!important;height:26px!important}');
+    if (st.tabbar === 'labels' && !window.__ppTabBarOwn) css.push(P + ' #pl-tabbar button svg{display:none!important}', P + ' #pl-tabbar button{font-size:13.5px!important;font-weight:700!important}');
+    if (st.tabbar === 'float' && !window.__ppTabBarOwn) css.push(P + '.player-layout #pl-tabbar{left:12px!important;right:12px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 8px)!important;height:calc(var(--pl-bar) - 4px)!important;padding-bottom:0!important;' +
       'border:1px solid var(--line)!important;border-radius:calc(22px*' + r + ')!important;box-shadow:0 12px 32px -10px rgba(0,0,0,.75)!important;overflow:hidden}');
-    if (st.mini === 'compact') css.push(P + '.player-layout.pl-has-track:not([data-pl-player]) #pl-mini{height:calc(var(--pl-mini) - 16px)!important}', P + ' #pl-mini-art{width:30px!important;height:30px!important}', P + ' #pl-mini-artist{display:none!important}');
+    if (st.mini === 'compact' && !window.__ppMiniOwn) css.push(P + '.player-layout.pl-has-track:not([data-pl-player]) #pl-mini{height:calc(var(--pl-mini) - 16px)!important}', P + ' #pl-mini-art{width:30px!important;height:30px!important}', P + ' #pl-mini-artist{display:none!important}');
     if (st.mini === 'accent') css.push(P + '.player-layout #pl-mini{background:var(--accent)!important;border-color:transparent!important;color:var(--on-accent)!important}',
       P + ' #pl-mini :is(#pl-mini-title,#pl-mini-artist,button){color:var(--on-accent)!important}', P + ' #pl-mini #pl-mini-artist{opacity:.75}', P + ' #pl-mini-prog i{background:var(--on-accent)!important}');
-    if (st.mini === 'float') css.push(P + '.player-layout.pl-has-track:not([data-pl-player]) #pl-mini{left:16px!important;right:16px!important;border-radius:calc(20px*' + r + ')!important;box-shadow:0 14px 34px -8px rgba(0,0,0,.8)!important;' +
+    if (st.mini === 'float' && !window.__ppMiniOwn) css.push(P + '.player-layout.pl-has-track:not([data-pl-player]) #pl-mini{left:16px!important;right:16px!important;border-radius:calc(20px*' + r + ')!important;box-shadow:0 14px 34px -8px rgba(0,0,0,.8)!important;' +
       'bottom:calc(var(--pl-bar) + env(safe-area-inset-bottom, 0px) + 10px)!important}');
     var PB = P + ' #play-btn,' + P + ' .pw-np-pp';
     if (st.playShape) css.push(PB + '{border-radius:' + (st.playShape === 'rounded' ? 'calc(22px*' + r + ')' : 'calc(8px*' + r + ')') + '!important}');
@@ -289,22 +289,19 @@
   function buildEditor(){
     var body = document.getElementById('customize-modal-body');
     var footerReset = document.getElementById('customize-reset-btn');
-    var header = document.querySelector('#customize-modal-header p');
     if (!body) return;
 
     // Theme | Backgrounds switch. The existing background controls move, untouched, into their own panel.
     var bgPanel = el('div', 'ppth-panel'); bgPanel.id = 'customize-bg-panel';
     while (body.firstChild) bgPanel.appendChild(body.firstChild);
     var switcher = el('div', 'ppth-switch',
-      '<button type="button" data-p="theme" class="active">Theme</button><button type="button" data-p="layout">Layout</button><button type="button" data-p="bg">Backgrounds</button>');
+      '<button type="button" data-p="theme" class="active">Theme</button><button type="button" data-p="bg">Backgrounds</button>');
     var panel = el('div', 'ppth-panel'); panel.id = 'customize-theme-panel';
-    var layoutPanel = el('div', 'ppth-panel'); layoutPanel.id = 'customize-layout-panel';   // filled by pp-widgets.js
-    body.appendChild(switcher); body.appendChild(panel); body.appendChild(layoutPanel); body.appendChild(bgPanel);
+    body.appendChild(switcher); body.appendChild(panel); body.appendChild(bgPanel);
     bgPanel.hidden = true;
-    if (header) header.textContent = 'Colours and fonts, where everything goes, and backgrounds';
     function show(p){
       switcher.querySelectorAll('button').forEach(function(b){ b.classList.toggle('active', b.dataset.p === p); });
-      panel.hidden = p !== 'theme'; bgPanel.hidden = p !== 'bg'; layoutPanel.hidden = p !== 'layout';
+      panel.hidden = p !== 'theme'; bgPanel.hidden = p !== 'bg';
       if (footerReset) footerReset.style.display = p === 'bg' ? '' : 'none';
     }
     switcher.addEventListener('click', function(e){ var b = e.target.closest('button'); if (b) show(b.dataset.p); });
@@ -372,6 +369,7 @@
 
     var styleEl2 = panel.querySelector('.ppth-style'), styleInputs = {};
     STYLE.forEach(function(f){
+      if (f[0] === 'tabbar') return;   // has its own page in Customize now; a theme that sets it still works
       var k = f[0], row = el('div', 'customize-row ppth-st');
       if (f[2] === 'range'){
         row.innerHTML = '<label>' + f[1] + ' <span class="customize-range-value"></span></label><input type="range" class="customize-range" min="' + f[3][0] + '" max="' + f[3][1] + '" step="' + f[3][2] + '">';
@@ -456,6 +454,8 @@
     get: function(){ return current ? JSON.parse(JSON.stringify(current)) : null; },
     set: function(t){ setTheme(t, true); },
     reset: function(){ setTheme(null, true); },
+    // Customize > Tab bar and Mini player (pp-own.js) took over, or gave back, what a theme says about them
+    restyle: function(){ if (current && current.s && (current.s.tabbar || current.s.mini)){ paintSoon(current); persist(current); } },
     presets: PRESETS.map(function(p){ return p.id; })
   };
 })();

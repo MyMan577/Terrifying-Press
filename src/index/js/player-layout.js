@@ -65,12 +65,14 @@
         if (!src && t.kind !== 'video' && artImg.style.display === 'block') src = artImg.getAttribute('src');
       }
     } catch(e){ /* the thumbnail helpers are set up a little later on first load */ }
+    if (window.PPMini) window.PPMini.sync();   // the heart
     miniArt.classList.toggle('has-art', !!src);
     if (src && miniArtImg.getAttribute('src') !== src) miniArtImg.src = src;
   }
   function syncProgress(){
     const max = parseFloat(seek.max) || 100;
     // scaleX instead of width: the bar's glide then runs on the GPU, not as a layout of the page every frame
+    if (mini.parentNode && body.dataset.mini === 'bubble') mini.style.setProperty('--mp', Math.max(0, Math.min(1, (parseFloat(seek.value) || 0) / max)).toFixed(3));   // the ring round the bubble
     miniFill.style.transform = 'scaleX(' + Math.max(0, Math.min(1, (parseFloat(seek.value) || 0) / max)).toFixed(4) + ')';
   }
 
@@ -607,7 +609,7 @@
   // Swipe the mini-player sideways to skip: left for the next song, right for the previous one. Drag it down and it
   // follows your finger, fading as it goes. Let go far enough (or flick it) and it slides off: playback pauses and the
   // bar stays hidden until something plays again. Short of that it springs back with a small overshoot. Hold it to expand. Dragged up, it flips over to Up next (pp-queue.js). A drag never counts as a tap.
-  { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [], holdT = 0, held = false, onInfo = false, infoSwipe = 0, infoCell = null, growing = false, ox = 0, oy = 0, roll = false, res = '';
+  { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [], holdT = 0, held = false, onInfo = false, infoSwipe = 0, infoCell = null, growing = false, floating = false, floatD = [0, 0], ox = 0, oy = 0, roll = false, res = '';
     // Swipe up grows the Beat Bubble (Customize > Beat Bubble > Island), unless the swipe belongs to something else:
     // a side of the info, the info face, or the flipped Up next side.
     const growOk = () => !!(BB() && BB().grow && BB().grow()) && !infoCell && document.body.classList.contains('pl-has-track') &&
@@ -661,6 +663,11 @@
         roll = true; ox = e.clientX; oy = e.clientY; return;
       }
       const mx = e.clientX - ox, my = e.clientY - oy;   // the move since the finger settled
+      const MB = window.__ppMiniBubble;   // the mini player as a bubble (pp-own.js): a drag moves it
+      if (floating || (!locked && MB && MB.on() && PPTouch.moved(0, 0, mx, my))){
+        if (!floating){ floating = true; locked = true; clearTimeout(holdT); holdT = 0; try { mini.setPointerCapture(e.pointerId); } catch(err){} mini.style.transition = 'none'; }
+        floatD = [dx, dy]; mini.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; return;
+      }
       if (!locked && onInfo && Math.abs(mx) > Math.abs(my)){
         if (PPTouch.moved(0, 0, mx, my)){ if (holdT) HL('sideways swipe started dx=' + Math.round(dx) + ' dy=' + Math.round(dy) + ': not a hold'); clearTimeout(holdT); holdT = 0; infoSwipe = mx < 0 ? 1 : -1; }
         return;
@@ -713,6 +720,11 @@
       const out = what => { if (info) HL('result after ' + ms + 'ms (' + (e ? e.type : 'none') + '): ' + what); };
       if (!down) return; down = false;
       const cell = infoCell; infoCell = null;
+      if (floating){
+        floating = false; clickBlock = performance.now() + 350; mini.style.transform = '';
+        window.__ppMiniBubble.drop(floatD[0], floatD[1]);   // where it was last seen: a cancelled touch has no place of its own
+        requestAnimationFrame(() => { mini.style.transition = ''; }); return;
+      }
       if (growing){
         growing = false; clickBlock = performance.now() + 350;
         const a = trail[0], z = trail[trail.length - 1], dt = Math.max(16, z[0] - a[0]), fresh = performance.now() - z[0] < 80;
@@ -955,7 +967,7 @@
   });
 
   // ----- Edition layouts (Lite / Plus / Premium each get their own Home) -----
-  const TAGLINES = { lite: 'Just play.', plus: 'Everything unlocked.', premium: 'The full experience.', playground: 'Everything. Unlocked. Unleashed.' };
+  const TAGLINES = { lite: 'Just play.', plus: 'Everything unlocked.', premium: 'The full experience.', playground: 'Everything. Unlocked. Unleashed.', focus: 'Everything you need. Nothing you don\'t.' };
   function listRowHTML(t, i, srcKey, sub, cur){
     return '<button type="button" class="ph-card ph-lrow' + (cur ? ' cur' : '') + '" data-act="play-video" data-src="' + srcKey + '" data-idx="' + i + '">' +
       thumbHTML(t, true) +
@@ -1025,10 +1037,10 @@
       // One playlist on its own page
       const d = plData.find(x => x.pl.id === openPlId), pl = d.pl, n = plInfo(d.idxs);
       const rows = d.idxs.map(i => {
-        const t = tracks[i];
+        const t = tracks[i], rx = window.PPRows ? window.PPRows.trk(t, i) : { left:'', under:'', right:'' };   // Customize > Song rows
         return '<button type="button" class="ph-trk' + (i === cur ? ' cur' : '') + '" data-act="pl-play" data-id="' + esc(pl.id) + '" data-idx="' + i + '">' +
-          thumbHTML(t, false) + (t.kind === 'video' ? IC_VID : IC_AUD) +
-          '<span class="ph-trk-title">' + esc(t.title) + '</span><span class="ph-trk-dur">' + fmtDur(t.duration) + '</span>' + trkActs(t, i, pl.id) + '</button>';
+          rx.left + thumbHTML(t, false) + (t.kind === 'video' ? IC_VID : IC_AUD) +
+          '<span class="ph-trk-title">' + esc(t.title) + rx.under + '</span>' + rx.right + '<span class="ph-trk-dur">' + fmtDur(t.duration) + '</span>' + trkActs(t, i, pl.id) + '</button>';
       }).join('');
       plHTML = '<div class="ph-detail">' +
         '<button type="button" class="ph-back" data-act="pl-back">' + IC_BACK + 'Playlists</button>' +

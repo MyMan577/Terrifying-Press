@@ -188,6 +188,7 @@
   // it takes on (reads only), then writes them all, and stops measuring after a few ms; the rest waits a frame.
   function measureBox(box){
     if (!box || !box.isConnected) return null;
+    if (box.id === 'pl-mini-art' && /^(big|bubble|free)$/.test(document.body.dataset.mini || '')) return null;   // those mini players size the cover themselves (pp-own.css)
     var m = { box: box, cls: '', slot: '' };
     var homeRow = box.classList.contains('ph-thumb') && !!box.closest('.ph-row:not(.expanded)');
     if (!homeRow && !box.classList.contains('th-h') && !box.classList.contains('th-w')){
@@ -300,6 +301,18 @@
   function boot(){ apply(); start(); wire(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   // settled(): resolves once every picture asked for so far has been looked at and its box shaped (the loading screen waits for it)
-  window.PPThumbs = { refresh: function(){ scan(document.body); },
+  // A list was given another cover size: the boxes are measured again as if new.
+  function forget(sel){
+    document.querySelectorAll(sel).forEach(function(b){
+      ['width', 'height', 'min-width', 'flex', 'margin-block', 'margin-inline'].forEach(function(p){ b.style.removeProperty(p); });
+      b.classList.remove('th-h', 'th-w'); delete b.dataset.thKey; delete b.dataset.thSlot;
+      var i = b.querySelector('img'); if (i) cropImg(i, null);
+      queue(b);
+    });
+  }
+  var libSig = null;
+  function libLook(){ var d = document.body.dataset, s = (d.lslThumb || '') + '|' + (d.lslView || ''); if (libSig !== null && s !== libSig) forget('#playlist .track-thumb'); libSig = s; }
+  document.addEventListener('DOMContentLoaded', libLook); window.addEventListener('ppstudio', libLook);   // this file runs before the page's body is there
+  window.PPThumbs = { forget: forget, refresh: function(){ scan(document.body); },
     settled: function(){ return new Promise(function(r){ setTimeout(function(){ if (looking || looks.length) idleFns.push(function(){ setTimeout(r, 50); }); else r(); }, 60); }); }, trim: function(img){ return img && img.naturalWidth > 0 ? trimOf(img) : null; } };
 })();

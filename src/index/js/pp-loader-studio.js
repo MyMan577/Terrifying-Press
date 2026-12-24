@@ -35,7 +35,6 @@
   }
   function open(){
     var cs = getComputedStyle(document.body); el.style.fontFamily = cs.fontFamily; el.style.color = cs.color;
-    var ov = document.getElementById('customize-modal-overlay'); if (ov) ov.classList.remove('open');
     el.hidden = false; render();
   }
   function close(){ el.hidden = true; grid.innerHTML = ''; }   // the live previews stop with the sheet
@@ -60,19 +59,5 @@
   });
   window.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !el.hidden) close(); });
 
-  // The way in: a button in Settings > Customize, next to Theme, Layout and the rest
-  function gridButton(){
-    var g = document.querySelector('#pw-customize-section .pw-cz-grid'); if (!g || g.querySelector('[data-ldp-open]')) return;
-    var b = document.createElement('button'); b.type = 'button'; b.className = 'pw-cz'; b.dataset.ldpOpen = '1';
-    b.innerHTML = ICON + '<span>Loading</span>'; g.appendChild(b);
-  }
-  document.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('[data-ldp-open]')) open(); });
-  function watch(){
-    gridButton();
-    var pane = document.getElementById('sidebar-pane-settings');
-    if (pane && typeof MutationObserver === 'function'){ var t = 0; new MutationObserver(function(){ clearTimeout(t); t = setTimeout(gridButton, 80); }).observe(pane, { childList:true }); }
-    setTimeout(gridButton, 1800);
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
   window.PPLoaderStudio = { open: open, close: close, preview: preview };
 })();
