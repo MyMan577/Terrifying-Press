@@ -1,48 +1,24 @@
 {
 "jobs": [
 {
-"name": "home",
-"run": "bash tools/bench-power/pair.sh home"
+"name": "works-new",
+"run": "TAG=new WHO=0 STEPS=works node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "tabs",
-"run": "bash tools/bench-power/pair.sh tabs"
+"name": "works-old",
+"run": "TAG=old WHO=0 STEPS=works node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
 },
 {
-"name": "hidden",
-"run": "bash tools/bench-power/pair.sh hidden"
+"name": "same1",
+"run": "bash tools/bench-power/same.sh home,tabs,p-classic,video"
 },
 {
-"name": "classic",
-"run": "bash tools/bench-power/pair.sh p-classic"
+"name": "same2",
+"run": "bash tools/bench-power/same.sh p-deck,p-art,p-big"
 },
 {
-"name": "deck",
-"run": "bash tools/bench-power/pair.sh p-deck"
-},
-{
-"name": "art",
-"run": "bash tools/bench-power/pair.sh p-art playing"
-},
-{
-"name": "big",
-"run": "bash tools/bench-power/pair.sh p-big playing"
-},
-{
-"name": "next",
-"run": "bash tools/bench-power/pair.sh p-next playing"
-},
-{
-"name": "mine",
-"run": "bash tools/bench-power/pair.sh p-mine playing"
-},
-{
-"name": "video",
-"run": "bash tools/bench-power/pair.sh video"
-},
-{
-"name": "who",
-"run": "TAG=new PROF=playing ONLY=playing SHOW=playing STEPS=p-classic,p-art,home node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "same3",
+"run": "bash tools/bench-power/same.sh p-next,p-mine"
 }
 ]
 }

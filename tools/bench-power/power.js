@@ -125,6 +125,35 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
     hidden: { run: async (pg, go) => { await play(pg, 1); await tab(pg, 'home'); await hide(pg, true); await go('hidden-playing'); await pause(pg); await go('hidden-paused'); } },
     video: { run: async (pg, go) => { await play(pg, 4); await pg.waitForTimeout(1500); await open(pg); await go('video-playing'); await pause(pg); await go('video-paused'); } }
   };
+  S.works = { run: async (pg, go) => {
+    const ck = (n, ok, x) => console.log('CHECK', TAG, ok ? 'ok  ' : 'FAIL', n, x === undefined ? '' : JSON.stringify(x)), ev = f => pg.evaluate(f);
+    const line = () => ev(() => { const i = document.querySelector('#pl-mini-prog i'), p = i.parentElement; return i.getBoundingClientRect().width / p.getBoundingClientRect().width; });
+    const x = sel => pg.evaluate(s => { const e = document.querySelector(s); return e ? new DOMMatrix(getComputedStyle(e).transform).m41 : null; }, sel);
+    await play(pg, 0); await tab(pg, 'home');                                       // song 0 has a very long title, 150 s
+    const ex = await ev(() => { const m = window.__ppApi.media ? window.__ppApi.media() : document.getElementById('audio'); return m.currentTime / m.duration; }), a = await line(); ck('progress line is where the song is', Math.abs(a - ex) < 0.01, [a, ex]);
+    await pg.waitForTimeout(3000); const b = await line(); ck('progress line moves', b > a && b - a < 0.05, [a, b]);
+    await ev(() => { const s = document.getElementById('seek'); s.value = 75; s.dispatchEvent(new Event('input', { bubbles:true })); s.dispatchEvent(new Event('change', { bubbles:true })); }); await pg.waitForTimeout(1500);
+    const c = await line(); ck('progress line follows a seek', Math.abs(c - 0.5) < 0.04, c);
+    await open(pg); const lab = await ev(() => [document.getElementById('cur-time').textContent, document.getElementById('dur-time').textContent, getComputedStyle(document.getElementById('seek')).getPropertyValue('--seek-pct')]); ck('times right on opening the player', /^1:(1[5-9]|2[0-9])$/.test(lab[0]) && lab[1] === '3:20' && parseFloat(lab[2]) > 20, lab);
+    const xs = []; for (let i = 0; i < 24; i++){ xs.push(Math.round(await x('#np-title .marquee-track'))); await pg.waitForTimeout(400); } ck('long title scrolls and comes back', Math.min(...xs) < -20 && xs.filter(v => v === 0).length > 1, xs);
+    const viz = async () => { const a = []; for (let i = 0; i < 8; i++){ a.push(await ev(() => window.__ppVizLevels().bands.reduce((s, v) => s + v, 0))); await pg.waitForTimeout(120); } return a.map(v => +v.toFixed(1)); };
+    const v1 = await viz(); ck('visualizer moves', Math.max(...v1) > 1 && new Set(v1).size > 4, v1);
+    const sc = []; for (let i = 0; i < 20; i++){ sc.push(await ev(() => { const r = document.getElementById('art-ring'); return +(r.getBoundingClientRect().width / r.offsetWidth).toFixed(3); })); await pg.waitForTimeout(60); } ck('cover thumps', Math.max(...sc) > 1.01 && Math.max(...sc) < 1.06, sc);
+    await ev(() => history.back()); await pg.waitForTimeout(1500); const cs = await ev(() => window.__calls['PPPlayer.setViz']); await pg.waitForTimeout(2500); ck('spectrum stops with the player closed', (await ev(() => window.__calls['PPPlayer.setViz'])) >= cs, [cs, await ev(() => window.__calls['PPPlayer.setViz'])]);
+    ck('player closed', await ev(() => !document.body.hasAttribute('data-pl-player')));
+    await tab(pg, 'library'); const rows = async () => ev(() => [...document.querySelectorAll('#playlist .marquee-active .marquee-track')].filter(e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).map(e => Math.round(new DOMMatrix(getComputedStyle(e).transform).m41)));
+    const r = []; for (let i = 0; i < 12; i++){ r.push((await rows())[0]); await pg.waitForTimeout(400); } ck('long titles scroll in the Library', new Set(r).size > 3, r);
+    await open(pg); const v2 = await viz(); ck('visualizer moves again on reopening', Math.max(...v2) > 1 && new Set(v2).size > 4, v2);
+    // A-B loop: 80 to 81 s
+    await ev(() => { const m = window.__ppApi.media ? window.__ppApi.media() : document.getElementById('audio'); m.currentTime = 80; }); await pg.waitForTimeout(600); await ev(() => document.getElementById('ab-set-a') && document.getElementById('ab-set-a').click()); await pg.waitForTimeout(1200); await ev(() => document.getElementById('ab-set-b') && document.getElementById('ab-set-b').click());
+    const ab = []; for (let i = 0; i < 14; i++){ ab.push(await ev(() => +(window.__ppApi.media ? window.__ppApi.media() : document.getElementById('audio')).currentTime.toFixed(1))); await pg.waitForTimeout(300); } ck('A-B loop holds', Math.max(...ab) < 83, ab);
+    // a knob reaches the phone's player quickly
+    const f0 = await ev(() => window.__calls['PPPlayer.setFx'] || 0); await ev(() => { const e = document.querySelector('.eq-band input, input.eq-slider, #eq-panel input[type=range], input[data-band]'); window.__knob = !!e; if (e){ e.value = +e.value > 0 ? -3 : 3; e.dispatchEvent(new Event('input', { bubbles:true })); } }); await pg.waitForTimeout(250);
+    ck('an EQ move reaches the player within 0.25 s', (await ev(() => window.__calls['PPPlayer.setFx'] || 0)) > f0, [await ev(() => window.__knob), f0]);
+    await pause(pg); const p1 = await viz(); ck('visualizer settles when paused', p1[p1.length - 1] < 0.3, p1);
+    await play(pg, 4); await open(pg); await pg.waitForTimeout(1500); const t1 = await ev(() => document.getElementById('video-el').currentTime); await pg.waitForTimeout(1500); const t2 = await ev(() => document.getElementById('video-el').currentTime); ck('a video plays after a song', t2 - t1 > 1, [t1, t2]);
+    await play(pg, 1); await open(pg); const v3 = await viz(); ck('a song after a video shows the visualizer', Math.max(...v3) > 1, v3);
+  } };
   for (const m of ['classic', 'deck', 'art', 'big', 'next', 'mine']) S['p-' + m] = { save: studio(m), run: async (pg, go) => { await play(pg, 1); await open(pg); await go('player-' + m + '-playing'); await pause(pg); await go('player-' + m + '-paused'); } };
   const tab = async (pg, v) => { await pg.evaluate(v => document.querySelector('#pl-tabbar [data-pl-view="' + v + '"]').click(), v); await pg.waitForTimeout(1500); };
   const play = async (pg, i) => { await tab(pg, 'library'); await pg.evaluate(i => document.querySelector('#playlist .track[data-drag-idx="' + i + '"] .track-info').click(), i); await pg.waitForTimeout(1500); const ok = await pg.evaluate(() => document.getElementById('play-btn').getAttribute('aria-label') === 'Pause'); if (!ok){ await pg.evaluate(() => document.getElementById('play-btn').click()); await pg.waitForTimeout(800); } };
