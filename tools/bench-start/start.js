@@ -43,8 +43,8 @@ const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length 
 (async () => {
   await new Promise(r => srv.listen(0, r)); const URL0 = 'http://localhost:' + srv.address().port + '/';
   const allRuns = {};
-  for (let run = 0; run < RUNS; run++) for (const [lab, dir] of SETS){
-    LABEL = lab; WWW = dir; const runs = allRuns[lab] = allRuns[lab] || [];
+  for (let run = 0; run < RUNS; run++) for (const [lab, folder] of SETS){
+    LABEL = lab; WWW = folder; const runs = allRuns[lab] = allRuns[lab] || [];
     // a fresh browser each time: nothing compiled is kept from the last start, as on a phone after the app was closed.
     // The first visit only fills the saved library; the measured start is the second, as a phone opening an app in use.
     const dir = fs.mkdtempSync('/tmp/ud-'), opts = { channel:'chrome', headless:true, viewport:{ width:412, height:891 }, deviceScaleFactor:3.5, isMobile:true, hasTouch:true };
@@ -67,6 +67,17 @@ const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length 
       lt: window.__lt.filter(x => x[1] > 200).map(x => x.map(Math.round)), rows: document.querySelectorAll('#playlist .track').length, homeImgs: document.querySelectorAll('#pl-home img').length,
       nodes: document.getElementsByTagName('*').length, homeRenders: window.__hr }));
     r.gone = Math.round(gone); r.errs = errs; runs.push(r);
+    if (run === 0) console.log('WHERE', LABEL, 'N=' + N, await pg.evaluate(() => {
+      const all = document.getElementsByTagName('*'), live = [...all].filter(e => e.checkVisibility ? e.checkVisibility() : true).length;
+      const cnt = new Map(); const walk = e => { let n = 1; for (const c of e.children) n += walk(c); cnt.set(e, n); return n; }; walk(document.documentElement);
+      const name = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
+      const out = []; const go = (e, d) => { const n = cnt.get(e); if (n < 250 || d > 9) return; const cs = getComputedStyle(e);
+        const big = [...e.children].some(c => cnt.get(c) > n * 0.7);
+        if (!big || d < 2) out.push('  '.repeat(d) + n + ' ' + name(e) + ' [' + cs.display + (cs.contentVisibility !== 'visible' ? ' cv:' + cs.contentVisibility : '') + (cs.visibility !== 'visible' ? ' ' + cs.visibility : '') + (e.checkVisibility && !e.checkVisibility() ? ' skipped' : '') + ']');
+        for (const c of e.children) go(c, big ? d : d + 1); };
+      go(document.documentElement, 0);
+      return 'elements ' + all.length + ', drawn (not hidden or skipped) ' + live + '\n' + out.slice(0, 70).join('\n');
+    }));
     console.log('RUN', LABEL, 'N=' + N, run, JSON.stringify(r));
     if (prof){
       const { profile } = await cdp.send('Profiler.stop'); await cdp.send('Tracing.end'); await traceDone;
