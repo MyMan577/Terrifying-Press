@@ -71,6 +71,57 @@
   new MutationObserver(function(){ setTimeout(sync, 0); }).observe(img, { attributes:true, attributeFilter:['src', 'style'] });
   new MutationObserver(function(){ lastSrc = ''; sync(); loop(); }).observe(body, { attributes:true, attributeFilter:['data-lsa-mode', 'data-lsa-art-glow', 'data-lsa-art-motion', 'data-pl-player', 'class'] });
 
+  // ---- the frosted panel behind the controls ----
+  // Frosting reads back what is behind the panel and works on it again for every frame, and beside a moving visualizer that
+  // was about 40% of the drawing in Artwork and Up next. With one plain colour behind the panel the result is one plain
+  // colour too, so it is worked out here once and the frosting is left out (body[data-glass="flat"] with --glass-c, see
+  // pp-layout-art.css). With anything else behind it (a picture, a gradient, the blurred cover, a glow that beats) it stays.
+  var glassT = 0, glassT2 = 0;
+  function hit(a, b){ return a.width > 1 && b.width > 1 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }
+  // the one colour behind the panel, or null
+  function plainBehind(){
+    var e = document.getElementById('main');
+    for (; e; e = e.parentElement){
+      var c = getComputedStyle(e), before = getComputedStyle(e, '::before'), after = getComputedStyle(e, '::after');
+      if (c.backgroundImage !== 'none' || [before, after].some(function(x){ return x.content !== 'none' && x.content !== 'normal' && x.display !== 'none' && (x.backgroundImage !== 'none' || !/, 0\)$/.test(x.backgroundColor)); })) return null;
+      var m = /^rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)$/.exec(c.backgroundColor); if (!m) return null;
+      if (m[4] === undefined || +m[4] === 1) return [+m[1], +m[2], +m[3]];
+      if (+m[4] > 0) return null;
+    }
+    return null;
+  }
+  function richer(c, s){       // the same sums as the CSS filter saturate(s)
+    var l = 0.213 * c[0] + 0.715 * c[1] + 0.072 * c[2];
+    return c.map(function(v){ return Math.max(0, Math.min(255, l + (v - l) * s)); });
+  }
+  function glassColour(){
+    if (!body.hasAttribute('data-pl-player') || body.classList.contains('pl-video') || body.classList.contains('pl-vlay')) return null;
+    var cc = document.getElementById('controls-col'), art = body.getAttribute('data-lsa-base') === 'art'; if (!cc || (!art && body.getAttribute('data-lsa-panel') !== 'glass')) return null;
+    if (art && (/^(blur|tint|solid)$/.test(body.getAttribute('data-lsa-art-bg')) || body.getAttribute('data-lsa-art-room') === 'screen' || body.getAttribute('data-lsa-art-glow') === 'beat')) return null;
+    var r = cc.getBoundingClientRect();
+    if (['viz-wrap', 'viz', 'pl-next', 'video-wrap', 'dc-widget'].some(function(id){ var e = document.getElementById(id); return e && getComputedStyle(e).visibility !== 'hidden' && hit(e.getBoundingClientRect(), r); })) return null;
+    var c = plainBehind(); if (!c) return null;
+    if (!art){ c = richer(c, 1.4); return 'rgb(' + c.map(function(v){ return Math.round(v + (255 - v) * 0.07); }).join(',') + ')'; }
+    // Artwork's panel is see-through, and the cover's glow shows a little at its top edge: its own colour is moved by what
+    // the frosting would have added, so that it can stay see-through
+    var up = richer(c, 1.5), P = [12, 13, 17].map(function(v, i){ return v + (up[i] - c[i]) * 0.66 / 0.34; });
+    return P.every(function(v){ return v > -1 && v < 256; }) ? 'rgba(' + P.map(function(v){ return Math.max(0, Math.round(v)); }).join(',') + ',.34)' : null;
+  }
+  function glass(){
+    var c = glassColour();
+    if (c){ if (body.style.getPropertyValue('--glass-c') !== c) body.style.setProperty('--glass-c', c); if (body.getAttribute('data-glass') !== 'flat') body.setAttribute('data-glass', 'flat'); }
+    else if (body.hasAttribute('data-glass')) body.removeAttribute('data-glass');
+  }
+  // while the page is still moving into place the panel is frosted as before; looked at again once it has settled
+  function glassSoon(){ if (!glassT) glassT = setTimeout(function(){ glassT = 0; glass(); clearTimeout(glassT2); glassT2 = setTimeout(glass, 1000); }, 250); }
+  new MutationObserver(glassSoon).observe(body, { attributes:true, attributeFilter:['data-pl-player', 'data-lsa-mode', 'data-lsa-base', 'data-lsa-panel', 'data-lsa-art-bg', 'data-lsa-art-room', 'data-lsa-art-dock', 'data-lsa-art-size', 'data-lsa-art-glow', 'style', 'class'] });
+  new MutationObserver(glassSoon).observe(document.documentElement, { attributes:true, attributeFilter:['class', 'style'] });
+  var mainEl = document.getElementById('main'); if (mainEl) new MutationObserver(glassSoon).observe(mainEl, { attributes:true, attributeFilter:['class', 'style'] });
+  img.addEventListener('load', glassSoon);
+  window.addEventListener('resize', glassSoon);
+  window.addEventListener('ppstudio', glassSoon);
+  glassSoon();
+
   // ---- the beat: glow and breathing ----
   var raf = 0, lv = 0, peak = 0.08;
   // The level goes on the cover box alone (its breathing scale and its glow are the only things that read it), and only
