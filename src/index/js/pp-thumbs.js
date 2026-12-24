@@ -225,7 +225,11 @@
         box.dataset.thKey = key;
         st.setProperty('width', w.toFixed(1) + 'px', 'important'); st.setProperty('height', h.toFixed(1) + 'px', 'important');
         st.setProperty('min-width', '0', 'important'); st.setProperty('flex', 'none', 'important');
-        st.setProperty('margin-block', ((sh - h) / 2).toFixed(1) + 'px', 'important'); st.setProperty('margin-inline', ((sw - w) / 2).toFixed(1) + 'px', 'important');
+        // A box that is placed by margins of its own (the Beat Bubble's cover, alone in the middle) says so with
+        // --th-mi (its side margins) and --th-mb (the gap under it), or these would push it to the left.
+        var my = ((sh - h) / 2).toFixed(1) + 'px';
+        st.setProperty('margin-block', my + ' calc(' + my + ' + var(--th-mb, 0px))', 'important');
+        st.setProperty('margin-inline', 'var(--th-mi, ' + ((sw - w) / 2).toFixed(1) + 'px)', 'important');
       }
       return;
     }
