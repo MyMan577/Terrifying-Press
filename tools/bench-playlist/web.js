@@ -14,6 +14,9 @@ const srv = http.createServer((q, r) => { const u = decodeURIComponent(q.url.spl
   console.log('CHECK web playing', await pg.evaluate(() => { const a = document.getElementById('audio'); return JSON.stringify({ paused: a.paused, at: +a.currentTime.toFixed(1) }); }));
   await pg.evaluate(() => { const t = document.querySelector('#pl-tabbar [data-pl-view="home"]'); if (t) t.click(); }); await pg.waitForTimeout(12000);
   console.log('CHECK web sharpened', await pg.evaluate(() => [...document.querySelectorAll('img[data-sharp-url]')].map(i => i.naturalWidth + 'x' + i.naturalHeight).join(', ') || 'none'));
+  const n = await pg.evaluate(() => PPCovers.stats()); await pg.reload(); await pg.waitForFunction(() => window.__ppLoading === false, null, { timeout:40000 }); const t = Date.now();
+  await pg.waitForFunction(() => document.querySelector('img[data-sharp-url]'), null, { timeout:20000, polling:20 }).catch(() => bad.push('nothing sharp after a reload')); 
+  console.log('CHECK web saved', JSON.stringify(n), 'after a reload a sharp cover shows', Date.now() - t, 'ms after the loading screen; saved now', JSON.stringify(await pg.evaluate(() => PPCovers.stats())));
   console.log('CHECK web problems', bad.length, JSON.stringify(bad.slice(0, 8)));
   await br.close(); srv.close();
 })().catch(e => { console.error('FAIL', e); process.exit(1); });
