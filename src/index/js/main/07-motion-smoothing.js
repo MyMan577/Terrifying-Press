@@ -52,6 +52,7 @@
   // off or skipped: it uploads frames straight from the video on the GPU, which is far
   // lighter than the 2D-canvas capture path, so heavy videos stop dropping frames.
   function memcWanted(){
+    if (ppPodOn()) return false;   // Pod mode shows the video itself, small: the frames made in between would be seen by nobody
     const glDelay = memcDelayGL && effLatencyMs() > 0 && !(losslessLatency && VIDEO_DELAY_CAN_USE_TRACK);
     return !memcFailed && (memcSmoothing() || glDelay || memcEnhOn())
       && 'requestVideoFrameCallback' in videoEl
@@ -1867,13 +1868,16 @@
   // The settings as the native renderer takes them (also sent to the VLC player, which draws through the same renderer).
   function nativeMemcConfig(){
     let strength = 0.5; try { strength = memcStrength; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // declared further down the file
+    // Pod mode's screen is a small picture at its own frame rate: no frames in between, and no upscaling or sharpening
+    // but at Full res. The delay stays, it keeps sound and picture together.
+    const pod = ppPodOn(), enh = !!enhMaster && !(pod && !(window.PPPod && PPPod.full()));
     return {
-      mode: (memcMode !== 'off' && !perfLightActive()) ? memcMode : 'off',
+      mode: (memcMode !== 'off' && !perfLightActive() && !pod) ? memcMode : 'off',
       delayMs: Math.max(0, subtitleLatencyMs || 0),
       maxIn: memcMaxIn, outFps: memcOutFps, strength, quality: memcQuality,
       // Picture enhance only when its Apply button is on
-      upscale: enhMaster ? memcUpscale : 0, sharp: enhMaster ? enhSharp / 100 : 0, deband: !!enhMaster && enhDeband, deblock: !!enhMaster && enhDeblock,
-      anime: !!enhMaster && enhAnime, compare: !!enhMaster && enhCompare, split: Math.round(enhCompareX * 1000) / 1000, ai: enhMaster ? enhAI : 'off'
+      upscale: enh ? memcUpscale : 0, sharp: enh ? enhSharp / 100 : 0, deband: enh && enhDeband, deblock: enh && enhDeblock,
+      anime: enh && enhAnime, compare: enh && enhCompare, split: Math.round(enhCompareX * 1000) / 1000, ai: enh ? enhAI : 'off'
     };
   }
   function nativeMemcPush(){
@@ -1907,6 +1911,7 @@
 
   // Native video (beta) draws outside the page, so the web MEMC has no frames to work with: stop it when native video starts.
   window.addEventListener('pp-native-video', () => refreshVideoDelayState());
+  window.addEventListener('pppodcover', () => { const t = tracks[currentIndex]; if (t && t.kind === 'video') refreshVideoDelayState(); });
 
   function setMemcMode(m){
     if (m !== 'off' && m !== 'blend' && m !== 'motion' && m !== 'ultra') m = 'off';

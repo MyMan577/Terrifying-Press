@@ -511,7 +511,7 @@
   function up(){ setTimeout(function(){ held = Math.max(0, held - 1); if (!held) kick(); }, 120); }
 
   // ---------- on and off ----------
-  function running(){ return want && !document.body.classList.contains('pc-edit') && !calmQ.matches && !document.hidden; }
+  function running(){ return want && !document.body.classList.contains('pc-edit') && !calmQ.matches && !document.hidden && !ppPodOn(); }
   function listen(on){
     if (on === listening) return;
     listening = on;
@@ -558,7 +558,7 @@
   document.addEventListener('pointerdown', down, true);
   document.addEventListener('pointerup', up, true);
   document.addEventListener('pointercancel', up, true);
-  document.addEventListener('visibilitychange', apply);
+  document.addEventListener('visibilitychange', apply); window.addEventListener('pppodcover', apply);
   window.addEventListener('pcedit', apply);   // My player's editor: nothing drifts away from its outline
   if (calmQ.addEventListener) calmQ.addEventListener('change', apply); else if (calmQ.addListener) calmQ.addListener(apply);
   window.addEventListener('orientationchange', function(){ recenter(false); });

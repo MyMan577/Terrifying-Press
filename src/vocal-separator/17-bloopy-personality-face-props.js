@@ -166,7 +166,7 @@
       ['sum', /smart features/i, 'smart', 'Smart features: I build playlists from your tags and listening. Ask me for an idea.']
     ];
     // the places they go are in Settings, the menus and the player: nothing to look for on the other pages
-    const blTopSeen = () => { const b = document.body; return !b.classList.contains('player-layout') || b.hasAttribute('data-pl-player') || !/^(home|library|playlists)$/.test(b.dataset.plView || ''); };
+    const blTopSeen = () => { const b = document.body; if (ppPodOn()) return false; return !b.classList.contains('player-layout') || b.hasAttribute('data-pl-player') || !/^(home|library|playlists)$/.test(b.dataset.plView || ''); };
     function blTopRows() {
       BL_TOP.forEach(([kind, where, key, line]) => {
         let found = [];
