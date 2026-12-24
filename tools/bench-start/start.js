@@ -133,6 +133,11 @@ function summarizeTrace(ev, tag){
     console.log('SELSTATS-SPLIT', tag, 'tried on most elements:', big.length, Math.round(bt / 1000) + 'ms; the rest', all.length - big.length, Math.round((T - bt) / 1000) + 'ms');
     console.log('SELSTATS', tag, 'events', nss, 'selectors', all.length, 'total', Math.round(T / 1000) + 'ms', '\n  ' + all.sort((a, b) => b[1][0] - a[1][0]).slice(0, 120).map(([k, v]) => Math.round(v[0] / 1000) + 'ms tries ' + v[1] + ' match ' + v[2] + ' rej ' + v[3] + '  ' + k.slice(0, 200)).join('\n  '));
     const keys = ev.filter(e => e.name === 'SelectorStats').slice(0, 1).map(e => JSON.stringify(e.args).slice(0, 600)); console.log('SELSTATS-SAMPLE', keys.join(' ')); }
+  tasks.slice(0, 3).forEach(t => {
+    const calls = mine.filter(e => (e.name === 'FunctionCall' || e.name === 'EventDispatch' || e.name === 'TimerFire' || e.name === 'FireAnimationFrame' || e.name === 'UpdateLayoutTree' || e.name === 'Layout' || e.name === 'EvaluateScript') && e.ts >= t.ts && e.ts + e.dur <= t.ts + t.dur && e.dur > 8000)
+      .map(e => { const d = (e.args && e.args.data) || (e.args && e.args.beginData) || {}; return Math.round(e.dur / 1000) + ' ' + e.name + ' ' + (d.functionName || d.type || '') + '@' + (d.lineNumber != null ? d.lineNumber + 1 : '') + ' ' + String(d.url || '').split('/').pop().slice(0, 24); });
+    console.log('TASK-CALLS', tag, '@' + Math.round((t.ts - t0) / 1000), Math.round(t.dur / 1000) + 'ms\n  ' + calls.join('\n  '));
+  });
   console.log('TRACE-LONG', tag, '\n  ' + tasks.map(t => {
     const inner = mine.filter(e => e.ts >= t.ts && e.ts + e.dur <= t.ts + t.dur && e !== t && e.dur > 20000).sort((a, b) => b.dur - a.dur).slice(0, 6)
       .map(e => Math.round(e.dur / 1000) + ' ' + e.name + (e.args && e.args.data ? ' ' + (e.args.data.url || '').split('/').pop().slice(0, 30) + (e.args.data.lineNumber ? '@' + e.args.data.lineNumber : '') + (e.args.data.functionName ? ' ' + e.args.data.functionName : '') + (e.args.data.type ? ' ' + e.args.data.type : '') : ''));
