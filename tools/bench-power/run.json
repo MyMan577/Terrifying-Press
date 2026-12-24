@@ -1,0 +1,28 @@
+{
+"jobs": [
+{
+"name": "web",
+"run": "git clone -q --depth 1 -b claude/pressed-rest-v290 https://github.com/MyMan577/Press-Play-Media /tmp/web && node tools/bench-power/web.js /tmp/web"
+},
+{
+"name": "who-p-classic",
+"run": "TAG=new PROF=playing TOP=25 ONLY=playing SHOW=playing STEPS=p-classic,p-deck node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
+"name": "who-p-art",
+"run": "TAG=new PROF=playing TOP=25 ONLY=playing SHOW=playing STEPS=p-art,p-big node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
+"name": "who-p-next",
+"run": "TAG=new PROF=playing TOP=25 ONLY=playing SHOW=playing STEPS=p-next,p-mine node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
+"name": "who-video",
+"run": "TAG=new PROF=playing TOP=25 ONLY=playing SHOW=playing STEPS=video,tabs node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
+"name": "who-home",
+"run": "TAG=new PROF=playing TOP=25 ONLY=playing SHOW=playing STEPS=home node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+}
+]
+}
