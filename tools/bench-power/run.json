@@ -1,28 +1,44 @@
 {
 "jobs": [
 {
-"name": "p-classic-1",
-"run": "SECS=6 bash tools/bench-power/pair.sh p-classic playing"
+"name": "variants1",
+"run": " CHIP=1 TAG=new WHO=0 PROF=. SECS=4 STEPS=p-art,v-blur,v-alive,v-circle node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "p-classic-2",
-"run": "SECS=6 bash tools/bench-power/pair.sh p-classic playing"
+"name": "variants2",
+"run": " CHIP=1 TAG=new WHO=0 PROF=. SECS=4 STEPS=p-classic,v-screen,v-nextblur,v-deckcover,v-glass node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "p-art-1",
-"run": "SECS=6 bash tools/bench-power/pair.sh p-art playing"
+"name": "styles",
+"run": " CHIP=1 TAG=new WHO=0 PROF=. SECS=4 STEPS=z-wave,z-scope,z-disc3d,z-off node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "p-art-2",
-"run": "SECS=6 bash tools/bench-power/pair.sh p-art playing"
+"name": "lyrics",
+"run": "SHOW=l- CHIP=1 TAG=new WHO=0 PROF=. SECS=4 STEPS=l-classic,l-art,menus node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "p-mine-1",
-"run": "SECS=6 bash tools/bench-power/pair.sh p-mine playing"
+"name": "scroll",
+"run": "N=2000 CHIP=1 TAG=new WHO=0 PROF=. SECS=4 STEPS=scroll node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "p-mine-2",
-"run": "SECS=6 bash tools/bench-power/pair.sh p-mine playing"
+"name": "switch",
+"run": " CHIP=1 TAG=new WHO=0 PROF=. SECS=4 STEPS=switch node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
+"name": "reg-home",
+"run": "bash tools/bench-power/tri.sh home playing"
+},
+{
+"name": "reg-p-classic",
+"run": "bash tools/bench-power/tri.sh p-classic playing"
+},
+{
+"name": "reg-p-art",
+"run": "bash tools/bench-power/tri.sh p-art playing"
+},
+{
+"name": "reg-p-next",
+"run": "bash tools/bench-power/tri.sh p-next playing"
 }
 ]
 }
