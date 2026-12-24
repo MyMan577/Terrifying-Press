@@ -113,7 +113,12 @@
     }
   });
   ['input', 'change'].forEach(function(n){ sec.addEventListener(n, function(e){ if (window.PPCanvas) window.PPCanvas.panel.field(e, render); }); });
-  window.addEventListener('ppcanvas', render);
-  window.addEventListener('ppstudio', render);
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render); else setTimeout(render, 0);
+  // Drawn when the section is first near the screen, or soon after the app has opened (pp-extras-boot.js): drawn at start,
+  // these pictures were a third of the freeze while the app opened, for a page that is not showing.
+  var drawn = false;
+  function first(){ drawn = true; render(); }
+  window.addEventListener('ppcanvas', function(){ if (drawn) render(); });
+  window.addEventListener('ppstudio', function(){ if (drawn) render(); });
+  var start = function(){ if (window.ppWhenSeen) window.ppWhenSeen(sec, first); else first(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else setTimeout(start, 0);
 })();
