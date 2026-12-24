@@ -48,6 +48,7 @@ function bridge(){
   const c = {};
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', convertFileSrc: u => location.origin + '/_cap' + String(u).replace(/^file:\/\//, '').replace(/^content:\/\//, '/'), isPluginAvailable: () => true,
     Plugins: new Proxy({}, { get: (o, k) => typeof k === 'symbol' || k === 'then' ? undefined : (c[k] = c[k] || plug(k, k === 'PPPlayer' ? player : null)) }) };
+  window.__anims = []; const an0 = Element.prototype.animate; Element.prototype.animate = function (){ const a = an0.apply(this, arguments); window.__anims.push(new WeakRef(a)); return a; };
   // ---- who asks for frames and timers, and what writes to the page ----
   const W = window.__who = { on:false, n:{} }, lab = new WeakMap(), nm = (kind, fn) => { let l = lab.get(fn); if (!l){ l = (fn.name || '') + ' ' + String(fn).replace(/\s+/g, ' ').slice(0, 90); lab.set(fn, l); } return kind + ' ' + l; };
   const run = (kind, fn, self, a) => { if (!W.on) return fn.apply(self, a); const k = nm(kind, fn), t0 = performance.now(); try { return fn.apply(self, a); } finally { const e = W.n[k] = W.n[k] || [0, 0]; e[0]++; e[1] += performance.now() - t0; } };
@@ -98,6 +99,7 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
       const who = name === 'blank' ? { w:{}, n:{} } : await pg.evaluate(async secs => { window.__who.n = {}; window.__who.on = true; const w = await window.__writes(secs); window.__who.on = false; return { w, n:window.__who.n }; }, 3);
       Object.entries(who.n).sort((a, b) => b[1][1] - a[1][1]).filter(x => x[1][0] > 2 || x[1][1] > 3).slice(0, +(process.env.TOP || 14)).forEach(x => console.log('    RUN', (x[1][0] / 3).toFixed(1).padStart(6) + '/s', (x[1][1] / 3).toFixed(2).padStart(7) + ' ms/s ', x[0].slice(0, 130)));
       Object.entries(who.w).sort((a, b) => b[1] - a[1]).filter(x => x[1] > 5).slice(0, 12).forEach(x => console.log('    WRITE', (x[1] / 3).toFixed(1).padStart(6) + '/s ', x[0]));
+      if (name !== 'blank') console.log('    GONE', await pg.evaluate(() => window.__anims.map(w => w.deref()).filter(a => a && a.playState === 'running').reduce((o, a) => { const t = a.effect && a.effect.target; o[t && t.isConnected ? 'running on the page' : 'running on removed elements']++; return o; }, { 'running on the page':0, 'running on removed elements':0 })));
       const an = await pg.evaluate(() => { const m = {}; document.getAnimations().filter(a => a.playState === 'running').forEach(a => { const t = a.effect && a.effect.target, vis = t && t.checkVisibility && t.checkVisibility({ checkOpacity:true, checkVisibilityCSS:true }), r = t && t.getBoundingClientRect(); const k = (a.animationName || a.transitionProperty || 'script') + ' on ' + (t ? t.tagName.toLowerCase() + (t.id ? '#' + t.id : '') + '.' + String(t.className && t.className.baseVal !== undefined ? t.className.baseVal : t.className).split(' ')[0] + (a.effect.pseudoElement || '') : '?') + ' [' + [...new Set(a.effect.getKeyframes().flatMap(k => Object.keys(k)))].filter(k => !/offset|easing|composite/i.test(k)).join() + '] iter ' + a.effect.getTiming().iterations + (vis ? '' : ' NOT VISIBLE') + (r && (r.bottom < 0 || r.top > innerHeight) ? ' OFF SCREEN' : ''); m[k] = (m[k] || 0) + 1; }); return m; });
       Object.entries(an).slice(0, 14).forEach(x => console.log('    ANIM', 'x' + x[1], x[0]));
       Object.keys(c1).filter(k => c1[k] - (c0[k] || 0) > 2).forEach(k => console.log('    BRIDGE', ((c1[k] - (c0[k] || 0)) / s).toFixed(1) + '/s', k));
@@ -106,6 +108,7 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
       console.log('    LAYERS', ls.length, 'about', Math.round(ls.reduce((a, l) => a + l.width * l.height, 0) / (412 * 891) * 10) / 10, 'screens');
     }
     if (CPU > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate:1 });
+    if (process.env.SHOW && new RegExp(process.env.SHOW).test(name)) console.log('SHOT', TAG + '-' + name, (await pg.screenshot({ type:'jpeg', quality:45, scale:'css' })).toString('base64'));
     await pg.screenshot({ path: path.join(OUT, TAG + '-' + name + '.png'), scale:'css' });
   }
   async function profile(name, pg, cdp){
@@ -115,7 +118,7 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
     p.samples.forEach((s, i) => { const k = nameOf(id[s]); self[k] = (self[k] || 0) + (p.timeDeltas[i] || 0) / 1000; });
     Object.entries(self).sort((a, b) => b[1] - a[1]).filter(x => !/^\((idle|program)/.test(x[0])).slice(0, 25).forEach(x => console.log('    PROF', (x[1] / 4).toFixed(2).padStart(7) + ' ms/s ', x[0]));
   }
-  const S = { blank: { url:'about:blank', run: async (pg, go) => { await pg.setContent('<body style="background:#111"><h1>hi</h1>'); await go('blank'); } }, // each: what to save first, then the steps
+  const S = { blank: { url:'about:blank', run: async (pg, go) => { await pg.goto(URL0 + 'none.html').catch(() => {}); await pg.waitForTimeout(500); await go('blank'); } }, // each: what to save first, then the steps
     home: { run: async (pg, go) => { await go('home-nothing-loaded'); await tab(pg, 'home'); await play(pg, 1); await tab(pg, 'home'); await go('home-playing'); await pause(pg); await go('home-paused'); } },
     tabs: { run: async (pg, go) => { await play(pg, 1); await tab(pg, 'library'); await go('library-playing'); await tab(pg, 'playlists'); await go('playlists-playing'); await tab(pg, 'settings'); await go('settings-playing'); await pause(pg); await go('settings-paused'); await tab(pg, 'library'); await go('library-paused'); } },
     hidden: { run: async (pg, go) => { await play(pg, 1); await tab(pg, 'home'); await hide(pg, true); await go('hidden-playing'); await pause(pg); await go('hidden-paused'); } },
@@ -129,7 +132,7 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
   const hide = async (pg, on) => { await pg.evaluate(on => { window.__hidden = on; Object.defineProperty(document, 'hidden', { get:() => on, configurable:true }); Object.defineProperty(document, 'visibilityState', { get:() => on ? 'hidden' : 'visible', configurable:true }); document.dispatchEvent(new Event('visibilitychange')); }, on); await pg.waitForTimeout(1500); };
   for (const w of (process.env.STEPS || Object.keys(S).join()).split(',')){
     if (!S[w]){ console.log('FAIL no step', w); continue; }
-    const f = await fresh(S[w].save); if (S[w].url) await f.pg.goto(URL0 + 'none').catch(() => {});
+    const f = await fresh(S[w].save); 
     try { await S[w].run(f.pg, async n => { await measure(n, f.pg, f.cdp); await profile(n, f.pg, f.cdp); }); } catch (e){ console.log('FAIL', w, String(e).slice(0, 500)); }
     console.log('STATE', w, w === 'blank' ? '' : await f.pg.evaluate(() => document.body.className.slice(0, 200) + ' | mode ' + document.body.getAttribute('data-lsa-mode') + ' | playing ' + document.getElementById('play-btn').getAttribute('aria-label')).catch(e => String(e)));
     if (f.errs.length) console.log('ERRORS', JSON.stringify(f.errs.slice(0, 6)));
