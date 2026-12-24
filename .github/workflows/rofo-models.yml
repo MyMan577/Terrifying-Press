@@ -69,17 +69,11 @@ jobs:
             python tools/npu/clap2_overlap.py clap2m_audio.onnx clap2m_text.onnx /tmp/genres tools/npu/clap2_queries.json; exit 0
           fi
           case "${{ matrix.model }}" in chordcheck[0-9]*)   # Chords: the chord finder on whole songs against SW's pitched stems (tools/npu/chord_check.py); nothing published
-            pip install -q musdb==0.4.2 soundfile==0.12.1 pyarrow==17.0.0 scipy==1.13.1 mir_eval==0.7; which ffmpeg || { sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg >/dev/null; }
+            sudo apt-get -qq update && sudo apt-get -qq install -y fluidsynth fluid-soundfont-gm timgm6mb-soundfont ffmpeg >/dev/null
+            pip install -q musdb==0.4.2 soundfile==0.12.1 scipy==1.13.1 mir_eval==0.7 mido==1.3.2
             curl -fsSL --retry 4 -O https://github.com/$GITHUB_REPOSITORY/releases/download/npu-prebuilt-5/bsrofo_sw.onnx
-            G=https://huggingface.co/datasets/jhartquist/guitarset/resolve/main/data/train; P=
-            for i in 0 1 2 3 4 5; do curl -fsSL --retry 4 -o gs$i.parquet $G/000$i.parquet && P=$P${P:+,}gs$i.parquet || rm -f gs$i.parquet; done
-            python -c "import pyarrow.parquet as pq; print(pq.read_schema('gs0.parquet'))" | head -30
-            for u in "https://zenodo.org/api/records/3371780/files/annotation.zip/content" "https://zenodo.org/records/3371780/files/annotation.zip" "https://zenodo.org/record/3371780/files/annotation.zip"; do
-              curl -fsSL --retry 3 -A "Mozilla/5.0" -o ann.zip "$u" && break; done
-            mkdir -p ann; [ -s ann.zip ] && unzip -q ann.zip -d ann
-            A=$(dirname "$(find ann -name '*_comp.jams' | head -1)"); echo "parquet: $P  annotations: $A ($(ls "$A" | wc -l) files)"
             K=${{ matrix.model }}; K=${K#chordcheck}
-            N=6 SKIP=$((K * 6)) OUT=chords.json python -u tools/npu/chord_check.py models/btc_chords.onnx bsrofo_sw.onnx "$A" "$P"
+            N=6 SKIP=$((K * 6)) OUT=chords.json python -u tools/npu/chord_check.py models/btc_chords.onnx bsrofo_sw.onnx /usr/share/sounds/sf2/FluidR3_GM.sf2 /usr/share/sounds/sf2/TimGM6mb.sf2
             exit 0 ;;
           esac
           if [ "${{ matrix.model }}" = drumsep6check ]; then   # prints numbers only: no file is made or published

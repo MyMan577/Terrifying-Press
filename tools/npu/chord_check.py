@@ -1,19 +1,20 @@
 # Chords: does hearing the stems give better chords than hearing the whole song?
-# Test songs whose chords are known: the 7-second MUSDB18 previews (test set) with only their vocals and drums kept, plus a real
-# guitar accompaniment from GuitarSet (Xi et al. 2018, CC BY 4.0; the "comp" takes, each with its chords written down) laid in.
-# The song's own bass and other parts are left out, so the guitar's chords are the only chords in it. Note: the singer is not
-# in the guitar's key, which makes the whole song harder for a chord finder than most real songs.
+# Test songs whose chords are known exactly, built here: a chord progression in a random key (the main chords of the key, some with
+# sevenths), played by a General MIDI comping part (piano, electric piano, guitars, organ, strings or a pad, as block chords, strums,
+# broken chords or held chords) and a bass on the roots and fifths, rendered with fluidsynth and two different sound fonts. Over it,
+# the vocals and drums of a real song: the 7-second MUSDB18 previews (test set). The singer is not in the progression's key, which
+# makes the whole song harder for a chord finder than most real songs; the built backing is cleaner and plainer than a real band.
 # For every clip, the chord finder (BTC, models/btc_chords.onnx) hears:
-#   guitar      the guitar alone (the best a split could give)
-#   song        guitar + vocals + drums
+#   harmony     the chords and bass alone (the best a split could give)
+#   song        harmony + vocals + drums
 #   stems       BS-RoFormer SW's split of the song, the pitched stems only (bass + other + guitar + piano), as the app gives it
-#   song_nv     guitar + drums (no singer)
+#   song_nv     harmony + drums (no singer)
 #   stems_nv    SW's pitched stems of that
-# Score: mir_eval's weighted chord symbol recall (the share of time with the right chord): majmin (root and major/minor/none) and
+# Score: mir_eval's weighted chord symbol recall (the share of time with the right chord): majmin (root and major/minor) and
 # sevenths (root, triad and seventh), for several smoothing strengths (the cost of a chord change; 0 is the model's frame by
-# frame answer).
-# Usage: chord_check.py <btc_chords.onnx> <bsrofo_sw.onnx> <GuitarSet annotation dir> <GuitarSet parquet files, comma-separated>
-#   env: N (clips, default 8), SKIP (MUSDB songs to pass over first), SEED, OUT (json)
+# frame answer). Frames are timed as the app times them (piece k, frame i: k * 10 s + i * 2048 / 22050 s).
+# Usage: chord_check.py <btc_chords.onnx> <bsrofo_sw.onnx> <sound font> [<sound font> ...]
+#   env: N (clips, default 6), SKIP (MUSDB songs to pass over first), SEED, OUT (json)
 import os, sys, io, json, time, glob, numpy as np, onnxruntime as ort
 import mir_eval
 from scipy.signal import resample_poly
@@ -69,7 +70,7 @@ def chord_logits(sess, x):
     m = resample_poly(x.mean(0), 1, 2).astype(np.float32); N = 220500
     ch = [np.pad(m[i:i + N], (0, N - len(m[i:i + N]))) for i in range(0, len(m), N)]
     lg = sess.run(None, {'audio': np.stack(ch)})[0].reshape(-1, 170)
-    return lg[:int(np.ceil(len(m) / 2048))]
+    i = np.arange(lg.shape[0]); return lg[(i // 108) * 10 + (i % 108) * 2048 / 22050 < len(m) / 22050]
 
 
 def smooth(lg, pen):
@@ -87,8 +88,8 @@ def smooth(lg, pen):
 
 
 def score(path, ref_iv, ref_lab, dur):
-    fr = 10 / 108; t = np.arange(len(path)) * fr
-    est_iv = np.stack([t, t + fr], 1); est_iv[-1, 1] = max(est_iv[-1, 1], dur)
+    i = np.arange(len(path)); t = (i // 108) * 10 + (i % 108) * 2048 / 22050
+    est_iv = np.stack([t, np.append(t[1:], max(dur, t[-1] + .093))], 1)
     est_lab = [LABELS[i] for i in path]
     est_iv, est_lab = mir_eval.util.adjust_intervals(est_iv, est_lab, ref_iv.min(), ref_iv.max(), mir_eval.chord.NO_CHORD, mir_eval.chord.NO_CHORD)
     iv, rl, el = mir_eval.util.merge_labeled_intervals(ref_iv, ref_lab, est_iv, est_lab)
@@ -96,28 +97,52 @@ def score(path, ref_iv, ref_lab, dur):
     return {k: float(mir_eval.chord.weighted_accuracy(f(rl, el), w)) for k, f in (('majmin', mir_eval.chord.majmin), ('sevenths', mir_eval.chord.sevenths))}
 
 
-def chords_of(jams_file):
-    """GuitarSet's chords as played from the lead sheet ('instructed'), [(start, end)], [label]"""
-    j = json.load(open(jams_file)); anns = [a for a in j['annotations'] if a['namespace'] == 'chord']
-    pick = anns[0]
-    for a in anns:
-        if 'instructed' in json.dumps(a.get('annotation_metadata', {})).lower(): pick = a; break
-    iv = np.array([[d['time'], d['time'] + d['duration']] for d in pick['data']]); lab = [d['value'] for d in pick['data']]
-    return iv, lab
+NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+IV = {'maj': (0, 4, 7), 'min': (0, 3, 7), 'maj7': (0, 4, 7, 11), 'min7': (0, 3, 7, 10), '7': (0, 4, 7, 10)}
+MAJOR = [(0, 'maj', 'maj7'), (2, 'min', 'min7'), (4, 'min', 'min7'), (5, 'maj', 'maj7'), (7, 'maj', '7'), (9, 'min', 'min7')]
+MINOR = [(0, 'min', 'min7'), (5, 'min', 'min7'), (7, 'maj', '7'), (8, 'maj', 'maj7'), (10, 'maj', '7'), (3, 'maj', 'maj7')]
+COMP = [0, 4, 24, 25, 27, 16, 48, 89]; BASS = [32, 33, 34, 38]
 
 
-def comps(parquet, ann_dir, want, rng):
-    import pyarrow.parquet as pq, pyarrow as pa, soundfile as sf
-    t = pa.concat_tables([pq.read_table(f, columns=['track_id', 'audio_mono_mic']) for f in parquet.split(',')])
-    ids = [x.as_py() for x in t.column('track_id')]
-    rows = [r for r in rng.permutation(len(ids)) if ids[r].endswith('_comp') and os.path.exists(os.path.join(ann_dir, ids[r] + '.jams'))][:want]
-    out = []
-    for r in rows:
-        a, s = sf.read(io.BytesIO(t.column('audio_mono_mic')[int(r)].as_py()['bytes']), dtype='float32', always_2d=True)
-        assert s == SR
-        out.append((ids[r], a.mean(1), chords_of(os.path.join(ann_dir, ids[r] + '.jams'))))
-    print(f'{len(out)} comp takes with chords (of {len(ids)} takes)', flush=True)
-    return out
+def built(rng, secs, sf2, tmp):
+    """a chord progression rendered with sf2: stereo [2, n], chord intervals, labels"""
+    import mido, subprocess, soundfile as sf
+    key = int(rng.integers(12)); deg = MAJOR if rng.random() < .65 else MINOR
+    bpm = float(rng.uniform(80, 140)); beat = 60 / bpm; style = ['block', 'strum', 'arp', 'pad'][int(rng.integers(4))]
+    prog = []; t = 0.0
+    while t < secs:
+        d, tri, sev = deg[int(rng.integers(len(deg)))] if prog else deg[0]
+        q = sev if rng.random() < .3 else tri; L = beat * (2 if rng.random() < .5 else 4)
+        if prog and prog[-1][2] == (key + d) % 12 and prog[-1][3] == q: continue
+        prog.append((t, t + L, (key + d) % 12, q)); t += L
+    ev = []
+    def note(t0, t1, ch, n, v): ev.append((t0, mido.Message('note_on', channel=ch, note=int(n), velocity=int(v)))); ev.append((t1, mido.Message('note_off', channel=ch, note=int(n), velocity=0)))
+    for t0, t1, r, q in prog:
+        base = 48 + r if r < 7 else 36 + r                              # voicing near C3..C5
+        tones = [base + i for i in IV[q]]
+        if rng.random() < .5: tones = tones[1:] + [tones[0] + 12]       # an inversion now and then (the bass keeps the root)
+        nb = int(round((t1 - t0) / beat))
+        if style == 'pad': [note(t0, t1, 0, n, 70) for n in tones]
+        for b in range(nb):
+            tb = t0 + b * beat
+            if style == 'block': [note(tb, tb + beat * .9, 0, n, 80) for n in tones]
+            elif style == 'strum' and b % 2 == 0: [note(tb + k * .018, t0 + (b + 2) * beat * .98 if b + 2 <= nb else t1, 0, n, 85) for k, n in enumerate(tones)]
+            elif style == 'arp':
+                for h in range(2): note(tb + h * beat / 2, tb + (h + 1) * beat / 2, 0, tones[(2 * b + h) % len(tones)] + 12, 75)
+            if b % 2 == 0: note(tb, tb + beat * 1.8, 1, 28 + r + (7 if b % 4 == 2 and rng.random() < .4 else 0), 90)
+    mid = mido.MidiFile(ticks_per_beat=960); tr = mido.MidiTrack(); mid.tracks.append(tr)
+    tr.append(mido.MetaMessage('set_tempo', tempo=500000))             # 1 s = 1920 ticks
+    tr.append(mido.Message('program_change', channel=0, program=COMP[int(rng.integers(len(COMP)))], time=0))
+    tr.append(mido.Message('program_change', channel=1, program=BASS[int(rng.integers(len(BASS)))], time=0))
+    ev.sort(key=lambda e: (e[0], e[1].type == 'note_on')); last = 0
+    for tm, m in ev:
+        k = int(round(min(tm, secs + .5) * 1920)); tr.append(m.copy(time=k - last)); last = k
+    mf, wav = tmp + '.mid', tmp + '.wav'; mid.save(mf)
+    subprocess.run(['fluidsynth', '-ni', '-F', wav, '-r', str(SR), '-g', '0.6', '-R', '0', '-C', '0', '-O', 'float', '-T', 'wav', sf2, mf], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    a, sr = sf.read(wav, dtype='float32', always_2d=True); assert sr == SR
+    n = int(secs * SR); a = a[:n].T; a = np.pad(a, ((0, 0), (0, max(0, n - a.shape[1]))))
+    iv = np.array([[p[0], min(p[1], secs)] for p in prog if p[0] < secs]); lab = [NAMES[p[2]] + ':' + p[3] for p in prog if p[0] < secs]
+    return a, iv, lab, dict(key=NAMES[key], minor=deg is MINOR, bpm=round(bpm), style=style)
 
 
 def main():
@@ -126,8 +151,7 @@ def main():
     so = ort.SessionOptions(); so.enable_cpu_mem_arena = False
     sw = ort.InferenceSession(sys.argv[2], so, providers=['CPUExecutionProvider'])
     rng = np.random.default_rng(int(os.environ.get('SEED', 24)))
-    want, skip = int(os.environ.get('N', 8)), int(os.environ.get('SKIP', 0))
-    gs = comps(sys.argv[4], sys.argv[3], 120, rng)
+    want, skip = int(os.environ.get('N', 6)), int(os.environ.get('SKIP', 0)); fonts = sys.argv[3:]
     db = musdb.DB(download=True, subsets='test')
     L = 7 * SR; res = {}; t0 = time.time()
     for i, tr in enumerate(db.tracks):
@@ -135,22 +159,15 @@ def main():
         if len(res) >= want: break
         voc = tr.targets['vocals'].audio.T.astype(np.float32); drm = tr.targets['drums'].audio.T.astype(np.float32)
         if np.sqrt(np.mean(voc ** 2)) < 0.01: continue
-        tid, g, (riv, rlab) = gs[i % len(gs)]
-        e = np.convolve(g ** 2, np.ones(SR), 'same')                       # 7 s of the take where it is loudest
-        s0 = int(np.clip(np.argmax(e[L // 2:len(g) - L // 2]) if len(g) > L else 0, 0, max(0, len(g) - L)))
-        n = min(L, voc.shape[1], len(g) - s0); g = g[s0:s0 + n]
-        r2 = np.random.default_rng(1000 + i); th = r2.uniform(np.pi / 8, 3 * np.pi / 8); lvl = r2.uniform(-6, 0)
-        base = voc[:, :n] + drm[:, :n]
-        g = g * np.float32(10 ** (lvl / 20) * np.sqrt(np.mean(base ** 2)) / (np.sqrt(np.mean(g ** 2)) + 1e-9))
-        gt = (np.stack([g * np.cos(th), g * np.sin(th)]) * np.sqrt(2)).astype(np.float32)
+        n = min(L, voc.shape[1]); r2 = np.random.default_rng(1000 + i)
+        gt, iv, lab, info = built(r2, n / SR, fonts[i % len(fonts)], '/tmp/chk%d' % i)
+        base = voc[:, :n] + drm[:, :n]; lvl = r2.uniform(-6, 0)
+        gt = gt * np.float32(10 ** (lvl / 20) * np.sqrt(np.mean(base ** 2)) / (np.sqrt(np.mean(gt ** 2)) + 1e-9))
         song = base + gt; song_nv = drm[:, :n] + gt
         sc = np.float32(min(1.0, 0.99 / max(np.abs(song).max(), np.abs(song_nv).max()))); song *= sc; song_nv *= sc; gt *= sc
-        # the clip's chords: the take's, moved to the clip's start and cut to its length
-        iv = riv - s0 / SR; keep = (iv[:, 1] > 0) & (iv[:, 0] < n / SR)
-        iv = np.clip(iv[keep], 0, n / SR); lab = [l for l, k in zip(rlab, keep) if k]
-        heard = {'guitar': gt, 'song': song, 'stems': split(sw, song, HOP_SW, SW_PITCHED),
+        heard = {'harmony': gt, 'song': song, 'stems': split(sw, song, HOP_SW, SW_PITCHED),
                  'song_nv': song_nv, 'stems_nv': split(sw, song_nv, HOP_SW, SW_PITCHED)}
-        name = f'{tr.name[:22]} + {tid}'; res[name] = {}
+        name = f"{tr.name[:22]} | {info['key']}{'m' if info['minor'] else ''} {info['bpm']} {info['style']}"; res[name] = {}
         for k, x in heard.items():
             lg = chord_logits(btc, x)
             res[name][k] = {str(p): score(smooth(lg, p), iv, lab, n / SR) for p in PENS}
@@ -158,7 +175,7 @@ def main():
     print(f'\n{len(res)} clips, 7 s each. Share of time with the right chord (mean over clips):')
     for p in PENS:
         print(f' smoothing {p}:')
-        for k in ('guitar', 'song', 'stems', 'song_nv', 'stems_nv'):
+        for k in ('harmony', 'song', 'stems', 'song_nv', 'stems_nv'):
             mm = np.array([r[k][str(p)]['majmin'] for r in res.values()]); sv = np.array([r[k][str(p)]['sevenths'] for r in res.values()])
             print(f'   {k:9s} majmin {mm.mean():.3f}  sevenths {sv.mean():.3f}')
     if os.environ.get('OUT'): json.dump(res, open(os.environ['OUT'], 'w'), indent=1)
