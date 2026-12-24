@@ -139,6 +139,7 @@
           HIST_LAYERS.forEach(function(id){ var e = document.getElementById(id); if (e && shown(e) && (!hl || above(e, hl))) hl = e; });
           if (hl && (!layer || above(hl, layer))){ history.back(); return did('history #' + hl.id); }
         }
+        if (layer && layer.id === 'pp-customize' && window.PPCustomize){ window.PPCustomize.back(); return did('customize'); }   // one page up, then out
         if (layer){ closeLayer(layer); return did('layer ' + (layer.id ? '#' + layer.id : layer.className)); }
         if (body.classList.contains('ls-open') || body.classList.contains('pw-editing')){
           escapeOnWindow(); return did('editor');

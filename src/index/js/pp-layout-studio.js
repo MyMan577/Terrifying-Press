@@ -1007,7 +1007,7 @@
     }
     // My player has an editor of its own (pp-widgets-canvas.js)
     if (cur === 'aud' && window.PPCanvas && window.PPCanvas.on() && kit() && kit().hasTrack()){ window.PPCanvas.edit(); return; }
-    var ov = document.getElementById('customize-modal-overlay'); if (ov) ov.classList.remove('open');
+    if (window.PPCustomize) window.PPCustomize.close();
     if (!body.classList.contains('player-layout')){ toast('The layout studio needs the phone layout (Settings > Layout: turn Retro layout off).'); }
     if (window.PPWidgets && window.PPWidgets.stopEdit) window.PPWidgets.stopEdit();
     open = true; undoS = []; bar.hidden = false; body.classList.add('ls-open', 'ls-editing');
@@ -1024,27 +1024,9 @@
   window.addEventListener('keydown', function(e){ if (e.key === 'Escape' && open){ if (!el.hidden) closeSheet(); else close(); } });
   // The phone's back button arrives as Escape in this app: it closes the sheet first, then the studio.
 
-  // ---------- ways in ----------
-  function entryRow(){
-    var panel = document.getElementById('customize-layout-panel'); if (!panel || panel.querySelector('.ls-entry')) return;
-    var row = document.createElement('div'); row.className = 'ls-entry';
-    row.innerHTML = '<div class="ls-entry-ic">' + svg('layers') + '</div><div><b>Layout studio</b><small>Rebuild the music player, video player, Library, Playlists and Settings: presets, and every part on its own.</small></div>' +
-      '<button type="button" class="settings-toggle-btn" data-ls-open="1">Open</button>';
-    panel.insertBefore(row, panel.firstChild);
-  }
   document.addEventListener('click', function(e){
     if (e.target.closest && e.target.closest('[data-ls-open]')) openStudio();
   });
-  function settingsButton(){
-    var grid = document.querySelector('#pw-customize-section .pw-cz-grid'); if (!grid || grid.querySelector('[data-ls-open]')) return;
-    var b = document.createElement('button'); b.type = 'button'; b.className = 'pw-cz'; b.dataset.lsOpen = '1';
-    b.innerHTML = svg('layers') + '<span>Studio</span>'; grid.insertBefore(b, grid.children[2] || null);
-  }
-  // The Layout panel redraws itself whenever Customize opens, so the studio's row is put back each time.
-  function watchPanel(){
-    var panel = document.getElementById('customize-layout-panel'); if (!panel || typeof MutationObserver !== 'function') return;
-    new MutationObserver(function(){ if (!panel.querySelector('.ls-entry')) entryRow(); }).observe(panel, { childList:true });
-  }
   // Settings groups are built after this script runs; keep the fold state and jump bar in step with them.
   function watchSettings(){
     var pane = document.getElementById('sidebar-pane-settings'); if (!pane || typeof MutationObserver !== 'function') return;

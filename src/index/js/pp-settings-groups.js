@@ -12,8 +12,8 @@
     ['video','Video & subtitles','film','Video player, frame drops, subtitle styling'],
     ['gest','Gestures & controls','hand','Taps, holds and swipes on the player'],
     ['lib','Library & playlists','list','New files, playlists, loudness'],
-    ['look','Appearance','brush','Theme, colours, fonts, Customize'],
-    ['layout','Layout','layers','Music player layout, Retro layout, thumbnails, headers'],
+    ['look','Appearance','brush','Refined look, tab bar, artwork, modes'],
+    ['layout','Customize','layers','Every screen, mini player, tab bar, song rows, style'],
     ['ai','Smart features','spark','AI tagging, lyrics, summaries, Bloopy'],
     ['priv','Privacy & internet','shield','Offline mode and everything that goes online'],
     ['notif','Notifications','bell','Reminders, rewards and streaks'],
@@ -204,7 +204,7 @@
   }
 
   function wire(){
-    list.addEventListener('click',function(e){ var r=e.target.closest('[data-go]'); if(r)show(r.dataset.go,true); });
+    list.addEventListener('click',function(e){ var r=e.target.closest('[data-go]'); if(!r)return; if(r.dataset.go==='layout'&&window.PPCustomize&&!document.body.classList.contains('pp-lite')){ window.PPCustomize.open(); return; } show(r.dataset.go,true); });   // Customize has the layout sections; they stay in this group too, for search and links
     root.addEventListener('click',function(e){ if(e.target.closest('.pp-sg-back')){ e.stopPropagation(); back(); } });
     var qt=0;
     search.addEventListener('input',function(){ clearTimeout(qt); qt=setTimeout(function(){ q=search.value; filter(); },120); });

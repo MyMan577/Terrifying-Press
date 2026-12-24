@@ -386,6 +386,19 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
 <script id="pp-loader-studio">
 @@include index/js/pp-loader-studio.js@@
 </script>
+<!-- Customize: one place to change every screen, the mini player, the tab bar, song rows and the style -->
+<style id="pp-own-css">
+@@include index/css/pp-own.css@@
+</style>
+<script id="pp-own">
+@@include index/js/pp-own.js@@
+</script>
+<style id="pp-customize-css">
+@@include index/css/pp-customize.css@@
+</style>
+<script id="pp-customize-js">
+@@include index/js/pp-customize.js@@
+</script>
 <!-- The phone's Back button: closes the top-most layer, one per press (MainActivity calls window.ppBack) -->
 <script id="pp-back">
 @@include index/js/pp-back.js@@
