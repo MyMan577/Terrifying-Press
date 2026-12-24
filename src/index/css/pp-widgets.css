@@ -314,7 +314,7 @@
   .pw-sc-plain i{ background:transparent; border:1px solid var(--line); }
   .pw-shortcuts button:active i{ transform:scale(.92); }
 
-  /* ---------- every widget: more backgrounds, corners, room, text colour ---------- */
+  /* ---------- every widget: more backgrounds, corners, room, text color ---------- */
   .pw-bx-glass{ background:color-mix(in srgb, var(--bg-elev) 55%, transparent); -webkit-backdrop-filter:blur(14px) saturate(1.3); backdrop-filter:blur(14px) saturate(1.3);
     border:1px solid color-mix(in srgb, var(--text) 12%, transparent); border-radius:calc(16px*var(--ui-round,1)); padding:12px 14px; }
   .pw-bx-gradient{ background:linear-gradient(135deg, var(--pw-bxc, var(--accent)), var(--pw-bxc2, #b58cff)); color:#fff; border-radius:calc(16px*var(--ui-round,1)); padding:12px 14px; }
@@ -627,7 +627,7 @@
   .pw-sw-b button{ flex:1 1 auto; min-width:0; height:36px; padding:0 12px; border-radius:calc(10px*var(--ui-round,1)); border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; font-size:13px; font-weight:650; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .pw-sw-b button.on{ background:var(--accent); color:var(--on-accent, #08110f); border-color:transparent; }
   /* Battery. Bar: a battery drawn as one (body, fill and the little cap), as wide as its box allows. Ring: a ring around
-     the number. Just the number: the number. Each is centred in its box and grows with it. */
+     the number. Just the number: the number. Each is centered in its box and grows with it. */
   .pw-bat{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; width:100%; min-width:0; margin:auto 0; }
   .pw-bat-v{ font-weight:800; font-size:clamp(20px, 13cqw, 40px); line-height:1.15; font-variant-numeric:tabular-nums; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
   .pw-bat-bar{ position:relative; box-sizing:border-box; width:min(100%, 240px); height:clamp(26px, 16cqw, 46px); padding:3px; margin-right:6px;
@@ -664,7 +664,7 @@
     .pw-sw-b button{ padding:0 4px; font-size:12px; }
   }
 
-  /* ===== Drawing: pictures made only of CSS shapes. --dc is the drawing's colour. =====
+  /* ===== Drawing: pictures made only of CSS shapes. --dc is the drawing's color. =====
      Animations run while music plays (pw-dr-on), all the time (pw-dr-always) or never. */
   .pw-dr{ --dc:var(--accent); position:relative; width:100%; overflow:hidden; border-radius:calc(16px*var(--ui-round,1)); display:flex; align-items:center; justify-content:center; }
   .pw-dr *{ box-sizing:border-box; }

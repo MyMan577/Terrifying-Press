@@ -146,7 +146,7 @@
     } };
 
   // ---------- Practice loop ----------
-  // The player's A-B loop on a widget: mark A and B while it plays, repeat it a set number of times, and practise from a
+  // The player's A-B loop on a widget: mark A and B while it plays, repeat it a set number of times, and practice from a
   // slower speed that rises each time round. Uses the player's own loop, so the A-B button and its panel stay in step.
   T.practice = { name:'Practice loop', icon:'history', kind:'box', zones:['home','page','player','video'], w:'full', desc:'Loop a part of a song: set A and B, repeat it, start slower and speed up',
     fields:[['card','On a card','toggle',true]],

@@ -3,7 +3,7 @@
 
 /* ---- mini player ---- */
 #pl-mini:has(#pl-mini-heart, #pl-mini-queue, #pl-mini-sleep) button{ width:38px; } #pl-mini:has(#pl-mini-heart, #pl-mini-queue, #pl-mini-sleep){ gap:4px; } #pl-mini:has(#pl-mini-heart, #pl-mini-queue, #pl-mini-sleep) #pl-mini-text{ margin-left:6px; }
-/* the info side fills the bar: the extra buttons belong to the song side, and would push its middle line off centre */
+/* the info side fills the bar: the extra buttons belong to the song side, and would push its middle line off center */
 body:is(.pl-info-face, .pl-info-only:not(.pl-has-track)) :is(#pl-mini-heart, #pl-mini-queue, #pl-mini-sleep){ display:none !important; }
 body.player-layout:is(.pl-info-face, .pl-info-only:not(.pl-has-track)):not([data-pl-player]) #pl-mini{ padding-left:6px; padding-right:6px; }
 #pl-mini-heart.on svg{ fill:currentColor; color:var(--accent); }

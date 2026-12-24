@@ -5,7 +5,7 @@
   // - The app's own controls stay where they are in the page. Their rows are switched off as boxes (display:contents,
   //   pp-canvas.css) and each control is placed on its own by the rules made in cvRender, so all code that finds them by
   //   id keeps working. Tools are the quick bar's own buttons: tools() tells the quick bar which ones the design has.
-  // - Widgets (and what stands behind a control: a card, a colour, a border) are boxes in #pc-layer, drawn by the same
+  // - Widgets (and what stands behind a control: a card, a color, a border) are boxes in #pc-layer, drawn by the same
   //   catalogue (T) and settings sheet as everywhere else.
   // - Places are kept in the pixels of the screen the design was made on (rw x rh, inside the safe area). On another
   //   screen the middles spread out with the screen and the sizes grow or shrink with its tighter side, so nothing that
@@ -78,7 +78,7 @@
   // A saved or opened design, made safe: known types only, numbers in range, pictures only as pictures.
   // A design from a file is not trusted: its values end up in the page and in style rules. Only what someone can type
   // (text fields, which are escaped where they are shown) may hold any character; every other text is a plain word,
-  // number or colour, and a picture is picture data and nothing else.
+  // number or color, and a picture is picture data and nothing else.
   var CV_FREE = { text:1, textarea:1, playlist:1, genre:1 };
   function cvCleanPic(v){ return typeof v === 'string' && /^data:image\/[\w.+-]+;base64,[A-Za-z0-9+\/=]+$/.test(v) ? v : ''; }
   function cvCleanV(v, free, deep){
@@ -600,7 +600,7 @@
     o.forEach(function(i){ i[a] += at - bx[i.id][a]; at += bx[i.id][z] + gap; });
   }
   // Tidy up: nothing is rearranged, it only takes out the unevenness. Things that stand side by side get the same middle
-  // line, near-equal buttons the same size, near-equal gaps the same gap, and a row that is nearly centred is centred.
+  // line, near-equal buttons the same size, near-equal gaps the same gap, and a row that is nearly centered is centered.
   // What lies on something bigger (a title on the cover, buttons on a card) moves along with it.
   function cvTidy(){
     var pick = cvPicked(), src = (pick.length > 1 ? pick : cvDraft.items).filter(function(i){ return !i.lock && !i.hide && !i.r && T[i.type]; }), rw = cvDraft.rw, rh = cvDraft.rh, was = JSON.stringify(cvDraft.items);
@@ -624,7 +624,7 @@
         var gaps = r.l.slice(1).map(function(i, k){ return bx[i.id].x - bx[r.l[k].id].x - bx[r.l[k].id].w; });
         if (gaps.length > 1 && Math.max.apply(0, gaps) - Math.min.apply(0, gaps) < Math.max(26, med(gaps) * .9)){
           var g = gaps.reduce(function(a, b){ return a + b; }, 0) / gaps.length, at = bx[r.l[0].id].x;
-          // a middle button that is centred stays the middle: the two halves mirror each other
+          // a middle button that is centered stays the middle: the two halves mirror each other
           r.l.forEach(function(i){ move(i, at - bx[i.id].x, 0); at += bx[i.id].w + g; });
         }
         var B = cvBounds(r.l.map(function(i){ return bx[i.id]; })); r.ax = cvMid(B).x; r.hw = B.w / 2;
@@ -802,7 +802,7 @@
     var l = ob.filter(function(q){ return Math.min(b[o] + b[oz], q[o] + q[oz]) - Math.max(b[o], q[o]) > .35 * Math.min(b[oz], q[oz]); });
     return { lo:l.filter(function(q){ return q[a] + q[z] / 2 < c && q[a] + q[z] <= b[a] + 8; }).sort(function(p, q){ return q[a] + q[z] - p[a] - p[z]; }), hi:l.filter(function(q){ return q[a] + q[z] / 2 >= c && q[a] >= b[a] + b[z] - 8; }).sort(function(p, q){ return p[a] - q[a]; }) };
   }
-  // Even gaps: halfway between two things, or as far from its neighbour as that one is from the next.
+  // Even gaps: halfway between two things, or as far from its neighbor as that one is from the next.
   function cvGapSnap(b, ob, a, z){
     var N = cvNext(b, ob, a, z), l = N.lo, h = N.hi, at = [];
     if (l[0] && h[0]) at.push((l[0][a] + l[0][z] + h[0][a] - b[z]) / 2);
@@ -810,7 +810,7 @@
     if (h[1]){ var g2 = h[1][a] - h[0][a] - h[0][z]; if (g2 > 2) at.push(h[0][a] - g2 - b[z]); }
     return cvSnapTo([b[a]], at, 'gap');
   }
-  // The gaps to the neighbours, drawn with their size while a finger moves something. Equal ones stand out.
+  // The gaps to the neighbors, drawn with their size while a finger moves something. Equal ones stand out.
   function cvGapMarks(b, ob, a, z){
     var N = cvNext(b, ob, a, z), l = N.lo, h = N.hi, g = [], put = function(p, q){ var v = q[a] - p[a] - p[z]; if (v > 2) g.push({ a:a, from:p[a] + p[z], n:v, o:a === 'x' ? b.y + b.h / 2 : b.x + b.w / 2 }); };
     if (l[0]) put(l[0], b); if (h[0]) put(b, h[0]); if (l[1]) put(l[1], l[0]); if (h[1]) put(h[0], h[1]);
@@ -986,7 +986,7 @@
     var w = function(list){ return list.filter(function(t){ return T[t] && T[t].zones.indexOf('player') >= 0 && !T[t].hidden && t !== 'spacer'; }).map(function(t){ return tile(t, svg(T[t].icon), T[t].name, T[t].desc); }).join(''); };
     var sec = function(name, h, note){ return h ? '<div class="pc-sec"><div class="pw-sh-h">' + name + '</div>' + (note ? '<p class="pw-note">' + note + '</p>' : '') + '<div class="pw-add-grid">' + h + '</div></div>' : ''; };
     openSheet('Add to your player', '<div class="pw-f"><input type="text" id="pc-find" placeholder="Find something to add" aria-label="Find something to add"></div>' + sec('Player', parts) + sec('Tools', tools, 'The player’s own buttons: each opens or switches the same thing as in the menu.') +
-      sec('Shapes', tile('p-shape', svg('shape'), 'Shape', 'A panel, a circle, a line of colour or glass')) + sec('Widgets', w(NEW_ORDER)) + sec('Fidgets', w(FIDGET_ORDER)));
+      sec('Shapes', tile('p-shape', svg('shape'), 'Shape', 'A panel, a circle, a line of color or glass')) + sec('Widgets', w(NEW_ORDER)) + sec('Fidgets', w(FIDGET_ORDER)));
     var find = sheetBody.querySelector('#pc-find');
     find.addEventListener('input', function(){ var q = find.value.trim().toLowerCase(); sheetBody.querySelectorAll('.pc-sec').forEach(function(s){ var n = 0; s.querySelectorAll('.pw-add-tile').forEach(function(t){ var on = !q || t.textContent.toLowerCase().indexOf(q) >= 0; t.hidden = !on; if (on) n++; }); s.hidden = !n; }); });
     sheetBody.querySelectorAll('[data-add]').forEach(function(b){ b.addEventListener('click', function(){ closeSheet(); cvAdd(b.dataset.add); }); });
@@ -1013,8 +1013,8 @@
     var sl = function(k, l, a, b, v, u){ return '<div class="pw-f"><label>' + l + '</label><div class="pw-range"><input type="range" data-cvz="' + k + '" data-unit="' + u + '" min="' + a + '" max="' + b + '" step="1" value="' + Math.round(v) + '"><output>' + Math.round(v) + u + '</output></div></div>'; };
     var look = '', pal = PPChoice.colours, own = o.fgm === 'own' && okCol(o.fg) ? o.fg.toLowerCase() : '';
     if (!shape && key !== 'cover' && key !== 'cc' && key !== 'vtools'){
-      look += '<div class="pw-f"><label>' + (key === 'seek' || key === 'vol' ? 'Bar colour' : 'Colour') + '</label><div class="pw-dots">' + [['', 'Theme'], ['accent', 'Accent'], ['cover', 'Cover']].map(function(x){ return '<button type="button" class="pw-dot-t' + ((o.fgm || '') === x[0] ? ' on' : '') + '" data-fgm="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
-        pal.map(function(p){ return '<button type="button" data-dot="' + p + '" style="--dot:' + p + '" aria-label="Colour ' + p + '"' + (own === p ? ' class="on"' : '') + '></button>'; }).join('') + '<label aria-label="Any colour"' + (own && pal.indexOf(own) < 0 ? ' class="on" style="--dot:' + own + '"' : '') + '><input type="color" data-k="fg" value="' + (own.length === 7 ? own : '#6ee7d0') + '"></label></div></div>';
+      look += '<div class="pw-f"><label>' + (key === 'seek' || key === 'vol' ? 'Bar color' : 'Color') + '</label><div class="pw-dots">' + [['', 'Theme'], ['accent', 'Accent'], ['cover', 'Cover']].map(function(x){ return '<button type="button" class="pw-dot-t' + ((o.fgm || '') === x[0] ? ' on' : '') + '" data-fgm="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
+        pal.map(function(p){ return '<button type="button" data-dot="' + p + '" style="--dot:' + p + '" aria-label="Color ' + p + '"' + (own === p ? ' class="on"' : '') + '></button>'; }).join('') + '<label aria-label="Any color"' + (own && pal.indexOf(own) < 0 ? ' class="on" style="--dot:' + own + '"' : '') + '><input type="color" data-k="fg" value="' + (own.length === 7 ? own : '#6ee7d0') + '"></label></div></div>';
     }
     look += lookFields(it, c) + (d.note ? '<p class="pw-note">' + esc(d.note) + '</p>' : '');
     var W = Math.round(Math.max(cvDraft.rw, it.w)), H = Math.round(Math.max(cvDraft.rh, it.h));
@@ -1057,10 +1057,10 @@
   // ---------- the background ----------
   function cvBgSheet(){
     var g = cvCur().bg = cvCur().bg || {}, pic = g.t === 'cover' || g.t === 'image';
-    openSheet('Background', fieldHTML(['t', 'Behind everything', 'swatch', [['','The app’s','var(--bg)'],['cover','Cover','linear-gradient(135deg, #ffb056, #f0566e 55%, #7a4ad0)'],['tint','Its colours','var(--art-c1, #7d5fd0)'],['solid','Colour',okCol(g.c1) || '#1b1d2a'],['grad','Gradient','linear-gradient(135deg, ' + (okCol(g.c1) || '#4a4f86') + ', ' + (okCol(g.c2) || '#08090d') + ')'],['image','Picture','']]], g) +
-      (g.t === 'solid' || g.t === 'grad' ? fieldHTML(['c1', g.t === 'grad' ? 'First colour' : 'Colour', 'color', ''], g) : '') + (g.t === 'grad' ? fieldHTML(['c2', 'Second colour', 'color', ''], g) + fieldHTML(['ang', 'Direction', 'range', [0, 360, 15, '°', 160]], g) : '') +
+    openSheet('Background', fieldHTML(['t', 'Behind everything', 'swatch', [['','The app’s','var(--bg)'],['cover','Cover','linear-gradient(135deg, #ffb056, #f0566e 55%, #7a4ad0)'],['tint','Its colors','var(--art-c1, #7d5fd0)'],['solid','Color',okCol(g.c1) || '#1b1d2a'],['grad','Gradient','linear-gradient(135deg, ' + (okCol(g.c1) || '#4a4f86') + ', ' + (okCol(g.c2) || '#08090d') + ')'],['image','Picture','']]], g) +
+      (g.t === 'solid' || g.t === 'grad' ? fieldHTML(['c1', g.t === 'grad' ? 'First color' : 'Color', 'color', ''], g) : '') + (g.t === 'grad' ? fieldHTML(['c2', 'Second color', 'color', ''], g) + fieldHTML(['ang', 'Direction', 'range', [0, 360, 15, '°', 160]], g) : '') +
       (g.t === 'image' ? fieldHTML(['img', 'Picture', 'image', ''], g) : '') + (pic ? fieldHTML(['bl', 'Blur', 'range', [0, 60, 2, 'px', g.t === 'image' ? 0 : 40]], g) : '') + (pic || g.t === 'tint' ? fieldHTML(['dim', 'Darken it', 'range', [0, 90, 5, '%', 40]], g) : '') +
-      '<div class="pw-sh-h">The whole player</div>' + fieldHTML(['acc', 'Accent colour', 'seg', [['','The theme’s'],['cover','From the cover']]], g) + fieldHTML(['light', 'Dark text and icons', 'toggle', false], g)); editSheet('bg');
+      '<div class="pw-sh-h">The whole player</div>' + fieldHTML(['acc', 'Accent color', 'seg', [['','The theme’s'],['cover','From the cover']]], g) + fieldHTML(['light', 'Dark text and icons', 'toggle', false], g)); editSheet('bg');
     var set = function(k, v, again){ cvChange(function(){ var b = cvCur().bg = Object.assign({}, cvCur().bg); if (v === '' || v === false || v == null) delete b[k]; else b[k] = v; if (b.t === 'solid' || b.t === 'grad'){ b.c1 = okCol(b.c1) || '#1b1d2a'; b.c2 = okCol(b.c2) || '#08090d'; } }); if (again){ var y = sheetBody.scrollTop; cvBgSheet(); sheetBody.scrollTop = y; } };
     sheetBody.querySelectorAll('.pw-seg[data-k] button').forEach(function(b){ b.addEventListener('click', function(){ set(b.parentNode.dataset.k, b.dataset.v, true); }); });
     sheetBody.querySelectorAll('input[type=checkbox][data-k]').forEach(function(i){ i.addEventListener('change', function(){ set(i.dataset.k, i.checked); }); });
@@ -1111,7 +1111,7 @@
   var CV_START = [['classic', 'Classic'], ['big', 'Big art'], ['thumb', 'One-handed'], ['dash', 'Dashboard'], ['mini', 'Minimal'], ['blank', 'Blank']];
 
   // ---------- a drawing of a design (Settings > Layout, the layout tiles, the Designs sheet) ----------
-  // On pp-blueprint.js's pad: 60 x 100, the same colours and marks as the other layouts' drawings.
+  // On pp-blueprint.js's pad: 60 x 100, the same colors and marks as the other layouts' drawings.
   function cvPaint(d, Pd, Q){
     var g = d.bg || {}, C = Q.c, sx = 60 / d.up.rw, sy = 96 / d.up.rh, k = Math.min(sx, sy);
     Pd.r(0, 0, 60, 100, 0, g.t === 'cover' ? C.cov : g.t === 'tint' ? 'url(#pbp-tint)' : g.t === 'solid' ? okCol(g.c1) || '#1b1d2a' : g.t === 'grad' ? okCol(g.c1) || '#1b1d2a' : g.t === 'image' ? '#3b4254' : C.bg, 'bg'); if (g.t === 'cover') Pd.r(0, 0, 60, 100, 0, '#000', 'bg', .55);

@@ -240,7 +240,7 @@
   .bb-chip-s small{ font-size:11px; color:var(--text-dim); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .bb-chip-s.drag{ transition:none; z-index:2; box-shadow:0 8px 24px rgba(0,0,0,.5); border-color:var(--accent); }
   .bb-chip-s.drop{ border-color:var(--accent); border-style:dashed; }
-  /* the beat: a glow in the cover's colour and a small kick on the cover and play button */
+  /* the beat: a glow in the cover's color and a small kick on the cover and play button */
   .bb-card::after{ content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none; opacity:var(--bb-pulse, 0);
     box-shadow:0 0 calc(10px + var(--bb-pulse, 0)*34px) calc(var(--bb-pulse, 0)*6px) color-mix(in srgb, var(--bb-tint, var(--accent)) 75%, transparent); }
   .bb-cover img{ transform:scale(calc(1 + var(--bb-pulse, 0)*.045)); }

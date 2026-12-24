@@ -10,7 +10,7 @@
 # Gather per band width and the masks of overlapping bands are averaged inside the graph (a Gather per overlap layer): the app sees
 # the same input and output as for BS-RoFormer. Each of its transformers ends in an RMSNorm, and it has no final norm.
 # In:  X [1, T, 4100]  spectrogram, last axis ((freq * 2 + stereo) * 2 + re/im)   Out: [1, S, T, 4100] complex masks, same layout.
-# Usage: rofo_export.py <weights .safetensors or .ckpt> <T> <out npu fp32.onnx> <out app.onnx (fp16 weights, fp32 maths)> [model]
+# Usage: rofo_export.py <weights .safetensors or .ckpt> <T> <out npu fp32.onnx> <out app.onnx (fp16 weights, fp32 math)> [model]
 #   model: sw (default), kara (anvuew BS-RoFormer karaoke), melvoc (Kim Mel-Band RoFormer vocals), melderev (anvuew dereverb),
 #          melcrowd (crowd removal), meldenoise (noise removal), malefemale (male / female voices), viperx (BS-RoFormer ViperX 1297 vocals),
 #          mega-trunk / mega-head:<instrument>: MVSep Mega (ZFTurbo, MIT; 53 instruments) cut in two, so each instrument downloads on its own:
@@ -48,7 +48,7 @@ CFG = CFGS['sw']
 TIME_SCALE = 1.0
 # Speedworks "rotary split": a model name ending in _rs (sw_rs) writes the rotary position step with half the sums. The q and k
 # weights' columns are split into each pair's first and second number (a, b); then a' = a cos - b sin, b' = b cos + a sin, and each
-# head's q and k are (a', b') joined, which gives the same scores. The same maths as the default form, which runs two more [dim, inner] MatMuls (q @ R, k @ R) instead.
+# head's q and k are (a', b') joined, which gives the same scores. The same math as the default form, which runs two more [dim, inner] MatMuls (q @ R, k @ R) instead.
 ROT_SPLIT = False
 
 
@@ -390,7 +390,7 @@ def conf_ref(W, c, X):
 
 
 def half_weights(src, dst):
-    """Big float initializers stored as fp16 with a Cast back to fp32: half the download, fp32 maths on the CPU."""
+    """Big float initializers stored as fp16 with a Cast back to fp32: half the download, fp32 math on the CPU."""
     m = onnx.load(src); g = m.graph; casts = []
     for t in g.initializer:
         if t.data_type == TensorProto.FLOAT and np.prod(t.dims) >= 1024:

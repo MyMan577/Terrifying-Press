@@ -16,7 +16,7 @@
     const sSay = s => { add('bot', blTone(s)); return true; }, sDone = s => sSay('\u2713 ' + s);
     const S_Q = /^(?:what|how|who|which|where|when|why|is|are|am|do|does|did|list|show|tell|my|help)\b|\?$/i;
     const snapNow = () => { const A = window.__ppApi, v = $id('volume'), s = $id('seek'), sb = $id('shuffle-btn'); return { vol: v ? parseFloat(v.value) : null, pos: s ? parseFloat(s.value) : null, idx: A ? A.currentIndex() : -1, shuffle: !!(sb && sb.classList.contains('toggled')), playing: mediaOn(), ui: uiNow() }; };
-    // Sliders, switches and drop-downs with an id (equaliser, speed, the settings tickboxes). Volume and the seek bar are handled on their own.
+    // Sliders, switches and drop-downs with an id (equalizer, speed, the settings tickboxes). Volume and the seek bar are handled on their own.
     const uiNow = () => { const o = {}; document.querySelectorAll('input[type=range][id],input[type=checkbox][id],select[id]').forEach(e => { if (e.id === 'seek' || e.id === 'volume' || e.closest('#ppv-chat,#bl-react,#ppv-cfab')) return; o[e.id] = e.type === 'checkbox' ? e.checked : e.value; }); return o; };
     const uiDiff = (a, b) => { const out = []; if (!a || !b) return out; Object.keys(a).forEach(k => { if (k in b && a[k] !== b[k]) out.push([k, a[k]]); }); return out.length > 25 ? [] : out; };   // a huge change list means the page redrew, not the user
     const uiRestore = list => { const n = []; (list || []).forEach(([id, v]) => { const e = document.getElementById(id); if (!e) return; if (e.type === 'checkbox') { if (e.checked === v) return; e.checked = v; e.dispatchEvent(new Event('change', { bubbles: true })); } else { if (e.value === v) return; e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } n.push(id); }); return n; };
@@ -225,9 +225,9 @@
     // SMART END
 
     // PLAYLISTS START
-    // ---------- Smarter playlists: For you / Discover / Forgotten favourites, "like <song>", with / without, add / remove by name ----------
+    // ---------- Smarter playlists: For you / Discover / Forgotten favorites, "like <song>", with / without, add / remove by name ----------
     // Picks use your tags, the stem-tagger's sound embeddings and your listening history (Portfolio). Selection is diversity-aware
-    // (maximal marginal relevance + a per-artist cap), then ordered so neighbours flow. Nothing here uses the chat model.
+    // (maximal marginal relevance + a per-artist cap), then ordered so neighbors flow. Nothing here uses the chat model.
     const sNrm = x => String(x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
     const sReal = () => { const tr = window.__ppApi.tracks(); return tr.map((x, i) => i).filter(i => !tr[i].stem); };
     let sPFmemo = { at: 0, v: {} };
@@ -251,7 +251,7 @@
       const bp = a.bpm && b.bpm ? Math.exp(-Math.min(Math.abs(a.bpm - b.bpm), Math.abs(a.bpm * 2 - b.bpm), Math.abs(a.bpm - b.bpm * 2)) / 25) : .3;
       return .35 * sJac(a.v, b.v) + .3 * sJac(a.g, b.g) + .15 * sJac(a.i, b.i) + .12 * bp + .08 * (camOk(a.ck, b.ck) ? 1 : 0);
     }
-    async function sEmbScores(seedIdx, wts) {   // cosine to the weighted average of the seeds' sound embeddings; null when the seeds were never analysed
+    async function sEmbScores(seedIdx, wts) {   // cosine to the weighted average of the seeds' sound embeddings; null when the seeds were never analyzed
       const A = window.__ppApi, tr = A.tracks(), embs = await Promise.all(tr.map(t => loadEmb(t.dbId).catch(() => null)));
       const seeds = seedIdx.map((i, k) => [i, wts ? wts[k] : 1]).filter(x => embs[x[0]]); if (!seeds.length) return null;
       const have = tr.map((_, i) => i).filter(i => embs[i]), D = embs[have[0]].length, mean = new Float32Array(D);
@@ -276,7 +276,7 @@
       }
       return picked;
     }
-    function sFlow(list, F, tr, first) {   // order so neighbours fit (tempo / mood / key) and the same artist never plays twice in a row
+    function sFlow(list, F, tr, first) {   // order so neighbors fit (tempo / mood / key) and the same artist never plays twice in a row
       const rest = list.slice(), out = []; let cur = first != null && rest.includes(first) ? first : rest[0]; if (cur == null) return out;
       rest.splice(rest.indexOf(cur), 1); out.push(cur);
       while (rest.length) {

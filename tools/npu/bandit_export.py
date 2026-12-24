@@ -10,7 +10,7 @@
 #   (speech, music, sfx), same layout. Left and right go through the mono model as a batch of two, as the authors' inference does.
 # The GRUs stay ONNX GRU ops (the CPU runs them well); there is no NPU version: an NPU graph would have to unroll thousands of steps.
 # Checked against the authors' own model code (bandit-v2 repo, its pieces loaded from the same weights).
-# Usage: bandit_export.py <checkpoint-multi.ckpt> <T> <out app.onnx (fp16 weights, fp32 maths)> [<bandit-v2 repo dir> for the check]
+# Usage: bandit_export.py <checkpoint-multi.ckpt> <T> <out app.onnx (fp16 weights, fp32 math)> [<bandit-v2 repo dir> for the check]
 import sys, math, os, types, pickle, torch, torch.nn as nn, numpy as np, onnx
 from onnx import helper, numpy_helper, TensorProto
 
@@ -141,7 +141,7 @@ class Bandit(nn.Module):
         return t
 
     steps = False   # True: the GRUs step by step in torch (gru_steps); the ONNX file gets them from gru_unroll.py
-    npu = False   # True: the Snapdragon NPU's form (gru_steps, safe_ln, no tensor above rank 4); same maths
+    npu = False   # True: the Snapdragon NPU's form (gru_steps, safe_ln, no tensor above rank 4); same math
 
     def ln(self, x, g, b):
         if not self.npu: return nn.functional.layer_norm(x, (x.shape[-1],), g, b, 1e-5)
@@ -247,7 +247,7 @@ def ref_masks(r, X, T):
 
 
 def half_weights(src, dst):
-    """Big float initializers stored as fp16 with a Cast back to fp32: half the download, fp32 maths on the CPU.
+    """Big float initializers stored as fp16 with a Cast back to fp32: half the download, fp32 math on the CPU.
     The exporter writes each GRU's zero starting state as a constant as big as its batch (3 MB per band GRU at 751 frames): those
     inputs are dropped, zero being the GRU op's own default."""
     m = onnx.load(src); g = m.graph; casts = []
@@ -334,7 +334,7 @@ if __name__ == '__main__':
         m.npu = m.steps = True
         with torch.no_grad(): y2 = m(X).numpy(); e = rel(y2, y)
         print('NPU form vs the GRU form: rel rms err %.2e' % e); assert e < 1e-4
-        if os.environ.get('BANDIT_FP16'):   # the same in 16-bit floats, as the NPU computes (slow on older torch's CPU half maths)
+        if os.environ.get('BANDIT_FP16'):   # the same in 16-bit floats, as the NPU computes (slow on older torch's CPU half math)
             with torch.no_grad():
                 import copy; y3 = copy.deepcopy(m).half()(X.half()).float().numpy()
             e = rel(y3, y); print('NPU form in 16-bit floats vs fp32: rel rms err %.2e' % e); assert np.isfinite(y3).all() and e < 5e-2

@@ -496,7 +496,7 @@
     const q = activeQueue();
     return q.indexOf(ref) === q.length - 1;
   }
-  // What follows from the queue the song was started from (not the hand-queued songs), honouring shuffle and repeat.
+  // What follows from the queue the song was started from (not the hand-queued songs), honoring shuffle and repeat.
   function contextUpcoming(n){
     const out = []; if (currentIndex < 0 || !tracks[currentIndex]) return out;
     if (repeatMode === 2) n = Math.min(n, 400);

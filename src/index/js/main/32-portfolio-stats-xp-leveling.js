@@ -220,7 +220,7 @@
       // after hour, until either the player's grooves hit 0 (sprint ends)
       // or the total drained reaches 20x the sprint's up-front cost
       // (sprint ends on its own). Only one sprint can be active at a time;
-      // it can be cancelled early, which just stops the drain (no refund
+      // it can be canceled early, which just stops the drain (no refund
       // of what's already been taken).
       sprint: { activeId: null, initialCost: 0, mult: 1, startedAt: 0, hoursProcessed: 0, totalDrained: 0 },
       quizBonusClaimed: false,

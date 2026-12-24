@@ -70,7 +70,7 @@ const scenes = {
       init();
     });
     await sleep(1500);
-    // line all 8 blobs up on the flattest stretch of ground, colours mixed,
+    // line all 8 blobs up on the flattest stretch of ground, colors mixed,
     // with the blob whose turn it is in the middle (the camera follows it)
     await p.evaluate(() => {
       const gy = x => { let y = 0; while (y < WL && !solid(x, y)) y++; return y; };

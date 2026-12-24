@@ -53,7 +53,7 @@ object AlarmRing {
     val owns: Boolean get() = item != null && musicStarted
     private var toneQuiet = false        // the notification is not making a sound (the songs are the alarm sound)
     private var volBefore = -1f
-    // what the player had before the alarm (the app's song, where it was, repeat and shuffle): put back afterwards
+    // what the player had before the alarm (the app's song, where it was, repeat and shuffle): put back afterward
     private var before: Before? = null
     private class Before(val items: List<MediaItem>, val index: Int, val pos: Long, val repeat: Int, val shuffle: Boolean)
     private var vol = 1f                 // the volume the page's slider is at (0..1)

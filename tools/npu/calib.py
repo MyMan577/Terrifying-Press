@@ -2,7 +2,7 @@
 #   mdx  <NF> <DF> <DT>   StemNative.mdx: Hann window of NF samples, hop 1024, DT frames, reflect padding inside the chunk, the first DF
 #                         bins, channels L re, L im, R re, R im, bins 0-2 zeroed         -> [n, 4, DF, DT]
 #   wave <SEG>            StemNative.demucs: the stereo samples of a SEG-sample segment   -> [n, 2, SEG]
-#   rofo <T> <HOP>        StemNative.rofo: n_fft 2048, Hann, T frames centred on t*HOP in a (T-1)*HOP-sample segment (reflect padded),
+#   rofo <T> <HOP>        StemNative.rofo: n_fft 2048, Hann, T frames centered on t*HOP in a (T-1)*HOP-sample segment (reflect padded),
 #                         1025 bins, last axis (freq * 2 + stereo) * 2 + re/im           -> [n, T, 4100]
 # Usage: calib.py <out.npz> <clips per file> <mode> <mode args...> -- <audio files...>   (decoded with ffmpeg, 44.1 kHz stereo)
 import sys, subprocess, numpy as np

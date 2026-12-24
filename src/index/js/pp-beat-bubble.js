@@ -53,7 +53,7 @@
       RNG('wl', 'Wave length', 8, 44, 1, 16, 'px', { bar:'wavy' }),
       SEG('flow', 'Wave flows while playing', [['on','On'],['off','Off']], { bar:'wavy' }),
       SEG('thumb', 'Thumb', [['dot','Dot'],['pill','Pill'],['none','None']]),
-      SEG('fill', 'Fill colour', [['accent','Accent'],['text','White'],['cover','From the cover art']])] },
+      SEG('fill', 'Fill color', [['accent','Accent'],['text','White'],['cover','From the cover art']])] },
     { id:'info', name:'Info', opts:[
       SEG('clock24', 'Clock format', [['auto','Phone setting'],['12','12-hour'],['24','24-hour']]),
       SEG('secs', 'Clock seconds', [['off','Off'],['on','On']]),
@@ -174,7 +174,7 @@
   // ---------- what the bubble asks for ----------
   var EASE = { smooth:['cubic-bezier(.4,0,.2,1)', 'cubic-bezier(.4,0,.2,1)'], snappy:['cubic-bezier(.16,1,.3,1)', 'cubic-bezier(.7,0,.84,0)'] };
   var tintCache = {};
-  // The cover's main colour: its pixels averaged on a tiny canvas. A cover the page may not read just leaves the accent.
+  // The cover's main color: its pixels averaged on a tiny canvas. A cover the page may not read just leaves the accent.
   function tintOf(img){
     var src = img && img.getAttribute('src'); if (!src) return '';
     if (tintCache[src] != null) return tintCache[src];
@@ -189,7 +189,7 @@
     tintCache[src] = c; return c;
   }
   var miniImg = function(){ return document.querySelector('#pl-mini-art img'); };
-  // Keeps the cover art, the colour taken from it and the extras' labels current on a card (the real bubble and the preview).
+  // Keeps the cover art, the color taken from it and the extras' labels current on a card (the real bubble and the preview).
   function sync(root){
     var card = root === document ? document.querySelector('#bb-open .bb-card') : root; if (!card) return;
     var img = miniImg(), src = img && img.getAttribute('src'), ci = card.querySelector('.bb-cover img');
@@ -592,7 +592,7 @@
     var cur = PRESETS.find(function(p){ var a = Object.assign({}, S); delete a._m; return same(a, p.v); });
     return '<div class="bbs-sub">Presets</div><div class="ls-seg" data-presets="1">' + PRESETS.map(function(p){
       return '<button type="button" data-preset="' + p.id + '"' + (cur && cur.id === p.id ? ' class="on"' : '') + '>' + esc(p.name) + '</button>'; }).join('') + '</div>' +
-      '<p class="ls-note">A preset sets every choice at once; change any of them afterwards.</p>' +
+      '<p class="ls-note">A preset sets every choice at once; change any of them afterward.</p>' +
       '<div class="ls-foot"><button type="button" data-bbs="reset"' + (Object.keys(S).filter(function(k){ return k !== '_m'; }).length ? '' : ' disabled') + '>Reset everything</button></div>';
   }
   function render(){

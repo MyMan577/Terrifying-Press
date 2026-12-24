@@ -268,7 +268,7 @@ class PlaybackService : MediaLibraryService() {
     // ---------- your choices (Settings > Leaving the player; NativePlayerPlugin.setPlaybackPrefs) ----------
     // other: when another app plays sound, "pause" (Media3's normal audio focus: it pauses this, this pauses it),
     //        "duck" (this keeps playing, turned down, while the other one plays) or "mix" (no audio focus at all: both play).
-    // calls: "keep" playing during a call (as before) or "pause" for it and carry on afterwards.
+    // calls: "keep" playing during a call (as before) or "pause" for it and carry on afterward.
     // notify: the media controls notification (and lock-screen controls). survive: see onTaskRemoved.
     private fun opts() = getSharedPreferences("pp_playback", MODE_PRIVATE)
     private fun otherMode() = opts().getString("other", "pause") ?: "pause"
@@ -362,7 +362,7 @@ class PlaybackService : MediaLibraryService() {
     // ---------- Audio focus vs. phone calls ----------
     // With Media3's audio-focus handling on, a phone or VoIP call (or the phone ringing) holds the focus, so the player
     // was held paused and Play did nothing until the call ended. While a call is on, the player stops asking for focus
-    // and simply plays; when the call ends it goes back to the normal behaviour (other apps pause it, it pauses them).
+    // and simply plays; when the call ends it goes back to the normal behavior (other apps pause it, it pauses them).
     private val audioManager by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     private var mediaAttrs: AudioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()

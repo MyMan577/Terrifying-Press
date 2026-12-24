@@ -215,7 +215,7 @@
     }
     if (cfg.type === 'oled'){
       // True black (#000): an OLED screen switches those pixels off. 'glow' keeps it black with a faint accent light
-      // rising from the bottom edge; 'dim' a barely-there grey fade at the top. Both stay black almost everywhere.
+      // rising from the bottom edge; 'dim' a barely-there gray fade at the top. Both stay black almost everywhere.
       if (cfg.look === 'glow') return { backgroundColor: '#000', backgroundImage: 'radial-gradient(140% 50% at 50% 108%, rgba(var(--accent-rgb,110,231,208),0.20), rgba(var(--accent-rgb,110,231,208),0) 72%)' };
       if (cfg.look === 'dim') return { backgroundColor: '#000', backgroundImage: 'linear-gradient(180deg, #0d0d0f 0%, #000 38%)' };
       return { backgroundColor: '#000', backgroundImage: 'none' };
@@ -248,14 +248,14 @@
   }
 
   // OLED black: besides the area's own background, everything drawn inside it (menus, panels, dropdowns, cards, the
-  // theme's fixed greys) goes black too, so no grey box lights up the screen. Set on the area's element, so it only
+  // theme's fixed grays) goes black too, so no gray box lights up the screen. Set on the area's element, so it only
   // reaches what is inside that area, and inline, so it wins over a saved theme. Borders stay just visible.
   const OLED_GREYS = ['0c0d10','101114','111216','131419','14151b','16171c','17181c','1a1b20','1c1d22','1c1e26','1d1e23',
                       '1d1f26','1e1f26','22242a','23242c','2a2b31','2a2c33','2b2d35','333333'];
   function oledGrey(g){
     const n = parseInt(g, 16), avg = (((n >> 16) & 255) + ((n >> 8) & 255) + (n & 255)) / 3;
     if (avg < 30) return '#000000';                                   // backgrounds and panels: off
-    const v = Math.round(10 + (avg - 30) * 0.45);                     // raised bits and lines: a faint grey
+    const v = Math.round(10 + (avg - 30) * 0.45);                     // raised bits and lines: a faint gray
     return rgbToHex(v, v, v + 2);
   }
   const OLED_VARS = { '--bg': '#000000', '--bg-elev': '#000000', '--line': '#1e1e22', '--accent-soft': 'rgba(var(--accent-rgb,110,231,208),0.10)' };
@@ -265,7 +265,7 @@
     el.classList.toggle('pp-oled', on);
   }
   function syncOledChrome(){
-    // The phone's status bar colour (theme-color) follows an all-black app.
+    // The phone's status bar color (theme-color) follows an all-black app.
     const meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) return;
     if (!meta.dataset.ppBefore) meta.dataset.ppBefore = meta.getAttribute('content') || '#0c0d10';
@@ -289,7 +289,7 @@
     el.classList.toggle('ppxp-anim-bg', !!(cfg && cfg.type === 'animated'));
     if (!css) return;
     Object.keys(css).forEach(k => { el.style[k] = css[k]; });
-    // Colours the 'flatten gradients while video plays' mode blends into a solid fill.
+    // Colors the 'flatten gradients while video plays' mode blends into a solid fill.
     if (cfg && (cfg.type === 'gradient' || cfg.type === 'animated')){
       el.style.setProperty('--flat-c1', cfg.color1 || '#0c0d10');
       el.style.setProperty('--flat-c2', cfg.color2 || '#3a5f57');
@@ -551,7 +551,7 @@
     refreshCustomizeControls();
     if (typeof showToast === 'function') showToast('OLED black on every area');
   });
-  // A one-tap pure black next to each background colour picker.
+  // A one-tap pure black next to each background color picker.
   [customizeColorInput, customizeGradientColor1, customizeGradientColor2].forEach(input => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'customize-black-btn'; b.textContent = 'OLED black';

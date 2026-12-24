@@ -14,7 +14,7 @@ import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.Arrays;
 
-/** Native Spleeter 4-stem and MDX-Net separation. Same maths as the JS versions, same STFT as SpleeterNative. */
+/** Native Spleeter 4-stem and MDX-Net separation. Same math as the JS versions, same STFT as SpleeterNative. */
 final class StemNative {
     private static final int SR = SpleeterNative.SR, N = SpleeterNative.N, HOP = SpleeterNative.HOP,
             T = SpleeterNative.T, F = SpleeterNative.F, BINS = SpleeterNative.BINS, PAD = SpleeterNative.PAD;
@@ -386,16 +386,16 @@ final class StemNative {
                     if (oI != null) oI.write(bi2.array(), 0, bi2.position());
                     return null;
                 };
-                // the chunk before's maths (they ran while the model worked on this one); progress (and the heat pause) stays on
+                // the chunk before's math (they ran while the model worked on this one); progress (and the heat pause) stays on
                 // this thread, with the model idle, as before
                 if (post != null) { done(post); post = null; if (prog != null) prog.onProgress(j / (double) nChunks); }
                 if (next != null) done(next);   // the next chunk's spectrogram (made while the model ran)
                 if (postEx != null) post = postEx.submit(maths);
                 else { maths.call(); if (prog != null) prog.onProgress((j + 1) / (double) nChunks); }
             }
-            if (post != null) { done(post); post = null; if (prog != null) prog.onProgress(1.0); }   // the last chunk's maths
+            if (post != null) { done(post); post = null; if (prog != null) prog.onProgress(1.0); }   // the last chunk's math
         } finally {
-            if (post != null) { try { post.get(); } catch (Throwable ignored) { } }   // failed partway: let the chunk's maths finish before the files close
+            if (post != null) { try { post.get(); } catch (Throwable ignored) { } }   // failed partway: let the chunk's math finish before the files close
             if (postEx != null) postEx.shutdownNow();
             if (pool != null) pool.shutdownNow();
             for (OutputStream o : oo) if (o != null) { try { o.close(); } catch (Exception ignored) { } }
@@ -1013,18 +1013,18 @@ final class StemNative {
         final float[] envN = R > 1 ? new float[OL] : null;
         if (R > 1) for (int t = 0; t < Tn; t++) for (int i = 0; i < n; i++) envN[t * hn + i] += win[i] * win[i];
         final float[][] segN = R > 1 ? new float[2][L] : null;
-        final float[] XN = R > 1 ? new float[Tn * C] : null;   // the song's STFT at the finer step, for the piece whose maths run
+        final float[] XN = R > 1 ? new float[Tn * C] : null;   // the song's STFT at the finer step, for the piece whose math run
         final float[][] seg = new float[2][L];
-        // pipe: three spectrogram slots (piece k's audio maths, the NPU on k + 1 and the spectrogram of k + 2 can all be under way)
+        // pipe: three spectrogram slots (piece k's audio math, the NPU on k + 1 and the spectrogram of k + 2 can all be under way)
         final float[][] XX = pipe ? new float[][] {new float[T * C], new float[T * C], new float[T * C]} : new float[][] {new float[T * C]};
         final int NX = XX.length;
         final int W = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
         final float[][] wre = new float[W][n], wim = new float[W][n], wola = new float[W][OL], wZr = new float[W][Math.max(T, Tn) * F], wZi = new float[W][Math.max(T, Tn) * F];
-        final float[][] sre = pipe ? new float[W][n] : wre, sim = pipe ? new float[W][n] : wim;   // the spectrogram's own scratch: it can run beside the audio maths
+        final float[][] sre = pipe ? new float[W][n] : wre, sim = pipe ? new float[W][n] : wim;   // the spectrogram's own scratch: it can run beside the audio math
         final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(W);
         final java.util.concurrent.ExecutorService pre = pipe ? java.util.concurrent.Executors.newSingleThreadExecutor() : null;
-        // pipe: piece k's audio maths (masks, inverse STFT, cross-fades, writing) run on their own thread while the NPU runs piece
-        // k + 1; the pieces' maths still run one after another, in order, so the output is the same as before, byte for byte.
+        // pipe: piece k's audio math (masks, inverse STFT, cross-fades, writing) run on their own thread while the NPU runs piece
+        // k + 1; the pieces' math still run one after another, in order, so the output is the same as before, byte for byte.
         final java.util.concurrent.ExecutorService postEx = pipe ? java.util.concurrent.Executors.newSingleThreadExecutor() : null;
         final int fM = M;
         // Spectrogram of piece k into Xk (reads the audio only, so it can run while the NPU works on the piece before).
@@ -1052,8 +1052,8 @@ final class StemNative {
         };
         final float[][][] acc = new float[no][2][L];
         final float[] wsum = new float[L];
-        final float[][] Ya = new float[pipe ? 2 : 1][];   // this piece's masks, copied out of the model's output (two with pipe: k's maths read one while k + 1 fills the other)
-        java.util.concurrent.Future<?> post = null;      // pipe: the audio maths of the piece before, still running
+        final float[][] Ya = new float[pipe ? 2 : 1][];   // this piece's masks, copied out of the model's output (two with pipe: k's math read one while k + 1 fills the other)
+        java.util.concurrent.Future<?> post = null;      // pipe: the audio math of the piece before, still running
         final FloatBuffer inBuf = Accel.directFloats(T * C);
         final long[] dims = {1, T, C};
         final FloatBuffer[] featBuf = new FloatBuffer[1];   // Mega: the trunk's band features, handed to every head
@@ -1208,7 +1208,7 @@ final class StemNative {
                         if (!fLast) { System.arraycopy(wsum, step, wsum, 0, L - step); Arrays.fill(wsum, L - step, L, 0f); }
                         return null;
                     };
-                    // the piece before's maths (they ran while the NPU worked on this one); progress (and the heat pause) stays
+                    // the piece before's math (they ran while the NPU worked on this one); progress (and the heat pause) stays
                     // on this thread, with the NPU idle, as before
                     if (post != null) { done(post); post = null; if (prog != null) prog.onProgress(k / (double) nSeg); }
                     if (next != null) done(next);   // the next piece's spectrogram, made while the NPU ran
@@ -1216,9 +1216,9 @@ final class StemNative {
                     else { maths.call(); if (prog != null) prog.onProgress((k + 1) / (double) nSeg); }
                 }
             }
-            if (post != null) { done(post); post = null; if (prog != null) prog.onProgress(1.0); }   // the last piece's maths
+            if (post != null) { done(post); post = null; if (prog != null) prog.onProgress(1.0); }   // the last piece's math
         } finally {
-            if (post != null) { try { post.get(); } catch (Throwable ignored) { } }   // failed partway: let the piece's maths finish before the files close
+            if (post != null) { try { post.get(); } catch (Throwable ignored) { } }   // failed partway: let the piece's math finish before the files close
             if (postEx != null) postEx.shutdownNow();
             if (pre != null) pre.shutdownNow();
             pool.shutdownNow();
@@ -1493,7 +1493,7 @@ final class StemNative {
 
     // ---------- DrumSep (HDemucs fine-tune: a drum track into kick, snare, cymbals, toms) ----------
     // The ONNX file (10 s window) leaves Demucs' STFT outside: in mix [1, 2, 441000] and mag [1, 4, 2048, 431] (Demucs' _spec:
-    // n_fft 4096, hop 1024, "normalized", the signal reflect-padded so frame t is centred on sample t * 1024 + 512, channels
+    // n_fft 4096, hop 1024, "normalized", the signal reflect-padded so frame t is centered on sample t * 1024 + 512, channels
     // L re, L im, R re, R im, no Nyquist bin); out freq_out [1, 4, 4, 2048, 431] (the same layout per stem) and time_out
     // [1, 4, 2, 441000]. Each stem = inverse STFT of its freq_out (Demucs' _ispec) + its time_out.
     static final int DS_W = 441000, DS_N = 4096, DS_H = 1024, DS_F = 2048, DS_T = 431;

@@ -10,7 +10,7 @@
   var on = lsGet(KEY_ON) !== '0', str = +(lsGet(KEY_STR) || 45);
   if (!(str >= 0 && str <= 100)) str = 45;
   var PAUSE_MAX = 200;       // ms the finger may rest before lifting and still coast
-  var LOOK = 260;            // ms before the finger stopped that count towards its speed
+  var LOOK = 260;            // ms before the finger stopped that count toward its speed
   // What counts as a flick is the same at every strength (strength only sets how far it glides): the finger must travel
   // a real distance at a real speed, so a small nudge or a slow drag never sends the screen flying.
   var MIN_V = 0.6;           // px/ms at its fastest

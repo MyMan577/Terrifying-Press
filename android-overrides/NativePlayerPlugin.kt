@@ -1154,7 +1154,7 @@ class NativePlayerPlugin : Plugin() {
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, off).build()
     }
 
-    /** Window colour behind the transparent WebView, so the area around the video matches the page. */
+    /** Window color behind the transparent WebView, so the area around the video matches the page. */
     @PluginMethod
     fun setBackdrop(call: PluginCall) {
         val c = call.getString("color")

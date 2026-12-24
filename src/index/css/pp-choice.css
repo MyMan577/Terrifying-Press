@@ -14,7 +14,7 @@
 .pp-choices .pw-f-tog{ min-height:44px; margin-bottom:2px; padding:0; }
 .pp-choices .pw-f-tog input{ appearance:none; -webkit-appearance:none; flex:none; position:relative; width:46px; height:27px; margin:0; border-radius:99px; background:color-mix(in srgb, var(--text) 18%, transparent); transition:background .18s; }
 .pp-choices .pw-f-tog input::after{ content:''; position:absolute; left:3px; top:3px; width:21px; height:21px; border-radius:50%; background:var(--text); transition:translate .18s; } .pp-choices .pw-f-tog input:checked{ background:var(--accent); } .pp-choices .pw-f-tog input:checked::after{ translate:19px 0; background:var(--on-accent, #08110f); }
-/* colour dots */
+/* color dots */
 .pw-dots{ display:flex; flex-wrap:wrap; gap:12px; padding:4px 3px; } .pw-dots > *{ flex:none; position:relative; width:36px; height:36px; padding:0; border:0; border-radius:50%; background:var(--dot); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); cursor:pointer; } .pw-dots > .on{ outline:2px solid var(--text); outline-offset:2px; }
 .pw-dots .pw-dot-t{ display:grid; place-items:center; color:var(--text); font:inherit; font-size:10px; font-weight:700; width:auto; min-width:36px; padding:0 11px; border-radius:99px; background:color-mix(in srgb, var(--text) 9%, transparent); font-size:12.500px; }
 .pw-dots label{ background:conic-gradient(red, yellow, lime, aqua, blue, magenta, red); } .pw-dots label.on{ background:var(--dot); } .pw-dots input{ position:absolute; inset:0; width:100%; height:100%; opacity:0; padding:0; border:0; }

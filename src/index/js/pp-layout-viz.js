@@ -126,7 +126,7 @@
       r:Math.min(parseFloat(rad) || 0, Math.min(W, H) / 2), row:row ? { base:row.base - c.t - oy, h:row.h, over:row.over } : null };
   }
 
-  // ---- the colour: the player's accent there (Artwork can take it from the cover) ----
+  // ---- the color: the player's accent there (Artwork can take it from the cover) ----
   var rgb = [110, 231, 208], rgbAt = 0;
   function accent(now){
     if (now - rgbAt < 1000) return rgb;

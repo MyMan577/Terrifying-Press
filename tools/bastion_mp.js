@@ -146,7 +146,7 @@ function mpRound(k, v) {
   return (typeof v === 'number' && !Number.isInteger(v)) ? Math.round(v * 100) / 100 : v;
 }
 
-// If a snapshot ever fails to serialise, find which unit fields caused it and
+// If a snapshot ever fails to serialize, find which unit fields caused it and
 // leave them out from then on.
 function mpLearnBadKeys() {
   for (const u of state.units) for (const k in u) {

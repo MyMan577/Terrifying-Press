@@ -61,7 +61,7 @@
     return Object.keys(node.kids).map(function(k){ return node.kids[k]; })
       .sort(function(a, b){ return a.name.localeCompare(b.name, undefined, { numeric:true, sensitivity:'base' }); });
   }
-  // ---------- how a folder looks (the widget's "Folder look", "Folder colour", "Size" settings) ----------
+  // ---------- how a folder looks (the widget's "Folder look", "Folder color", "Size" settings) ----------
   // folder: a real folder, covers peeking out of it. open: the same, opened up with the covers fanned out.
   // stack: the covers piled up like records. square / circle: the covers as a grid.
   var SHAPES = [['folder','Folder'],['open','Open folder'],['stack','Stack'],['square','Square'],['circle','Circle']];
@@ -69,7 +69,7 @@
   function tint(o, name){
     if (o.tint === 'accent') return 'var(--accent)';
     if (o.tint === 'custom' && okCol(o.color)) return o.color;
-    return 'hsl(' + hue(name.toLowerCase()) + ' 58% 54%)';   // each folder its own colour, the same every time
+    return 'hsl(' + hue(name.toLowerCase()) + ' 58% 54%)';   // each folder its own color, the same every time
   }
   function folderArtHTML(o, arts, name, icon, n){
     var shape = SHAPES.some(function(x){ return x[0] === o.shape; }) ? o.shape : 'folder', pics = o.pics === false ? [] : arts;
@@ -161,13 +161,13 @@
   var DAYS = [['7','A week'],['30','A month'],['90','3 months']];
   T.folders = { name:'Folders', icon:'folder', kind:'block', zones:['home','page'], desc:'All your songs in the folders they came from. Open them right here, hide the ones you don’t want',
     fields:[['title','Heading','text',''],['kind','Show','seg',KINDS],['look','Layout','seg',[['grid','Grid'],['row','Scrolling row'],['list','List']]],
-            ['shape','Folder look','seg',SHAPES],['tint','Folder colour','seg',[['auto','Each its own'],['accent','Accent'],['custom','My colour']]],['color','My colour','color',''],
+            ['shape','Folder look','seg',SHAPES],['tint','Folder color','seg',[['auto','Each its own'],['accent','Accent'],['custom','My color']]],['color','My color','color',''],
             ['size','Size','seg',[['s','Small'],['m','Medium'],['l','Large']]],['pics','Covers on the folders','toggle',true],['count','Show how many files','toggle',true],
             ['newin','“New” as the first folder','toggle',false],['days','New means added within','seg',DAYS]],
     render:function(o, c, ctx, it){ return foldersHTML(o, it, false); } };
   T.folder = { name:'A folder', icon:'folder', kind:'block', zones:['home','page'], desc:'One folder (pin it from the Folders widget)',
     fields:[['path','Folder','text',''],['title','Heading','text',''],['kind','Show','seg',KINDS],['look','Layout','seg',[['grid','Grid'],['row','Scrolling row'],['list','List']]],
-            ['shape','Folder look','seg',SHAPES],['tint','Folder colour','seg',[['auto','Each its own'],['accent','Accent'],['custom','My colour']]],['color','My colour','color',''],
+            ['shape','Folder look','seg',SHAPES],['tint','Folder color','seg',[['auto','Each its own'],['accent','Accent'],['custom','My color']]],['color','My color','color',''],
             ['size','Size','seg',[['s','Small'],['m','Medium'],['l','Large']]],['pics','Covers on the folders','toggle',true],['count','Show how many files','toggle',true]],
     render:function(o, c, ctx, it){ return foldersHTML(o, it, true); } };
   T.newsongs = { name:'New', icon:'sparkle', kind:'block', zones:['home','page'], desc:'What you added lately, and new files waiting on this phone',

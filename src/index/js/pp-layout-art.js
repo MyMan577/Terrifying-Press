@@ -1,7 +1,7 @@
 // ===================== Artwork layout: what it needs at run time (look: pp-layout-art.css) =====================
-// - #art-backdrop: when chosen, the cover again, blurred (or just its colours), behind the whole player
+// - #art-backdrop: when chosen, the cover again, blurred (or just its colors), behind the whole player
 // - the cover's own shape (--art-ar), with any bars around the picture cut away, so it is shown whole, never cropped
-// - two colours picked from the cover (--art-c1, --art-c2) and a readable accent (--art-ink) for the glow,
+// - two colors picked from the cover (--art-c1, --art-c2) and a readable accent (--art-ink) for the glow,
 //   the backdrop's tint and, if chosen, the play button and seek bar
 // - the glow and the breathing, from how loud the bass is (window.__ppBassLevel), only while they are on and seen
 (function(){
@@ -12,10 +12,10 @@
   bd.innerHTML = '<i class="ab-img"></i><i class="ab-tint"></i><i class="ab-shade"></i>';
   main.insertBefore(bd, main.firstChild);
   var abImg = bd.firstChild;
-  var on = function(){ var m = body.getAttribute('data-lsa-mode'); return !!m && m !== 'classic'; };   // every layout but Disc uses the cover's colours
+  var on = function(){ var m = body.getAttribute('data-lsa-mode'); return !!m && m !== 'classic'; };   // every layout but Disc uses the cover's colors
   var shown = function(){ return body.getAttribute('data-lsa-base') === 'art' && body.hasAttribute('data-pl-player') && !body.classList.contains('pl-video'); };
 
-  // ---- the picture: its shape and its colours ----
+  // ---- the picture: its shape and its colors ----
   var lastSrc = '';
   function hasPic(){ return img.style.display !== 'none' && img.naturalWidth > 0 && !!img.getAttribute('src'); }
   function shape(){
@@ -34,7 +34,7 @@
   }
   function lum(c){ return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255; }
   function hex(c){ return 'rgb(' + c.map(function(v){ return Math.round(v); }).join(',') + ')'; }
-  // brighten a colour until it reads on a dark backdrop, keeping its hue
+  // brighten a color until it reads on a dark backdrop, keeping its hue
   function lift(c, min){ c = c.slice(); for (var i = 0; i < 12 && lum(c) < min; i++) c = c.map(function(v){ return v + (255 - v) * 0.18; }); return c; }
   function colours(){
     var c1 = [40, 42, 52], c2 = [16, 17, 22];
@@ -46,13 +46,13 @@
         for (var i = 0; i < d.length; i += 4){
           var r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
           sum[0] += r; sum[1] += g; sum[2] += b; n++;
-          // the most colourful pixel that is neither near black nor near white
+          // the most colorful pixel that is neither near black nor near white
           var sat = mx ? (mx - mn) / mx : 0, score = sat * (mx / 255) * (mx > 40 && mn < 235 ? 1 : 0.2);
           if (score > bestS){ bestS = score; best = [r, g, b]; }
         }
         var avg = [sum[0] / n, sum[1] / n, sum[2] / n];
         c1 = bestS > 0.12 ? best : avg; c2 = avg;
-      } catch(e){ /* a picture from another origin cannot be read: keep the neutral colours */ }
+      } catch(e){ /* a picture from another origin cannot be read: keep the neutral colors */ }
     }
     var ink = lift(c1, 0.42), s = body.style;
     s.setProperty('--art-c1', hex(c1)); s.setProperty('--art-c2', hex(c2)); s.setProperty('--art-ink', hex(ink));

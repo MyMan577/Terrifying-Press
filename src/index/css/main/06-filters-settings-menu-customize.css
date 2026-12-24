@@ -315,7 +315,7 @@
 
   .customize-type-row{ flex-wrap:wrap; }
   .customize-type-btn{ min-width:max-content; }
-  /* OLED black: the looks, the "panels too" switch, and the black button by each colour picker */
+  /* OLED black: the looks, the "panels too" switch, and the black button by each color picker */
   .customize-oled-looks{ display:flex; gap:8px; }
   .customize-oled-look{
     flex:1; display:flex; flex-direction:column; align-items:center; gap:6px; padding:8px 4px; background:transparent;

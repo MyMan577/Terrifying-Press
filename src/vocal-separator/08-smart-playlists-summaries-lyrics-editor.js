@@ -39,7 +39,7 @@
     const genresOf = c => { const o = {}, jg = (c.hm || {}).jgenre; (jg && jg.length ? jg : c.gp && c.gp.length ? c.gp : c.gn || []).forEach(x => o[x[0]] = x[1]); return o; };
     // tempo apart, counting double and half time as the same speed: 0 same, 1 far
     function tempoGap(a, b){ if (!a || !b) return 0.4; let r = Math.abs(Math.log2(a / b)); r = Math.min(r, Math.abs(r - 1)); return Math.min(1, r / 0.25); }
-    // harmonic keys (Camelot wheel): 0 same or a neighbour, 1 far
+    // harmonic keys (Camelot wheel): 0 same or a neighbor, 1 far
     function keyGap(a, b){
       const m = x => x && /^(\d+)([AB])$/.exec(x); const p = m(a), q = m(b); if (!p || !q) return 0.5;
       const d = Math.min((+p[1] - +q[1] + 12) % 12, (+q[1] - +p[1] + 12) % 12);
@@ -92,7 +92,7 @@
       }
       if (P.lastC && P.lastC.ck){ const km = pool.filter(o => keyGap(P.lastC.ck, o.c.ck) <= 0.1); add('p:key', 'Key mates', pick(near(km, 16), 16)); }
       const old = pool.filter(o => { const p = plays[o.t.dbId]; return p && p.count >= 3 && Date.now() - (p.lastPlayed || 0) > 21 * 864e5; });
-      add('p:forgot', 'Forgotten favourites', pick(near(old, 16), 16), 6);
+      add('p:forgot', 'Forgotten favorites', pick(near(old, 16), 16), 6);
       const deep = pool.filter(o => { const p = plays[o.t.dbId]; return !p || p.count <= 1; });
       add('p:deep', 'Deep cuts', pick(near(deep, 16), 16));
       { const hr = new Date().getHours(), want = hr < 6 ? 20 : hr < 10 ? 55 : hr < 17 ? 60 : hr < 21 ? 55 : 30, nm = hr < 6 ? 'Small hours' : hr < 10 ? 'Morning lift' : hr < 17 ? 'Afternoon run' : hr < 21 ? 'Evening mix' : 'Late night';
@@ -491,7 +491,7 @@
           '<div class="sep"></div><label>Stretch ×<input type="number" id="e-st" value="1.000" step="0.001" style="width:88px"></label><button id="e-stgo">Apply stretch</button>' +
           '<div class="sep"></div><button id="e-fit">Fit ends to next line</button><button id="e-auto">Reset ends to auto</button><button id="e-ovl">Remove overlaps</button><button id="e-rnd">Round to 0.1s</button>' +
           '<div class="sep"></div><label>Min length<input type="number" id="e-min" value="1" step="0.1" min="0.3" style="width:70px"> s</label><button id="e-mingo">Make short lines longer</button></div>' +
-        '<div class="etool" data-p="text"><button id="e-fr">Find &amp; replace…</button><button id="e-trim">Trim spaces</button><button id="e-cap">Capitalise first letter</button><button id="e-up">UPPER</button><button id="e-low">lower</button><button id="e-brk">Remove [bracketed] text</button><button id="e-empty">Delete empty lines</button><button id="e-dup">Delete repeated lines</button></div>' +
+        '<div class="etool" data-p="text"><button id="e-fr">Find &amp; replace…</button><button id="e-trim">Trim spaces</button><button id="e-cap">Capitalize first letter</button><button id="e-up">UPPER</button><button id="e-low">lower</button><button id="e-brk">Remove [bracketed] text</button><button id="e-empty">Delete empty lines</button><button id="e-dup">Delete repeated lines</button></div>' +
         '<div class="etool" data-p="rep"><button id="e-rscan">Scan repeated lines</button><button id="e-rscanA">Scan with audio</button><button id="e-rall" class="pri">Apply to selected groups</button><button id="e-rsel">Select all</button><button id="e-rnone">Select none</button><label><input type="checkbox" id="e-rshow"> Also show repeats that already agree</label></div>' +
         '<div class="etool" data-p="file"><button id="e-sync">Sync my own lyrics…</button><button id="e-net">Find lyrics online…</button><button id="e-tr">Translate lyrics…</button><div class="sep"></div><button id="e-paste">Paste text…</button><button id="e-loadf">Open file…</button><button id="e-revert">Revert to saved</button><div class="sep"></div><button id="e-dsrt">Download .srt</button><button id="e-dlrc">Download .lrc</button><button id="e-dtxt">Download .txt</button><input type="file" id="e-file" accept=".srt,.vtt,.lrc,.txt" style="display:none"></div>' +
         '<div class="etool" data-p="view"><label><input type="checkbox" id="e-follow" checked> Follow playback</label><label><input type="checkbox" id="e-ends" checked> Show end times</label><label>Text size <select id="e-fs"><option value="s">Small</option><option value="m" selected>Medium</option><option value="l">Large</option><option value="x">Extra large</option></select></label></div>' +

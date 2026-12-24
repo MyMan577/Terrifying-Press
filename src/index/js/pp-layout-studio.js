@@ -478,7 +478,7 @@
     return '<div class="ls-part"><div class="ls-pname">Sections of Settings</div><p class="ls-note">Move any part of Settings up or down, into another group, hide it, or put it on Home as a widget.</p>' +
       lists.map(function(g){
         return '<div class="ls-sgh">' + esc(g.name) + '</div>' + (g.secs.length ? g.secs.map(function(sec, i){
-          // Credits must always stay visible (licences require it), so it has no hide button.
+          // Credits must always stay visible (licenses require it), so it has no hide button.
           var k = P.key(sec), lock = k === 'credits-section', off = !lock && a.hide.indexOf(k) >= 0, canOrder = g.id !== 'adv';
           return '<div class="ls-orow ls-secrow' + (off ? ' ls-off' : '') + '"><span>' + esc(secName(sec)) + '</span>' +
             (canOrder ? '<button type="button" class="ls-ic" data-sec-mv="' + esc(g.id) + '|' + i + '|-1" aria-label="Move up"' + (i ? '' : ' disabled') + '>' + svg('up') + '</button>' +

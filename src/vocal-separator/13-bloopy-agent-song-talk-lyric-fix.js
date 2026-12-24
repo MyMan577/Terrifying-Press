@@ -261,7 +261,7 @@
       if (/\b(albums?|ep|lp|mixtape|soundtrack|track ?list)\b|\b(rest of the|other) (songs|tracks) (on|from|in)\b/.test(low)) {
         if (al.length > 1) {
           const got = ctxCandidates(t).filter(x => al.includes(x)).slice(0, 4); got.forEach(push);
-          if (!got.length) note = 'None of the other songs on this album have lyrics or a summary saved, so you only know their titles. Tell the user that transcribing or summarising them lets you connect them.';
+          if (!got.length) note = 'None of the other songs on this album have lyrics or a summary saved, so you only know their titles. Tell the user that transcribing or summarizing them lets you connect them.';
         } else if (!list.length) note = 'This song has no album saved in its tags, so you cannot see its album. Tell the user they can name another song in their library instead.';
       }
       if (/\b(other|another|earlier|later|older|newer) (songs?|tracks?|work|music|stuff|albums?)\b|\bdiscography\b|\b(his|her|their) (songs|catalog(ue)?|work)\b/.test(low) && !list.length) ctxCandidates(t).filter(x => !ctxSiblings(t).includes(x)).slice(0, 3).forEach(push);
@@ -600,7 +600,7 @@
       'Change only the odd word or words. Keep every other word exactly as written. Do not polish, translate, add or remove lines. If the odd word really could be a real name that belongs, leave it. ' +
       'Repeated lines such as a chorus can change on purpose between repeats: do not make them match unless one is clearly misheard. ' +
       'Reply with ONLY the lines you change, one per line, exactly as: number| corrected line. If nothing needs fixing, reply: NONE';
-    function lfSuspects() {                                                // mid-line capitalised words (names) that are not in the title or artist and are not sung over and over
+    function lfSuspects() {                                                // mid-line capitalized words (names) that are not in the title or artist and are not sung over and over
       const F = lyFix, T = F.texts, cnt = new Map(), out = new Map(), skip = new Set(lfTok((F.t.title || '') + ' ' + (F.artist || '')).map(lfW).filter(Boolean));
       T.forEach(q => new Set(lfTok(q).map(lfW)).forEach(w => { if (w) cnt.set(w, (cnt.get(w) || 0) + 1); }));
       T.forEach((q, j) => {

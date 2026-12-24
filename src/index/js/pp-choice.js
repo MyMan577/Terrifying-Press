@@ -1,7 +1,7 @@
 // One look for every "pick one of these" in the app's settings sheets (window.PPChoice.watch(element)).
 // A group whose choices fit side by side is one strip. One that does not fit is a single line that says what is picked; a tap
 // unfolds it. The buttons themselves stay as they are, so whoever made them keeps hearing their taps.
-// It also makes the colour dots work: a dot puts its colour in the picker beside it.
+// It also makes the color dots work: a dot puts its color in the picker beside it.
 (function(){
   'use strict';
   var GROUPS = '.pw-seg, .ls-seg', ctx = document.createElement('canvas').getContext('2d'), fam = '';
@@ -25,7 +25,7 @@
   }
   function tidy(root){ [].forEach.call(root.querySelectorAll(GROUPS), function(g){ one(g); say(g); }); }
   function watch(root){ if (!root || root._pcW) return; root._pcW = 1; root.classList.add('pp-choices'); tidy(root); new MutationObserver(function(){ tidy(root); }).observe(root, { childList:true, subtree:true, attributes:true, attributeFilter:['class'] }); }
-  // colour dots
+  // color dots
   document.addEventListener('click', function(e){
     var b = e.target.closest && e.target.closest('.pw-dots [data-dot]'); if (!b) return;
     var row = b.closest('.pw-dots'), i = row.querySelector('input[type=color]'); if (!i) return;

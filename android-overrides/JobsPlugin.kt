@@ -155,7 +155,7 @@ class NotifyPlugin : Plugin() {
     /**
      * Alarms (Press Play Pendulum): [{ id, at (ms), title, text, alarm, timeout (ms), loud }] replaces the last list.
      * timeout: it stops ringing by itself after that long. loud (super loud): the phone's alarm volume goes all the way
-     * up while it rings (and back afterwards) and it plays on the built-in speaker, not in headphones, as the page's
+     * up while it rings (and back afterward) and it plays on the built-in speaker, not in headphones, as the page's
      * own render of the alarm sound when one was saved (saveSound) or the phone's alarm sound. Unlike the tips above these
      * are exact (an alarm clock, shown in the status bar), ring loudly on the Alarms channel until dismissed, and are
      * set again after the phone restarts. Resolves { exact }: false when Android (12+) has not allowed exact alarms,

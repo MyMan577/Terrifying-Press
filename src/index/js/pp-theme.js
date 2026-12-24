@@ -1,14 +1,14 @@
 // ===================== Theme (Settings > Customize > Theme) =====================
-// A theme is a handful of colours, a corner roundness and a font. From those this builds one <style> that sets
+// A theme is a handful of colors, a corner roundness and a font. From those this builds one <style> that sets
 // the app's CSS variables (--bg, --accent, ...), the --g-xxxxxx variables the stylesheets use in place of their
-// fixed dark greys, and --ui-round, which every border-radius is multiplied by. The CSS is also cached in
+// fixed dark grays, and --ui-round, which every border-radius is multiplied by. The CSS is also cached in
 // localStorage so pp-theme-boot.js can put it in place before first paint.
 // No theme saved = nothing is added and the app looks exactly as it always did.
 (function(){
   'use strict';
   var KEY = 'ppThemeV1', CSS_KEY = 'ppThemeCssV1', BAR_KEY = 'ppThemeBarV1', SAVED_KEY = 'ppThemeSavedV1';
   var STOCK = { bg:'#0c0d10', surface:'#16171b', line:'#232429', text:'#e8e8ea', dim:'#8b8c93', accent:'#6ee7d0', danger:'#e0667a' };
-  // Every fixed grey the stylesheets route through var(--g-xxxxxx, #xxxxxx). Keep in step with the CSS.
+  // Every fixed gray the stylesheets route through var(--g-xxxxxx, #xxxxxx). Keep in step with the CSS.
   var GREYS = ['0c0d10','101114','111216','131419','14151b','16171c','17181c','1a1b20','1c1d22','1c1e26','1d1e23',
                '1d1f26','1e1f26','22242a','23242c','2a2b31','2a2c33','2b2d35','333333'];
   // Every font but the app/phone default ships in www/fonts (see pp-fonts.css), so it shows the same on every phone.
@@ -51,7 +51,7 @@
     ['line',    'Lines',          'Borders and dividers'],
     ['text',    'Text',           ''],
     ['dim',     'Secondary text', 'Hints, artists, times'],
-    ['danger',  'Warning',        'Delete and error colour']
+    ['danger',  'Warning',        'Delete and error color']
   ];
 
   // Style: the shape and feel of the bars, buttons and cards. '' or a missing key means the app's own look.
@@ -64,7 +64,7 @@
     ['mini',      'Mini player', 'seg', [['','Normal'],['compact','Compact'],['accent','Accent'],['float','Floating']]],
     ['playShape', 'Play button shape', 'seg', [['','Circle'],['rounded','Rounded'],['square','Square']]],
     ['playFill',  'Play button fill', 'seg', [['','Standard'],['accent','Accent'],['gradient','Gradient'],['outline','Outline']]],
-    ['accent2',   'Gradient’s second colour', 'color', '#b58cff'],
+    ['accent2',   'Gradient’s second color', 'color', '#b58cff'],
     ['seek',      'Seek bar', 'seg', [['','Normal'],['thin','Thin'],['thick','Thick'],['nothumb','No knob']]],
     ['glass',     'Bars at the bottom', 'seg', [['','Glass'],['off','Solid'],['strong','Extra blur']]],
     ['depth',     'Shadows', 'seg', [['','Normal'],['flat','Flat'],['deep','Deep']]]
@@ -116,7 +116,7 @@
     return css.join('\n');
   }
 
-  // ---------- colour helpers ----------
+  // ---------- color helpers ----------
   function okHex(h){ return typeof h === 'string' && /^#[0-9a-f]{6}$/i.test(h); }
   function rgb(h){ var n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
   function hex(c){ return '#' + c.map(function(v){ return Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'); }).join(''); }
@@ -156,7 +156,7 @@
   function load(){ try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch(e){ return null; } }
   function stockTheme(){ return clean({ c: STOCK }); }
 
-  // A stock grey -> the matching shade of the theme, by where its brightness sits between the stock anchors.
+  // A stock gray -> the matching shade of the theme, by where its brightness sits between the stock anchors.
   function greyMap(t){
     var A = [['#000000','#000000'], [STOCK.bg, t.c.bg], [STOCK.surface, t.c.surface], [STOCK.line, t.c.line],
              [STOCK.dim, t.c.dim], [STOCK.text, t.c.text], ['#ffffff', '#ffffff']];
@@ -181,7 +181,7 @@
     GREYS.forEach(function(g){ var m = map('#' + g); v.push('--g-' + g + ':' + m, '--g-' + g + '-rgb:' + rgb(m).join(',')); });
     var decl = v.join(';');
     // html[data-pp-theme] body beats body.pp-refined and the shop accent (set inline on <html>, inherited by body).
-    // Stock colours with only corners / font / style changed: leave every colour as the app has it.
+    // Stock colors with only corners / font / style changed: leave every color as the app has it.
     var css = stockColors(t) ? 'html[data-pp-theme] body{--ui-round:' + t.round + '}\n' :
               'html[data-pp-theme]{' + decl + ';background:' + c.bg + '}\n' +
               'html[data-pp-theme] body{' + decl + '}\n' +
@@ -209,7 +209,7 @@
     root.setAttribute('data-pp-theme', '');
     if (meta) meta.setAttribute('content', t.c.bg);
   }
-  // Slider and colour-wheel drags fire many times a frame; restyle the page at most once a frame.
+  // Slider and color-wheel drags fire many times a frame; restyle the page at most once a frame.
   function paintSoon(t){
     pending = t;
     if (!rafId) rafId = requestAnimationFrame(function(){ rafId = 0; paint(pending); });
@@ -309,7 +309,7 @@
 
     panel.innerHTML =
       '<div class="ppth-h">Presets</div><div class="ppth-presets"></div>' +
-      '<div class="ppth-h">Colours</div><div class="ppth-colors"></div>' +
+      '<div class="ppth-h">Colors</div><div class="ppth-colors"></div>' +
       '<div class="ppth-row"><button type="button" class="settings-toggle-btn" id="ppth-from-accent">Build the rest from the accent</button></div>' +
       '<div class="ppth-h">Shape</div>' +
       '<div class="customize-row"><label>Corner roundness <span class="customize-range-value" id="ppth-round-v"></span></label>' +

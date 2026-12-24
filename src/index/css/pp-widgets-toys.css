@@ -119,7 +119,7 @@
   .pw-tt2-lab span[hidden], .pw-tt2-lab img[hidden]{ display:none; }
   .pw-tt2-lab span svg{ width:40%; height:40%; }
   .pw-tt2-lab::after{ content:''; position:absolute; left:50%; top:50%; width:9%; height:9%; translate:-50% -50%; border-radius:50%; background:#d5d9df; box-shadow:inset 0 1px 2px rgba(0,0,0,.6); }
-  /* the arm hangs down from its pivot (top right of the record) and turns towards the middle */
+  /* the arm hangs down from its pivot (top right of the record) and turns toward the middle */
   .pw-tt2-arm{ position:absolute; left:calc(6cqmin + 86cqmin - 4cqmin); top:7%; width:12cqmin; height:66%; transform-origin:50% 6cqmin; z-index:2; cursor:grab; transition:transform .5s ease; }
   /* only the arm itself is grabbed (its box covers part of the record), with a little extra room round the thin rod */
   .pw-tt2-arm{ pointer-events:none; }

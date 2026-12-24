@@ -40,22 +40,22 @@
         sk:[[0,0,36,60,0,'a'],[4,6,28,26,3,'t'],[3,36,24,3,1,'t'],[3,40,14,2,1],[3,45,30,1,1,'t'],[12,49,12,6,3,'t']] }
     ],
     opts:[
-      { part:'Layout', k:'art-bg', label:'Backdrop', c:[['app','The app’s background'],['blur','Blurred cover'],['tint','Cover colours'],['solid','One colour from the cover']] },
-      { part:'Layout', k:'art-accent', label:'Button and bar colour', c:[['app','The app’s accent'],['cover','From the cover']] },
+      { part:'Layout', k:'art-bg', label:'Backdrop', c:[['app','The app’s background'],['blur','Blurred cover'],['tint','Cover colors'],['solid','One color from the cover']] },
+      { part:'Layout', k:'art-accent', label:'Button and bar color', c:[['app','The app’s accent'],['cover','From the cover']] },
       { part:'Layout', k:'art-side', label:'Sideways, the cover goes', c:[['left','On the left'],['right','On the right']] },
       { part:'Cover', k:'art-frame', label:'Frame', c:[['round','Rounded'],['edge','Edge to edge'],['mat','Framed'],['sharp','Square corners'],['circle','Circle (trims the corners)']] },
       { part:'Cover', k:'art-room', label:'Spare room', c:[['group','Cover and controls together'],['center','Cover centered, controls at the bottom'],['top','Cover at the top'],['square','Square card'],['fill','Card fills the room'],['screen','Fill the screen']] },
       { part:'Cover', k:'art-size', label:'Size', c:[['max','As big as fits'],['l','Large'],['m','Medium']] },
-      { part:'Cover', k:'art-glow', label:'Glow', c:[['soft','Soft, in the cover’s colour'],['beat','Pulses with the beat'],['off','None']] },
+      { part:'Cover', k:'art-glow', label:'Glow', c:[['soft','Soft, in the cover’s color'],['beat','Pulses with the beat'],['off','None']] },
       { part:'Cover', k:'art-motion', label:'Movement', c:[['still','Still'],['breathe','Breathes with the bass']] },
       { part:'Controls panel', k:'art-dock', label:'Behind the controls', c:[['glass','Frosted panel'],['none','Nothing']] }
     ]
   });
 
-  // ---- Big cover: a big square-ish cover at the top on one colour taken from it, a light centred title ----
+  // ---- Big cover: a big square-ish cover at the top on one color taken from it, a light centered title ----
   L.add({
     id:'big', name:'Big cover', base:'art', ownTitle:true,
-    note:'A big cover at the top, on a colour taken from it',
+    note:'A big cover at the top, on a color taken from it',
     fixed:{ 'art-room':'top', 'art-glow':'off' },
     replaces:['title', 'cover', 'shape', 'panel'],
     sk:[[0,0,36,60,0,'a'],[2,4,32,30,2,'t'],[8,37,20,3,1,'t'],[10,41,16,2,1],[3,46,30,1,1,'t'],[2,50,32,7,3,'c']],
@@ -63,7 +63,7 @@
       { id:'std', name:'Big cover', v:{ talign:'center', tbar:'bar', tpos:'above', times:'below' } }
     ],
     opts:[
-      { part:'Layout', k:'big-shade', label:'Background', c:[['app','App background'],['deep','Deep cover colour'],['dark','Nearly black']] }
+      { part:'Layout', k:'big-shade', label:'Background', c:[['app','App background'],['deep','Deep cover color'],['dark','Nearly black']] }
     ]
   });
 
@@ -93,7 +93,7 @@
       { id:'std', name:'Turntable', v:{ talign:'center', tpos:'above', play:'ring', lq:'row' } }
     ],
     opts:[
-      { part:'Layout', k:'deck-bg', label:'Background', c:[['app','App background'],['grey','Soft grey'],['dark','Dark'],['cover','Cover colour']] },
+      { part:'Layout', k:'deck-bg', label:'Background', c:[['app','App background'],['grey','Soft gray'],['dark','Dark'],['cover','Cover color']] },
       { part:'Cover', k:'deck-arm', label:'Tonearm', c:[['on','Shown'],['off','Hidden']] },
       { part:'Cover', k:'deck-trace', label:'Needle', c:[['follow','Moves in as the song plays'],['fixed','Stays on the first groove']], when:{ 'deck-arm':'on' } },
       { part:'Cover', k:'deck-spin', label:'Record', c:[['spin','Turns while playing'],['still','Still']] },

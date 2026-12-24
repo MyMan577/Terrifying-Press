@@ -8,7 +8,7 @@
       "What do you call a sheep with a musical talent? A baa-ritone.",
       "Why did the saxophone bring a ladder? To reach the high notes.",
       "Why do cows wear bells? Because their horns don't work.",
-      "What's a skeleton's favourite instrument? The trombone.",
+      "What's a skeleton's favorite instrument? The trombone.",
       "What kind of music do planets listen to? Nep-tunes.",
       "I wrote a song about a tortilla. It was a bit flat, but it grew on me.",
       "Why did the music teacher go to jail? She was caught with too many sharps.",
@@ -28,7 +28,7 @@
       "How does a song say goodbye? It fades out, politely.",
       "What's the best way to talk to a banjo? Pluck up the courage.",
       "Why did the drummer bring a ladder? To reach the high hat.",
-      "What's a cow's favourite kind of music? Moo-sic.",
+      "What's a cow's favorite kind of music? Moo-sic.",
       "Why do drummers never get lost? They always follow the beat.",
       "Why was the keyboard so tired? It had too many keys to juggle.",
       "Why did the ball start a music blog? It wanted to get its ideas bouncing."
@@ -39,7 +39,7 @@
       "Vinyl records usually play at 33 1/3 or 45 RPM.",
       "Human hearing covers roughly 20 Hz to 20 kHz, and the top end fades with age.",
       "Middle A is usually tuned to 440 Hz, which is the standard reference pitch for orchestras.",
-      "Sound travels about 343 metres per second through air at room temperature.",
+      "Sound travels about 343 meters per second through air at room temperature.",
       "A standard guitar has six strings, tuned E, A, D, G, B, E from low to high.",
       "A metronome at 60 BPM ticks once every second.",
       "Many of the finest violins ever made came from Cremona, in Italy, in the 1600s and early 1700s.",
@@ -64,7 +64,7 @@
       "A harmonica makes sound by air passing over small metal reeds, when you breathe in or out.",
       "Bagpipes have a drone pipe that plays one note continuously underneath the melody.",
       "Allegro and adagio are Italian tempo words for fast and slow.",
-      "A bass note at around 40 Hz has a wavelength of about 8.5 metres."
+      "A bass note at around 40 Hz has a wavelength of about 8.5 meters."
     ];
     const blDecks = { j: [], f: [] };
     const blDraw = (k, pool) => { if (!blDecks[k].length) blDecks[k] = pool.map((_, i) => i).sort(() => Math.random() - .5); return pool[blDecks[k].pop()]; };
@@ -87,7 +87,7 @@
       [/\b(happy (birthday|new year)|it'?s my birthday|my birthday)\b/i, () => { blLastTalk = ''; blSay("Happy birthday! I'm bouncing for you. Want a party playlist?"); return actions([blGo('\u25b6 Party playlist', 'make a party playlist')]); }],
       [/\b(do you have a (name|nickname)|what should i call you)\b/i, () => { blLastTalk = ''; return blSay("Bloopy is my name. Some people call me Bloop, and I like that too."); }],
       [/\b(i have a (dog|cat|pet|fish|hamster|bird))\b/i, m => { blLastTalk = ''; return blSay("A " + m[1] + " that listens to music? Sounds like the best audience."); }],
-      [/\b(can you|could you|do you) (make|cook|bake|brew) (me )?(a |some )?(coffee|tea|food|lunch|dinner|breakfast|cake)\b/i, () => { blLastTalk = ''; return blSay("Only coffee-coloured bounces, sorry! I can make you a playlist, though."); }],
+      [/\b(can you|could you|do you) (make|cook|bake|brew) (me )?(a |some )?(coffee|tea|food|lunch|dinner|breakfast|cake)\b/i, () => { blLastTalk = ''; return blSay("Only coffee-colored bounces, sorry! I can make you a playlist, though."); }],
       [/\b(do you dream|what do you dream about)\b/i, () => { blLastTalk = ''; return blSay("I dream in beats per minute. Mostly around 120."); }],
       [/\b(what makes a song catchy|why (is|are) songs? (so )?catchy|why do i (like|love) (sad|happy) songs)\b/i, () => { blLastTalk = ''; return blSay(pick(["Repetition and a clear hook, usually. Your brain likes to predict what comes next, and a catchy song gives it a fun surprise.", "Sad songs let you feel something without being in trouble. Happy songs make the good feelings louder."])); }],
       [/\b(how do you tune a guitar|how do i tune (a|my) guitar|what'?s a tuner)\b/i, () => { blLastTalk = ''; return blSay("A tuner shows how close each string is to its note. Tune the low string first, then the others, and check each one against the tuner."); }]
@@ -96,7 +96,7 @@
       [/^(?:another|one more|more|again|another one|do another|keep going|next one)$/i, () => { if (blLastTalk === 'joke') return blSay(blDraw('j', BL_JOKES)); if (blLastTalk === 'fact') return blSay('Fun fact: ' + blDraw('f', BL_FACTS)); return false; }],
       [/\b(tell (me )?a joke|joke|make me laugh|something funny|be funny|cheer me up)\b/i, () => { blLastTalk = 'joke'; return blSay(blDraw('j', BL_JOKES)); }],
       [/\b(fun fact|did you know|random fact|music fact|teach me something|something interesting|tell me something (interesting|new|cool))\b/i, () => { blLastTalk = 'fact'; return blSay('Fun fact: ' + blDraw('f', BL_FACTS)); }],
-      [/\b(bored|this is boring|so boring)\b/i, () => { blLastTalk = ''; blSay(pick(["Bored? Let's fix that. I can make a surprise playlist, or find songs you've never played.", "Boredom is my favourite thing to fix. Want a surprise mix?", "Oh no! Let's shake things up. Pick one?"])); return actions([blGo('\u25b6 Surprise me', 'surprise me'), blGo('\u25b6 Songs I never played', 'play songs I have never played')]); }],
+      [/\b(bored|this is boring|so boring)\b/i, () => { blLastTalk = ''; blSay(pick(["Bored? Let's fix that. I can make a surprise playlist, or find songs you've never played.", "Boredom is my favorite thing to fix. Want a surprise mix?", "Oh no! Let's shake things up. Pick one?"])); return actions([blGo('\u25b6 Surprise me', 'surprise me'), blGo('\u25b6 Songs I never played', 'play songs I have never played')]); }],
       [/\b(i'?m|i am|i feel|feeling|im)\s+(?:so |really |super |very |kinda |a bit |a little )?(sad|down|lonely|low|tired|stressed|anxious|overwhelmed|upset|heartbroken|blue|worn out)\b/i, () => { blLastTalk = ''; blSay(pick(["I'm sorry you're feeling that way. Music can help a little, if you want some.", "That sounds rough. I'm only a little ball, but I can find something gentle for you.", "Hang in there. Want something soft to sit with for a while?"])); return actions([blGo('\u25b6 Something gentle', 'play something chill')]); }],
       [/\b(i'?m|i am|i feel|feeling|im)\s+(?:so |really |super |very |pretty )?(happy|great|excited|amazing|awesome|pumped|hyped|fantastic)\b/i, () => { blLastTalk = ''; blSay(pick(["Yay! I'm bouncing already. Want something to match?", "That's great to hear! Let's keep it going.", "Love that energy!"])); return actions([blGo('\u25b6 Something happy', 'play something happy')]); }],
       [/^(?:good )?(?:morning|good morning)\b/i, () => { blLastTalk = ''; return blSay(pick(['Good morning! Coffee first, or music first?', 'Morning! Want something bright to start the day?'])); }],
@@ -131,7 +131,7 @@
       assistant: "I'm the helper in the corner. I play music, make playlists and answer questions about the app. The chat brain is optional and downloads once.",
       stems: "Stems: I pull a song apart into vocals, drums, bass and the rest, on your device. Pick a model, tick the stems you want, then tap split.",
       bgtag: "Background tagging tags your songs while the app is idle, so your moods and smart playlists get better over time.",
-      eq: "Auto EQ picks an equaliser preset for each song from its genre tags. You can still change it for any track."
+      eq: "Auto EQ picks an equalizer preset for each song from its genre tags. You can still change it for any track."
     };
     const BL_AI_RULES = [[/mood model/i, 'moods'], [/background tagging/i, 'bgtag'], [/auto ?eq/i, 'eq'], [/auto mix|for you|live mix/i, 'mixes'], [/lyric|subtitle|whisper|caption/i, 'lyrics'], [/smart|playlist/i, 'smart'], [/tagging|library tools|\btags?\b/i, 'tagging'], [/assistant|chat brain|bloopy?/i, 'assistant'], [/stem|split/i, 'stems']];
     const BL_AI_BTN = { 'ppv-btn': 'stems', 'ppv-go': 'stems', 'ppv-tag': 'tagging', 'ppv-wgo': 'lyrics', 'subtitle-btn': 'lyrics', 'ppv-simgo': 'smart', 'ppv-surpnow': 'smart', 'ppv-eqall': 'eq' };

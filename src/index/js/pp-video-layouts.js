@@ -7,7 +7,7 @@
 //    dark scene or a fade never shrinks it, and subtitles burned into a bar keep that bar. Where frames can't be read
 //    (the phone's own video renderer, a stream from another site) the frame's own shape is used.
 // 2. Every music layout but Disc, with a video (body.pl-vlay): the video takes the cover's place and its shape, so each
-//    layout keeps its own look (Artwork's backdrop and panel, Big cover's colour, Up next's list, Turntable's record),
+//    layout keeps its own look (Artwork's backdrop and panel, Big cover's color, Up next's list, Turntable's record),
 //    and the controls sit in the room the picture leaves, never on it. Burned-in bars are cut away (on the page's own
 //    video), so the room they took goes to the layout. Turntable gets its own arrangement: the picture and the record
 //    side by side or one above the other, whichever leaves both bigger, and sideways a narrow column with the record over
@@ -111,7 +111,7 @@
   }
   var lastPic = null;
   function px(n){ return Math.round(n * 10) / 10 + 'px'; }
-  // Puts the picture (its real part) at slot {x,y,w,h}, at its own shape, centred. On the page's own video the frame is
+  // Puts the picture (its real part) at slot {x,y,w,h}, at its own shape, centered. On the page's own video the frame is
   // made bigger than the slot by its burned-in bars and clipped back to the picture; the phone's renderer can't be
   // clipped, so there the whole frame goes in the slot.
   function pictureAt(slot, r){
@@ -248,7 +248,7 @@
     var vt = rect($('video-tools')); if (vt && vt.top > H / 2) bot = Math.min(bot, vt.top);
     var rail = rect($('extra-transport')); if (rail && rail.height > rail.width * 1.5 && rail.left < W / 3) left = rail.right;
     top += 4; bot -= 6;
-    var whole = fitIn(W, H, a);                           // the picture as it is drawn now, centred on the screen
+    var whole = fitIn(W, H, a);                           // the picture as it is drawn now, centered on the screen
     var cy = (H - whole.h) / 2, cx0 = (W - whole.w) / 2;
     var clearV = cy >= top && cy + whole.h <= bot, clearH = cx0 >= left;
     if (clearV && clearH) return {};                      // nothing on it already
@@ -261,7 +261,7 @@
     return { '--vl-x':px(x - b.x * fw), '--vl-y':px(y - b.y * fh), '--vl-w':px(fw), '--vl-h':px(fh) };
   }
 
-  // ---------------- the cover picture and colours, from the video ----------------
+  // ---------------- the cover picture and colors, from the video ----------------
   var picKey = '', picT = 0, grab = document.createElement('canvas');
   function frameURL(){
     if (nativeOn() || V.readyState < 2 || !V.videoWidth) return null;
@@ -275,7 +275,7 @@
     if (!body.classList.contains('pl-vlay')) return;
     var A = window.__ppApi, i = A ? A.currentIndex() : -1, t = i >= 0 ? A.tracks()[i] : null, k = t ? t.dbId + ':' + (V.currentSrc || '') : '';
     var deck = body.getAttribute('data-lsa-mode') === 'deck', now = Date.now();
-    // the record's label keeps one picture; the other layouts follow the video's colours as it plays
+    // the record's label keeps one picture; the other layouts follow the video's colors as it plays
     if (!force && k === picKey && (deck || now - picT < 6000 || V.paused)) return;
     var src = frameURL() || (t && window.__ppThumbSrc ? window.__ppThumbSrc(t) : null);
     if (!src){ if (k !== picKey){ img.style.display = 'none'; if (fb) fb.style.display = 'flex'; } return; }
@@ -285,8 +285,8 @@
     img.style.display = 'block'; if (fb) fb.style.display = 'none';
   }
 
-  // ---------------- ambient light: the picture's own colours glowing into the room round it (Artwork, Big cover) ----------------
-  // A tiny copy of the frame (32 x 18), each new look blended over the last so colours drift rather than jump, drawn
+  // ---------------- ambient light: the picture's own colors glowing into the room round it (Artwork, Big cover) ----------------
+  // A tiny copy of the frame (32 x 18), each new look blended over the last so colors drift rather than jump, drawn
   // big and blurred behind the picture. Where the page can't read the frames (the phone's renderer) the cover picture
   // (a frame taken earlier) is used instead.
   var amb = document.createElement('canvas'); amb.id = 'vl-amb'; amb.width = 32; amb.height = 18; amb.setAttribute('aria-hidden', 'true');

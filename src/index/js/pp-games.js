@@ -6,7 +6,7 @@
     { id:'toque', icon:'games/toque/icon.png', loading:'games/toque/loading.jpg', name:'Toque & Spear', tag:'Hunt, fight and bond with the spirits of the wild.', src:'games/toque/index.html', bg:'#2b1530', mono:'TS', grad:['#ff8a5c','#7a3fa8'] },
     { id:'weaponball', icon:'games/weaponball/icon.png', loading:'games/weaponball/loading.jpg', name:'Weapon Ball', tag:'Pick your balls and watch them fight it out.', src:'games/weaponball/index.html', bg:'#e9edf5', mono:'WB', grad:['#ff5a5a','#3a7bff'], ownMusic:true },
     { id:'anteup', icon:'games/anteup/icon.png', loading:'games/anteup/loading.jpg', name:'Ante Up', tag:'Play poker hands to beat ten antes.', src:'games/anteup/index.html', bg:'#0f2a1c', mono:'AU', grad:['#e8c15a','#1f6a45'] },
-    { id:'lastcard', icon:'games/lastcard/icon.png', loading:'games/lastcard/loading.jpg', name:'Last Card', tag:'Match colours and numbers. Be first to empty your hand.', src:'games/lastcard/index.html', bg:'#14403f', mono:'LC', grad:['#ff5a4e','#14b8a6'] },
+    { id:'lastcard', icon:'games/lastcard/icon.png', loading:'games/lastcard/loading.jpg', name:'Last Card', tag:'Match colors and numbers. Be first to empty your hand.', src:'games/lastcard/index.html', bg:'#14403f', mono:'LC', grad:['#ff5a4e','#14b8a6'] },
     { id:'blob', icon:'games/blob/icon.png', loading:'games/blob/loading.jpg', name:'Blob Barrage', tag:'Turn-based blob battles with silly weapons.', src:'games/blob/index.html', bg:'#dfe5f3', mono:'BB', grad:['#8fe3b0','#2f7fd0'] },
     { id:'bastion', icon:'games/bastion/icon.png', loading:'games/bastion/loading.jpg', name:'Bastion Brawl', tag:'Send troops in and knock down the towers.', src:'games/bastion/index.html', bg:'#1a1430', mono:'BB', grad:['#ffb84d','#8b5cff'] },
     { id:'kitchen', icon:'games/kitchen/icon.png', loading:'games/kitchen/loading.jpg', name:'Kitchen Rush', tag:'Cook every order before the clock runs out.', src:'games/kitchen/index.html', bg:'#2c241a', mono:'KR', grad:['#ffa53a','#7a4a2a'] },
@@ -15,7 +15,7 @@
     { id:'beats', icon:'games/beats/icon.png', loading:'games/beats/loading.jpg', name:'Beat Buddies', tag:'Your songs fight, their lyrics are the moves. Catch more songs and take your band on tour.', src:'games/beats/index.html', bg:'#14110f', mono:'BB', grad:['#ffae1f','#ff4456'] },
     { id:'campaign', icon:'games/campaign/icon.png', loading:'games/campaign/loading.jpg', name:'Campaign Table', tag:'Run your tabletop campaign: fights, party, cards and dice.', src:'games/campaign/index.html', bg:'#245640', mono:'CT', grad:['#2f6d51','#5a2db5'] }
   ];
-  // Until a game has its own icon, it gets a coloured tile with its initials.
+  // Until a game has its own icon, it gets a colored tile with its initials.
   function artHTML(g){
     if (g.icon) return '<img src="' + g.icon + '" alt="" loading="lazy">';
     return '<div class="ppg-mono" style="background:linear-gradient(135deg,' + g.grad[0] + ',' + g.grad[1] + ')"><span>' + esc(g.mono) + '</span></div>';
@@ -112,7 +112,7 @@
   // The games were written for a normal browser. In the Android app's game frame three things they rely on don't work:
   // <a download> on a blob (WebView ignores it, so "Export"/"Download" did nothing), navigator.clipboard (the frame may
   // not read it, and WebView never allows reading), and file pickers limited to ".json" (Android's picker filters by
-  // file type, so a level that arrived as text or as an unknown type was greyed out). On each load of a game page these
+  // file type, so a level that arrived as text or as an unknown type was grayed out). On each load of a game page these
   // are patched in the frame: downloads go through the app's own save (ppSaveBlob), copy and paste go through the
   // phone's clipboard (PPGameMode.clipWrite / clipRead, with a paste box if that fails), and such pickers show all files.
   // In a browser nothing is patched; the frame is only allowed to use the clipboard.
@@ -147,7 +147,7 @@
       }, true);
     } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
 
-    // file pickers: an accept list of extensions only (".json", ".txt") would grey out the right file; show everything
+    // file pickers: an accept list of extensions only (".json", ".txt") would gray out the right file; show everything
     doc.addEventListener('click', function(e){
       var i = e.target;
       if (!i || i.tagName !== 'INPUT' || i.type !== 'file') return;
@@ -170,7 +170,7 @@
         var ta = bg.querySelector('textarea'); setTimeout(function(){ ta.focus(); }, 50);
         bg.addEventListener('click', function(e){
           var k = e.target.getAttribute && e.target.getAttribute('data-k'); if (k == null) return;
-          bg.remove(); k === '1' ? res(ta.value) : rej(new w.DOMException('Paste cancelled', 'NotAllowedError'));
+          bg.remove(); k === '1' ? res(ta.value) : rej(new w.DOMException('Paste canceled', 'NotAllowedError'));
         });
       });
     }
@@ -211,7 +211,7 @@
   // ---- In-game now-playing card ------------------------------------------------------------
   // A mini button on the right of the game's top bar opens a small card: artwork on the left, title, seek bar and
   // previous / play / next beside it, then Shuffle, Repeat, Speed and Sleep pills below. Every control presses the
-  // app's own button (or sets its own slider), so behaviour and saved state are exactly the player's.
+  // app's own button (or sets its own slider), so behavior and saved state are exactly the player's.
   window.__ppNowCard = (function(){
     var I = {
       prev: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>',

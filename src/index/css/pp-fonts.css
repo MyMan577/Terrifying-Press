@@ -1,5 +1,5 @@
   /* Fonts for Customize > Theme and widget text, shipped in www/fonts (the phone's WebView can't be relied on to have them).
-     Latin only; a face is only read from disk when something on screen uses it. Licences: www/fonts/*-LICENSE.txt */
+     Latin only; a face is only read from disk when something on screen uses it. Licenses: www/fonts/*-LICENSE.txt */
   @font-face{ font-family:'Roboto'; font-style:normal; font-weight:100 900; font-display:swap; src:url('fonts/roboto-latin.woff2') format('woff2'); }
   @font-face{ font-family:'Roboto Condensed'; font-style:normal; font-weight:100 900; font-display:swap; src:url('fonts/roboto-condensed-latin.woff2') format('woff2'); }
   @font-face{ font-family:'Noto Serif'; font-style:normal; font-weight:100 900; font-display:swap; src:url('fonts/noto-serif-latin.woff2') format('woff2'); }

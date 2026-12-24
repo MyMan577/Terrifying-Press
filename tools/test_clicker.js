@@ -6,7 +6,7 @@ eval(fs.readFileSync(path.join(__dirname, '../src/index/js/pp-clicker-core.js'),
 const ok = (c, m) => { if (!c){ console.error('FAILED: ' + m); process.exitCode = 1; } };
 const make = () => PPClickCore(() => 1);
 
-// an old save: everything stays, and what was spent counts towards gold records
+// an old save: everything stays, and what was spent counts toward gold records
 {
   const old = { grooves: 5e12, generatorCounts: { needle: 60, speaker: 55, tour: 30, galactic: 4 }, upgradesBought: { cu1: true, gl4: true, 'gu-needle-1': true } };
   const g = make(); g.load(JSON.parse(JSON.stringify(old)));
