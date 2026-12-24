@@ -268,7 +268,8 @@
   })();
 
   // ---------- extra canvases ----------
-  const vizFront = document.getElementById('viz-front'), vizGl = document.getElementById('viz-gl');
+  let vizFront = document.getElementById('viz-front');
+  const vizGl = document.getElementById('viz-gl');
   let vizFctx = null, vizModeShown = '';
   function vizSyncCanvas(c){ if (c.width !== canvas.width || c.height !== canvas.height){ c.width = canvas.width; c.height = canvas.height; } }
   function vizSetMode(m){
@@ -331,6 +332,7 @@
 
   // ---------- 'wave': the waveform wrapped round the disc ----------
   // The right half runs top to bottom and the left half mirrors it, so the line has no seam.
+  const VIZ_WR = {};                                 // its fixed angles, worked out once
   function vizDrawWaveRing(ctx, cx, cy, baseR, maxLen, S, pal, pulse, st, lvAvg){
     vizWavHpPrev.set(vizWavHp);
     const pk = vizHighPass(vizWav, vizWavHp);
@@ -354,6 +356,27 @@
       ctx.strokeStyle = vizRgba(pal.acc, 0.42 * (1 - wv) * (1 - wv)); ctx.lineWidth = S * 0.01 * (1 - wv) + 1;
       ctx.beginPath(); ctx.arc(cx, cy, r0 + maxLen * 0.8 * wv, 0, Math.PI * 2); ctx.stroke();
     }
+    if (ctx.canLines){                               // the same three lines, by the graphics chip
+      const pts = (into, w, rr, a) => {
+        let k = 0;
+        for (let side = -1; side <= 1; side += 2) for (let i = 0; i <= P; i++){
+          const u = (side + 1) / 2 * (P + 1) + i, r = rr + Math.max(-1, Math.min(1, w[256 + Math.floor(i / P * 511)] * gain)) * VIZ_WR.t[u] * a;
+          into[k++] = cx + VIZ_WR.x[u] * r; into[k++] = cy + VIZ_WR.y[u] * r;
+        }
+        return into;
+      };
+      if (!VIZ_WR.a){
+        const n = 2 * (P + 1); VIZ_WR.a = new Float32Array(n * 2); VIZ_WR.b = new Float32Array(n * 2); VIZ_WR.x = new Float32Array(n); VIZ_WR.y = new Float32Array(n); VIZ_WR.t = new Float32Array(n);
+        for (let side = -1; side <= 1; side += 2) for (let i = 0; i <= P; i++){ const u = (side + 1) / 2 * (P + 1) + i, ang = -Math.PI / 2 + side * (i / P) * Math.PI; VIZ_WR.x[u] = Math.cos(ang); VIZ_WR.y[u] = Math.sin(ang); VIZ_WR.t[u] = 0.25 + 0.75 * Math.sin(Math.PI * i / P); }
+      }
+      const e = pts(VIZ_WR.b, vizWavHpPrev, r0 + S * 0.012, amp * 0.9), m = pts(VIZ_WR.a, vizWavHp, r0, amp), n = 2 * (P + 1), wh = 0.25 + pulse * 0.45, ec = st && st.has.vocals ? pal.voc : pal.acc;
+      ctx.lines([{ p: e, n, cut: P + 1, w: Math.max(1, S * 0.004), c: [ec[0], ec[1], ec[2], 0.22 + (st && st.has.vocals ? st.vocals * 0.4 : 0)] },
+        { p: m, n, cut: P + 1, w: S * 0.016, c: [pal.acc[0], pal.acc[1], pal.acc[2], 0.2 + pulse * 0.25] },
+        { p: m, n, cut: P + 1, w: Math.max(1.5, S * 0.005), c: [...pal.acc.map(v => Math.round(v + (255 - v) * wh)), 0.95] }]);
+      ctx.strokeStyle = [pal.acc[0], pal.acc[1], pal.acc[2], 0.1 + pulse * 0.5]; ctx.lineWidth = 1 + pulse * S * 0.004;
+      ctx.beginPath(); ctx.arc(cx, cy, baseR - S * 0.004, 0, Math.PI * 2); ctx.stroke();
+      return;
+    }
     path(vizWavHpPrev, r0 + S * 0.012, amp * 0.9);     // echo of the last frame, a little further out
     ctx.strokeStyle = vizRgba(st && st.has.vocals ? pal.voc : pal.acc, 0.22 + (st && st.has.vocals ? st.vocals * 0.4 : 0));
     ctx.lineWidth = Math.max(1, S * 0.004); ctx.stroke();
@@ -366,10 +389,37 @@
   }
 
   // ---------- 'scope': an oscilloscope line across the player, over the album art ----------
+  // by the graphics chip where it can be, else on a plain canvas (a canvas can only ever be one of the two)
+  let vizFrontGL = true, vizScP = null;
+  function vizScopeCtx(){
+    let g = null;
+    if (vizFrontGL && window.PPGL2D && !vizFctx && PPGL2D.lines && PPGL2D.lines()) g = window.PPGL2D(vizFront);
+    if (!g){
+      vizFrontGL = false;
+      if (vizFctx){ const n = vizFront.cloneNode(false); vizFront.replaceWith(n); vizFront = n; vizSyncCanvas(vizFront); }   // the chip went away and stayed away
+      g = vizFront.getContext('2d');
+    }
+    vizFctx = g;
+  }
+  function vizScopeLine(c, W, H, S, cy, pal, pulse, st){
+    if (!c.ok) return true;                          // the chip is away for a moment: nothing to draw on
+    let s0 = 0;
+    for (let i = 1; i < 512; i++) if (vizWav[i - 1] < -0.01 && vizWav[i] >= 0){ s0 = i; break; }
+    const N = 512, gain = vizWavGain(), amp = H * 0.2 * (st && st.has.bass ? 0.8 + st.bass * 0.5 : 1);
+    if (!vizScP){ vizScP = new Float32Array(N * 2); vizScP.e = new Float32Array(N); for (let i = 0; i < N; i++) vizScP.e[i] = Math.sin(Math.PI * i / (N - 1)); }
+    for (let i = 0; i < N; i++){ vizScP[i * 2] = W * i / (N - 1); vizScP[i * 2 + 1] = cy - Math.max(-1, Math.min(1, vizWav[s0 + i] * gain)) * amp * vizScP.e[i]; }
+    const a = pal.acc, hot = a.map(v => Math.round(v + (255 - v) * (0.3 + pulse * 0.5)));
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
+    c.lines([{ p: vizScP, n: N, w: S * (0.02 + pulse * 0.012), c: [a[0], a[1], a[2], 0.16 + pulse * 0.2] }, { p: vizScP, n: N, w: S * 0.008, c: [a[0], a[1], a[2], 0.4] },
+      { p: vizScP, n: N, w: Math.max(1.5, S * 0.0032), c: [hot[0], hot[1], hot[2], 1], fade: 1 }],
+      { keep: 0.58, band: st && st.has.vocals && st.vocals > 0.03 ? { y: cy, h: H * 0.2, c: [pal.voc[0], pal.voc[1], pal.voc[2], 0.16 * st.vocals] } : null });
+    return true;
+  }
   function vizDrawScope(ts, pal, pulse, st){
     vizSyncCanvas(vizFront);
-    if (!vizFctx) vizFctx = vizFront.getContext('2d');
+    if (!vizFctx || vizFctx.dead) vizScopeCtx();
     const c = vizFctx, W = vizFront.width, H = vizFront.height, S = Math.min(W, H), cy = H / 2;
+    const S0 = vizFctx.gl ? vizScopeLine(c, W, H, S, cy, pal, pulse, st) : false; if (S0) return;
     // phosphor: the old line fades over a few frames instead of vanishing
     c.globalCompositeOperation = 'destination-out'; c.fillStyle = 'rgba(0,0,0,0.42)'; c.fillRect(0, 0, W, H);
     c.globalCompositeOperation = 'source-over';

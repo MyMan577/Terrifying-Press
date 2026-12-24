@@ -318,12 +318,12 @@
   // The levels the ring draws (32 bands, 0..1) and the kick, for the Visualizer widget and the layouts' own visualizer
   // (pp-layout-viz.js), with the chosen style, Spin, and when the last beat landed (a rAF time). Read only, never changed.
   window.__ppVizLevels = () => ({ bands: vizLevel, pulse: Math.min(1, vizPulse * vizSensitivity), style: vizStyle, video: vizVideo, spin: vizSpinOn, beatAt: vizBeatAt });
-  // Where a style is drawn: bars, blocks and pulse on the graphics chip (pp-gl2d.js) when it can be used, the rest (and
+  // Where a style is drawn: bars, blocks, pulse, wave and scope on the graphics chip (pp-gl2d.js) when it can be used, the rest (and
   // everything, without WebGL) on the plain canvas. Each has a canvas of its own; the one in use is #viz, the other is hidden.
   let vizC = ctx, vizGC = null, vizGCTried = false;
   function vizTarget(st){
     let to = ctx;
-    if (st === 'bars' || st === 'blocks' || st === 'pulse'){
+    if (st === 'bars' || st === 'blocks' || st === 'pulse' || ((st === 'wave' || st === 'scope') && window.PPGL2D && PPGL2D.lines())){
       if (!vizGCTried){
         vizGCTried = true;
         const c = document.createElement('canvas'); c.id = 'viz-spare'; c.setAttribute('aria-hidden', 'true'); canvas.after(c);

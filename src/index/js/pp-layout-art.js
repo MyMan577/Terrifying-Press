@@ -130,8 +130,45 @@
   function beat(v){
     var vw = document.getElementById('viz-wrap'); if (!vw) return;
     if (vw.style.getPropertyValue('--art-beat') !== v) vw.style.setProperty('--art-beat', v);
+    glow(v);
   }
   body.style.removeProperty('--art-beat');
+  // Glow > Pulses with the beat. As a CSS shadow this was over two thirds of the player's drawing work: a blur of up to
+  // 160 px made again, at full size, for every frame. Something that soft has no detail, so the same shadow is drawn here
+  // at a sixth of the size and laid out large. (pp-layout-art.css leaves the CSS shadow out while body has data-glow.)
+  var gcv = null, gx = null, gk = 1 / 6, gb = null, gAt = 0, gLast = '';
+  function glowBox(vw){
+    var W = vw.offsetWidth, H = vw.offsetHeight, r = vw.getBoundingClientRect(), z = W ? r.width / W : 1, cs = getComputedStyle(vw, '::before'), rad = cs.borderTopLeftRadius || '0';
+    if (!W || !H) return null;
+    var w = W * 0.88, h = H * 0.88, rr = /%$/.test(rad) ? Math.min(w, h) * parseFloat(rad) / 100 : parseFloat(rad) || 0;
+    // the box, and as much round it as the shadow can reach on this screen (the cover's own scaling moves it a little)
+    var l = Math.min(262, Math.max(0, r.left / z + W * 0.06) + 12), t = Math.min(262, Math.max(0, r.top / z + H * 0.06) + 12),
+      R = Math.min(262, Math.max(0, (innerWidth - r.right) / z + W * 0.06) + 12), b = Math.min(262, Math.max(0, (innerHeight - r.bottom) / z + H * 0.06) + 12);
+    var g = { w:w, h:h, r:Math.min(rr, w / 2, h / 2), l:Math.ceil(l / 6) * 6, t:Math.ceil(t / 6) * 6, cw:0, ch:0 };
+    g.cw = Math.ceil((g.l + w + R) * gk); g.ch = Math.ceil((g.t + h + b) * gk);
+    g.key = [W, H, g.l, g.t, g.cw, g.ch, g.r].map(Math.round).join();
+    return g;
+  }
+  function glow(v){
+    var vw = document.getElementById('viz-wrap'), on = vw && body.getAttribute('data-lsa-art-glow') === 'beat' && shown(), now = performance.now();
+    if (!on){ if (gcv && gcv.isConnected){ gcv.remove(); body.removeAttribute('data-glow'); gLast = ''; } return; }
+    if (!gcv){ gcv = document.createElement('canvas'); gcv.id = 'art-glow-cv'; gcv.setAttribute('aria-hidden', 'true'); gx = gcv.getContext('2d'); if (!gx || !gx.roundRect){ gcv = null; return; } }
+    if (vw.firstChild !== gcv){ vw.insertBefore(gcv, vw.firstChild); gb = null; }
+    if (!gb || now - gAt > 500){
+      gAt = now; var g = glowBox(vw); if (!g) return;
+      if (!gb || g.key !== gb.key){
+        gb = g; gLast = ''; gcv.width = g.cw; gcv.height = g.ch; var s = gcv.style;
+        s.left = (vw.offsetWidth * 0.06 - g.l) + 'px'; s.top = (vw.offsetHeight * 0.06 - g.t) + 'px'; s.width = g.cw / gk + 'px'; s.height = g.ch / gk + 'px';
+        body.setAttribute('data-glow', '1');
+      }
+    }
+    var ink = body.style.getPropertyValue('--art-ink') || 'rgb(136,170,221)', m = /rgba?\(([^)]+)\)/.exec(ink), key = v + ink; if (key === gLast) return; gLast = key;
+    v = +v; var sp = v * 22, r = gb.r < sp ? gb.r + sp * (1 + Math.pow(gb.r / sp - 1, 3)) : gb.r + sp, far = 4000;
+    gx.setTransform(1, 0, 0, 1, 0, 0); gx.clearRect(0, 0, gcv.width, gcv.height);
+    gx.shadowColor = 'rgba(' + (m ? m[1].split(',').slice(0, 3).join(',') : '136,170,221') + ',' + (0.28 + v * 0.52).toFixed(3) + ')';
+    gx.shadowBlur = (70 + v * 90) * gk; gx.shadowOffsetX = far; gx.fillStyle = '#000';
+    gx.beginPath(); gx.roundRect((gb.l - sp) * gk - far, (gb.t - sp) * gk, (gb.w + 2 * sp) * gk, (gb.h + 2 * sp) * gk, r * gk); gx.fill();
+  }
   function wants(){
     var g = body.getAttribute('data-lsa-art-glow'), m = body.getAttribute('data-lsa-art-motion');
     // breathing is a thump: Visualizer > Cover thumps with the beat turned off (body.viz-no-thump) stills it

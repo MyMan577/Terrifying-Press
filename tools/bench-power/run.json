@@ -1,28 +1,28 @@
 {
 "jobs": [
 {
-"name": "full",
-"run": " ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 SHOW=. ONLY=playing STEPS=full node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "gl",
+"run": "node tools/bench-power/gl.js"
 },
 {
-"name": "fullart",
-"run": " ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 SHOW=. ONLY=playing STEPS=fullart node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "glow",
+"run": "(CHIP=1 TAG=old WHO=0 STEPS=glow-alive,glow-circleglow node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=glow-alive,glow-circleglow node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/glow.py /tmp/shots; python3 tools/bench-power/sheet.py glow /tmp/shots/*glow*.png"
+},
+{
+"name": "st-classic",
+"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-classic node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-classic node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots classic"
 },
 {
 "name": "v-alive",
-"run": " ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 SHOW=. ONLY=playing STEPS=v-alive node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"run": "bash tools/bench-power/tri.sh v-alive playing"
 },
 {
-"name": "v-blur",
-"run": " ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 SHOW=. ONLY=playing STEPS=v-blur node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "z-wave",
+"run": "bash tools/bench-power/tri.sh z-wave playing"
 },
 {
-"name": "v-screen",
-"run": " ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 SHOW=. ONLY=playing STEPS=v-screen node tools/bench-power/power.js www /tmp/covers /tmp/shots"
-},
-{
-"name": "menus",
-"run": " ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 SHOW=. ONLY=playing STEPS=menus node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "z-scope",
+"run": "bash tools/bench-power/tri.sh z-scope playing"
 }
 ]
 }

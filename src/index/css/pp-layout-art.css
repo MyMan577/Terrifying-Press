@@ -116,6 +116,10 @@
     transition:none;
   }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-glow="off"] #viz-wrap::before{ display:none; }
+  /* the pulsing one is drawn small on a canvas of its own (glow() in pp-layout-art.js), which costs a fraction of the shadow above */
+  #art-glow-cv{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-glow="beat"][data-glow] #viz-wrap::before{ box-shadow:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-glow="beat"][data-glow] #viz-wrap > #art-glow-cv{ display:block; position:absolute; z-index:-1; pointer-events:none; max-width:none; max-height:none; margin:0; }
   /* framed: a pale mat round the picture, like a print */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="mat"]{ --art-r:2px; --art-mat:clamp(10px, 3.4vw, 18px); }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="mat"] #viz-wrap{
