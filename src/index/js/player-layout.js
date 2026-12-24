@@ -882,13 +882,16 @@
     const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), r = sec % 60;
     return h ? h + ':' + String(m).padStart(2,'0') + ':' + String(r).padStart(2,'0') : m + ':' + String(r).padStart(2,'0');
   };
+  // the same as toLocaleDateString(), with one formatter kept: making one for each card added about 25 ms to every
+  // drawing of Home on a slowed test computer
+  let dayFmt = null;
   const relTime = ts => {
     const d = (Date.now() - ts) / 1000;
     if (d < 60) return 'Just now';
     if (d < 3600) return Math.floor(d / 60) + ' min ago';
     if (d < 86400) return Math.floor(d / 3600) + ' h ago';
     if (d < 86400 * 30) return Math.floor(d / 86400) + ' d ago';
-    return new Date(ts).toLocaleDateString();
+    try { return (dayFmt = dayFmt || new Intl.DateTimeFormat()).format(new Date(ts)); } catch(e){ return new Date(ts).toLocaleDateString(); }
   };
   const IC_PH = '<svg class="ph-ph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><polygon points="10 9 16 12 10 15 10 9" fill="currentColor"/></svg>';
   const IC_PH_AUDIO = '<svg class="ph-ph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
