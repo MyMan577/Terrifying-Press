@@ -82,7 +82,7 @@
           '<div class="pie-sel">' +
             '<label class="pie-sl"><span>Size</span><input type="range" data-ps="size" min="-400" max="300" step="1"><output data-po="size"></output></label>' +
             '<label class="pie-sl"><span>Turn</span><input type="range" data-ps="rot" min="-180" max="180" step="1"><output data-po="rot"></output></label>' +
-            '<div class="pie-btns">' + B('fill', 'Fill frame') + B('fit', 'Whole picture') + B('center', 'Centre') + B('flip', 'Mirror') +
+            '<div class="pie-btns">' + B('fill', 'Fill frame') + B('fit', 'Whole picture') + B('center', 'Center') + B('flip', 'Mirror') +
               B('up', '▲ Forward', 'Bring this picture in front') + B('down', '▼ Behind', 'Put this picture behind') + B('del', 'Remove', 'Take this picture out') + B('tile', 'Tile all', 'Lay every picture out side by side') + '</div>' +
           '</div>' +
           '<div class="pie-sec" data-sec="aspect"><p class="pie-lbl">Frame</p><div class="pie-chips" data-chips="aspect"></div></div>' +

@@ -27,7 +27,7 @@
   // ---------- the player's own parts ----------
   // sel: the real control. sz: its size when added. txt: it is text (font, line up). ar: corners keep its proportions.
   // fix: it lives outside the player's box (the top buttons). btn: an icon button.
-  var CV_ALIGN = [['left','Left'],['','Centre'],['right','Right']], CV_ICON = ['isz', 'Icon size', 'range', [30, 100, 5, '%', 60]];
+  var CV_ALIGN = [['left','Left'],['','Center'],['right','Right']], CV_ICON = ['isz', 'Icon size', 'range', [30, 100, 5, '%', 60]];
   function cvPart(id, name, icon, sel, sz, x){ T['p-' + id] = Object.assign({ name:name, icon:icon, kind:'box', zones:['canvas'], hidden:true, builtin:true, cv:true, sel:sel, sz:sz, fields:[], render:function(){ return ''; } }, x || {}); }
   cvPart('cover', 'Cover', 'image', '#viz-wrap', [300, 300], { ar:true, fields:[
     ['shape', 'Shape', 'swatch', [['','Rounded','--sr:8px'],['square','Square','--sr:0'],['circle','Circle','--sr:50%'],['squircle','Squircle','--sr:30%'],['leaf','Leaf','--sr:42% 8% 42% 8%'],['arch','Arch','--sr:50% 50% 8% 8% / 38% 38% 8% 8%'],['hexagon','Hexagon','--sc:polygon(25% 2%, 75% 2%, 99% 50%, 75% 98%, 25% 98%, 1% 50%)']], 1],
@@ -852,7 +852,7 @@
       dx = Math.max(-B.x - B.w + 20, Math.min(cvDraft.rw - B.x - 20, dx)); dy = Math.max(-B.y - B.h + 8, Math.min(cvDraft.rh - B.y - 20, dy));
       g.items.forEach(function(q){ q.it.x = q.x + dx; q.it.y = q.y + dy; });
       at.x = B.x + dx; at.y = B.y + dy; g.gaps = cvGapMarks(at, ob, 'x', 'w').concat(cvGapMarks(at, ob, 'y', 'h').filter(function(q){ return q.eq; }));
-      var le = Math.round(at.x), ri = Math.round(cvDraft.rw - at.x - at.w); g.say = Math.abs(at.x - (cvDraft.rw - at.x - at.w)) < .8 ? 'Centred' : sx && sx.why === 'mirror' ? 'Mirrored' : '\u2190 ' + le + ' \u00a0 ' + ri + ' \u2192';
+      var le = Math.round(at.x), ri = Math.round(cvDraft.rw - at.x - at.w); g.say = Math.abs(at.x - (cvDraft.rw - at.x - at.w)) < .8 ? 'Centered' : sx && sx.why === 'mirror' ? 'Mirrored' : '\u2190 ' + le + ' \u00a0 ' + ri + ' \u2192';
     } else if (g.mode === 'rot'){
       var A = cvArea(), px = cvEd.ox + (c.x + A.l) * k, py = cvEd.oy + (c.y + A.t) * k;
       var deg = (Math.atan2(e.clientY - py, e.clientX - px) - Math.atan2(g.y0 - py, g.x0 - px)) * 180 / Math.PI, base = B.r + deg, near = Math.round(base / 15) * 15;
@@ -942,7 +942,7 @@
     var w = n < 2 ? 'screen' : cvEd.withW || 'each', b = function(k, name, off){ return '<button type="button" data-al="' + k + '" aria-label="' + name + '" title="' + name + '"' + (off ? ' disabled' : '') + '>' + (CV_AL[k] ? cvPic(k) : svg({ nl:'chev', nr:'chev', nu:'up', nd:'down', flip:'mirror' }[k])) + '</button>'; };
     var h = '<div class="pc-pos-h">' + (n < 2 ? '<b>On the screen</b>' : '<span class="pc-with">' + [['each', 'Each other'], ['screen', 'Screen'], ['first', 'First picked']].map(function(x){ return '<button type="button" data-w="' + x[0] + '"' + (w === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</span>') +
       '<button type="button" class="pc-step" data-al="step" aria-label="Size of a step">' + cvPref.step + ' px</button><button type="button" class="pc-px" data-al="x" aria-label="Close">' + svg('x') + '</button></div><div class="pc-pos-g">' +
-      b('l', 'Left') + b('c', 'Centre') + b('r', 'Right') + b('dx', 'Same space across', w === 'screen' ? n < 2 : n < 3 || w === 'first') + b('sw', 'Same width', n < 2) + b('nl', 'A step left') + b('nr', 'A step right') +
+      b('l', 'Left') + b('c', 'Center') + b('r', 'Right') + b('dx', 'Same space across', w === 'screen' ? n < 2 : n < 3 || w === 'first') + b('sw', 'Same width', n < 2) + b('nl', 'A step left') + b('nr', 'A step right') +
       b('t', 'Top') + b('m', 'Middle') + b('b', 'Bottom') + b('dy', 'Same space down', w === 'screen' ? n < 2 : n < 3 || w === 'first') + b('sh', 'Same height', n < 2) + b('nu', 'A step up') + b('nd', 'A step down') + '</div>';
     if (p._h !== h) p.innerHTML = p._h = h;
   }
@@ -1028,7 +1028,7 @@
       when += fieldHTML(['hold', 'Hold it to', 'tapact', ''], o); if (o.hold === 'page') when += fieldHTML(['hpage', 'Page to open', 'page', ''], o);
       if (!part) when += '<p class="pw-note">Buttons and rows inside it keep doing what they do.</p>';
     }
-    return { look:look, size:size, when:when, text:text && !shape ? (d.txt ? fieldHTML(['al', 'Line up', 'seg', key === 'cur' ? [['','Left'],['center','Centre'],['right','Right']] : key === 'dur' ? [['left','Left'],['center','Centre'],['','Right']] : CV_ALIGN], o) : '') + textFields(o, c) : '' };
+    return { look:look, size:size, when:when, text:text && !shape ? (d.txt ? fieldHTML(['al', 'Line up', 'seg', key === 'cur' ? [['','Left'],['center','Center'],['right','Right']] : key === 'dur' ? [['left','Left'],['center','Center'],['','Right']] : CV_ALIGN], o) : '') + textFields(o, c) : '' };
   }
   function cvNums(i){
     ['x', 'y', 'w', 'h', 'r'].forEach(function(q){ var e = sheetBody.querySelector('[data-cvn="' + q + '"]'); if (e && document.activeElement !== e) e.value = Math.round(i[q] || 0); });

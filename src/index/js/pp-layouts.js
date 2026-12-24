@@ -44,7 +44,7 @@
       { part:'Layout', k:'art-accent', label:'Button and bar colour', c:[['app','The app’s accent'],['cover','From the cover']] },
       { part:'Layout', k:'art-side', label:'Sideways, the cover goes', c:[['left','On the left'],['right','On the right']] },
       { part:'Cover', k:'art-frame', label:'Frame', c:[['round','Rounded'],['edge','Edge to edge'],['mat','Framed'],['sharp','Square corners'],['circle','Circle (trims the corners)']] },
-      { part:'Cover', k:'art-room', label:'Spare room', c:[['group','Cover and controls together'],['center','Cover centred, controls at the bottom'],['top','Cover at the top'],['square','Square card'],['fill','Card fills the room'],['screen','Fill the screen']] },
+      { part:'Cover', k:'art-room', label:'Spare room', c:[['group','Cover and controls together'],['center','Cover centered, controls at the bottom'],['top','Cover at the top'],['square','Square card'],['fill','Card fills the room'],['screen','Fill the screen']] },
       { part:'Cover', k:'art-size', label:'Size', c:[['max','As big as fits'],['l','Large'],['m','Medium']] },
       { part:'Cover', k:'art-glow', label:'Glow', c:[['soft','Soft, in the cover’s colour'],['beat','Pulses with the beat'],['off','None']] },
       { part:'Cover', k:'art-motion', label:'Movement', c:[['still','Still'],['breathe','Breathes with the bass']] },
