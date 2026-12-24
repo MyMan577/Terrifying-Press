@@ -41,10 +41,11 @@ function bridge(){
   document.addEventListener('DOMContentLoaded', () => { window.__dcl = performance.now();
     (window.__ppLibReady || Promise.resolve()).then(() => mk('library'));
     document.fonts && document.fonts.ready.then(() => mk('fonts'));
-    (function poll(){ const im = [...document.querySelectorAll('#pl-home img')]; if (im.length && im.every(i => i.complete)) mk('homeImgs'); else setTimeout(poll, 20); })();
+    (function poll(){ const vh = innerHeight, im = [...document.querySelectorAll('#pl-home img')].filter(i => { const r = i.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < vh; }); if (im.length && im.every(i => i.complete)) mk('shownImgs:' + im.length); else setTimeout(poll, 30); })();
     (function poll2(){ if (window.PPThumbs && PPThumbs.settled) PPThumbs.settled().then(() => mk('thumbs')); else setTimeout(poll2, 20); })();
   });
   window.addEventListener('pp-loader-done', () => mk('loaderDone'));
+  window.__opens = []; (function w(){ if (window.PPCovers && PPCovers.open && !PPCovers.__w){ const o = PPCovers.open; PPCovers.__w = 1; PPCovers.open = async function(src){ const t = performance.now(); try { return await o.apply(this, arguments); } finally { window.__opens.push([Math.round(t), Math.round(performance.now() - t)]); } }; } else setTimeout(w, 5); })();
 }
 const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
 (async () => {
@@ -72,7 +73,7 @@ const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length 
     const gone = await pg.evaluate(() => performance.now()); await pg.waitForTimeout(4000);
     const r = await pg.evaluate(() => ({ dcl: Math.round(window.__dcl), busy: Math.round(window.__lt.reduce((a, x) => a + x[1], 0)), longest: Math.round(Math.max(0, ...window.__lt.map(x => x[1]))),
       lt: window.__lt.filter(x => x[1] > 200).map(x => x.map(Math.round)), rows: document.querySelectorAll('#playlist .track').length, homeImgs: document.querySelectorAll('#pl-home img').length,
-      nodes: document.getElementsByTagName('*').length, homeRenders: window.__hr, marks: window.__mk }));
+      nodes: document.getElementsByTagName('*').length, homeRenders: window.__hr, marks: window.__mk, opens: window.__opens.length, opensFirst: window.__opens.slice(0, 3), opensLast: window.__opens.slice(-3), opensSum: window.__opens.reduce((a, x) => a + x[1], 0) }));
     r.gone = Math.round(gone); r.errs = errs; runs.push(r);
     if (run === 0) console.log('WHERE', LABEL, 'N=' + N, await pg.evaluate(() => {
       const all = document.getElementsByTagName('*'), live = [...all].filter(e => e.checkVisibility ? e.checkVisibility() : true).length;
