@@ -1,0 +1,5 @@
+{
+"visualizer": "#pl-viz,#viz{display:none!important}",
+"shadows": "*,*::before,*::after{box-shadow:none!important}",
+"library under it": "#sidebar,#pl-home{visibility:hidden!important;content-visibility:hidden!important}"
+}

@@ -1,0 +1,44 @@
+{
+"jobs": [
+{
+"name": "pod1",
+"run": "CHIP=1 TAG=main SECS=6 SHOW=pod STEPS=pod-menu,pod-now node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+},
+{
+"name": "pod2",
+"run": "CHIP=1 TAG=main SECS=6 SHOW=viz STEPS=pod-over,pod-hidden,pod-viz node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+},
+{
+"name": "pod3",
+"run": "CHIP=1 TAG=main SECS=6 SHOW=pod STEPS=pod-video node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+},
+{
+"name": "home",
+"run": "CHIP=1 TAG=main SECS=6 TOP=5 STEPS=home,hidden node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+},
+{
+"name": "players-a",
+"run": "CHIP=1 TAG=main SECS=6 TOP=4 STEPS=p-classic,p-deck node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+},
+{
+"name": "players-b",
+"run": "CHIP=1 TAG=main SECS=6 TOP=4 STEPS=p-art,p-big node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+},
+{
+"name": "players-c",
+"run": "CHIP=1 TAG=main SECS=6 TOP=4 STEPS=p-next,p-mine node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+},
+{
+"name": "video-a",
+"run": "CHIP=1 TAG=main SECS=6 TOP=4 STEPS=v-classic,v-deck node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+},
+{
+"name": "video-b",
+"run": "CHIP=1 TAG=main SECS=6 TOP=4 STEPS=v-art,v-big node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+},
+{
+"name": "video-c",
+"run": "CHIP=1 TAG=main SECS=6 TOP=4 STEPS=v-next,v-mine node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+}
+]
+}
