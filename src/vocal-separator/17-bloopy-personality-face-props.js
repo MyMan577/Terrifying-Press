@@ -165,6 +165,8 @@
       ['sum', /background tagging/i, 'bgtag', 'Background tagging: I tag songs while the app is idle, so smart playlists get sharper over time.'],
       ['sum', /smart features/i, 'smart', 'Smart features: I build playlists from your tags and listening. Ask me for an idea.']
     ];
+    // the places they go are in Settings, the menus and the player: nothing to look for on the other pages
+    const blTopSeen = () => { const b = document.body; return !b.classList.contains('player-layout') || b.hasAttribute('data-pl-player') || !/^(home|library|playlists)$/.test(b.dataset.plView || ''); };
     function blTopRows() {
       BL_TOP.forEach(([kind, where, key, line]) => {
         let found = [];
@@ -183,7 +185,7 @@
       });
     }
     document.querySelectorAll('.bl-mark,.bl-dot').forEach(e => e.remove());
-    blTopRows(); setInterval(() => { if (!document.hidden) blTopRows(); }, 2000);   // scans the whole page: never while the screen is off
+    blTopRows(); setInterval(() => { if (!document.hidden && blTopSeen()) blTopRows(); }, 2000);   // scans the whole page: never while the screen is off
     // ---------- Draggable Bloopy: drag the floating ball or the chat box anywhere on screen. Bloopy strains while you pull him and springs back when you let go. ----------
     const blDragCss = document.createElement('style');
     blDragCss.textContent = '@keyframes blStrain{0%,100%{transform:scale(1.1,.9)}50%{transform:scale(.9,1.1)}}@keyframes blSnap{0%{transform:scale(1.25,.75)}40%{transform:scale(.85,1.15)}70%{transform:scale(1.05,.95)}100%{transform:scale(1)}}#ppv-cfab.bl-strain{animation:blStrain .16s ease-in-out infinite}#ppv-cfab.bl-snap{animation:blSnap .45s ease-out}#ppv-chat.bl-strain .ch-h{box-shadow:0 0 0 2px #7c5cff inset}#ppv-cfab,#ppv-chat .ch-h{touch-action:none;cursor:grab}#ppv-cfab.bl-strain,#ppv-chat.bl-strain .ch-h{cursor:grabbing}';

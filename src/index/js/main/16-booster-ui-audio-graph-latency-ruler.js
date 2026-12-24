@@ -206,9 +206,28 @@
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       ensureBitcrusherWorklet(audioCtx);
     }
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (audioCtx.state === 'suspended' && !ctxCanRest()) audioCtx.resume();
     return audioCtx;
   }
+  // On Android the phone's own player makes the sound (and its effects), so the page's audio graph has nothing to do.
+  // Left running it still worked through every effect, silently, hundreds of times a second for as long as the app was
+  // open, and kept a second sound output open. It now sleeps until the page itself plays something: a web video, the
+  // background sound of one, the cutter or the latency tester.
+  function ctxCanRest(){
+    try {
+      if (!(window.PPNative && PPNative.enabled && PPNative.active())) return false;
+      return !(bgAudioActive || audioLeadActive || ltOpenNow || cutterExporting || cutterModalOverlay.classList.contains('open') || !PPNative.raw(videoEl).paused || !PPNative.raw(audioEl).paused);
+    } catch(e){ return false; }   // something it asks about is not set up yet
+  }
+  let ctxResting = false;
+  function ctxRestCheck(){
+    if (!audioCtx) return;
+    const rest = ctxCanRest();
+    if (rest && audioCtx.state === 'running'){ ctxResting = true; audioCtx.suspend().catch(() => {}); }
+    else if (!rest && ctxResting){ ctxResting = false; if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {}); }
+  }
+  ppEvery(ctxRestCheck, 2000);
+  document.addEventListener('play', () => { if (ctxResting) ctxRestCheck(); }, true);   // a web player starting needs it now
 
   // Once a media element is wired into the Web Audio graph via
   // createMediaElementSource(), its actual audio output depends on the
@@ -222,7 +241,8 @@
   // Actually awaiting resume() before play() avoids that race.
   async function resumeAudioCtx(){
     const ctx = ensureAudioCtx();
-    if (ctx.state === 'suspended'){
+    if (ctx.state === 'suspended' && !ctxCanRest()){
+      ctxResting = false;
       try { await ctx.resume(); } catch(e) { /* ignore, play() will surface any real problem */ }
     }
     return ctx;

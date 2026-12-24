@@ -31,7 +31,7 @@
   const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
   const PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
   const ACTION_CLASSES = ['track-remove','track-pl-btn','track-edit-btn','track-thumb-btn','track-convert-btn','track-revert-btn','track-drag-handle'];
-  let view = 'home', on = false, timer = null;
+  let view = 'home', on = false;
 
   const resize = () => requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
 
@@ -69,11 +69,33 @@
     miniArt.classList.toggle('has-art', !!src);
     if (src && miniArtImg.getAttribute('src') !== src) miniArtImg.src = src;
   }
-  function syncProgress(){
+  // The progress line moves in steps too small to see (under one dot of the screen), and only while the mini player is
+  // on screen. It used to glide all the time, which made every screen redraw at full rate for as long as music played.
+  let progAt = -1, progT = 0;
+  function progNow(){
     const max = parseFloat(seek.max) || 100;
-    // scaleX instead of width: the bar's glide then runs on the GPU, not as a layout of the page every frame
-    if (mini.parentNode && body.dataset.mini === 'bubble') mini.style.setProperty('--mp', Math.max(0, Math.min(1, (parseFloat(seek.value) || 0) / max)).toFixed(3));   // the ring round the bubble
-    miniFill.style.transform = 'scaleX(' + Math.max(0, Math.min(1, (parseFloat(seek.value) || 0) / max)).toFixed(4) + ')';
+    let v = parseFloat(seek.value) || 0;
+    if (!(window.ppSeekDrag && window.ppSeekDrag.on)) try { const A = window.__ppApi, el = A && A.media && A.currentIndex() >= 0 ? A.media() : null, t = el ? el.currentTime : NaN; if (isFinite(t) && Math.abs(t - v) < 1.5) v = t; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    return Math.max(0, Math.min(1, v / max));
+  }
+  function syncProgress(){
+    if (body.hasAttribute('data-pl-player') && on) return;       // covered by the player page
+    const p = progNow();
+    if (Math.abs(p - progAt) < 0.00005) return;
+    // scaleX instead of width: no layout of the page
+    miniFill.style.transition = progAt >= 0 && Math.abs(p - progAt) > 0.012 ? '' : 'none';   // a seek or a new song still glides there
+    progAt = p;
+    if (mini.parentNode && body.dataset.mini === 'bubble') mini.style.setProperty('--mp', p.toFixed(3));   // the ring round the bubble
+    miniFill.style.transform = 'scaleX(' + p.toFixed(5) + ')';
+  }
+  // the next step comes when the line has moved by one dot of the screen (at most 10 times a second, at least twice)
+  function progLoop(){
+    clearTimeout(progT);
+    if (!on) return;
+    syncProgress();
+    const moving = !document.hidden && !body.hasAttribute('data-pl-player') && playBtn.getAttribute('aria-label') === 'Pause';
+    const dots = (mini.clientWidth || 360) * (window.devicePixelRatio || 1), secs = parseFloat(seek.max) || 100;
+    progT = setTimeout(progLoop, moving ? Math.max(100, Math.min(500, secs / dots * 1000)) : 500);
   }
 
   // ----- Browse screens (Library / Settings) -----
@@ -102,6 +124,7 @@
   function hidePlayer(){
     if (!body.hasAttribute('data-pl-player')) return;
     body.removeAttribute('data-pl-player');
+    if (on) progLoop();
     body.classList.remove('pl-ui-show');
     clearTimeout(uiTimer);
     resize();
@@ -139,12 +162,12 @@
       syncMini(); syncProgress();
       syncVideoMode();
       setView(view);
-      if (!timer) timer = setInterval(syncProgress, 500);
+      progLoop();
     } else {
       hidePlayer();
       delete body.dataset.plView;
       syncHomeBg();
-      clearInterval(timer); timer = null;
+      clearTimeout(progT);
     }
     resize();
   }

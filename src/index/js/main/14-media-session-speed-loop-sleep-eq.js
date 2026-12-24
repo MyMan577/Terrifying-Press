@@ -425,7 +425,14 @@
     } else back();
     setABLabel();
   }
-  setInterval(() => { if (isPlaying && abLoop.a != null && abLoop.b != null && currentIndex !== -1){ try { abTick(media()); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } }, 25);
+  // The quick clock (25 ms) runs only while a loop is set and playing; without one it used to wake the app 40 times a second.
+  let abFast = 0;
+  function abWatch(){
+    const want = isPlaying && abLoop.a != null && abLoop.b != null && currentIndex !== -1;
+    if (want && !abFast) abFast = setInterval(() => { abWatch(); if (abFast){ try { abTick(media()); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } }, 25);
+    else if (!want && abFast){ clearInterval(abFast); abFast = 0; }
+  }
+  setInterval(abWatch, 250);
 
   // ---------- Sleep timer ----------
   // Minutes (quick picks or any number), a clock time, the end of this track or after a few tracks, with an optional

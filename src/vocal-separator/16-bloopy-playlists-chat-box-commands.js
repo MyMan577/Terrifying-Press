@@ -132,10 +132,11 @@
       }
       lvSave();
     }
+    const lvEls = [document.getElementsByTagName('audio'), document.getElementsByTagName('video')];   // kept up to date by the browser: no search of the page every time
     function lvPoll() {
       const A = window.__ppApi; if (!A || !A.tracks || !lvOn()) return;
       const tr = A.tracks(), i = A.currentIndex(), t = i >= 0 ? tr[i] : null, id = t && !t.stem ? String(t.dbId) : null;
-      const m = [...document.querySelectorAll('audio,video')].find(x => !x.paused && !x.ended);
+      const m = [...lvEls[0], ...lvEls[1]].find(x => !x.paused && !x.ended);
       if (lvCur && m && id === lvCur.id && m.duration > 0) { lvCur.frac = Math.max(lvCur.frac, m.currentTime / m.duration); lvCur.secs = Math.max(lvCur.secs, m.currentTime); }
       if ((lvCur ? lvCur.id : null) !== id) { lvEnd(); lvCur = id ? { id, frac: 0, secs: 0 } : null; lvKick(8000); }
       if (tagVer !== lvTagVer) { lvTagVer = tagVer; lvKick(30000); }

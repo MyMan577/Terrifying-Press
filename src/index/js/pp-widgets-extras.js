@@ -84,9 +84,9 @@
 
   // ---------- the cover of what is playing, behind any widget ----------
   // "Behind it: Cover art" in Every widget: the cover, blurred (or not) and darkened, changing with the song.
-  var coverNow = null;
+  var coverNow = null, covered = document.getElementsByClassName('pw-bx-cover');   // a list the browser keeps up to date
   function coverSync(){
-    if (!document.querySelector('.pw-bx-cover')) return;
+    if (!covered.length) return;
     var st = liveState(), s = st.has ? thumbOf(st.t) : null;
     if (s === coverNow) return; coverNow = s;
     document.body.style.setProperty('--pw-cover', s ? 'url("' + String(s).replace(/"/g, '%22') + '")' : 'none');

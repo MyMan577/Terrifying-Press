@@ -487,8 +487,10 @@
           };
           // 60 ms keeps the words in step while a song plays. Paused, nothing moves, so it checks only every ~0.5 s,
           // and with the screen off (music playing in the background) there is nothing to draw at all.
+          // The same slow look with the player page closed (the words are on it), or when the song has no words at all.
           let tickN = 0;
-          setInterval(() => { if (document.hidden) return; if (aud.paused && !preview && (++tickN % 8)) return; tick(); }, 60);
+          const stFar = () => { const b = document.body; return (b.classList.contains('player-layout') && !b.hasAttribute('data-pl-player')) || (!preview && !cues.length && !(lyEl && lyEl.classList.contains('show'))); };
+          setInterval(() => { if (document.hidden) return; if (((aud.paused && !preview) || stFar()) && (++tickN % 8)) return; tick(); }, 60);
           window.addEventListener('resize', () => { stKey = ''; });
           // ----- the controls -----
           const ui = panel.querySelector('#ppv-stui');

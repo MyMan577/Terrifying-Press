@@ -593,6 +593,7 @@
     clearPlaylistThumb: id => clearPlaylistThumb(id),
     editPlaylists: (ids, done) => openBatchPlaylistMenu(ids, done),   // batch playlist editing (Playlists page > Select)
     currentIndex: () => currentIndex,
+    media: () => media(),   // the player that has the song (its clock)
     shufflePlaylist: id => shufflePlaylistOrder(id),
     makeShuffledPlaylist: id => makeShuffledPlaylist(id || null),
     playShuffled: id => playShuffledOnce(id || null),

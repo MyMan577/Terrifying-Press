@@ -183,6 +183,9 @@
     transition: transform .4s ease;
   }
   #art-ring.playing{ animation:none; }
+  /* The cover thumps with the beat: it stays one ready-made picture that is only scaled. Without this it was drawn again
+     at every step of the scale, which was most of the player's drawing work. */
+  body.player-layout[data-pl-player]:not(.pl-video) #art-ring{ will-change:transform; }
   #art-img{
     width:100%; height:100%;
     object-fit:cover;

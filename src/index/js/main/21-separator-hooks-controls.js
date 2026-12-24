@@ -725,6 +725,20 @@
     lastListenTickTs = now;
   }
 
+  // The times and the filled part of the seek bar, only while the player page is on screen (each change restyles that
+  // page, four times a second, seen or not). Opening the page puts them right at once.
+  function playerSeen(){ const b = document.body; return !document.hidden && (!b.classList.contains('player-layout') || b.hasAttribute('data-pl-player')); }
+  function showTime(m){
+    if (!playerSeen()) return;
+    const a = fmtTime(m.currentTime), d = fmtTime(m.duration);
+    if (curTimeEl.textContent !== a) curTimeEl.textContent = a;
+    if (durTimeEl.textContent !== d) durTimeEl.textContent = d;
+    updateSeekFill();
+  }
+  function showTimeNow(){ try { const m = media(); if (currentIndex !== -1 && m && isFinite(m.duration)) showTime(m); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+  new MutationObserver(showTimeNow).observe(document.body, { attributes: true, attributeFilter: ['data-pl-player'] });
+  document.addEventListener('visibilitychange', showTimeNow);
+
   let lastPositionSaveTs = 0;
   let lastTickPos = 0;
   function onTimeUpdate(e){
@@ -737,11 +751,9 @@
       window.PPXpApi.recordCompletion(m.duration);
     }
     lastTickPos = m.currentTime;
-    if (m.duration > 0) seek.max = m.duration;
+    if (m.duration > 0 && +seek.max !== m.duration) seek.max = m.duration;
     if (!(window.ppSeekDrag && window.ppSeekDrag.on)) seek.value = m.currentTime;
-    curTimeEl.textContent = fmtTime(m.currentTime);
-    durTimeEl.textContent = fmtTime(m.duration);
-    updateSeekFill();
+    showTime(m);
     if (abLoop.a != null && abLoop.b != null) abTick(m);
     if (m === videoEl) renderSubtitleFrame();
     trackListenTick(m);

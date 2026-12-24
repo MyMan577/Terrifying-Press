@@ -363,33 +363,75 @@
   // Rests on the start (1.2 s), slides to the end at an even ~70 px/s, rests there (1 s), fades out, comes back at
   // the start and fades in. (It was 26 px/s with 2 s and 1.5 s rests: a long title took far too long to read.)
   // A tap on the player's title or artist shows both in full at once (below).
+  // Each part of that is its own short animation, with a plain timer for the rests, and only for titles that can be
+  // seen: one endless animation kept the whole app drawing 60 to 120 frames a second, during the rests, behind the
+  // player, and even for rows that had long left the page.
   const marqueeCalm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const MQ_FADE = 260;
+  var mqAll = new Set(), mqSeen = null;                   // var: the list can be drawn before this line is reached
+  function mqShown(m){                                    // on screen, and not behind the player page or in a hidden box
+    if (!m.near || document.hidden || !m.box.isConnected) return false;
+    if (document.body.hasAttribute('data-pl-player') && document.body.classList.contains('player-layout') && m.box.closest('#sidebar, #pl-home, #pl-mini')) return false;
+    return m.box.checkVisibility ? m.box.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : true;
+  }
+  function mqAnim(m, kf, ms, next){
+    const old = m.an, a = m.an = m.tr.animate(kf, { duration: ms, fill: 'both' });
+    if (old) old.cancel();
+    a.onfinish = () => { if (m.an === a) mqPart(m, next); };
+  }
+  function mqWait(m, ms, next){ clearTimeout(m.t); m.t = setTimeout(() => { m.t = 0; mqPart(m, next); }, ms); }
+  function mqPart(m, part){
+    m.part = part;
+    if (!m.go) return;
+    const at0 = 'translateX(0)', end = 'translateX(-' + m.dist + 'px)';
+    try {
+      if (part === 0){ if (m.an){ m.an.cancel(); m.an = null; } mqWait(m, 1200, 1); }
+      else if (part === 1) mqAnim(m, [{ transform: at0, easing: 'cubic-bezier(.45,0,.55,1)' }, { transform: end }], Math.max(900, m.dist / 70 * 1000), 2);
+      else if (part === 2) mqWait(m, 1000, 3);
+      else if (part === 3) mqAnim(m, [{ transform: end, opacity: 1 }, { transform: end, opacity: 0 }], MQ_FADE, 4);
+      else mqAnim(m, [{ transform: at0, opacity: 0 }, { transform: at0, opacity: 1 }], MQ_FADE, 0);
+    } catch(e){ mqStop(m); }
+  }
+  function mqSync(m){
+    if (!m.box.isConnected && m.wasIn){ mqStop(m); return; }   // its row left the page
+    if (m.box.isConnected) m.wasIn = true;
+    const go = mqShown(m);
+    if (go === m.go) return;
+    m.go = go;
+    if (!go){ clearTimeout(m.t); m.t = 0; if (m.an && m.an.playState === 'running') m.an.pause(); }
+    else if (m.an && m.an.playState === 'paused') m.an.play();
+    else mqPart(m, m.part);
+  }
+  function mqStop(m){
+    clearTimeout(m.t); m.go = false; mqAll.delete(m); if (mqSeen) mqSeen.unobserve(m.box);
+    if (m.an){ m.an.cancel(); m.an = null; }
+    if (m.tr.__mq === m) m.tr.__mq = null;
+  }
+  let mqDue = 0;
+  function mqSyncAll(){ if (!mqDue) mqDue = setTimeout(() => { mqDue = 0; mqAll.forEach(mqSync); }, 60); }
+  function mqStart(box, tr, dist, key){
+    if (!mqSeen && 'IntersectionObserver' in window){
+      mqSeen = new IntersectionObserver(es => es.forEach(e => { const m = e.target.__mqOf; if (m){ m.near = e.isIntersecting; mqSync(m); } }));
+      document.addEventListener('visibilitychange', mqSyncAll);
+      new MutationObserver(mqSyncAll).observe(document.body, { attributes: true, attributeFilter: ['class', 'data-pl-player', 'data-pl-view'] });
+      setInterval(() => { if (!document.hidden && mqAll.size) mqAll.forEach(mqSync); }, 2000);   // boxes shown or hidden in other ways
+    }
+    const m = { box, tr, dist, key, part: 0, go: false, near: !mqSeen, an: null, t: 0, wasIn: false };
+    tr.__mq = box.__mqOf = m; mqAll.add(m);
+    if (mqSeen) mqSeen.observe(box); else mqSync(m);
+  }
   function applyMarquee(container, overflow){
     const track = container.querySelector('.marquee-track');
     if (overflow > 2 && track && !(marqueeCalm && marqueeCalm.matches)){
       const distance = Math.round(overflow + 4), key = distance + '|' + track.textContent;
       container.classList.add('marquee-active');
-      if (track.__mq && track.__mqKey === key && track.__mq.playState !== 'idle') return;   // same title: keep its place
-      if (track.__mq) track.__mq.cancel();
-      const hold0 = 1200, move = Math.max(900, distance / 70 * 1000), hold1 = 1000, fade = 260;
-      const total = hold0 + move + hold1 + fade * 2;
-      let t = 0; const at = (ms) => (t += ms) / total;
-      const end = 'translateX(-' + distance + 'px)';
-      try {
-        track.__mq = track.animate([
-          { offset: 0, transform: 'translateX(0)', opacity: 1 },
-          { offset: at(hold0), transform: 'translateX(0)', opacity: 1, easing: 'cubic-bezier(.45,0,.55,1)' },
-          { offset: at(move), transform: end, opacity: 1 },
-          { offset: at(hold1), transform: end, opacity: 1 },
-          { offset: at(fade), transform: end, opacity: 0 },
-          { offset: t / total, transform: 'translateX(0)', opacity: 0 },
-          { offset: 1, transform: 'translateX(0)', opacity: 1 }
-        ], { duration: total, iterations: Infinity });
-        track.__mqKey = key;
-      } catch(e){ track.__mq = null; }
+      if (track.__mq && track.__mq.key === key) return;   // same title: keep its place
+      if (container.__mqOf) mqStop(container.__mqOf);
+      mqStart(container, track, distance, key);
     } else {
       container.classList.remove('marquee-active');
-      if (track && track.__mq){ track.__mq.cancel(); track.__mq = null; }
+      if (container.__mqOf) mqStop(container.__mqOf);
+      container.__mqOf = null;
     }
   }
 
