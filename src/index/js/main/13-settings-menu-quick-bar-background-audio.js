@@ -699,7 +699,7 @@
     if (!audioCtx || audioCtx.__ppHooked) return;
     audioCtx.__ppHooked = true;
     audioCtx.addEventListener('statechange', () => {
-      if (isPlaying && audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+      if (isPlaying && audioCtx.state !== 'running' && !ctxCanRest()) audioCtx.resume().catch(() => {});
     });
   }
   ppEvery(hookCtxState, 1000);
@@ -823,7 +823,7 @@
     // audio keeps playing but reverts to its un-boosted level. Resume it
     // immediately whenever the tab comes back, and again whenever it goes
     // hidden (some browsers suspend a beat later rather than instantly).
-    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    if (audioCtx && audioCtx.state === 'suspended' && !ctxCanRest()) audioCtx.resume();
   });
 
   // Some browsers suspend the AudioContext some time after backgrounding
@@ -868,7 +868,7 @@
     bgKeepAlive(!!(isPlaying && currentIndex !== -1 && !(window.PPNative && window.PPNative.active && window.PPNative.active() && !bgAudioActive)));
     const now = Date.now();
     if (now < wdMuteUntil) return;
-    if ((isPlaying || cutterExporting) && audioCtx && audioCtx.state !== 'running' && now >= ctxNextAt){
+    if ((isPlaying || cutterExporting) && audioCtx && audioCtx.state !== 'running' && now >= ctxNextAt && !ctxCanRest()){
       audioCtx.resume().then(() => { ctxFails = 0; }).catch(() => {});
       ctxFails++;
       ctxNextAt = now + Math.min(30000, 1000 * Math.pow(2, ctxFails));

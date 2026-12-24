@@ -278,11 +278,20 @@
     return vizRgb;
   }
   function vizSetDiscScale(s){
-    const v = s > 1.0005 ? s.toFixed(4) : '';
+    // steps of 0.001: under half a dot of the screen at the cover's edge
+    const v = s > 1.0005 ? s.toFixed(3) : '';
     if (v === vizScaleSet) return;
     vizScaleSet = v;
-    try { artRing.style.scale = v; } catch(e){}
+    // A held animation moved to its place, instead of a style: nothing that watches the page's styles wakes up for it,
+    // and the cover keeps the picture it was drawn with (redrawing it at every size was most of the work here).
+    try {
+      clearTimeout(vizScaleOff);
+      if (!v){ if (vizScaleAn){ vizScaleAn.currentTime = 0; vizScaleOff = setTimeout(() => { if (vizScaleAn){ vizScaleAn.cancel(); vizScaleAn = null; } }, 3000); } return; }
+      if (!vizScaleAn){ vizScaleAn = artRing.animate([{ scale: '1' }, { scale: '1.1' }], { duration: 1000, fill: 'both' }); vizScaleAn.pause(); }
+      vizScaleAn.currentTime = (+v - 1) * 10000;
+    } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
   }
+  let vizScaleAn = null, vizScaleOff = 0;
 
   // Not drawn while the canvas is off screen (sidebar full screen, app in the background): offsetParent is
   // null whenever an ancestor is display:none.
@@ -300,16 +309,23 @@
   // (pp-layout-viz.js), with the chosen style, Spin, and when the last beat landed (a rAF time). Read only, never changed.
   window.__ppVizLevels = () => ({ bands: vizLevel, pulse: Math.min(1, vizPulse * vizSensitivity), style: vizStyle, video: vizVideo, spin: vizSpinOn, beatAt: vizBeatAt });
   let vizLast = 0, vizIdle = false, vizEverLive = false;
+  // While there is nothing to draw it only looks again every 100 ms (250 ms with the app in the background), without
+  // asking for a frame: each frame asked for makes the whole page check itself for changes.
+  function vizNeeds(){
+    const live = audioCtx && isPlaying && currentIndex !== -1, shown = vizIsVisible();
+    const hapticOnly = !shown && live && !document.hidden && (hapticBass > 0 || (window.__ppVizWant || 0) > performance.now() - 700);
+    return !((!shown && !hapticOnly) || (vizIdle && !live));
+  }
+  function vizWait(){ setTimeout(() => { if (vizNeeds()) requestAnimationFrame(drawViz); else vizWait(); }, document.hidden ? 250 : 100); }
   function drawViz(ts){
     const vizLive = audioCtx && isPlaying && currentIndex !== -1;
-    // Not visible, or paused with the bars already settled: check back in 250 ms instead of every frame.
     const vizShown = vizIsVisible();
     // Haptics follow the kick anywhere in the app, so the analysis keeps running (without drawing) while the
     // ring is off screen, as long as the app itself is on screen.
     // A Visualiser widget (pp-widgets.js) on Home or a page wants the levels too: it stamps __ppVizWant while it is on screen.
     const widgetWants = (window.__ppVizWant || 0) > performance.now() - 700;
     const hapticOnly = !vizShown && (hapticBass > 0 || widgetWants) && vizLive && !document.hidden;
-    if ((!vizShown && !hapticOnly) || (vizIdle && !vizLive)){ vizLast = 0; setTimeout(() => requestAnimationFrame(drawViz), document.hidden ? 250 : 100); return; }
+    if ((!vizShown && !hapticOnly) || (vizIdle && !vizLive)){ vizLast = 0; vizWait(); return; }
     requestAnimationFrame(drawViz);
     // 60 fps: smooth falls and peaks without paying for 120. Lite and Focus draw at 30 (the motion is time-based, so it moves the same).
     // A layout's own visualizer (pp-layout-viz.js) is on screen though this canvas is not: full rate for it too.
@@ -368,7 +384,7 @@
       }
       vizLevel[k] += (target - vizLevel[k]) * (target > vizLevel[k] ? kRise : kFall);
     }
-    vizRangeT = raw ? vizRangeT + dt : 0;
+    vizRangeT = raw && !(PPNative.vizWaiting && PPNative.vizWaiting()) ? vizRangeT + dt : 0;   // from the first real spectrum on
 
     // --- stems (if this song was split) and the beat (tracked and predicted, see 17b) ---
     const stems = vizStemsNow(dt);
