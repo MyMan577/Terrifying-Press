@@ -34,6 +34,7 @@ function bridge(){
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', convertFileSrc: u => location.origin + '/_cap' + String(u).replace(/^file:\/\//, '').replace(/^content:\/\//, '/'), isPluginAvailable: () => true,
     Plugins: new Proxy({}, { get: (o, k) => typeof k === 'symbol' || k === 'then' ? undefined : (c[k] = c[k] || plug(k)) }) };
   window.__lt = []; new PerformanceObserver(l => l.getEntries().forEach(e => window.__lt.push([e.startTime, e.duration]))).observe({ type:'longtask', buffered:true });
+  window.__hr = 0; document.addEventListener('readystatechange', () => { const h = document.getElementById('pl-home'); if (h && !h.__w){ h.__w = 1; new MutationObserver(l => { if (l.some(m => m.target === h && m.removedNodes.length > 2)) window.__hr++; }).observe(h, { childList: true }); } });
   document.addEventListener('DOMContentLoaded', () => { window.__dcl = performance.now(); });
 }
 const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
@@ -61,7 +62,7 @@ const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length 
     const gone = await pg.evaluate(() => performance.now()); await pg.waitForTimeout(4000);
     const r = await pg.evaluate(() => ({ dcl: Math.round(window.__dcl), busy: Math.round(window.__lt.reduce((a, x) => a + x[1], 0)), longest: Math.round(Math.max(0, ...window.__lt.map(x => x[1]))),
       lt: window.__lt.filter(x => x[1] > 200).map(x => x.map(Math.round)), rows: document.querySelectorAll('#playlist .track').length, homeImgs: document.querySelectorAll('#pl-home img').length,
-      nodes: document.getElementsByTagName('*').length }));
+      nodes: document.getElementsByTagName('*').length, homeRenders: window.__hr }));
     r.gone = Math.round(gone); r.errs = errs; runs.push(r);
     console.log('RUN', LABEL, 'N=' + N, run, JSON.stringify(r));
     if (prof){
@@ -113,6 +114,8 @@ function summarizeTrace(ev, tag){
   const ss = {}; let nss = 0;
   ev.filter(e => e.name === 'SelectorStats').forEach(e => { nss++; const st = e.args && e.args.selector_stats; const list = (st && st.selector_timings) || []; list.forEach(x => { const k = x.selector + (x.style_sheet_id ? '' : ''); const o = ss[k] || (ss[k] = [0, 0, 0, 0]); o[0] += x['elapsed (us)'] || 0; o[1] += x.match_attempts || 0; o[2] += x.match_count || 0; o[3] += x.fast_reject_count || 0; }); });
   if (nss){ const all = Object.entries(ss), T = all.reduce((a, x) => a + x[1][0], 0);
+    const big = all.filter(x => x[1][1] > 5000), bt = big.reduce((a, x) => a + x[1][0], 0);
+    console.log('SELSTATS-SPLIT', tag, 'tried on most elements:', big.length, Math.round(bt / 1000) + 'ms; the rest', all.length - big.length, Math.round((T - bt) / 1000) + 'ms');
     console.log('SELSTATS', tag, 'events', nss, 'selectors', all.length, 'total', Math.round(T / 1000) + 'ms', '\n  ' + all.sort((a, b) => b[1][0] - a[1][0]).slice(0, 120).map(([k, v]) => Math.round(v[0] / 1000) + 'ms tries ' + v[1] + ' match ' + v[2] + ' rej ' + v[3] + '  ' + k.slice(0, 200)).join('\n  '));
     const keys = ev.filter(e => e.name === 'SelectorStats').slice(0, 1).map(e => JSON.stringify(e.args).slice(0, 600)); console.log('SELSTATS-SAMPLE', keys.join(' ')); }
   console.log('TRACE-LONG', tag, '\n  ' + tasks.map(t => {
