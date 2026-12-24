@@ -191,6 +191,7 @@
   }
   function liveUpdate(){
     var live = document.querySelectorAll('[data-pw-live]'); if (!live.length) return 0;
+    if (window.ppPodOn && ppPodOn() && !document.querySelector('#pp-ringscreen:not([hidden])')) return live.length;   // under Pod mode: as it was until that is left
     var st = liveState();
     live.forEach(function(el){
       var d = T[el.dataset.pwLive];
@@ -212,6 +213,7 @@
   (function(){
     if (typeof MutationObserver !== 'function') return;
     var mo = new MutationObserver(liveSoon);
+    window.addEventListener('pppodcover', liveSoon);
     document.addEventListener('pp-queue', liveSoon);   // the queue changed (added, moved, removed)
     ['np-title', 'np-artist'].forEach(function(id){ var e = document.getElementById(id); if (e) mo.observe(e, { childList:true, characterData:true, subtree:true }); });
     var pb = document.getElementById('play-btn'); if (pb) mo.observe(pb, { attributes:true, attributeFilter:['aria-label'] });

@@ -49,6 +49,7 @@
   function fdVisible(el){
     if (document.hidden || !el.offsetParent) return false;
     if (el.closest('#pp-ringscreen')) return true;   // the ringing screen covers everything (pp-widgets-pendulum.js)
+    if (window.ppPodOn && ppPodOn()) return false;
     var inPlayer = !!el.closest('#pw-player-zone, #pw-player-top, #pw-video-zone, #pc-layer'), playerOpen = body.hasAttribute('data-pl-player');
     return inPlayer ? playerOpen : !playerOpen;
   }

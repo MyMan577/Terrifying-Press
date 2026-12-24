@@ -135,7 +135,7 @@
   function wants(){
     var g = body.getAttribute('data-lsa-art-glow'), m = body.getAttribute('data-lsa-art-motion');
     // breathing is a thump: Visualizer > Cover thumps with the beat turned off (body.viz-no-thump) stills it
-    return shown() && !document.hidden && (g === 'beat' || (m === 'breathe' && !body.classList.contains('viz-no-thump'))) && typeof window.__ppBassLevel === 'function';
+    return shown() && !document.hidden && !ppPodOn() && (g === 'beat' || (m === 'breathe' && !body.classList.contains('viz-no-thump'))) && typeof window.__ppBassLevel === 'function';
   }
   function tick(){
     raf = 0;
@@ -149,7 +149,7 @@
     raf = requestAnimationFrame(tick);
   }
   function loop(){ if (!raf && wants()) raf = requestAnimationFrame(tick); else if (!wants()) beat('0'); }
-  document.addEventListener('visibilitychange', loop);
+  document.addEventListener('visibilitychange', loop); window.addEventListener('pppodcover', loop);
   ['play', 'playing'].forEach(function(ev){ document.addEventListener(ev, loop, true); });
   setInterval(loop, 1500);   // the player opening or a track starting by other ways
 

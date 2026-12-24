@@ -68,6 +68,7 @@ class NativePlayerPlugin : Plugin() {
     // until then (native-bridge.js), so how long the hop into the page takes does not move the bars.
     private var vizLeadUs = 120_000L
     private var inBackground = false
+    private var quiet = false               // Pod mode is on the screen: it shows whole seconds (setQuiet)
     private var skipping = false        // skipToQueued is moving the player on: "advanced" says it was a skip
     private val freq = ByteArray(512)
     private val wave = ByteArray(512)
@@ -568,7 +569,7 @@ class NativePlayerPlugin : Plugin() {
     private fun tickWait(p: Player): Long {
         val left = p.duration.let { if (it == C.TIME_UNSET) 0L else it - p.currentPosition }
         val speed = p.playbackParameters.speed.coerceAtLeast(0.1f)
-        return if (inBackground && left > 65_000L + (2000 * speed).toLong()) (1000 / speed).toLong().coerceIn(250L, 1000L) else 250L
+        return if ((inBackground || quiet) && left > 65_000L + (2000 * speed).toLong()) (1000 / speed).toLong().coerceIn(250L, 1000L) else 250L
     }
     private val ticker = object : Runnable {
         override fun run() {
@@ -599,7 +600,7 @@ class NativePlayerPlugin : Plugin() {
             val d = JSObject().put("f", Base64.encodeToString(freq, Base64.NO_WRAP)).put("sr", s.fx.sampleRate).put("at", heard)
             if (vizWave) d.put("t", Base64.encodeToString(wave, Base64.NO_WRAP))      // only Wave, Scope and the like read it
             notifyListeners("fft", d)
-            main.postDelayed(this, 16)
+            main.postDelayed(this, if (quiet) 30L else 16L)     // (Pod mode's visualizer draws 15 pictures a second)
         }
     }
 
@@ -1057,6 +1058,17 @@ class NativePlayerPlugin : Plugin() {
         withSvc(call) { updateTicker(); call.resolve() }
     }
 
+    /** Pod mode covers the app: the page is told the time once a second and gets half as many spectrums. */
+    @PluginMethod
+    fun setQuiet(call: PluginCall) {
+        val on = call.getBoolean("on", false) ?: false
+        main.post {
+            quiet = on
+            if (!on && ticking) { main.removeCallbacks(ticker); main.post(ticker) }     // the time is right at once
+        }
+        call.resolve()
+    }
+
     // ---------- video ----------
     @PluginMethod
     fun setVideoRect(call: PluginCall) {
@@ -1236,8 +1248,8 @@ class NativePlayerPlugin : Plugin() {
                 Thread {
                     try {
                         val out = ByteArrayOutputStream()
-                        bmp.compress(if (small) Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.PNG, if (small) 82 else 100, out)
-                        call.resolve(JSObject().put("type", if (small) "image/jpeg" else "image/png").put("png", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)).put("w", bmp.width).put("h", bmp.height))
+                        bmp.compress(if (max > 0) Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.PNG, if (max > 0) 82 else 100, out)
+                        call.resolve(JSObject().put("type", if (max > 0) "image/jpeg" else "image/png").put("png", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)).put("w", bmp.width).put("h", bmp.height))
                     } catch (e: Exception) { call.reject(e.message ?: "encode failed") }
                 }.start()
             }, main)

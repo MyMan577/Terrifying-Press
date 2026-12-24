@@ -539,10 +539,11 @@ async function ppMp4Chapters(blob){
       const moved = a !== ppLrcIdx; ppLrcKey = key; ppLrcIdx = a; ppLrcDraw(a, also);
       if (moved && ppPanel.classList.contains('open')) ppHighlightLyric();
     }
-    if (media().paused) return;   // nothing moves while paused; play/seek/timeupdate restart it below
+    if (media().paused || ppPodOn()) return;   // nothing moves while paused; play/seek/timeupdate restart it below
     ppLrcRaf = setTimeout(() => { ppLrcRaf = requestAnimationFrame(ppLrcStep); }, 70);
   }
-  function ppLrcKick(){ if (!ppLrcRaf) ppLrcRaf = requestAnimationFrame(ppLrcStep); }
+  function ppLrcKick(){ if (!ppLrcRaf && !ppPodOn()) ppLrcRaf = requestAnimationFrame(ppLrcStep); }   // (Pod mode shows the words by itself)
+  window.addEventListener('pppodcover', () => { if (ppLrc.length) ppLrcKick(); });
   ['audio', 'video-el'].forEach(id => { const e = document.getElementById(id); if (e) ['play', 'playing', 'seeked', 'timeupdate'].forEach(ev => e.addEventListener(ev, () => { if (ppLrc.length) ppLrcKick(); })); });
   function ppHighlightLyric(){
     const rows = ppEl('ly-list').querySelectorAll('.pp-item');
