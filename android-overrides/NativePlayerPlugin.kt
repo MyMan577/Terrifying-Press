@@ -63,6 +63,7 @@ class NativePlayerPlugin : Plugin() {
     private var ticking = false
     private var vizTicking = false
     private var viz = false
+    private var vizWave = true
     // The picture is always a little behind the data it is drawn from (the hop into the page, the wait for the next
     // frame, the screen itself), so the visualizer is shown the sound from this far ahead of the speaker.
     private var vizLeadUs = 45_000L
@@ -486,34 +487,41 @@ class NativePlayerPlugin : Plugin() {
         return true
     }
 
+    // Four times a second while the app is on screen. With it off screen once a second is plenty (listening time, the
+    // saved position): each one wakes the page. The last stretch of a song keeps the full pace, because Skip outro
+    // (up to 60 s) acts there.
+    private fun tickWait(p: Player): Long {
+        val left = p.duration.let { if (it == C.TIME_UNSET) 0L else it - p.currentPosition }
+        val speed = p.playbackParameters.speed.coerceAtLeast(0.1f)
+        return if (inBackground && left > 65_000L + (2000 * speed).toLong()) (1000 / speed).toLong().coerceIn(250L, 1000L) else 250L
+    }
     private val ticker = object : Runnable {
         override fun run() {
             val p = svc?.player
             if (p != null && p.isPlaying) {
                 notifyListeners("time", JSObject().put("posMs", p.currentPosition)
                     .put("durMs", durMs(p)))
-                main.postDelayed(this, 250)
+                main.postDelayed(this, tickWait(p))
             } else ticking = false
         }
     }
     private fun updateTicker() {
         if (abUri != null && !abTicking && svc?.player?.isPlaying == true) { abTicking = true; main.post(abTick) }
         if (!ticking && svc?.player?.isPlaying == true) { ticking = true; main.post(ticker) }
-        if (viz && !vizTicking && svc?.player?.isPlaying == true) { vizTicking = true; main.post(vizTick) }
+        if (viz && !inBackground && !vizTicking && svc?.player?.isPlaying == true) { vizTicking = true; main.post(vizTick) }
     }
 
     private val vizTick = object : Runnable {
         override fun run() {
             val s = svc
-            if (!viz || s == null || !s.player.isPlaying) { vizTicking = false; return }
+            if (!viz || inBackground || s == null || !s.player.isPlaying) { vizTicking = false; return }   // off screen nobody sees it (setBackground starts it again)
             // The effect chain sees the sound up to a second before it reaches the speaker (it waits in the output
             // buffer, longer over Bluetooth). Ask for the part that is playing now, not the part just processed.
             val now = s.vizClock?.nowUs() ?: FxAudioProcessor.UNSET
             s.fx.analyse(freq, wave, if (now == FxAudioProcessor.UNSET) now else now + vizLeadUs)
-            notifyListeners("fft", JSObject()
-                .put("f", Base64.encodeToString(freq, Base64.NO_WRAP))
-                .put("t", Base64.encodeToString(wave, Base64.NO_WRAP))
-                .put("sr", s.fx.sampleRate))
+            val d = JSObject().put("f", Base64.encodeToString(freq, Base64.NO_WRAP)).put("sr", s.fx.sampleRate)
+            if (vizWave) d.put("t", Base64.encodeToString(wave, Base64.NO_WRAP))      // only Wave, Scope and the like read it
+            notifyListeners("fft", d)
             main.postDelayed(this, 16)
         }
     }
@@ -933,6 +941,7 @@ class NativePlayerPlugin : Plugin() {
     @PluginMethod
     fun setViz(call: PluginCall) {
         viz = call.getBoolean("on", false) ?: false
+        vizWave = call.getBoolean("wave", true) ?: true
         val lead = call.data.optDouble("leadMs", Double.NaN)
         if (!lead.isNaN()) vizLeadUs = (lead.coerceIn(-500.0, 1000.0) * 1000).toLong()
         withSvc(call) { updateTicker(); call.resolve() }
@@ -1129,6 +1138,8 @@ class NativePlayerPlugin : Plugin() {
     /** Called by MainActivity: no point decoding video while the app is off-screen. */
     fun setBackground(bg: Boolean) {
         inBackground = bg
+        if (!bg && ticking) { main.removeCallbacks(ticker); main.post(ticker) }     // back on screen: the time is right at once
+        if (!bg) updateTicker()
         applyVideoTrack(svc?.player ?: return)
     }
 
