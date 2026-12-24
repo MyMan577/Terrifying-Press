@@ -74,7 +74,7 @@
   .pc-ghost span{ font-size:10px; font-style:normal; color:#fff; white-space:nowrap; opacity:.85; }
   .pc-grid{ background-image:linear-gradient(to right, color-mix(in srgb, var(--accent) 22%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--accent) 22%, transparent) 1px, transparent 1px); }
   #pc-marks > u{ background:#ff4d8d; }
-  #pc-marks > em{ translate:-50% 0; font:700 12px/1 var(--font, inherit); font-style:normal; padding:6px 10px; border-radius:99px; background:rgba(0,0,0,.8); color:#fff; }
+  #pc-marks > em{ translate:-50% 0; font-size:12px; font-weight:700; line-height:1; white-space:nowrap; font-style:normal; padding:6px 10px; border-radius:99px; background:rgba(0,0,0,.8); color:#fff; }
   .pc-bar{ position:absolute; left:8px; right:8px; display:flex; align-items:center; gap:6px; }
   .pc-top{ top:calc(env(safe-area-inset-top, 0px) + 8px); height:46px; }
   .pc-bot{ bottom:calc(env(safe-area-inset-bottom, 0px) + 8px); height:66px; overflow-x:auto; scrollbar-width:none; }
@@ -112,3 +112,19 @@
   .pc-design b{ font-size:12px; font-weight:600; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .pc-design.on{ border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft, transparent); } .pc-design.on b{ color:var(--accent); }
   .pc-go{ background:var(--accent) !important; color:var(--on-accent, #08110f) !important; border-color:transparent !important; }
+
+  /* gaps with their size while something moves, and the Position panel */
+  .pc-gap{ height:1px; background:color-mix(in srgb, #fff 55%, transparent); text-decoration:none; } .pc-gap.v{ height:auto; width:1px; } .pc-gap.eq{ background:#ff4d8d; }
+  .pc-gap span{ position:absolute; left:50%; top:50%; translate:-50% -50%; padding:2px 5px; border-radius:5px; font-size:10px; font-weight:700; line-height:1; white-space:nowrap; background:rgba(0,0,0,.8); color:#fff; } .pc-gap:not(.v) span{ translate:-50% -130%; } .pc-gap.v span{ translate:30% -50%; } .pc-gap.eq span{ background:#ff4d8d; }
+  body.pc-edit #toast-stack#toast-stack{ bottom:calc(env(safe-area-inset-bottom, 0px) + 84px); } body.pc-edit:has(.pc-pos:not([hidden])) #toast-stack#toast-stack{ bottom:calc(env(safe-area-inset-bottom, 0px) + 204px); }
+  .pc-pos{ position:absolute; left:8px; right:8px; bottom:calc(env(safe-area-inset-bottom, 0px) + 82px); max-width:520px; margin:0 auto; } .pc-pos[hidden]{ display:none; }
+  .pc-pos button{ display:grid; place-items:center; min-width:0; padding:0; border:0; border-radius:calc(10px*var(--ui-round,1)); background:var(--bg-elev); color:var(--text); font:inherit; font-size:12.500px; font-weight:600; } .pc-pos button:active{ background:var(--line); } .pc-pos button:disabled{ opacity:.3; }
+  .pc-pos svg{ width:21px; height:21px; } .pc-pos [data-al="nl"] svg{ rotate:180deg; }
+  .pc-pos-h{ display:flex; align-items:center; gap:6px; height:32px; margin-bottom:6px; font-size:13px; } .pc-pos-h b{ flex:1; padding-left:4px; } .pc-pos-h > button{ height:32px; padding:0 10px; } .pc-pos .pc-px{ width:36px; padding:0; }
+  .pc-with{ flex:1; display:flex; gap:4px; min-width:0; } .pc-with button{ flex:1; height:32px; white-space:nowrap; } .pc-with .on{ background:var(--accent); color:var(--on-accent, #08110f); }
+  .pc-pos-g{ display:grid; grid-template-columns:repeat(7, 1fr); gap:5px; } .pc-pos-g button{ height:36px; }
+  @media (max-height:480px) and (orientation:landscape){
+    .pc-pos{ left:auto; right:calc(env(safe-area-inset-right, 0px) + 74px); top:6px; bottom:6px; width:184px; overflow-y:auto; scrollbar-width:none; }
+    .pc-pos-h{ height:auto; flex-wrap:wrap; } .pc-with{ flex:1 0 100%; flex-direction:column; } .pc-pos-h > button{ flex:1; } .pc-pos-g{ grid-template-columns:repeat(6, 1fr); } .pc-pos-g button{ height:40px; grid-column:span 3; order:3; } .pc-pos-g :is([data-al="l"], [data-al="c"], [data-al="r"]){ grid-column:span 2; order:1; } .pc-pos-g :is([data-al="t"], [data-al="m"], [data-al="b"]){ grid-column:span 2; order:2; }
+    .pc-pos-g :is([data-al="sw"], [data-al="sh"]){ order:4; } .pc-pos-g :is([data-al="nl"], [data-al="nr"]){ order:5; } .pc-pos-g :is([data-al="nu"], [data-al="nd"]){ order:6; }
+  }
