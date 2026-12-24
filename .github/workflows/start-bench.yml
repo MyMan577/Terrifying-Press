@@ -25,3 +25,20 @@ jobs:
       - name: Measure
         run: bash tools/bench-start/run.sh ${{ matrix.n }}
         env: { NODE_PATH: /tmp/b/node_modules, RUNS: 5 }
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and prepare
+        run: |
+          git fetch -q --depth 1 origin main && git worktree add -q /tmp/old FETCH_HEAD
+          (cd /tmp/old && python3 tools/assemble.py && cp android-overrides/native-bridge.js www/) && cp -r /tmp/old/www www-old
+          python3 tools/assemble.py
+          cp android-overrides/native-bridge.js www/native-bridge.js
+          pip install -q pillow numpy
+          python3 tools/bench-start/covers.py /tmp/small 103 small
+          mkdir /tmp/b && cd /tmp/b && npm init -y >/dev/null && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i -s playwright-core
+      - name: Look
+        run: node tools/bench-start/look.js old=www-old,new=www /tmp/small /tmp/shots && python3 tools/bench-start/diff.py /tmp/shots
+        env: { NODE_PATH: /tmp/b/node_modules }
