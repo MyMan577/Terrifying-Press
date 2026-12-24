@@ -21,7 +21,8 @@ function seed({ N, extra }){
       playlistIds: ['pl_a'], fileName: 'f' + i + (vid ? '.mp4' : '.mp3'), nativeUri: 'content://media/' + i, nativeArt: '/art/' + i + '.jpg', album: 'Album ' + (i % 20), genre: 'Pop', year: 2020 });
   }
   localStorage.setItem('playerPlaylistMeta', JSON.stringify(meta));
-  localStorage.setItem('playerPlaylistsV1', JSON.stringify([{ id:'pl_a', name:'My playlist', order }]));
+  localStorage.setItem('playerPlaylistsV1', JSON.stringify([{ id:'pl_a', name:'My playlist', order }].concat([1, 2, 3, 6, 7].map(k => ({ id:'pl_' + k, name:'List ' + k, order: ['t' + k] })))));
+  [1, 2, 3, 6, 7].forEach(k => meta[k].playlistIds.push('pl_' + k)); localStorage.setItem('playerPlaylistMeta', JSON.stringify(meta));
   localStorage.setItem('playerHistoryV1', JSON.stringify(order.slice(0, 40).map((id, k) => ({ id, at: 1.7e12 - k * 1e6 }))));
   for (const k in extra) localStorage.setItem(k, extra[k]);
 }
@@ -53,7 +54,7 @@ const EXTRA = JSON.parse(process.env.EXTRA || '{}');
   }
   async function trace(cdp, run){
     const ev = []; const on = d => ev.push(...d.value); cdp.on('Tracing.dataCollected', on);
-    await cdp.send('Tracing.start', { transferMode:'ReportEvents', traceConfig:{ includedCategories:['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-v8.cpu_profiler', 'blink', 'cc', '__metadata'] } });
+    await cdp.send('Tracing.start', { transferMode:'ReportEvents', traceConfig:{ includedCategories:['devtools.timeline', 'disabled-by-default-devtools.timeline', 'blink', 'cc', '__metadata'] } });
     const res = await run();
     const done = new Promise(r => cdp.once('Tracing.tracingComplete', r)); await cdp.send('Tracing.end'); await done; cdp.off('Tracing.dataCollected', on);
     const names = {}; ev.filter(e => e.name === 'thread_name').forEach(e => names[e.pid + ':' + e.tid] = e.args.name);
@@ -70,7 +71,7 @@ const EXTRA = JSON.parse(process.env.EXTRA || '{}');
         return { longest: Math.round(Math.max(0, ...lt.map(x => x[1]))), busy: Math.round(lt.reduce((a, x) => a + x[1], 0)), n: lt.length, freeUpAt: last ? Math.round(last[0] + last[1] - t0) : 0, frameGap: Math.round(g), tasks: lt.slice(0, 14).map(x => Math.round(x[0] - t0) + '+' + Math.round(x[1])) }; }, t0);
     });
     console.log('RESULT', TAG, 'N=' + N, 'cpu=' + CPU, name, JSON.stringify(t.res));
-    if (process.env.TOP !== '0') t.top.forEach(x => console.log('   ', x[0].padEnd(52), Math.round(x[1][0]) + ' ms', 'x' + x[1][1], 'max ' + Math.round(x[1][2])));
+    if (process.env.TOP !== '0') t.top.slice(0, +(process.env.TOP || 8)).forEach(x => console.log('   ', x[0].padEnd(52), Math.round(x[1][0]) + ' ms', 'x' + x[1][1], 'max ' + Math.round(x[1][2])));
     await pg.screenshot({ path: path.join(OUT, TAG + '-' + name + '.png'), scale:'css' });
   }
   const wants = (process.env.STEPS || 'library,playlists,picker').split(',');
@@ -88,6 +89,36 @@ const EXTRA = JSON.parse(process.env.EXTRA || '{}');
       } else if (w === 'playlists'){
         await step('open-playlists', pg, cdp, () => tap('#pl-tabbar [data-pl-view="playlists"]'));
         await step('open-one-playlist', pg, cdp, () => tap('#pl-home .ph-pl-head'));
+      } else if (w === 'shapes'){   // what every row and playlist cover ends up looking like, to compare two builds
+        await tap('#pl-tabbar [data-pl-view="library"]'); await pg.waitForTimeout(1500);
+        const out = await pg.evaluate(async () => {
+          const res = {}, rows = [...document.querySelectorAll('#playlist .track')];
+          for (let i = 0; i < rows.length; i += 6){ rows[i].scrollIntoView(); await new Promise(r => setTimeout(r, 450)); }
+          await new Promise(r => setTimeout(r, 2500));
+          rows.forEach(r => { const b = r.querySelector('.track-thumb'), im = b.querySelector('img'); res[r.dataset.dragIdx] = [b.className, b.style.cssText, im && im.className, im && im.style.cssText].join('|'); });
+          return res;
+        });
+        fs.writeFileSync(path.join(OUT, TAG + '-shapes.json'), JSON.stringify(out));
+        await tap('#pl-tabbar [data-pl-view="playlists"]'); await pg.waitForTimeout(+(process.env.SHARPWAIT || 20000));
+        const pics = await pg.evaluate(async () => { const o = {}; for (const im of document.querySelectorAll('#pl-home .ph-pl-head img')){ const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+          const d = g.getImageData(0, 0, c.width, c.height).data; let s = ''; for (let i = 0; i < d.length; i += 8192) s += String.fromCharCode.apply(null, d.subarray(i, i + 8192)); o[im.dataset.sharpOf || im.getAttribute('src')] = [c.width, c.height, !!im.dataset.sharpUrl, btoa(s)]; } return o; });
+        fs.writeFileSync(path.join(OUT, TAG + '-pics.json'), JSON.stringify(pics));
+        await pg.screenshot({ path: path.join(OUT, TAG + '-playlists.png'), scale:'css' });
+      } else if (w === 'works'){    // the things a person does with the list still work
+        const ck = (n, ok, x) => console.log('CHECK', TAG, ok ? 'ok  ' : 'FAIL', n, x === undefined ? '' : JSON.stringify(x));
+        await tap('#pl-tabbar [data-pl-view="library"]'); await pg.waitForTimeout(2000);
+        const n = () => pg.evaluate(() => document.querySelectorAll('#playlist .track').length), first = () => pg.evaluate(() => document.querySelector('#playlist .track .marquee-track').textContent);
+        ck('all rows', await n() === N, await n());
+        await pg.evaluate(() => { const s = document.getElementById('track-search'); s.value = 'ghost'; s.dispatchEvent(new Event('input', { bubbles:true })); }); await pg.waitForTimeout(1200);
+        const k = await n(); ck('search narrows', k > 0 && k < N, k);
+        await pg.evaluate(() => { const s = document.getElementById('track-search'); s.value = ''; s.dispatchEvent(new Event('input', { bubbles:true })); }); await pg.waitForTimeout(1200);
+        ck('search cleared', await n() === N);
+        const before = await pg.evaluate(() => window.__ppApi.tracks().slice(0, 4).map(t => t.dbId));
+        ck('reorder', await pg.evaluate(() => { const A = window.__ppApi; return !!A && document.querySelectorAll('#playlist .track-drag-handle').length === document.querySelectorAll('#playlist .track').length; }), before);
+        await pg.evaluate(() => document.querySelectorAll('#playlist .track')[60].scrollIntoView({ block:'center' })); await pg.waitForTimeout(1500);
+        ck('covers shown after scrolling', await pg.evaluate(() => { const v = [...document.querySelectorAll('#playlist .track')].filter(r => { const b = r.getBoundingClientRect(); return b.top > 100 && b.bottom < 700; }); return v.length > 3 && v.every(r => { const b = r.querySelector('.track-thumb'), i = b.querySelector('img'); return i && i.complete && i.naturalWidth && b.classList.contains('th-h') && b.style.width; }); }));
+        await pg.evaluate(() => { const r = document.querySelector('#playlist .track[data-drag-idx="60"] .track-info'); r.click(); }); await pg.waitForTimeout(1500);
+        ck('playing song marked', await pg.evaluate(() => { const a = document.querySelectorAll('#playlist .track.active'); return a.length === 1 && a[0].dataset.dragIdx === '60'; }));
       } else if (w === 'picker'){
         await tap('#pl-tabbar [data-pl-view="library"]'); await pg.waitForTimeout(5000);
         await step('pick-playlist', pg, cdp, () => pg.evaluate(() => { const s = document.getElementById('playlist-view-select'); s.value = 'pl_a'; s.dispatchEvent(new Event('change', { bubbles:true })); }));
