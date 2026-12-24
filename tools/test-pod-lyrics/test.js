@@ -1,6 +1,6 @@
 // Test only (never shipped): Pod mode's Now playing with lyrics and with covers that do not fill their square.
 const { chromium } = require('playwright-core'), http = require('http'), fs = require('fs'), path = require('path');
-const [,, OLD, NEW, OUT] = process.argv; fs.mkdirSync(OUT, { recursive:true });
+const [,, OLD, NEW, OUT, PART] = process.argv; fs.mkdirSync(OUT, { recursive:true });
 const TYPES = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.png':'image/png', '.svg':'image/svg+xml', '.json':'application/json', '.woff2':'font/woff2' };
 let bad = 0; const ck = (n, ok, x) => { if (!ok) bad++; console.log('CHECK', ok ? 'ok  ' : 'FAIL', n, x === undefined ? '' : JSON.stringify(x).slice(0, 900)); };
 const serve = www => new Promise(r => { const s = http.createServer((q, a) => { let u = decodeURIComponent(q.url.split('?')[0]); if (u === '/') u = '/index.html'; fs.readFile(path.join(www, u), (e, b) => { if (e){ a.writeHead(404); return a.end(); } a.writeHead(200, { 'content-type':TYPES[path.extname(u)] || 'application/octet-stream' }); a.end(b); }); }); s.listen(0, () => r(s)); });
@@ -30,7 +30,7 @@ function covers(){
   const br = await chromium.launch({ channel:'chrome', headless:true });
   async function open(www, vp){
     const s = await serve(www), ctx = await br.newContext({ viewport:vp || { width:412, height:891 }, deviceScaleFactor:2, isMobile:true, hasTouch:true }), pg = await ctx.newPage(), errs = [];
-    pg.on('pageerror', e => errs.push(String(e).slice(0, 200))); await pg.addInitScript(bridge); await pg.addInitScript(seed);
+    pg.on('console', m => /under the finger/.test(m.text()) && console.log('DRAG', m.text())); pg.on('pageerror', e => errs.push(String(e).slice(0, 200))); await pg.addInitScript(bridge); await pg.addInitScript(seed);
     await pg.goto('http://localhost:' + s.address().port + '/'); await pg.waitForFunction(() => window.__ppLoading === false, null, { timeout:90000 }).catch(() => errs.push('loader never left')); await pg.waitForTimeout(2000);
     await pg.evaluate(covers);
     await pg.evaluate(() => { const A = window.__ppApi; window.__t = 0; window.__on = true; A.w.time = () => ({ t:window.__t, d:200 }); A.playing = () => window.__on; PPPod.enter(); });
@@ -43,7 +43,7 @@ function covers(){
   const fits = pg => pg.evaluate(() => { const l = document.querySelector('.pod-col'), c = [...l.children].map(x => x.getBoundingClientRect()), b = document.getElementById('pod-lcd').getBoundingClientRect(), o = []; c.forEach((r, i) => { if (r.bottom > b.bottom + 1 || (i && r.top < c[i - 1].bottom - 1)) o.push(i); }); return { bad:o, over:l.scrollHeight - l.clientHeight, gaps:c.map((r, i) => i ? Math.round(r.top - c[i - 1].bottom) : 0) }; });
 
   // 1. what stuck out, before and after
-  for (const [n, w] of [['old', OLD], ['new', NEW]]) {
+  if (PART === 'covers') for (const [n, w] of [['old', OLD], ['new', NEW]]) {
     const o = await open(w);
     for (const c of ['hole', 'bars', 's', 'wide', 'logo']) for (const [k, m] of Object.entries({ full:{ scr:'Full color', full:true }, color:{ scr:'Full color', full:false, px:220 }, original:{ scr:'', look:'classic', full:false, px:220 }, green:{ scr:'Green', full:false, px:160 }, blue:{ scr:'Blue', full:false, px:480 } })){
       await o.set(m); await o.song('t2', 30, null); await o.song('t2', 30, c); await o.shot('1-' + n + '-' + c + '-' + k);
@@ -55,10 +55,10 @@ function covers(){
     await o.song('t3', 30, 's'); await o.shot('1-' + n + '-long-title'); await o.song('t2', 30, null); await o.shot('1-' + n + '-no-cover');
     ck(n + ': no page errors', !o.errs.length, o.errs); await o.end();
   }
-  const same = ['old', 'new'].map(n => fs.readFileSync(path.join(OUT, n + '-none.html'), 'utf8').replace(/width: ?116px; ?height: ?116px;?|width:116px;height:116px/, '').replace(' style=""', '')); ck('a song with no lyrics has the same screen', same[0] === same[1], same[0] === same[1] ? '' : same);
+  if (PART === 'covers'){ const same = ['old', 'new'].map(n => fs.readFileSync(path.join(OUT, n + '-none.html'), 'utf8').replace(/width: ?116px; ?height: ?116px;?|width:116px;height:116px/, '').replace(' style=""', '')); ck('a song with no lyrics has the same screen', same[0] === same[1], same[0] === same[1] ? '' : same); }
 
   // 2. lyrics, upright and sideways
-  for (const [d, vp] of [['up', { width:412, height:891 }], ['small', { width:360, height:640 }], ['side', { width:891, height:412 }]]){
+  for (const [d, vp] of [['up', { width:412, height:891 }], ['small', { width:360, height:640 }], ['side', { width:891, height:412 }]].filter(x => x[0] === PART)){
     const o = await open(NEW, vp), { pg } = o;
     await o.set({ scr:'', look:'classic', full:false, px:220 });
     await o.song('t0', 5, 'hole'); let l = await o.ly(); await o.shot('2-' + d + '-before'); ck(d + ': before the first line, nothing is marked', l && !l.on && l.rows[1] === 'Paint the harbor blue', l); ck(d + ': fits', !(await fits(pg)).bad.length && (await fits(pg)).over <= 0, await fits(pg));
@@ -74,7 +74,7 @@ function covers(){
     await o.song('t1', 0, 's'); await o.shot('2-' + d + '-plain'); ck(d + ': plain words, start', /^Paint/.test((await o.ly()).rows[0]) && !(await o.ly()).on, await o.ly());
     await o.set({}, 100); await o.shot('2-' + d + '-plain-mid'); ck(d + ': plain words move along', /^Every/.test((await o.ly()).rows[0]), await o.ly());
     const b = await pg.evaluate(() => { const r = document.querySelector('.pod-ly').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
-    const drag = dy => pg.evaluate(([x, y, dy]) => { const n = document.elementFromPoint(x, y), f = (t, y) => n.dispatchEvent(new PointerEvent(t, { bubbles:true, pointerId:7, clientX:x, clientY:y, isPrimary:true })); f('pointerdown', y); for (let i = 1; i <= 10; i++) f('pointermove', y + dy * i / 10); f('pointerup', y + dy); }, [b[0], b[1], dy]);
+    const drag = dy => pg.evaluate(([x, y, dy]) => { const n = document.elementFromPoint(x, y), f = (t, y) => n.dispatchEvent(new PointerEvent(t, { bubbles:true, pointerId:7, clientX:x, clientY:y, isPrimary:true })); console.log('under the finger', n.className, document.querySelector('.pod-say') && document.querySelector('.pod-say').textContent); f('pointerdown', y); for (let i = 1; i <= 10; i++) f('pointermove', y + dy * i / 10); f('pointerup', y + dy); }, [b[0], b[1], dy]);
     const vol = await pg.evaluate(() => window.__ppApi.tune.vol()); await drag(400); await pg.waitForTimeout(400); const top = await o.ly(); await drag(-900); await pg.waitForTimeout(400); ck(d + ': a finger moves them', /^Paint/.test(top.rows[0]) && /^We were/.test((await o.ly()).rows[0]) && vol === await pg.evaluate(() => window.__ppApi.tune.vol()), [top, await o.ly()]);
     await o.song('t0', 25, 's'); await o.song('t1', 0, 's'); ck(d + ': back to the start with another song', /^Paint/.test((await o.ly()).rows[0]), await o.ly());
     // lyrics that come or go while it plays
@@ -84,10 +84,13 @@ function covers(){
   }
 
   // 3. what it costs: changes on the screen and reads of the saved lyrics in 5 s
-  for (const [n, w, id] of [['old, a song with lyrics', OLD, 't0'], ['new, no lyrics', NEW, 't2'], ['new, with lyrics', NEW, 't0']]){
+  for (const [n, w, id] of [['old, a song with lyrics', OLD, 't0'], ['new, no lyrics', NEW, 't2'], ['new, with lyrics', NEW, 't0']].filter(() => PART === 'cost')){
     const o = await open(w); await o.song(id, 21, 's'); await o.pg.waitForTimeout(500);
     const r = await o.pg.evaluate(async () => { const g = Storage.prototype.getItem; let reads = 0, ch = 0; Storage.prototype.getItem = function(k){ if (k === 'playerLyricsV1') reads++; return g.call(this, k); }; const m = new MutationObserver(l => ch += l.length); m.observe(document.getElementById('pod-lcd'), { subtree:true, childList:true, characterData:true, attributes:true }); const t0 = performance.now(), iv = setInterval(() => { window.__t = 21 + Math.floor((performance.now() - t0) / 1000); }, 50); await new Promise(r => setTimeout(r, 5000)); clearInterval(iv); Storage.prototype.getItem = g; let a = performance.now(); for (let i = 0; i < 200; i++) PPPod._.turn(0); a = (performance.now() - a) / 200; return { changes:ch, reads, msPerDraw:+a.toFixed(3) }; });
     console.log('COST', n, JSON.stringify(r)); if (/with lyrics/.test(n) && w === NEW) ck('saved lyrics are not read again', r.reads === 0, r); await o.end();
   }
+  // one sheet of all the pictures, printed into the log
+  const list = fs.readdirSync(OUT).filter(f => /png$/.test(f)).sort(), sheets = {}; list.forEach(f => { const k = PART === 'covers' ? f.split('-')[1] : PART; (sheets[k] = sheets[k] || []).push(f); });
+  for (const [k, l] of Object.entries(sheets)){ const pg = await br.newPage({ viewport:{ width:PART === 'side' ? 1500 : 1560, height:300 } }); await pg.setContent('<body style="margin:4px;font:13px sans-serif;display:grid;grid-template-columns:repeat(' + (PART === 'side' ? 3 : 5) + ',1fr);gap:6px">' + l.map(f => '<div>' + f + '<br><img style="width:100%" src="data:image/png;base64,' + fs.readFileSync(path.join(OUT, f)).toString('base64') + '"></div>').join('')); const b = await pg.screenshot({ fullPage:true, type:'jpeg', quality:80 }); b.toString('base64').match(/.{1,30000}/g).forEach(x => console.log('IMG ' + k + ' ' + x)); }
   await br.close(); console.log(bad ? 'FAILED ' + bad : 'ALL OK'); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
