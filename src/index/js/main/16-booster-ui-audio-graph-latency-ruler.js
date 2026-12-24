@@ -479,7 +479,7 @@
       f.type = 'peaking';
       f.frequency.value = band.freq;
       f.Q.value = 1;
-      f.gain.value = eqEnabled ? eqGains[i] : 0;
+      f.gain.value = eqLive() ? eqGains[i] : 0;
       return f;
     });
     const trackGain = ctx.createGain();
@@ -720,7 +720,7 @@
   // The parametric EQ (pp-peq.js), when on, follows the 10 bands: its preamp and one IIR filter per band, rebuilt
   // whenever its settings change (window.__ppRewireEq).
   function rewireFilterChain(g){
-    const useFilters = eqEnabled;
+    const useFilters = eqLive();
     const peqSig = window.PPPeq ? window.PPPeq.sig() : '';
     const want = (useFilters ? 'eq' : '-') + '|' + peqSig;
     if (g.filtersConnected === want) return; // already wired this way
@@ -869,7 +869,7 @@
 
   function applyEqToGraph(g){
     if (!g.filters) return;
-    g.filters.forEach((f, i) => { rampParam(f.gain, eqEnabled ? eqGains[i] : 0); });
+    g.filters.forEach((f, i) => { rampParam(f.gain, eqLive() ? eqGains[i] : 0); });
   }
   function applyEqAll(){
     Object.values(graphs).forEach(applyEqToGraph);

@@ -64,21 +64,31 @@
   grid.id = 'pp-games';
   grid.setAttribute('role', 'dialog'); grid.setAttribute('aria-label', 'Games');
   grid.innerHTML = '<div class="ppg-head"><button type="button" class="ppg-back" aria-label="Back">' + CHEV + '</button><h1 class="ppg-title">Games</h1></div>' +
-    '<div class="ppg-sub">' + GAMES.length + (window.__ppWeb ? ' games. Progress is saved in this browser.' : ' games. Your music keeps playing.') + '</div>' +
+    '<div class="ppg-body"><button type="button" class="ppg-hero" data-game=""></button><h2 class="ppg-h">All games</h2><div class="ppg-sub">' + GAMES.length + (window.__ppWeb ? ' games. Progress is saved in this browser.' : ' games. Your music keeps playing.') + '</div>' +
     '<div class="ppg-grid">' + GAMES.map(function(g){
       return '<button type="button" class="ppg-card" data-game="' + g.id + '"><div class="ppg-art" style="background:' + g.bg + '">' + artHTML(g) + '</div>' +
-        '<div class="ppg-name">' + esc(g.name) + '</div><div class="ppg-tag">' + esc(g.tag) + '</div></button>';
-    }).join('') + '</div>';
+        '<div class="ppg-name">' + esc(g.name) + '</div></button>';
+    }).join('') + '</div></div>';
   document.body.appendChild(grid);
+  // The game played last leads the page, over its own scene; before the first one, Beat Buddies.
+  var hero = grid.querySelector('.ppg-hero'), LASTG = 'ppLastGameV1';
+  function drawHero(){
+    var id = null; try { id = localStorage.getItem(LASTG); } catch(e){}
+    var g = GAMES.filter(function(x){ return x.id === id; })[0], had = !!g; g = g || GAMES.filter(function(x){ return x.id === 'beats'; })[0] || GAMES[0];
+    if (hero.dataset.game === g.id && hero.dataset.had === String(had)) return;
+    hero.dataset.game = g.id; hero.dataset.had = had; hero.style.background = g.bg;
+    hero.innerHTML = '<img src="' + (g.loading || g.icon) + '" alt=""><span class="ppg-ht"><small>' + (had ? 'Keep playing' : 'Try this one') + '</small><b>' + esc(g.name) + '</b><em>' + esc(g.tag) + '</em></span><span class="ppg-play"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M7 4.500v15l12-7.500z"/></svg>Play</span>';
+  }
+  drawHero();
   window.__ppGames = { list: GAMES, grid: grid, art: artHTML, open: function(id){ openGame(id); } };   // read by the Press Play Points hub below
   grid.querySelector('.ppg-back').addEventListener('click', closeGrid);
   grid.addEventListener('click', function(e){
-    var c = e.target.closest('.ppg-card'); if (c) openGame(c.getAttribute('data-game'));
+    var c = e.target.closest('.ppg-card, .ppg-hero'); if (c) openGame(c.getAttribute('data-game'));
   });
 
   function openGrid(){
     if (grid.classList.contains('open')) return;
-    grid.classList.add('open');
+    drawHero(); grid.classList.add('open');
     requestAnimationFrame(function(){ grid.classList.add('shown'); });
     try { history.pushState({ ppGames:1 }, ''); } catch(e){}
   }
@@ -425,6 +435,8 @@
     var g = GAMES.filter(function(x){ return x.id === id; })[0];
     if (!g || current) return;
     current = g;
+    try { localStorage.setItem(LASTG, g.id); } catch(e){}
+    setTimeout(drawHero, 600);   // behind the game by then
     if (g.id === 'campaign') ctSyncOff();   // the game itself syncs while it is open
     view.innerHTML = '';
     var load = document.createElement('div');
@@ -472,6 +484,7 @@
     if (window.__ppHub) window.__ppHub.sessionEnd();
     view.classList.remove('open');
     view.innerHTML = '';   // unloads the game and its sound
+    drawHero();
     var wasCampaign = current && current.id === 'campaign';
     frame = null; current = null;
     if (wasCampaign) setTimeout(ctSyncOn, 3000);

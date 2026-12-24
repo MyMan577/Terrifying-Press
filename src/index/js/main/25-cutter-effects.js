@@ -22,8 +22,8 @@
 
   function cutterFxLive(){
     return {
-      eq: eqEnabled ? eqGains.slice() : null,
-      eqActive: eqEnabled && eqGains.some(g => Math.abs(g) > 0.01),
+      eq: eqLive() ? eqGains.slice() : null,
+      eqActive: eqLive() && eqGains.some(g => Math.abs(g) > 0.01),
       gain: (trackBoostOverrideActive ? trackBoost : masterBoost) * rgFactor(),
       bass: bassBoost, reverb: reverbMix, filter: filterAmount, dist: distortionAmount,
       crush: bitcrushAmount, echo: echoMix, trem: tremoloAmount,

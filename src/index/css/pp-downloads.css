@@ -1,16 +1,45 @@
-/* Settings > Downloads: the Add-ons tiles (pp-extras.js, pp-parallax.js) and the downloads list (downloadsManager in the
-   AI script). Each add-on and each download is a card with a coloured picture, its name, what it is and its size. */
-#pp-extras-section .ppx-intro{ margin-bottom:12px; }
-#pp-extras-section .ppx-tile{ align-items:center; gap:12px; padding:12px; margin-top:8px; border-radius:calc(14px*var(--ui-round,1));
-  background:color-mix(in srgb, var(--text) 5%, transparent); border:1px solid color-mix(in srgb, var(--text) 8%, transparent); }
-#pp-extras-section .ppx-tile .settings-row-text{ min-width:0; }
-.ppx-ico, .dl-ico{ position:relative; overflow:hidden; flex:0 0 40px; width:40px; height:40px; border-radius:calc(12px*var(--ui-round,1)); display:grid; place-items:center; color:#fff;
-  background:linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #7c5cff)); box-shadow:0 4px 14px color-mix(in srgb, var(--accent) 25%, transparent); }
-.ppx-ico-levels{ background:linear-gradient(135deg,#f6c453,#f08a3c); box-shadow:0 4px 14px rgba(240,138,60,.25); }
-.ppx-ico-games{ background:linear-gradient(135deg,#8b5cff,#ff5fd8); box-shadow:0 4px 14px rgba(139,92,255,.25); }
-.ppx-ico-clicker{ background:linear-gradient(135deg,#39d5ff,#3a7bff); box-shadow:0 4px 14px rgba(58,123,255,.25); }
-.ppx-ico-video{ background:linear-gradient(135deg,#ff6a3d,#ff5fd8); box-shadow:0 4px 14px rgba(255,106,61,.25); }
-.ppx-ico-parallax{ background:linear-gradient(135deg,#6ee7d0,#2bb38f); box-shadow:0 4px 14px rgba(43,179,143,.25); }
+/* Settings > Downloads: the downloads list (downloadsManager in the AI script). Settings > Features: pp-extras.js. */
+.dl-ico{ position:relative; overflow:hidden; flex:0 0 40px; width:40px; height:40px; border-radius:calc(12px*var(--ui-round,1)); display:grid; place-items:center; color:#fff; }
+.ppx-ico{ display:none; }
+
+/* ---------- Features: cards with a small picture and a switch, and each feature's own page ---------- */
+#pp-extras-section{ --fx-b:color-mix(in srgb, var(--text) 6%, transparent); --fx-r:calc(18px*var(--ui-round,1)); }
+#pp-extras-section > :is(#pp-plx-row, #pp-plx-video-row){ display:none !important; }
+.fx-chips{ display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; margin:0 -2px; padding:2px; }
+.fx-chips button{ flex:none; min-height:38px; padding:0 15px; border:0; border-radius:calc(20px*var(--ui-round,1)); background:var(--fx-b); color:var(--text-dim); font:600 13px/1 inherit; font-family:inherit; cursor:pointer; }
+.fx-chips button.on{ background:var(--text); color:var(--bg); }
+.fx-page h4{ margin:20px 2px 9px; font-size:14px; font-weight:650; color:var(--text); }
+.fx-cnt{ margin:12px 2px 0; font-size:12.5px; color:var(--text-dim); }
+.fx-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(145px, 1fr)); gap:10px; }
+/* what an app mode leaves out anyway needs no switch there */
+body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-fx="clicker"], [data-fx="games"]), body.pp-lite .fx-card[data-fx="pendulum"], body.pp-focus .fx-card[data-fx="bloopy"]{ display:none; }
+.fx-card{ min-width:0; padding:9px; border-radius:var(--fx-r); background:var(--fx-b); }
+.fx-pic{ display:flex; align-items:center; justify-content:center; width:100%; height:80px; padding:0; border:0; border-radius:calc(12px*var(--ui-round,1)); background:color-mix(in srgb, var(--bg) 75%, transparent); color:var(--accent); overflow:hidden; cursor:pointer; font-family:inherit; }
+.fx-pic, .fx-hero{ transition:opacity .2s ease; } .fx-card.off .fx-pic, .fx-hero.off{ opacity:.4; }
+.fx-row{ display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:46px; padding:4px 3px 0; }
+.fx-row b{ font-size:13.5px; font-weight:650; line-height:1.25; color:var(--text); cursor:pointer; min-width:0; } .fx-card.off .fx-row b{ color:var(--text-dim); }
+.fx-page :is(p, ul){ margin-block:0; } .fx-cnt{ margin-top:12px !important; }
+.fx-n{ font-size:27px; font-weight:750; color:var(--text); font-variant-numeric:tabular-nums; }
+.fx-eq{ display:flex; align-items:flex-end; gap:7px; height:56px; } .fx-eq i{ width:8px; border-radius:4px; background:var(--accent); }
+.fx-wv{ align-items:center; gap:5px; } .fx-wv i{ width:5px; background:color-mix(in srgb, var(--text) 25%, transparent); } .fx-wv i.on{ background:var(--accent); }
+.fx-knobs{ display:flex; gap:12px; } .fx-knobs i{ width:32px; height:32px; border-radius:50%; border:3px solid var(--accent); border-bottom-color:color-mix(in srgb, var(--text) 18%, transparent); } .fx-knobs i:nth-child(2){ rotate:50deg; } .fx-knobs i:nth-child(3){ rotate:-60deg; }
+.fx-ly{ text-align:center; font-size:11px; line-height:1.5; color:var(--text-dim); } .fx-ly .on{ font-size:13px; font-weight:700; color:var(--text); }
+.fx-ab{ display:flex; align-items:center; gap:7px; width:74%; } .fx-ab b{ font-size:14px; } .fx-ab s{ flex:1; height:5px; border-radius:3px; background:var(--accent); }
+.fx-st{ width:84%; } .fx-st > div, .fx-lv > div > div{ display:flex; align-items:center; gap:8px; margin:5px 0; } .fx-page s{ display:block; } .fx-st s, .fx-lv s{ flex:1; height:5px; border-radius:3px; background:color-mix(in srgb, var(--text) 16%, transparent); overflow:hidden; } .fx-st s i, .fx-lv s i{ display:block; height:100%; background:var(--accent); } .fx-st small{ width:40px; text-align:left; font-size:10.5px; color:var(--text-dim); }
+.fx-lv{ display:flex; align-items:center; gap:11px; width:86%; } .fx-lv > b{ flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:50%; border:3px solid var(--accent); font-size:15px; color:var(--text); } .fx-lv > div{ flex:1; } .fx-lv > div > div{ display:block; text-align:left; } .fx-lv small{ font-size:11.5px; color:var(--text-dim); } .fx-lv s{ margin-top:5px; }
+.fx-say{ padding:7px 11px; border-radius:13px 13px 3px 13px; background:var(--accent); color:var(--on-accent, #08110f); font-size:12px; font-weight:650; }
+.fx-mo{ display:flex; } .fx-mo i{ width:30px; height:30px; margin-left:-13px; border-radius:50%; background:var(--accent); opacity:.18; } .fx-mo i:nth-child(1){ margin:0; } .fx-mo i:nth-child(2){ opacity:.35; } .fx-mo i:nth-child(3){ opacity:.6; } .fx-mo i:nth-child(4){ opacity:1; }
+.fx-gm{ display:flex; gap:7px; } .fx-gm span{ width:40px; height:40px; border-radius:calc(11px*var(--ui-round,1)); overflow:hidden; } .fx-gm :is(img, svg, canvas){ width:100%; height:100%; object-fit:cover; display:block; }
+.fx-disc{ width:58px; height:58px; border-radius:50%; background:radial-gradient(circle, var(--bg) 0 8%, var(--accent) 9% 27%, #17191e 28% 47%, #2b2e36 48% 49%, #17191e 50% 66%, #2b2e36 67% 68%, #17191e 69%); box-shadow:0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent); }
+.fx-tl{ position:relative; width:44px; height:44px; transform:perspective(200px) rotateY(24deg) rotateX(10deg); } .fx-tl i{ position:absolute; inset:0; border-radius:11px; background:color-mix(in srgb, var(--accent) 35%, var(--bg)); } .fx-tl i + i{ inset:-6px 6px 6px -6px; background:var(--accent); }
+.fx-hero{ display:flex; align-items:center; justify-content:center; height:190px; border-radius:var(--fx-r); background:var(--fx-b); color:var(--accent); overflow:hidden; } .fx-hero > *{ zoom:1.9; max-width:52%; } .fx-hero > .fx-gm{ zoom:1.7; max-width:none; }
+.fx-ttl{ display:flex; align-items:center; justify-content:space-between; gap:14px; margin:18px 2px 8px; } .fx-ttl b{ display:block; font-size:20px; font-weight:700; color:var(--text); } .fx-ttl small{ font-size:13px; color:var(--text-dim); }
+.fx-more{ margin:0 2px !important; font-size:14px; line-height:1.5; color:var(--text); }
+.fx-where{ list-style:none; padding:0 14px; border-radius:var(--fx-r); background:var(--fx-b); font-size:14px; color:var(--text); } .fx-where li{ padding:12px 0; } .fx-where li + li{ border-top:1px solid color-mix(in srgb, var(--text) 8%, transparent); }
+.fx-go{ width:100%; min-height:48px; margin-top:14px; border:0; border-radius:calc(24px*var(--ui-round,1)); background:var(--accent); color:var(--on-accent, #08110f); font:700 15px/1 inherit; font-family:inherit; cursor:pointer; }
+.fx-tilt .settings-row{ align-items:center; gap:12px; padding:14px; margin-bottom:10px; border-radius:var(--fx-r); background:var(--fx-b); border:0; }
+.fx-tilt .settings-row-text{ flex:1 1 auto; min-width:0; }
+.fx-page :is(button, b[data-fx-open]):focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
 
 #downloads-section .dl-h{ margin:18px 0 4px; font-size:11px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase; color:var(--text-dim); }
 #downloads-section .dl-bar{ height:6px; margin:10px 0 2px; border-radius:3px; background:color-mix(in srgb, var(--text) 10%, transparent); overflow:hidden; }
@@ -36,4 +65,4 @@
 #downloads-section .dl-msg{ margin-top:4px; }
 #downloads-section .dl-none, #downloads-section .dl-foot{ margin-top:8px; }
 /* the text takes the room between the picture and the switch or button */
-#pp-extras-section .ppx-tile .settings-row-text, #downloads-section .dl-card .dl-t{ flex:1 1 auto; }
+#downloads-section .dl-card .dl-t{ flex:1 1 auto; }

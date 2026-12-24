@@ -10,7 +10,9 @@
   // Press Play Lite ("Just play. Nothing else.") leaves Pendulum out: no tab, no widgets, and no alarm or Pomodoro goes
   // off (the phone's alarm clocks are taken away too). Everything is kept, and comes back when Lite is switched off.
   // Focus keeps it. Switching mode reloads the app, so this is read once.
-  var PEND_OFF = (function(){ try { return localStorage.getItem('ppLiteMode') === '1'; } catch(e){ return false; } })();   // POMO_ID: the tab's page id (pp-widgets-layout.js treats it as this tab)
+  var PEND_LITE = (function(){ try { return localStorage.getItem('ppLiteMode') === '1'; } catch(e){ return false; } })(), PEND_OFF = PEND_LITE || !!(window.ppToolOff && window.ppToolOff('pendulum'));
+  window.addEventListener('ppextras', function(e){ if (e.detail && e.detail.name === 'pendulum'){ PEND_OFF = PEND_LITE || !e.detail.on; if (PEND_OFF && openPageId === POMO_ID) closePage(); applyTabs(); } });
+     // POMO_ID: the tab's page id (pp-widgets-layout.js treats it as this tab)
   // The alarm page (www/alarm.html, opened by AlarmActivity.kt when an alarm goes off on Android) runs this file too,
   // for the ringing screen and its widgets only: there nothing rings, ticks or is saved; Snooze and Stop go to the page.
   var ALPAGE = window.__ppAlarmPage || null;
@@ -288,7 +290,7 @@
       setText(el.querySelector('.pw-po-task'), PO.task ? 'On: ' + PO.task : '');
     } };
   P.tomato = '<path d="M12 7.5c-4.6 0-8 2.9-8 6.6S7.4 21 12 21s8-3.2 8-6.9-3.4-6.6-8-6.6z"/><path d="M12 7.5c-.6-1.8-2.3-2.9-4.4-3 .9 1.6 2.5 2.6 4.4 3zm0 0c.6-1.8 2.3-2.9 4.4-3-.9 1.6-2.5 2.6-4.4 3zM12 7.5V3.5"/>';
-  function pendLite(){ toast('Pendulum isn’t part of Press Play Lite. Your alarms are kept for when you switch Lite off.'); }
+  function pendLite(){ toast(!PEND_LITE ? ppModOff('pendulum') : 'Pendulum isn’t part of Press Play Lite. Your alarms are kept for when you switch Lite off.'); }
   ACTIONS.pomodoro = { label:'Pomodoro (Pendulum)', icon:'tomato', run:function(){ if (PEND_OFF) pendLite(); else pendGo('pomo'); } };
   ACTIONS.alarms = { label:'Alarms (Pendulum)', icon:'alarm', run:function(){ if (PEND_OFF) pendLite(); else pendGo('alarms'); } };
   P.alarm = '<circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 14.5 15"/><path d="M5 3 2 6M19 3l3 3M7 20l-1.5 2M17 20l1.5 2"/>';

@@ -1,4 +1,4 @@
-// Tilt parallax (Settings > Downloads > Add-ons). Off by default.
+// Tilt parallax (Settings > Features > Tilt). Off by default.
 //
 // Tilting the phone moves the screen in layers. The background is the far plane and stays put; on top of it every
 // main screen has several depth planes: headings and text float a little, chips and pills more, pictures more again,
@@ -564,7 +564,7 @@
   if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', function(){ recenter(false); });
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) recenter(false); });
 
-  // ---------- its card in Add-ons: switch, strength and a live preview you can also drag ----------
+  // ---------- its options, on its page in Settings > Features: switch, strength and a live preview you can also drag ----------
   var cb = null, noteEl = null;
   function note(t){ if (noteEl) noteEl.textContent = t; }
   function sync(){

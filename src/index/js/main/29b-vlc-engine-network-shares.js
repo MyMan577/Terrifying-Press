@@ -114,7 +114,7 @@
     const tryIt = f => { try { f(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
     const label = (sel, fb) => { const b = document.querySelector(sel); return (b && b.textContent.trim()) || fb; };
     tryIt(() => {
-      c.eq = { on: !!eqEnabled, gains: eqGains.slice(), freqs: EQ_BANDS.map(b => b.freq),
+      c.eq = { on: !!eqLive(), gains: eqGains.slice(), freqs: EQ_BANDS.map(b => b.freq),
         presets: Object.keys(EQ_PRESETS).map(k => ({ id: k, label: label('[data-eq-preset="' + k + '"]', k), gains: EQ_PRESETS[k].slice() })) };
     });
     tryIt(() => {

@@ -1,4 +1,5 @@
-/* Add-ons: levels, games and the disc clicker are optional extras (Settings, Appearance, Add-ons; pp-extras.js).
+/* Features that can be switched off (Settings > Features; the list is in pp-extras.js). One that was never switched is on,
+   except levels, games and the disc clicker, which are optional extras:
    Runs in <head>, right after pp-installed and before anything else saves, so it can tell a new install from a phone that
    already used Press Play:
      new install            all three start off (the app opens as just the player)
@@ -22,6 +23,7 @@
     c.toggle('pp-x-nolevels', st.levels === false);
     c.toggle('pp-x-nogames', st.games === false);
     c.toggle('pp-x-noclicker', st.clicker === false);
+    for (var k in st) c.toggle('pp-off-' + k, st[k] === false);
   }
   window.ppExtra = function(n){ return st[n] !== false; };
   window.ppExtraSet = function(n, v){
@@ -30,5 +32,7 @@
     paint();
     try { window.dispatchEvent(new CustomEvent('ppextras', { detail: { name: n, on: !!v } })); } catch(e){}
   };
+  // a button of the player's menu whose feature is off (the slot names are the feature names)
+  window.ppToolOff = function(n){ return st[n] === false; };
   paint();
 })();

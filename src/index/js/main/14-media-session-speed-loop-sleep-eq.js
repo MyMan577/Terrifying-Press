@@ -202,7 +202,7 @@
   function songSoundNow(){ return { s: playbackSpeed, f: pitchFollowsSpeed, r: Math.round(reverbMix * 100) / 100, p: pitchSemis }; }
   function songSoundApply(o){
     if (!o) return;
-    if (typeof o.s === 'number' && o.s >= SPEED_MIN && o.s <= SPEED_MAX) playbackSpeed = o.s;
+    if (typeof o.s === 'number' && !(window.ppToolOff && window.ppToolOff('speed')) && o.s >= SPEED_MIN && o.s <= SPEED_MAX) playbackSpeed = o.s;
     if (typeof o.r === 'number' && o.r >= 0 && o.r <= 1 && Math.abs(o.r - reverbMix) > 0.001){ reverbMix = o.r; try { refreshFxUI(); applyFxAll(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
     if (!!o.f !== pitchFollowsSpeed) setPitchFollows(!!o.f);
     const p = typeof o.p === 'number' ? o.p : 0; if (p !== pitchSemis) setPitchSemis(p, true);
@@ -624,6 +624,9 @@
   Object.keys(EQ_PRESETS).forEach(k => { EQ_PRESETS[k] = window.__ppEqNorm(EQ_PRESETS[k]); });
   let eqGains = EQ_PRESETS.flat.slice();
   let eqEnabled = false;
+  // on, and its feature not switched off (Settings > Features)
+  const eqLive = () => eqEnabled && !(window.ppToolOff && window.ppToolOff('eq'));
+  window.addEventListener('ppextras', e => { if (e.detail && e.detail.name === 'eq'){ Object.values(graphs).forEach(rewireFilterChain); applyEqAll(); } });
   let trackEqOverrideActive = false; // when true, eqGains/eqEnabled above are this track's own, not the universal ones
   let globalEqGains = EQ_PRESETS.flat.slice(); // universal ("all songs") EQ, kept aside while an override is active
   let globalEqEnabled = false;

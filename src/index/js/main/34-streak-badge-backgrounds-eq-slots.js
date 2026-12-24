@@ -68,6 +68,13 @@
       getRank: () => rankForLevel(currentLevel()),
       isUnlocked,
       refreshUnlocks: () => refreshAllUnlockUI(),
+      // everything the Progress screen shows (pp-progress.js)
+      page: () => {
+        const li = levelInfo(state.xp), g = window.PPXpGrooves ? window.PPXpGrooves.getGrooves() : 0;
+        return { level: li.level, into: li.xpIntoLevel, need: li.xpForNext, rank: rankForLevel(li.level).name, streak: state.streak.count, best: state.streak.best || 0, lastDay: state.streak.lastDay, today: localDayNumber(), streakMult: streakMultiplier(),
+          boost: effectiveXpMultiplier(), afford: TEMP_EXP_ITEMS.concat(INSTANT_LEVEL_ITEMS, SPRINT_ITEMS).filter(x => x.cost <= g).length,
+          rewards: REWARDS.map(r => { const b = BG_PRESETS.find(p => p.level === r.level && !p.pg && !p.unlock); return { level: r.level, desc: r.desc, c1: b && b.color1, c2: b && b.color2 }; }) };
+      },
       // ---- rewards bought with Press Play Points (Games > Shop) ----
       shopLevelPct: (pct) => {
         const before = levelInfo(state.xp).level, info = levelInfo(state.xp);
