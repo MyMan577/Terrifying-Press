@@ -9,50 +9,6 @@
 "run": "CHIP=1 TAG=new WHO=0 STEPS=glass-next node tools/bench-power/power.js www /tmp/covers /tmp/shots; python3 tools/bench-power/glass.py /tmp/shots; python3 tools/bench-power/sheet.py glass-next /tmp/shots/glass-next-*.png"
 },
 {
-"name": "glow",
-"run": "(CHIP=1 TAG=old WHO=0 STEPS=glow-alive,glow-circleglow node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=glow-alive,glow-circleglow node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/glow.py /tmp/shots"
-},
-{
-"name": "works",
-"run": "(CHIP=1 TAG=old WHO=0 STEPS=works node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=works node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait)"
-},
-{
-"name": "disc3d",
-"run": "node tools/bench-power/disc3d.js"
-},
-{
-"name": "styles-classic",
-"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-classic node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-classic node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); ls /tmp/shots | head -50; python3 tools/bench-power/sheet.py styles-classic /tmp/shots/*styles-classic*.png"
-},
-{
-"name": "styles-art",
-"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-art node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-art node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); ls /tmp/shots | head -50; python3 tools/bench-power/sheet.py styles-art /tmp/shots/*styles-art*.png"
-},
-{
-"name": "styles-big",
-"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-big node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-big node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); ls /tmp/shots | head -50; python3 tools/bench-power/sheet.py styles-big /tmp/shots/*styles-big*.png"
-},
-{
-"name": "v-alive",
-"run": "bash tools/bench-power/tri.sh v-alive playing"
-},
-{
-"name": "home",
-"run": "bash tools/bench-power/tri.sh home playing"
-},
-{
-"name": "p-classic",
-"run": "bash tools/bench-power/tri.sh p-classic playing"
-},
-{
-"name": "p-art",
-"run": "bash tools/bench-power/tri.sh p-art playing"
-},
-{
-"name": "p-deck",
-"run": "bash tools/bench-power/tri.sh p-deck playing"
-},
-{
 "name": "v-blur",
 "run": "bash tools/bench-power/tri.sh v-blur playing"
 }

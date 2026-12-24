@@ -210,10 +210,10 @@
     g.key = [W, H, g.l, g.t, g.cw, g.ch, g.r].map(Math.round).join();
     return g;
   }
-  var lvl = 0;
+  var lvl = 0, lamp = { color:'' };
   function glow(v){
     var vw = document.getElementById('viz-wrap'), on = vw && body.getAttribute('data-lsa-art-glow') === 'beat' && shown(), now = performance.now();
-    if (!on){ if (gcv && gcv.isConnected){ gcv.remove(); body.removeAttribute('data-glow'); gLast = ''; gb = null; under(false); glassSoon(); } return; }
+    if (!on){ if (gcv && gcv.isConnected){ gcv.remove(); body.removeAttribute('data-glow'); gLast = ''; gb = null; under(null); glassSoon(); } return; }
     if (!glowCanvas()) return;
     if (vw.firstChild !== gcv){ vw.insertBefore(gcv, vw.firstChild); gb = null; }
     if (!gb || now - gAt > 500){
@@ -226,10 +226,11 @@
     }
     var ink = body.style.getPropertyValue('--art-ink') || 'rgb(136,170,221)', m = /rgba?\(([^)]+)\)/.exec(ink), key = v + ink; lvl = v; if (key === gLast) return; gLast = key;
     v = +v; paint(70 + v * 90, v * 22, 'rgba(' + (m ? m[1].split(',').slice(0, 3).join(',') : '136,170,221') + ',' + (0.28 + v * 0.52).toFixed(3) + ')');
-    under(true);
+    under(lamp);
   }
   // the box's shadow on the small canvas: how far it is blurred, how much bigger than the box it starts, its color
   function paint(blur, sp, color){
+    lamp.color = color.replace(/^color\(srgb /, 'color(');
     var r = gb.r < sp ? gb.r + sp * (1 + Math.pow(gb.r / sp - 1, 3)) : gb.r + sp, far = 4000;
     gx.setTransform(1, 0, 0, 1, 0, 0); gx.clearRect(0, 0, gcv.width, gcv.height);
     gx.shadowColor = color; gx.shadowBlur = blur * gk; gx.shadowOffsetX = far; gx.fillStyle = '#000';
@@ -245,8 +246,8 @@
   function softGlow(){
     if (body.getAttribute('data-lsa-art-glow') === 'beat') return;
     var vw = document.getElementById('viz-wrap'), cs = vw && getComputedStyle(vw, '::before'), m = cs && cs.display !== 'none' && /^(.+\)) 0px 0px ([\d.]+)px ([\d.]+)px$/.exec(cs.boxShadow), g = m && glowCanvas() && glowBox(vw);
-    if (!g){ under(false); return; }
-    gb = g; gcv.width = g.cw; gcv.height = g.ch; paint(+m[2], +m[3], m[1]); lvl = 0; pr = null; under(true);
+    if (!g){ under(null); return; }
+    gb = g; gcv.width = g.cw; gcv.height = g.ch; paint(+m[2], +m[3], m[1]); lvl = 0; pr = null; under(lamp);
   }
   // The part of the glow behind the panel, frosted like the rest of it (blur 26, saturate 1.5, the edges mirrored as the
   // browser does it): a few thousand dots, so it costs next to nothing.
@@ -270,7 +271,13 @@
       tctx.drawImage(gcv, (pr.x + pr.ox * z2) * pr.kx, (pr.y + pr.oy * z2) * pr.ky, gcv.width / gk * z2 * pr.kx, gcv.height / gk * z2 * pr.ky);
       tctx.restore();
     }
-    pctx.clearRect(0, 0, W, H); pctx.filter = 'blur(' + (26 * gk).toFixed(2) + 'px) saturate(1.5)'; pctx.drawImage(tcv, -m, -m); pctx.filter = 'none';
+    pctx.clearRect(0, 0, W, H); pctx.filter = 'blur(' + (26 * gk).toFixed(2) + 'px)'; pctx.drawImage(tcv, -m, -m); pctx.filter = 'none';
+    // richer in color: the filter would cut off what is brighter than a color can be before it is mixed with what is under
+    // it, so that part goes into how strong the glow is instead
+    var n = lit.color.match(/[\d.]+/g).slice(0, 3).map(function(x){ return +x * (/^color\(/.test(lit.color) ? 255 : 1); }), l = 0.213 * n[0] + 0.715 * n[1] + 0.072 * n[2];
+    n = n.map(function(x){ return Math.max(0, l + (x - l) * 1.5); }); var f = Math.max(1, Math.max.apply(0, n) / 255);
+    if (f > 1.01){ pctx.globalCompositeOperation = 'lighter'; pctx.globalAlpha = f - 1; pctx.drawImage(pcv, 0, 0); pctx.globalAlpha = 1; }
+    pctx.globalCompositeOperation = 'source-in'; pctx.fillStyle = 'rgb(' + n.map(function(x){ return Math.round(x / f); }).join(',') + ')'; pctx.fillRect(0, 0, W, H); pctx.globalCompositeOperation = 'source-over';
   }
   function wants(){
     var g = body.getAttribute('data-lsa-art-glow'), m = body.getAttribute('data-lsa-art-motion');
