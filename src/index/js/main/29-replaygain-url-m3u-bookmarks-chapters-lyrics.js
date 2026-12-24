@@ -308,6 +308,14 @@
     bmPut(t, list); ppRenderBookmarks(); ppToast('Bookmarked ' + fmtTime(at));
   });
 
+  // The playing song's bookmarks and chapters, for PressPod. markSet: a new name, or null to take it out.
+  Object.assign(window.__ppApi, {
+    marks: () => { const t = tracks[currentIndex]; return t ? bmGet(t) : []; },
+    markAdd: () => { ppRenderBookmarks(); ppEl('bm-add').click(); },   // (drawn first: the button is off until then)
+    markSet: (i, name) => { const t = tracks[currentIndex], l = t ? bmGet(t) : []; if (!l[i]) return; if (name == null) l.splice(i, 1); else l[i].label = String(name).trim().slice(0, 60) || l[i].label; bmPut(t, l); ppRenderBookmarks(); },
+    chapters: () => { const t = tracks[currentIndex]; return (t && t.chapters) || []; }
+  });
+
   // ----- Chapters (MP4 chpl atom, ID3v2 CHAP frames) -----
   const ppFourcc = (u, o) => String.fromCharCode(u[o], u[o+1], u[o+2], u[o+3]);
   function ppBoxes(u, s, e){
