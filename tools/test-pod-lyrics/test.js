@@ -11,7 +11,7 @@ function seed(){
   const l = ['Paint the harbor blue', 'Fold the morning into paper boats', 'And send them out to you', 'Every lantern on the water is a word I never told you', 'Oh', 'Count the gulls to ten', 'Then let the quiet in again', 'We were only passing through', 'Leave the kettle on', 'Leave the window open too'];
   const time = (a, f) => a.map((x, i) => { const s = f + i * 10; return '[' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') + '.00]' + x; }).join('\n');
   const lots = {}; for (let i = 0; i < 800; i++) lots['x' + i] = 'words and words '.repeat(100);
-  localStorage.setItem('playerLyricsV1', JSON.stringify(Object.assign(lots, { t0:time(l, 10), t1:l.join('\n'), t3:time(l, 0), t4:time(['港を青く塗ってください', '朝を紙の船に折りたたんで', '水の上のすべての灯りはあなたに言えなかった言葉です', 'それを送り出す'], 0), t5:time(['Short', 'This one goes on and on without ever stopping for a breath because whoever wrote it had a lot to say about boats, gulls and harbors, and said it', 'Short again'], 0), t6:time(l, 0) })));
+  localStorage.setItem('playerLyricsV1', JSON.stringify(Object.assign(lots, { t0:time(l, 10), t1:l.join('\n'), t3:time(l, 0), t4:time(['港を青く塗ってください', '朝を紙の船に折りたたんで', '水の上のすべての灯りはあなたに言えなかった言葉です', 'それを送り出す', '港の灯りがひとつずつ消えていく夜に君の名前をもう一度だけ呼んでみた'], 0), t5:time(['Short', 'This one goes on and on without ever stopping for a breath because whoever wrote it had a lot to say about boats, gulls and harbors, and said it', 'Short again'], 0), t6:time(l, 0) })));
   localStorage.setItem('playerPlaylistMeta', JSON.stringify(meta)); localStorage.setItem('playerPlaylistsV1', '[]');
 }
 function bridge(){
@@ -70,7 +70,7 @@ function covers(){
     // the wheel and the center as before
     const v0 = await pg.evaluate(() => window.__ppApi.tune.vol()); await pg.evaluate(() => PPPod._.turn(-1)); await pg.waitForTimeout(100); const v1 = await pg.evaluate(() => window.__ppApi.tune.vol()); await o.shot('2-' + d + '-volume'); ck(d + ': the wheel is the volume', v1 < v0, [v0, v1]);
     await pg.waitForTimeout(2000); const sk = await pg.evaluate(() => { let s = null; window.__ppApi.w.seek = x => { s = x; window.__t = x; }; PPPod._.press(); PPPod._.turn(1); return s; }); await pg.waitForTimeout(100); await o.shot('2-' + d + '-seek'); ck(d + ': center, then the wheel seeks', sk === 47, sk); await pg.waitForTimeout(2000);
-    await o.song('t4', 12, 's'); await o.shot('2-' + d + '-ja'); await o.set({}, 25); await o.shot('2-' + d + '-ja-long'); await o.song('t5', 12, 's'); await o.shot('2-' + d + '-endless'); ck(d + ': fits, endless', (await fits(pg)).over <= 0, await fits(pg));
+    await o.song('t4', 12, 's'); await o.shot('2-' + d + '-ja'); await o.set({}, 25); await o.shot('2-' + d + '-ja-long'); await o.set({}, 45); await o.shot('2-' + d + '-ja-longer'); await o.set({}, 5); await o.shot('2-' + d + '-ja-short'); await o.song('t5', 12, 's'); await o.shot('2-' + d + '-endless'); ck(d + ': fits, endless', (await fits(pg)).over <= 0, await fits(pg));
     await o.song('t3', 43, 's'); await o.shot('2-' + d + '-long-title');
     await o.song('t1', 0, 's'); await o.shot('2-' + d + '-plain'); ck(d + ': plain words, start', /^Paint/.test((await o.ly()).rows[0]) && !(await o.ly()).on, await o.ly());
     await o.set({}, 100); await o.shot('2-' + d + '-plain-mid'); ck(d + ': plain words move along', /^Every/.test((await o.ly()).rows[0]), await o.ly());
@@ -80,6 +80,7 @@ function covers(){
     await o.song('t0', 25, 's'); await o.song('t1', 0, 's'); ck(d + ': back to the start with another song', /^Paint/.test((await o.ly()).rows[0]), await o.ly());
     // lyrics that come or go while it plays
     await o.song('t2', 30, 's'); ck(d + ': none', !(await o.ly())); await pg.evaluate(() => window.__ppLyrics.set('t2', '[00:10.00]Found it\n[00:20.00]Here')); await pg.waitForTimeout(400); ck(d + ': found while playing', (await o.ly() || {}).on, await o.ly()); await pg.evaluate(() => window.__ppLyrics.set('t2', '')); await pg.waitForTimeout(400); ck(d + ': and gone again', !(await o.ly()));
+    await o.song('t0', 43, 's'); await pg.screenshot({ path:path.join(OUT, '3-' + d + '-whole.png') }); if (d !== 'small'){ console.log('IMG whole-' + d + ' ' + (await pg.screenshot({ type:'png' })).toString('base64').match(/.{1,30000}/g).join('\nIMG whole-' + d + ' ')); }
     await o.song('t0', 25, 's'); await pg.evaluate(() => { PPPod._.hold(); const r = PPPod._.rows(); PPPod._.turn(r.findIndex(x => x.name === 'Lyrics')); PPPod._.press(); }); await pg.waitForTimeout(300); await o.shot('2-' + d + '-menu-lyrics'); ck(d + ': the full view is still there', await pg.evaluate(() => PPPod._.stack().slice(-1)[0].id === 'lyrics' && document.querySelectorAll('.pod-line').length === 5));
     ck(d + ': no page errors', !o.errs.length, o.errs); await o.end();
   }
