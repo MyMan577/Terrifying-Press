@@ -69,7 +69,7 @@
     this.G = []; this.beginPath(); this.setup();
     var me = this;
     this.done = function(){ me.due = false; me.flush(); };
-    cv.addEventListener('webglcontextlost', function(e){ e.preventDefault(); me.ok = false; setTimeout(function(){ if (!me.ok && !document.hidden){ me.dead = true; able = false; } }, 5000); });   // the chip's memory can be taken away; it normally comes back at once
+    cv.addEventListener('webglcontextlost', function(e){ e.preventDefault(); me.ok = false; setTimeout(function(){ if (!me.ok && !me.trial && !document.hidden){ me.dead = true; able = false; } }, 5000); });   // the chip's memory can be taken away; it normally comes back at once
     cv.addEventListener('webglcontextrestored', function(){ try { me.setup(); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); } });
   }
   Ctx.prototype = {
@@ -280,7 +280,7 @@
     try {
       var c = document.createElement('canvas'); c.width = c.height = 1;
       var gl = c.getContext('webgl', OPT); if (!gl) return able;
-      var t = new Ctx(c, gl); able = t.ok && !gl.isContextLost();
+      var t = new Ctx(c, gl); t.trial = true; able = t.ok && !gl.isContextLost();
       if (able && t.canLines) try { t.extra(); lineOk = true; } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }
       var x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
     } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }

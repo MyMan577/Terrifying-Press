@@ -6,11 +6,11 @@
 },
 {
 "name": "z-wave",
-"run": "ABLATE=1 CHIP=1 TAG=new WHO=0 PROF=. SECS=2 ONLY=playing STEPS=z-wave node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"run": "bash tools/bench-power/tri.sh z-wave playing"
 },
 {
-"name": "z-disc3d",
-"run": "ABLATE=1 CHIP=1 TAG=new WHO=0 PROF=. SECS=2 ONLY=playing STEPS=z-disc3d node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "v-alive",
+"run": "bash tools/bench-power/tri.sh v-alive playing"
 }
 ]
 }
