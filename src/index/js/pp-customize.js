@@ -72,7 +72,7 @@
           h4('On every screen') + '<div class="cz-grid">' + tile('go:mini', 'mini', 'Mini player') + tile('go:tabs', 'tabs', 'Tab bar') + tile('go:rows', 'rows', 'Song rows') + tile('go:covers', 'covers', 'Covers') + tile('go:headers', 'headers', 'Headers') + tile('bubble', 'bubble', 'Beat Bubble') + tile('go:sf/queue', 'queue', 'Queue') + tile('go:sf/menu', 'menu', 'Player menu') + tile('go:sf/pop', 'pop', 'Pop-ups') + tile('go:sf/msg', 'msg', 'Messages') + '</div>';
       }
       return h + '<div class="cz-quick">' + [['go:style', 'style', 'Style'], ['set:gest', 'hand', 'Gestures'], ['set:feat', 'grid', 'Features']].map(function(x){ return '<button type="button" data-cz="' + x[0] + '">' + svg(x[1]) + '<b>' + x[2] + '</b></button>'; }).join('') + '</div>' +
-        '<div class="cz-list">' + row('go:files', 'Files and resets', 'Save your layout, open one, or put things back') + '</div>';
+        '<div class="cz-list">' + (window.PPSetups ? PPSetups.rows() : '') + row('go:files', 'Files and resets', 'Save your layout, open one, or put things back') + '</div>';
     }, after:function(m){ var r = m.querySelector('[data-slot="retro"]'); if (r) borrow(retro(), r); } },
 
     player: { title:'Player', html:function(){
@@ -241,7 +241,7 @@
       ['Mini player', 'bubble slim line big card buttons heart sleep queue', 'go:mini'], ['Tab bar', 'floating side top hidden tabs icons names', 'go:tabs'], ['Song rows', 'artist length heart mood cover size compact tiles', 'go:rows'], ['Covers', 'thumbnails shape size art', 'go:covers'], ['Headers', 'title games button tagline mode name', 'go:headers'], ['Beat Bubble', 'hold card island info bubbles', 'bubble'],
       ['Queue', 'up next board list covers side card', 'go:sf/queue'], ['Player menu', 'left right bottom hide order items', 'go:sf/menu'], ['Pop-ups', 'sheets middle top dim corners glass', 'go:sf/pop'], ['Messages', 'toast top middle size', 'go:sf/msg'],
       ['Colors and themes', 'theme accent preset dark light', 'go:style'], ['Font', 'text size headings', 'go:style'], ['Corners and shadows', 'round shape', 'go:style'], ['Backgrounds', 'picture gradient oled black image', 'bg'], ['Gestures', 'tap hold swipe wheel', 'set:gest'], ['Features', 'turn off modules', 'set:feat'],
-      ['Main buttons', 'shuffle repeat previous next order', 'arr:transport'], ['Tools row', 'speed bookmarks sleep', 'arr:tools'], ['Video buttons', 'subtitles rotate fullscreen', 'arr:video'], ['Save or open a layout file', 'export import share', 'go:files'], ['Put things back to normal', 'reset default', 'go:files']]
+      ['Main buttons', 'shuffle repeat previous next order', 'arr:transport'], ['Tools row', 'speed bookmarks sleep', 'arr:tools'], ['Video buttons', 'subtitles rotate fullscreen', 'arr:video'], ['Setups', 'whole app save switch profile bedtime car share file', 'go:setups'], ['Automatic', 'headphones connect bluetooth earbuds latency time night battery charging car by itself', 'go:auto'], ['Save or open a layout file', 'export import share', 'go:files'], ['Put things back to normal', 'reset default', 'go:files']]
       .concat((W() ? W().pages() : []).map(function(p){ return [p.name, 'page', 'go:page/' + p.id]; }));
     var ws = q.toLowerCase().split(/\s+/).filter(Boolean);
     o = o.filter(function(x){ var t = (x[0] + ' ' + x[1]).toLowerCase(); return ws.every(function(w){ return t.indexOf(w) >= 0; }) && !(lite() && x[2] === 'edit:pendulum'); });
@@ -250,9 +250,10 @@
 
   // ---------- drawing ----------
   function cur(){ return stack[stack.length - 1]; }
+  function own(){ return PAGES[el.dataset.page] || {}; }
   function build(){
     el = document.createElement('div'); el.id = 'pp-customize'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Customize');
-    el.innerHTML = '<div class="cz-top"><button type="button" class="cz-ib" data-czb="back" aria-label="Back">' + svg('back') + '</button><h3></h3><input type="search" class="cz-q" placeholder="What do you want to change?" aria-label="Search Customize" hidden><button type="button" class="cz-ib" data-czb="find" aria-label="Search">' + svg('find') + '</button></div><div class="cz-main"></div>';
+    el.innerHTML = '<div class="cz-top"><button type="button" class="cz-ib" data-czb="back" aria-label="Back">' + svg('back') + '</button><h3></h3><input type="search" class="cz-q" placeholder="What do you want to change?" aria-label="Search Customize" hidden><span class="cz-hr" hidden></span><button type="button" class="cz-ib" data-czb="find" aria-label="Search">' + svg('find') + '</button></div><div class="cz-main"></div>';
     body.appendChild(el); main = el.querySelector('.cz-main');
     el.addEventListener('click', tap); el.addEventListener('change', changed); el.addEventListener('input', typed);
     var qi = el.querySelector('.cz-q'); qi.addEventListener('input', function(){ q = qi.value.trim(); if (q) main.innerHTML = finds(); else draw(true); });
@@ -261,6 +262,7 @@
     var c = cur(), i = c.indexOf('/'), id = i < 0 ? c : c.slice(0, i), arg = i < 0 ? '' : c.slice(i + 1), p = PAGES[id], y = keep ? main.scrollTop : 0;
     giveBack(); el.dataset.page = id; el.querySelector('h3').textContent = typeof p.title === 'function' ? p.title(arg) : p.title;
     var qi = el.querySelector('.cz-q'), f = el.querySelector('[data-czb="find"]'); if (id !== 'home' || !q){ qi.hidden = true; qi.value = ''; q = ''; el.querySelector('h3').hidden = false; } f.hidden = id !== 'home';
+    var hr = el.querySelector('.cz-hr'); hr.innerHTML = p.right ? p.right(arg) : ''; hr.hidden = !p.right;
     main.innerHTML = p.html(arg); if (p.after) p.after(main, arg); main.scrollTop = y;
   }
   function go(p){ q = ''; stack.push(p); draw(); }
@@ -289,6 +291,7 @@
     if (e.target.closest('[data-pls-studio]')){ close(); return; }   // its sheet opens over the player
     t = e.target.closest('[data-cz]'); if (!t) return;
     var a = t.dataset.cz, i = a.indexOf(':'), k = i < 0 ? a : a.slice(0, i), v = i < 0 ? '' : a.slice(i + 1), M;
+    if (own().tap && own().tap(k, v, t)) return;
     if (k === 'go') go(v);
     else if (k === 'edit') edit(v);
     else if (k === 'bg'){ go('style'); var b = main.querySelector('.ppth-switch [data-p="bg"]'); if (b) b.click(); }
@@ -326,6 +329,7 @@
   }
   function changed(e){
     var t = e.target, a = t.dataset.czs, i, v = t.checked;
+    if (own().change && own().change(t)) return;
     if (t.dataset.czf != null && t.files && t.files[0]){ W().importFile(t.files[0], function(){ draw(true); }); t.value = ''; return; }
     if (t.dataset.czp){ var o = {}; if (t.dataset.czp === 'acts'){ lib('acts', t.value); } else { o[t.dataset.czp] = t.value; if (t.dataset.czp === 'cover' && main.querySelector('[data-czs="rw:cover"]').checked === false){ detailed(); lib('thumb', 'm'); o.hide = false; } rowsSet(o); } draw(true); return; }
     if (t.dataset.czm){ return; }
@@ -350,6 +354,7 @@
   }
   function typed(e){
     var t = e.target;
+    if (own().input && own().input(t)) return;
     if (t.dataset.czn){ W().renamePage(t.dataset.czn, t.value); el.querySelector('h3').textContent = t.value.trim() || 'Page'; return; }
     if (t.dataset.czf2){ var fr = t.dataset.czf2.split('/'), od = PPSurfaces.defs[fr[0]].opts.find(function(o){ return o[0] === fr[1]; }); PPSurfaces.set(fr[0], fr[1], +t.value); t.nextElementSibling.textContent = t.value + od[3][3]; return; }
     if (t.dataset.czm){ var M = PPMini.get(), k = t.dataset.czm; if (k === 'h') M.free.h = +t.value; else M.free.items[pickM][k] = +t.value; PPMini.set(M); t.nextElementSibling.textContent = t.value; freeSt.textContent = PPMini.rules(M.free, '.cz-mfree'); }
@@ -359,5 +364,8 @@
   document.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('[data-cz-open]')) open(); });
   window.addEventListener('keydown', function(e){ if (e.key === 'Escape' && el && !el.hidden){ var s = document.getElementById('pw-sheet'); if (!s || s.hidden) back(); } });
 
-  window.PPCustomize = { open:open, close:close, back:back, isOpen:function(){ return !!el && !el.hidden; } };
+  // Pages from another file (pp-setups.js): title, html(arg), after(main, arg), right(arg) for the top corner, and its own
+  // tap(key, value, element), change(element) and input(element); one that returns true has dealt with it.
+  window.PPCustomize = { add:function(id, def){ PAGES[id] = def; }, go:go, draw:function(){ if (el && !el.hidden) draw(true); }, page:function(){ return el && !el.hidden ? cur() : ''; }, swap:function(p){ stack.pop(); go(p); },
+    icon:function(k, d){ IC[k] = d; }, kit:{ row:row, sw:sw, seg:seg, h4:h4, svg:svg, esc:esc, sure:sure }, open:open, close:close, back:back, isOpen:function(){ return !!el && !el.hidden; } };
 })();

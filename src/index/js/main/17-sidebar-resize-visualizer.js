@@ -328,7 +328,7 @@
     }
     if (vizC !== ctx) vizSyncCanvas(vizC.canvas);
   }
-  // a colour for the canvas in use: numbers for the graphics chip, the usual text for the plain canvas
+  // a color for the canvas in use: numbers for the graphics chip, the usual text for the plain canvas
   const vizCol = (r, g, b, a) => vizC !== ctx ? [r, g, b, a] : `rgba(${r},${g},${b},${a.toFixed(3)})`;
   let vizLast = 0, vizIdle = false, vizEverLive = false;
   // While there is nothing to draw it only looks again every 100 ms (250 ms with the app in the background), without

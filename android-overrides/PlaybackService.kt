@@ -311,6 +311,8 @@ class PlaybackService : MediaLibraryService() {
             main.postDelayed(this, if (sleepFadeMs > 0 && left <= sleepFadeMs + 1000) 200L else minOf(left, 1000L))
         }
     }
+    /** How long until the sleep timer stops the music; 0 when it is off. */
+    val sleepLeftMs: Long get() = if (sleepAt > 0L) maxOf(0L, sleepAt - android.os.SystemClock.elapsedRealtime()) else 0L
     /** Stop playback [ms] from now, fading out over the last [fadeMs]. ms <= 0 turns the timer off. */
     fun setSleep(ms: Long, fadeMs: Long) {
         main.removeCallbacks(sleepTick)
