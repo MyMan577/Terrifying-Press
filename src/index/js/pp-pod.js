@@ -126,6 +126,10 @@
     return o.sort(function(a, b){ return last(a) - last(b) || word(a.name, b.name); });
   }); }
   function ofList(id){ return kept('pl' + id, function(){ var o = []; T().forEach(function(t, i){ if ((t.playlistIds || []).indexOf(id) >= 0) o.push(i); }); var s = A.orderFor ? A.orderFor(o, id) : o; return Array.isArray(s) ? s : o; }); }
+  // The app's Library as it is set now, asked for again only when the app has drawn it again
+  var libAt = {}, libV = '';
+  function lib(a){ var v = A.libraryVersion() + ':' + sig(), k = a == null ? '' : 'k' + a; if (v !== libV){ libAt = {}; libV = v; } return libAt[k] || (libAt[k] = A.library(a == null ? null : a)); }
+  function libTop(){ stack.forEach(function(e){ if (e.id === 'lib'){ e.sel = 1; e.off = 0; } }); }   // sorted or filtered anew: back to the first song
   function likedId(){ try { return localStorage.getItem('ppLikedPl') || ''; } catch(e){ return ''; } }
 
   function start(i, list){
@@ -133,11 +137,20 @@
     A.play(i, list.slice()); target = i;
     push(t.kind === 'video' ? 'video' : 'now');
   }
-  function songs(list, side){ return list.map(function(i){ var t = T()[i] || {}; return { name:t.title || 'Untitled', side:side ? side(t, i) : t.kind === 'video' ? 'Video' : '', song:i, act:function(){ start(i, list); } }; }); }
+  function songs(list, side, queue){ return list.map(function(i){ var t = T()[i] || {}; return { name:t.title || 'Untitled', side:side ? side(t, i) : t.kind === 'video' ? 'Video' : '', song:i, act:function(){ start(i, queue || list); } }; }); }
   function go(name, id, arg, side){ return { name:name, side:side || '>', act:function(){ push(id, arg, name); } }; }
   function choice(name, list, now, set){ var at = list.indexOf(now), s = String(at < 0 ? now : list[at]); return { name:name, side:s.length > 12 ? s.slice(0, 11) + '..' : s, act:function(){ set(list[(at + 1) % list.length]); } }; }
   function onoff(name, on, set){ return choice(name, ['Off', 'On'], on ? 'On' : 'Off', function(v){ set(v === 'On'); }); }
   function mine(name, key){ return onoff(name, !!P[key], function(v){ P[key] = v; save(); }); }
+  // The Library opens on its first song, with Sort and filter one step above it.
+  function libraryRow(){ return { name:'Library', side:'>', act:function(){ push('lib', null, 'Library'); top().sel = 1; render(); } }; }
+  function shown(o){ var m = /^(.*) \((\d+)\)$/.exec(o.textContent.trim()); return { name:m ? m[1] : o.textContent.trim(), n:m ? m[2] : '' }; }   // "Name (12)"
+  // A row of the Library's own buttons, one of them active, as a choice
+  function buttons(name, list){
+    var b = [].slice.call(list); if (!b.length) return null;
+    var l = b.map(function(x){ return x.textContent.replace(/ order$| \(.*$/, '').trim(); }), i = b.findIndex(function(x){ return x.classList.contains('active'); });
+    return choice(name, l, l[Math.max(0, i)], function(v){ b[l.indexOf(v)].click(); libTop(); });
+  }
   // A switch or a list of the app's own settings, used through its own control: null where this phone does not have it.
   function sw(name, id){ var c = $(id); return c ? onoff(name, c.checked, function(){ c.click(); }) : null; }
   function pick(name, id, short){
@@ -201,7 +214,7 @@
 
   // ---------- the lists ----------
   var LISTS = {
-    main:function(){ return [go('Home', 'home'), go('Music', 'music'), go('Videos', 'videos'), go('Search', 'letters'), go('Sound', 'sound'), go('Add music', 'add'), go('Settings', 'settings'),
+    main:function(){ return [go('Home', 'home'), libraryRow(), go('Music', 'music'), go('Videos', 'videos'), go('Search', 'letters'), go('Sound', 'sound'), go('Add music', 'add'), go('Settings', 'settings'),
       { name:'Shuffle songs', side:'', act:function(){ var q = all('audio').slice(); if (!q.length) return say('No songs yet'); for (var i = q.length - 1; i > 0; i--){ var r = Math.floor(Math.random() * (i + 1)), x = q[i]; q[i] = q[r]; q[r] = x; } start(q[0], q); } }].concat(song() ? [go('Now playing', 'now')] : []); },
     home:function(){ return (song() ? [{ name:'Continue', side:clock(time().t), act:function(){ push(song().kind === 'video' ? 'video' : 'now'); } }] : []).concat([go('Recently played', 'recent'), go('Recently added', 'newest'), go('Most played', 'most'), go('Liked songs', 'pl', likedId() || '-')]); },
     recent:function(){ var at = {}; T().forEach(function(t, i){ at[t.dbId] = i; }); return songs((H.history ? H.history() : []).map(function(h){ return at[h.id]; }).filter(function(i){ return i != null; })); },
@@ -209,6 +222,20 @@
     most:function(){ var p = plays(), t = T(), l = t.map(function(x, i){ return i; }).filter(function(i){ return count(p[t[i].dbId]) > 0; }).sort(function(a, b){ return count(p[t[b].dbId]) - count(p[t[a].dbId]); }).slice(0, 50); return songs(l, function(x){ return String(count(p[x.dbId])); }); },
     music:function(){ return [go('Playlists', 'playlists'), go('Artists', 'by', 'artist'), go('Albums', 'by', 'album'), go('Songs', 'songs'), go('Genres', 'by', 'genre'), go('Folders', 'by', 'folder')]; },
     songs:function(){ return songs(all('audio')); },
+    // The app's own Library: its list, order and filters, or its albums, artists, genres or folders. a: the group that is open
+    lib:function(a){
+      if (!T().length) return [];
+      var L = lib(a), l = L.groups ? L.groups.map(function(g){ return go(g.name, 'lib', g.key); }) : songs(L.list, L.sort === 'duration' ? function(t){ return t.duration ? clock(t.duration) : ''; } : null, L.queue);
+      return a != null ? l : [go('Sort and filter', 'libset')].concat(l.length ? l : [{ name:'Nothing here', side:'', act:function(){} }]);
+    },
+    libset:function(){
+      var s = $('playlist-view-select'), row = $('browse-row'), q = $('track-search'), at = s && s.options[s.selectedIndex], l = [];
+      if (at && s.options.length > 1) l.push(go('Show', 'libview', null, shown(at).name.slice(0, 14)));
+      l.push(buttons('Browse by', row && row.classList.contains('active') ? row.querySelectorAll('[data-browse]') : []), buttons('Sort by', document.querySelectorAll('#sort-dropdown [data-sort]:not([data-sort="manual"])')));
+      if (q && q.value.trim()) l.push({ name:'Clear search', side:q.value.trim().slice(0, 14), act:function(){ q.value = ''; q.dispatchEvent(new Event('input', { bubbles:true })); libTop(); } });
+      return l;
+    },
+    libview:function(){ var s = $('playlist-view-select'); return [].map.call(s.options, function(o, i){ var v = shown(o); return { name:v.name, side:i === s.selectedIndex ? 'On' : v.n, act:function(){ s.value = o.value; s.dispatchEvent(new Event('change', { bubbles:true })); libTop(); } }; }); },
     videos:function(){ return songs(all('video'), function(t){ return t.duration ? clock(t.duration) : ''; }); },
     playlists:function(){ return A.playlists().filter(function(p){ return !p.libOnly; }).map(function(p){ return go(p.name, 'pl', p.id); }); },
     pl:function(a){ return songs(ofList(a)); },
@@ -238,7 +265,7 @@
     presets:function(){ return [].slice.call(document.querySelectorAll('#eq-preset-row [data-eq-preset]')).filter(function(b){ return !/^\ud83d\udd12/.test(b.textContent.trim()); }).map(function(b){ return { name:b.textContent.trim(), side:b.classList.contains('active') ? 'On' : '', act:function(){ b.click(); } }; }); },
     add:function(){ return [{ name:'Files', side:'', act:function(){ click('add-files-btn'); } }, { name:'Folder', side:'', act:function(){ click('add-folder-btn'); } }].concat(window.PPNative && PPNative.enabled ? [{ name:'Scan this phone', side:'', act:function(){ click('add-device-btn'); } }] : [], A.found().length ? [go('New on this phone', 'found', null, String(A.found().length))] : []); },
     found:function(){ var f = A.found(); return (f.length ? [{ name:'Add them all', side:String(f.length), act:function(){ A.takeFound(f.slice()); say('Added'); back(); } }] : []).concat(f.map(function(x){ return { name:x.title || x.name, side:x.kind === 'video' ? 'Video' : 'Add', act:function(){ A.takeFound([x]); say('Added'); } }; })); },
-    settings:function(){ return [{ name:'Look', side:skin().label, act:function(){ var k = Object.keys(SKINS); P.look = k[(k.indexOf(P.look) + 1) % k.length]; save(); dress(); } }, dial('Case color', 'body'), choice('Screen color', Object.keys(SCREENS), screenName(), function(v){ P.scr = SCREENS[v] === skin() ? '' : v; save(); dress(); }), dial('Resolution', 'screen'), dial('Frame rate', 'fps'), go('Wheel, controls', 'wheel'), go('Playback, audio', 'playback'), go('Video, subtitles', 'picture'), go('Library', 'library'), go('Privacy', 'privacy'), go('Features', 'features'), go('Updates, about', 'about'), go('Leave Pod mode', 'note', 'leave')]; },
+    settings:function(){ return [{ name:'Look', side:skin().label, act:function(){ var k = Object.keys(SKINS); P.look = k[(k.indexOf(P.look) + 1) % k.length]; save(); dress(); } }, dial('Case color', 'body'), choice('Screen color', Object.keys(SCREENS), screenName(), function(v){ P.scr = SCREENS[v] === skin() ? '' : v; save(); dress(); }), dial('Resolution', 'screen'), dial('Frame rate', 'fps'), go('Wheel, controls', 'wheel'), go('Playback, audio', 'playback'), go('Video, subtitles', 'picture'), go('Library settings', 'library'), go('Privacy', 'privacy'), go('Features', 'features'), go('Updates, about', 'about'), go('Leave Pod mode', 'note', 'leave')]; },
     wheel:function(){ return [choice('Wheel speed', ['Slow', 'Normal', 'Fast'], P.speed, function(v){ P.speed = v; save(); }), mine('Wheel clicks', 'clicks'), mine('Vibrate', 'vib'), choice('Hold center for', ['Options', 'Seek', 'Screen'], P.hold, function(v){ P.hold = v; save(); }), choice('Wheel side', ['Right', 'Left'], P.side, function(v){ P.side = v; save(); place(); }), mine('Touch screen', 'touch')]; },
     playback:function(){ var x = $('xf-mode'); return [shuffleRow(), repeatRow(), pick('Between songs', 'xf-mode'), x && x.value === 'crossfade' ? dial('Crossfade', 'fade') : null, sw('Keep my place', 'remember-position-toggle'), sw('Even loudness', 'rg-toggle'), sw('Hi-res output', 'hires-toggle'), sw('Upconvert 16-bit', 'up16-toggle'), sw('USB DAC direct', 'bitperfect-toggle'), pick('Audio decoder', 'adec-select')]; },
     picture:function(){ return [choice('Picture shape', ['Fit', 'Fill'], P.fit, function(v){ P.fit = v; save(); }), mine('Subtitles', 'subs'), dial('Latency', 'latency'), sw('Lossless latency', 'lossless-latency-toggle'), pick('Video decoder', 'vdec-select')]; },
@@ -267,7 +294,7 @@
   // (one object a song) and only the rows on screen become HTML.
   var rowsAt = null, rowsKey = '';
   function rows(){
-    var e = top(), k = e.id === 'songs' || e.id === 'videos' || e.id === 'group' || e.id === 'by' ? e.id + '\n' + e.arg + sig() : '';
+    var e = top(), k = e.id === 'lib' ? 'lib\n' + (e.arg == null ? '' : 'k' + e.arg) + '\n' + A.libraryVersion() + sig() : e.id === 'songs' || e.id === 'videos' || e.id === 'group' || e.id === 'by' ? e.id + '\n' + e.arg + sig() : '';
     if (k && k === rowsKey) return rowsAt;
     rowsAt = (LISTS[e.id] ? LISTS[e.id](e.arg) : []).filter(Boolean); rowsKey = k; return rowsAt;
   }
@@ -623,7 +650,7 @@
   // ---------- going in and out ----------
   function begin(){
     if (!el) build();
-    P.on = true; ROOT.classList.add('pp-pod'); el.hidden = false; stack = [{ id:'main', sel:1 }]; mode = 'time'; msg = '';
+    P.on = true; ROOT.classList.add('pp-pod'); el.hidden = false; stack = [{ id:'main', sel:2 }]; mode = 'time'; msg = '';   // (on Music)
     if (song() && playing()) stack.push({ id:'now', sel:0 });
     if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect();
     dress(); place();
