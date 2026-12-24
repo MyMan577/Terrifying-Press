@@ -207,8 +207,8 @@
   function words(){
     var L = lyr(), r = L.rows, at, cut = function(x){ return '<div class="pod-cut">' + (x ? esc(x.s) : '&nbsp;') + '</div>'; };
     if (!L.timed) return '<div class="pod-ly" data-tap="words"><div>' + r.slice(at = wordsAt(), at + 4).map(function(x){ return '<div>' + esc(x.s) + '</div>'; }).join('') + '</div></div>';
-    at = line(); var on = time().t + 0.15 >= r[0].t, n = long(r[at].s);
-    return '<div class="pod-ly">' + cut(r[at - 1]) + '<div class="pod-sung' + (on ? ' pod-on' : '') + '"><span' + (n > 78 ? ' class="s"' : n > (wide ? 44 : 26) ? ' class="m"' : '') + '>' + esc(r[at].s) + '</span></div>' + cut(r[at + 1]) + '</div>';
+    at = line(); var on = time().t + 0.15 >= r[0].t, n = long(r[at].s), k = wide ? 2 : 1, c = n > r[at].s.length ? (n > 46 * k ? 'j s' : n > 18 * k ? 'j' : '') : n > 78 ? 's' : n > (wide ? 44 : 26) ? 'm' : '';
+    return '<div class="pod-ly">' + cut(r[at - 1]) + '<div class="pod-sung' + (on ? ' pod-on' : '') + '"><span class="' + c + '">' + esc(r[at].s) + '</span></div>' + cut(r[at + 1]) + '</div>';
   }
   function line(){ var L = lyr(), s = time().t + 0.15, i = 0; if (!L.timed) return lim(top().sel, 0, L.rows.length - 1); while (i + 1 < L.rows.length && L.rows[i + 1].t <= s) i++; return i; }
 
