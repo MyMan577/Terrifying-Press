@@ -1,7 +1,9 @@
 // Test only (never shipped): opens the built app cold, with a faked phone bridge and a made-up library, on a slowed
 // processor, and reports where start-up time goes.  usage: node start.js WWW COVERS LABEL
 const { chromium } = require('playwright-core'), http = require('http'), fs = require('fs'), path = require('path');
-const [,, WWW, COVERS, LABEL] = process.argv;
+const [,, DIRS, COVERS] = process.argv;   // DIRS: label=folder,label=folder (taken in turn, run by run)
+const SETS = DIRS.split(',').map(x => x.split('='));
+let WWW = SETS[0][1], LABEL = SETS[0][0];
 const N = +(process.env.N || 103), CPU = +(process.env.CPU || 4), RUNS = +(process.env.RUNS || 3), PROF = process.env.PROF !== '0';
 const MODES = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.jpg':'image/jpeg', '.png':'image/png', '.svg':'image/svg+xml', '.json':'application/json', '.woff2':'font/woff2', '.wasm':'application/wasm' };
 const covers = fs.readdirSync(COVERS).length;
@@ -34,14 +36,15 @@ function bridge(){
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', convertFileSrc: u => location.origin + '/_cap' + String(u).replace(/^file:\/\//, '').replace(/^content:\/\//, '/'), isPluginAvailable: () => true,
     Plugins: new Proxy({}, { get: (o, k) => typeof k === 'symbol' || k === 'then' ? undefined : (c[k] = c[k] || plug(k)) }) };
   window.__lt = []; new PerformanceObserver(l => l.getEntries().forEach(e => window.__lt.push([e.startTime, e.duration]))).observe({ type:'longtask', buffered:true });
-  window.__hr = 0; document.addEventListener('readystatechange', () => { const h = document.getElementById('pl-home'); if (h && !h.__w){ h.__w = 1; new MutationObserver(l => { if (l.some(m => m.target === h && m.removedNodes.length > 2)) window.__hr++; }).observe(h, { childList: true }); } });
+  window.__hr = 0; document.addEventListener('readystatechange', () => { const h = document.getElementById('pl-home'); if (h && !h.__w){ h.__w = 1; new MutationObserver(l => { if (l.some(m => m.target === h && m.removedNodes.length && m.addedNodes.length)) window.__hr++; }).observe(h, { childList: true }); } });
   document.addEventListener('DOMContentLoaded', () => { window.__dcl = performance.now(); });
 }
 const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
 (async () => {
   await new Promise(r => srv.listen(0, r)); const URL0 = 'http://localhost:' + srv.address().port + '/';
-  const runs = [];
-  for (let run = 0; run < RUNS; run++){
+  const allRuns = {};
+  for (let run = 0; run < RUNS; run++) for (const [lab, dir] of SETS){
+    LABEL = lab; WWW = dir; const runs = allRuns[lab] = allRuns[lab] || [];
     // a fresh browser each time: nothing compiled is kept from the last start, as on a phone after the app was closed.
     // The first visit only fills the saved library; the measured start is the second, as a phone opening an app in use.
     const dir = fs.mkdtempSync('/tmp/ud-'), opts = { channel:'chrome', headless:true, viewport:{ width:412, height:891 }, deviceScaleFactor:3.5, isMobile:true, hasTouch:true };
@@ -72,7 +75,8 @@ const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length 
     }
     await ctx2.close();
   }
-  console.log('SUMMARY', LABEL, 'N=' + N, JSON.stringify({ loaderGone: med(runs.map(r => r.gone)), dcl: med(runs.map(r => r.dcl)), busy: med(runs.map(r => r.busy)), longest: med(runs.map(r => r.longest)), all: runs.map(r => [r.gone, r.busy, r.longest]) }));
+  for (const lab in allRuns){ const runs = allRuns[lab];
+  console.log('SUMMARY', lab, 'N=' + N, JSON.stringify({ loaderGone: med(runs.map(r => r.gone)), dcl: med(runs.map(r => r.dcl)), busy: med(runs.map(r => r.busy)), longest: med(runs.map(r => r.longest)), all: runs.map(r => [r.gone, r.busy, r.longest]) })); }
   srv.close();
 })().catch(e => { console.error('FAIL', e); process.exit(1); });
 
