@@ -190,8 +190,9 @@
   // ---------- lyrics ----------
   var lyrKey = '', lyrNow = { rows:[], timed:false };
   function lyr(){
-    var t = song(), L = window.__ppLyrics, raw = t && L ? L.get(t.dbId) : ''; if (raw && typeof raw !== 'string') raw = raw.lrc || raw.text || '';
-    var k = (t ? t.dbId : '') + raw.length; if (k === lyrKey) return lyrNow; lyrKey = k;
+    // (asked at every drawing: get() opens every song's lyrics, so only for another song or after a change)
+    var t = song(), L = window.__ppLyrics, k = t && L ? t.dbId + '|' + L.version() : ''; if (k === lyrKey) return lyrNow; lyrKey = k;
+    var raw = k ? L.get(t.dbId) : ''; if (raw && typeof raw !== 'string') raw = raw.lrc || raw.text || '';
     var timed = [], plain = [];
     String(raw || '').split(/\r?\n/).forEach(function(l){
       var at = [], m, re = /\[(\d+):(\d+(?:[.:]\d+)?)\]/g; while ((m = re.exec(l))) at.push(+m[1] * 60 + parseFloat(m[2].replace(':', '.')));
@@ -200,6 +201,16 @@
     });
     timed.sort(function(a, b){ return a.t - b.t; });
     return (lyrNow = timed.length ? { rows:timed, timed:true } : { rows:plain, timed:false });
+  }
+  function long(s){ return String(s || '').replace(/[\u1100-\uffff]/g, 'xx').length; }   // (Japanese, Chinese and Korean letters are twice as wide)
+  // Words without times, on Now playing: they move along with the song, or from where a finger left them.
+  function wordsAt(){ var e = top(), n = lyr().rows.length, m = time(); if (e.lyOf === lyrKey) return e.ly; return m.d ? lim(Math.floor(m.t / m.d * n - 1.5), 0, Math.max(0, n - 3)) : 0; }
+  // The lyrics on Now playing: the line being sung with the ones round it, or a few lines of words without times
+  function words(){
+    var L = lyr(), r = L.rows, at, cut = function(x){ return '<div class="pod-cut">' + (x ? esc(x.s) : '&nbsp;') + '</div>'; };
+    if (!L.timed) return '<div class="pod-ly" data-tap="words"><div>' + r.slice(at = wordsAt(), at + 4).map(function(x){ return '<div>' + esc(x.s) + '</div>'; }).join('') + '</div></div>';
+    at = line(); var on = time().t + 0.15 >= r[0].t, n = long(r[at].s), k = wide ? 2 : 1, c = n > r[at].s.length ? (n > 46 * k ? 'j s' : n > 18 * k ? 'j' : '') : n > 78 ? 's' : n > (wide ? 44 : 26) ? 'm' : '';
+    return '<div class="pod-ly">' + cut(r[at - 1]) + '<div class="pod-sung' + (on ? ' pod-on' : '') + '"><span class="' + c + '">' + esc(r[at].s) + '</span></div>' + cut(r[at + 1]) + '</div>';
   }
   function line(){ var L = lyr(), s = time().t + 0.15, i = 0; if (!L.timed) return lim(top().sel, 0, L.rows.length - 1); while (i + 1 < L.rows.length && L.rows[i + 1].t <= s) i++; return i; }
 
@@ -374,11 +385,13 @@
         (l.length ? '' : '<div class="pod-row"><span>' + (EMPTY[e.id] || 'Nothing here yet') + '</span><span></span></div>') +
         (l.length > n ? '<div class="pod-sb"><i style="top:' + (f / l.length * 100).toFixed(2) + '%;height:' + Math.max(6, n / l.length * 100).toFixed(2) + '%"></i></div>' : '') + '</div>';
     } else if (v === 'now'){
-      var left = t ? waiting() : -1;
-      o += '<div class="pod-col" style="padding:10px 12px 12px"><div class="pod-2" style="font-size:22px;line-height:1"><span>' + (left > 0 ? left + ' more in the queue' : left ? '' : 'Last in the queue') + '</span><span>' + (t && t.kind === 'video' ? 'Has video' : '') + '</span></div>' +
-        '<div style="display:flex;gap:14px;align-items:center"><canvas class="pod-cov' + (P.full ? '' : ' pod-px') + '" data-tap="cover" data-pic="cover" width="' + (P.full ? 406 : Math.round(58 * P.px / 160)) + '" height="' + (P.full ? 406 : Math.round(58 * P.px / 160)) + '" role="img" aria-label="Album cover"></canvas>' +
-        '<div style="display:flex;flex-direction:column;gap:4px;font-size:23px;line-height:1.1;overflow:hidden"><span style="font-size:29px;line-height:1.05;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere">' + esc(t ? t.title : 'Nothing playing') + '</span><span class="pod-cut">' + esc(t ? t.artist : '') + '</span><span class="pod-cut">' + esc(t ? t.album : '') + '</span></div></div>' +
-        '<div data-tap="bar">' + bar(pct) + '<div class="pod-2" style="margin-top:4px;font-size:24px;line-height:1"><span>' + (vol ? 'Volume' : clock(m.t)) + '</span><span>' + (seek ? 'Seek' : '') + '</span><span>' + (vol ? A.tune.vol() : '-' + clock(left2)) + '</span></div></div></div>';
+      // With lyrics on the upright screen the cover is smaller, the title keeps to one line and the queue line moves between the times.
+      var left = t ? waiting() : -1, ly = !!lyr().rows.length, less = ly && !wide, S = less ? 72 : 116, cw = P.full ? S * 3.5 : Math.round(S / 2 * P.px / 160), film = t && t.kind === 'video' ? 'Has video' : '';
+      left = left > 0 ? left + ' more in the queue' : left ? '' : 'Last in the queue';
+      o += '<div class="pod-col" style="padding:10px 12px 12px">' + (less ? '' : '<div class="pod-2" style="font-size:22px;line-height:1"><span>' + left + '</span><span>' + film + '</span></div>') +
+        '<div style="display:flex;gap:14px;align-items:center"><canvas class="pod-cov' + (P.full ? '' : ' pod-px') + '" style="width:' + S + 'px;height:' + S + 'px" data-tap="cover" data-pic="cover" width="' + cw + '" height="' + cw + '" role="img" aria-label="Album cover"></canvas>' +
+        '<div style="display:flex;flex-direction:column;gap:' + (less ? '1px;font-size:21px;line-height:1' : '4px;font-size:23px;line-height:1.1') + ';overflow:hidden"><span ' + (less ? 'class="pod-cut" style="font-size:27px"' : 'style="font-size:29px;line-height:1.05;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere"') + '>' + esc(t ? t.title : 'Nothing playing') + '</span><span class="pod-cut">' + esc(t ? t.artist : '') + '</span><span class="pod-cut">' + esc(t ? t.album : '') + '</span></div></div>' + (ly ? words() : '') +
+        '<div data-tap="bar">' + bar(pct) + '<div class="pod-2" style="margin-top:4px;font-size:24px;line-height:1"><span>' + (vol ? 'Volume' : clock(m.t)) + '</span><span' + (seek || !less ? '' : ' style="font-size:20px;line-height:24px"') + '>' + (seek ? 'Seek' : less && !vol ? film || left : '') + '</span><span>' + (vol ? A.tune.vol() : '-' + clock(left2)) + '</span></div></div></div>';
     } else if (picture){
       var big = v === 'video' && P.full, W = wide ? 192 : 160, k = big ? pics() : v === 'video' ? P.px / 160 : 1, show = v === 'viz' ? mode !== 'time' : osd, sub = v === 'video' && P.subs ? subs() : '';
       o += '<canvas class="pod-pic' + (big ? '' : ' pod-px') + '" data-tap="picture" data-pic="' + v + '" width="' + Math.round(W * k) + '" height="' + Math.round(128 * k) + '" role="img" aria-label="' + (v === 'viz' ? 'Bars moving to the music' : 'Video') + '"></canvas>' +
@@ -440,8 +453,10 @@
     if (!P.on || document.hidden){ clearTimeout(paceT); paceT = 0; return; }
     var v = view(), w = 1000, n = performance.now();
     if (playing()){
-      if ((v === 'lyrics' && lyr().timed) || (v === 'video' && P.subs)) w = 250;
-      else if (v !== 'viz'){ var m = time(), k = v === 'now' || v === 'video' ? steps(m.d) : 1, r = Math.max(0.1, (A.media && A.media().playbackRate) || 1); w = lim((1 - m.t * k % 1) / k / r * 1000 + 15, 60, 1000); }
+      if (v === 'video' && P.subs) w = 250;
+      else if (v !== 'viz'){ var m = time(), k = v === 'now' || v === 'video' ? steps(m.d) : 1, r = Math.max(0.1, (A.media && A.media().playbackRate) || 1); w = (1 - m.t * k % 1) / k;
+        if ((v === 'now' || v === 'lyrics') && lyr().timed){ var x = lyr().rows.find(function(l){ return l.t - 0.15 > m.t; }); if (x) w = Math.min(w, x.t - 0.15 - m.t); }   // (line() is that much early)
+        w = lim(w / r * 1000 + 15, 60, 1000); }
     }
     if (paceT && paceAt <= n + w && paceAt > n) return;
     clearTimeout(paceT); paceAt = n + w; paceT = setTimeout(function(){ paceT = 0; moved(); }, w);
@@ -475,10 +490,29 @@
     if (s !== pic.src){ var im = pic.img = s ? new Image() : null; pic.src = s; if (im){ im.onload = function(){ im._ok = 1; render(); }; im.src = s; } }
     return pic.img && pic.img._ok ? pic.img : null;
   }
+  // The part of a picture that is the cover: a square from its middle, without see-through edges and without bars round it
+  // (the app cuts those away everywhere else too). Looked at once, small.
+  function middle(im){
+    if (im._cut) return im._cut;
+    var W = im.naturalWidth, H2 = im.naturalHeight, r = { x:0, y:0, w:W, h:H2 };
+    try {
+      var k = 96 / Math.max(W, H2), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H2 * k)), n = document.createElement('canvas'), g = n.getContext('2d', { willReadFrequently:true });
+      n.width = w; n.height = h; g.drawImage(im, 0, 0, w, h);
+      var d = g.getImageData(0, 0, w, h).data, x0 = w, y0 = h, x1 = -1, y1 = -1, x, y;
+      for (y = 0; y < h; y++) for (x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 127){ x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      if (x1 - x0 > 7 && y1 - y0 > 7){
+        var bw = x1 - x0 + 1, bh = y1 - y0 + 1, b = window.PPThumbs && PPThumbs.bars(g.getImageData(x0, y0, bw, bh).data, bw, bh) || { x:0, y:0, w:1, h:1 };
+        r = { x:(x0 + b.x * bw) / w * W, y:(y0 + b.y * bh) / h * H2, w:b.w * bw / w * W, h:b.h * bh / h * H2 };
+      }
+    } catch(e){}   // (a picture from the web that may not be read)
+    var s = Math.min(r.w, r.h), in1 = r.w < W || r.h < H2 ? s * 0.02 : 0;   // a cut is only as sharp as the small copy: none of the edge comes along
+    return (im._cut = { x:r.x + (r.w - s + in1) / 2, y:r.y + (r.h - s + in1) / 2, s:s - in1 });
+  }
   function cover(c){
     var im = art(), w = c.width, k = [pic.src, !!im, w, screenName(), P.full || depth()].join('|'); if (c._k === k) return; c._k = k;
     var g = c.getContext('2d', { willReadFrequently:true }); g.imageSmoothingQuality = 'high';
-    if (im){ var s = Math.min(im.naturalWidth, im.naturalHeight); g.drawImage(im, (im.naturalWidth - s) / 2, (im.naturalHeight - s) / 2, s, s, 0, 0, w, w); }
+    // the paper first: where a picture is see-through, what was drawn before it (the note) would show
+    if (im){ var m = middle(im); g.fillStyle = screen().pal && !P.full ? '#fff' : screen().v.pl; g.fillRect(0, 0, w, w); g.drawImage(im, m.x, m.y, m.s, m.s, 0, 0, w, w); }
     else { var u = w / 58; g.fillStyle = '#d5d8d2'; g.fillRect(0, 0, w, w); g.fillStyle = '#20302f'; [[20, 14, 4, 26], [38, 10, 4, 26], [20, 12, 22, 6], [12, 36, 12, 8], [30, 32, 12, 8]].forEach(function(r){ g.fillRect(r[0] * u, r[1] * u, r[2] * u, r[3] * u); }); }
     if (!P.full) dither(g, w, w, depth());
   }
@@ -545,12 +579,12 @@
       try { g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, s); } catch(e){ return noChip(c); }   // (a video from the web that may not be read)
       c._src = [sx, sy, sw, sh, tw, th]; c._any = 1; paint(c); return;
     }
-    var W = c.width, H2 = c.height, x = c.getContext('2d', { willReadFrequently:true }), p = place2(sw, sh, W, H2);
+    var W = c.width, H2 = c.height, x = c.getContext('2d', { willReadFrequently:true }), p = fitted(sw, sh, W, H2);
     x.fillStyle = '#000'; x.fillRect(0, 0, W, H2); x.imageSmoothingQuality = 'medium';
     try { x.drawImage(s, sx, sy, sw, sh, p[0], p[1], p[2], p[3]); } catch(e){ return; }
     c._any = 1; if (!P.full) dither(x, W, H2, depth());
   }
-  function place2(sw, sh, W, H2){ var fill = P.fit === 'Fill' && sw > sh, k = (fill ? Math.max : Math.min)(W / sw, H2 / sh), w = Math.round(sw * k), h = Math.round(sh * k); return [Math.round((W - w) / 2), Math.round((H2 - h) / 2), w, h]; }
+  function fitted(sw, sh, W, H2){ var fill = P.fit === 'Fill' && sw > sh, k = (fill ? Math.max : Math.min)(W / sw, H2 / sh), w = Math.round(sw * k), h = Math.round(sh * k); return [Math.round((W - w) / 2), Math.round((H2 - h) / 2), w, h]; }
   // The graphics chip draws the video: it makes it small (the middle of a few spots for each dot) and gives it the same
   // shades, in the same pattern, as dither(). On the processor each frame first had to be fetched back from the chip whole.
   var VSH = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.0,1.0);}';
@@ -587,7 +621,7 @@
   function anew(c){ c.remove(); lastHtml = ''; setTimeout(render, 0); }
   function drop(c){ if (c && c._gl){ var x = c._gl.getExtension('WEBGL_lose_context'), g = c._gl; c._gl = null; c._flat = 1; if (x && !g.isContextLost()) x.loseContext(); } }
   function paint(c){
-    var g = c._gl, u = c._u, s = c._src, W = c.width, H2 = c.height, p = place2(s[2], s[3], W, H2), pal = P.full ? null : screen().pal, d = P.full ? 'All' : depth();
+    var g = c._gl, u = c._u, s = c._src, W = c.width, H2 = c.height, p = fitted(s[2], s[3], W, H2), pal = P.full ? null : screen().pal, d = P.full ? 'All' : depth();
     var n = function(a, b){ return lim(Math.ceil(a / b / 3), 1, 8); }, q = pal ? [2, 0, 0, 0] : d === 'All' ? [0, 1, 1, 1] : d === '65K' ? [1, 31, 63, 31] : [1, 7, 7, 7];
     g.viewport(0, 0, W, H2); g.uniform4f(u.D, p[0], p[1], p[2], p[3]); g.uniform4f(u.S, s[0] / s[4], s[1] / s[5], s[2] / s[4], s[3] / s[5]); g.uniform1f(u.H, H2);
     g.uniform2f(u.N, n(s[2], p[2]), n(s[3], p[3])); g.uniform4f(u.Q, q[0], q[1], q[2], q[3]);
@@ -643,10 +677,11 @@
     var dx = (e.clientX - t.x) / zoom, dy = (e.clientY - t.y) / zoom, v = view();
     if (!t.moved){ if (Math.hypot(dx, dy) < 10) return; t.moved = true; }
     if (t.bar) return jump(e);
-    var M = v === 'mix' ? MIX[t.at.arg] : null, size = v === 'list' ? 40 : v === 'text' ? 32 : v === 'lyrics' ? 46 : v === 'letters' ? 38 : M ? 138 / (M.hi - M.lo) : v === 'dial' ? (/^(screen|body|fps)$/.test(t.at.arg) ? 40 : 16) : 0;
+    var M = v === 'mix' ? MIX[t.at.arg] : null, size = t.what === 'words' ? 24 : v === 'list' ? 40 : v === 'text' ? 32 : v === 'lyrics' ? 46 : v === 'letters' ? 38 : M ? 138 / (M.hi - M.lo) : v === 'dial' ? (/^(screen|body|fps)$/.test(t.at.arg) ? 40 : 16) : 0;
     if (!size || (M && t.what !== 'band')) return;
     var n = Math.trunc((v === 'letters' ? -dx : -dy) / size), d = n - t.done; if (!d) return; t.done = n;
     if (M){ var g = M.get(); M.set(band, lim(g[band] + d, M.lo, M.hi)); clack(); return render(); }
+    if (t.what === 'words'){ var at = lim(wordsAt() + d, 0, Math.max(0, lyr().rows.length - 3)); t.at.ly = at; t.at.lyOf = lyrKey; return render(); }
     if (v !== 'list') return turn(d);
     var len = rows().length, fit = fits(); if (len <= fit) return;
     var was = first(len), off = lim(t.off + n, 0, len - fit); if (off === was) return;

@@ -476,7 +476,9 @@ async function ppMp4Chapters(blob){
     });
     return lines.sort((a, b) => a.t - b.t);
   }
+  let ppLrcVersion = 0;   // goes up when any song's lyrics change, so what shows them need not read them all again
   function ppStoreLyrics(dbId, text){
+    ppLrcVersion++;
     const o = ppJson(PP_LRC_KEY);
     if (text) o[dbId] = text; else delete o[dbId];
     ppSave(PP_LRC_KEY, o);
