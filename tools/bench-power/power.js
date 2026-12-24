@@ -185,6 +185,22 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
       console.log('GLASS', m, n, JSON.stringify(st)); fs.writeFileSync(k + '.json', JSON.stringify(st.box));
       await pg.screenshot({ path: k + '-now.png' }); await pg.evaluate(() => document.body.removeAttribute('data-glass')); await pg.waitForTimeout(120); await pg.screenshot({ path: k + '-frosted.png' }); await pg.waitForTimeout(1500); await pg.evaluate(() => { document.body.style.setProperty('--x', Math.random()); });
     } } };
+  // every visualizer style in every look, with the levels held still, old and new
+  for (const m of ['classic', 'deck', 'art', 'big', 'next', 'mine']) S['styles-' + m] = { save:studio(m), run: async (pg) => {
+    await play(pg, 1); await open(pg); await pg.waitForTimeout(1200); await pg.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Got it'); if (b) b.click(); });
+    await pg.evaluate(() => { const o = window.__ppVizLevels, B = Array.from({ length:32 }, (_, i) => 0.12 + ((i * 11) % 17) / 17 * 0.8); window.__ppVizLevels = () => Object.assign({}, o(), { bands:B, pulse:0, beatAt:0, spin:false }); });
+    for (const v of ['bars', 'blocks', 'pulse', 'wave', 'scope', 'off', 'bars']){ await pg.evaluate(v => document.querySelector('#viz-style-seg button[data-v="' + v + '"]').click(), v); await pg.waitForTimeout(2500);
+      await pg.screenshot({ path: path.join(OUT, TAG + '-' + m + '-' + v + '.png') }); }
+    if (TAG !== 'new') return;
+    // the graphics chip goes away: it comes back, or it does not
+    const lit = () => pg.evaluate(() => { const c = document.getElementById('viz').offsetParent && document.getElementById('viz').width ? document.getElementById('viz') : document.getElementById('pl-viz'); return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => { const t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const x = t.getContext('2d'); x.drawImage(c, 0, 0); const d = x.getImageData(0, 0, t.width, t.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 20) n++; r(c.id + ' ' + n); }))); });
+    const mix = await pg.evaluate(() => { const c = [...document.querySelectorAll('#viz,#pl-viz,#viz-spare')].map(c => c.getContext('webgl')).filter(Boolean); window.__lose = c.map(g => g.getExtension('WEBGL_lose_context')); return c.length; });
+    console.log('LOSS', m, 'chip canvases', mix); await pg.screenshot({ path: path.join(OUT, 'loss-' + m + '-0.png') });
+    await pg.evaluate(() => window.__lose.forEach(x => x.loseContext())); await pg.waitForTimeout(1000); await pg.screenshot({ path: path.join(OUT, 'loss-' + m + '-1gone.png') });
+    await pg.evaluate(() => window.__lose.forEach(x => x.restoreContext())); await pg.waitForTimeout(1000); await pg.screenshot({ path: path.join(OUT, 'loss-' + m + '-2back.png') });
+    await pg.evaluate(() => window.__lose.forEach(x => x.loseContext())); await pg.waitForTimeout(8000); await pg.screenshot({ path: path.join(OUT, 'loss-' + m + '-3never.png') });
+    console.log('LOSS', m, 'errors', JSON.stringify(await pg.evaluate(() => (window.PPErrLog && PPErrLog.list ? PPErrLog.list().slice(-3) : 'n/a'))));
+  } };
   for (const m of ['classic', 'deck', 'art', 'big', 'next', 'mine']) S['p-' + m] = { save: studio(m), run: async (pg, go) => { await play(pg, 1); await open(pg); await go('player-' + m + '-playing'); await pause(pg); await go('player-' + m + '-paused'); } };
   const tab = async (pg, v) => { await pg.evaluate(v => document.querySelector('#pl-tabbar [data-pl-view="' + v + '"]').click(), v); await pg.waitForTimeout(1500); };
   const play = async (pg, i) => { await tab(pg, 'library'); await pg.evaluate(i => document.querySelector('#playlist .track[data-drag-idx="' + i + '"] .track-info').click(), i); await pg.waitForTimeout(1500); const ok = await pg.evaluate(() => document.getElementById('play-btn').getAttribute('aria-label') === 'Pause'); if (!ok){ await pg.evaluate(() => document.getElementById('play-btn').click()); await pg.waitForTimeout(800); } };

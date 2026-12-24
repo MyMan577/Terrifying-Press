@@ -1,28 +1,32 @@
 {
 "jobs": [
 {
-"name": "glass-art",
-"run": "CHIP=1 TAG=new STEPS=glass-art node tools/bench-power/power.js www /tmp/covers /tmp/shots && python3 tools/bench-power/glass.py /tmp/shots"
+"name": "st-classic",
+"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-classic node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-classic node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots classic"
 },
 {
-"name": "glass-next",
-"run": "CHIP=1 TAG=new STEPS=glass-next node tools/bench-power/power.js www /tmp/covers /tmp/shots && python3 tools/bench-power/glass.py /tmp/shots"
+"name": "st-deck",
+"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-deck node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-deck node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots deck"
 },
 {
-"name": "glass-classic",
-"run": "CHIP=1 TAG=new STEPS=glass-classic node tools/bench-power/power.js www /tmp/covers /tmp/shots && python3 tools/bench-power/glass.py /tmp/shots"
+"name": "st-art",
+"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-art node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-art node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots art"
 },
 {
-"name": "glass-deck",
-"run": "CHIP=1 TAG=new STEPS=glass-deck node tools/bench-power/power.js www /tmp/covers /tmp/shots && python3 tools/bench-power/glass.py /tmp/shots"
+"name": "st-big",
+"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-big node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-big node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots big"
 },
 {
-"name": "p-art",
-"run": "ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 ONLY=playing STEPS=p-art node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "st-next",
+"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-next node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-next node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots next"
 },
 {
-"name": "p-next",
-"run": "ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 ONLY=playing STEPS=p-next node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "st-mine",
+"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-mine node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-mine node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots mine"
+},
+{
+"name": "works",
+"run": "TAG=old STEPS=works WHO=0 node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & TAG=new STEPS=works WHO=0 node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait"
 }
 ]
 }
