@@ -14,10 +14,11 @@ jobs:
         run: |
           git fetch -q --depth 1 origin main && git worktree add -q /tmp/old FETCH_HEAD
           (cd /tmp/old && python3 tools/assemble.py && cp android-overrides/native-bridge.js www/)
+          git clone -q --depth 1 -b claude/pod-library https://github.com/MyMan577/Press-Play-Media /tmp/web && rm -rf /tmp/web/.git
           python3 tools/assemble.py && cp android-overrides/native-bridge.js www/native-bridge.js
           mkdir /tmp/b && cd /tmp/b && npm init -y >/dev/null && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i -s playwright-core
       - name: Test
-        run: node tools/test-pod-library/test.js /tmp/old/www www /tmp/shots
+        run: node tools/test-pod-library/test.js /tmp/old/www /tmp/web /tmp/shots
         env: { NODE_PATH: /tmp/b/node_modules }
       - uses: actions/upload-artifact@v4
         if: always()
