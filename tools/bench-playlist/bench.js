@@ -21,8 +21,8 @@ function seed({ N, extra }){
       playlistIds: ['pl_a'], fileName: 'f' + i + (vid ? '.mp4' : '.mp3'), nativeUri: 'content://media/' + i, nativeArt: '/art/' + i + '.jpg', album: 'Album ' + (i % 20), genre: 'Pop', year: 2020 });
   }
   localStorage.setItem('playerPlaylistMeta', JSON.stringify(meta));
-  localStorage.setItem('playerPlaylistsV1', JSON.stringify([{ id:'pl_a', name:'My playlist', order }].concat([1, 2, 3, 6, 7].map(k => ({ id:'pl_' + k, name:'List ' + k, order: ['t' + k] })))));
-  [1, 2, 3, 6, 7].forEach(k => meta[k].playlistIds.push('pl_' + k)); localStorage.setItem('playerPlaylistMeta', JSON.stringify(meta));
+  localStorage.setItem('playerPlaylistsV1', JSON.stringify([{ id:'pl_a', name:'My playlist', order }].concat([61, 62, 63, 66, 67].map(k => ({ id:'pl_' + k, name:'List ' + k, order: ['t' + k] })))));
+  [61, 62, 63, 66, 67].forEach(k => meta[k].playlistIds.push('pl_' + k)); localStorage.setItem('playerPlaylistMeta', JSON.stringify(meta));
   localStorage.setItem('playerHistoryV1', JSON.stringify(order.slice(0, 40).map((id, k) => ({ id, at: 1.7e12 - k * 1e6 }))));
   for (const k in extra) localStorage.setItem(k, extra[k]);
 }
@@ -44,6 +44,7 @@ const EXTRA = JSON.parse(process.env.EXTRA || '{}');
     const ctx = await br.newContext({ viewport:{ width:412, height:891 }, deviceScaleFactor:3.5, isMobile:true, hasTouch:true });
     const pg = await ctx.newPage(), errs = [];
     pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+    if (process.env.NOOFF) await pg.addInitScript(() => { delete window.OffscreenCanvas; });
     await pg.addInitScript(bridge); await pg.addInitScript(seed, { N, extra: EXTRA });
     const cdp = await ctx.newCDPSession(pg);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU });
@@ -87,7 +88,7 @@ const EXTRA = JSON.parse(process.env.EXTRA || '{}');
         await step('back-home', pg, cdp, () => tap('#pl-tabbar [data-pl-view="home"]'), 3000);
         await step('open-library-again', pg, cdp, () => tap('#pl-tabbar [data-pl-view="library"]'), 3000);
       } else if (w === 'playlists'){
-        await step('open-playlists', pg, cdp, () => tap('#pl-tabbar [data-pl-view="playlists"]'));
+        await pg.waitForTimeout(+(process.env.COLD || 0)); await step('open-playlists', pg, cdp, () => tap('#pl-tabbar [data-pl-view="playlists"]'));
         await step('open-one-playlist', pg, cdp, () => tap('#pl-home .ph-pl-head'));
       } else if (w === 'shapes'){   // what every row and playlist cover ends up looking like, to compare two builds
         await tap('#pl-tabbar [data-pl-view="library"]'); await pg.waitForTimeout(1500);
@@ -101,7 +102,7 @@ const EXTRA = JSON.parse(process.env.EXTRA || '{}');
         fs.writeFileSync(path.join(OUT, TAG + '-shapes.json'), JSON.stringify(out));
         await tap('#pl-tabbar [data-pl-view="playlists"]'); await pg.waitForTimeout(+(process.env.SHARPWAIT || 20000));
         const pics = await pg.evaluate(async () => { const o = {}; for (const im of document.querySelectorAll('#pl-home .ph-pl-head img')){ const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
-          const d = g.getImageData(0, 0, c.width, c.height).data; let s = ''; for (let i = 0; i < d.length; i += 8192) s += String.fromCharCode.apply(null, d.subarray(i, i + 8192)); o[im.dataset.sharpOf || im.getAttribute('src')] = [c.width, c.height, !!im.dataset.sharpUrl, btoa(s)]; } return o; });
+          const d = g.getImageData(0, 0, c.width, c.height).data; let s = ''; for (let i = 0; i < d.length; i += 8192) s += String.fromCharCode.apply(null, d.subarray(i, i + 8192)); o[(im.dataset.sharpOf || im.getAttribute('src')).replace(location.origin, '')] = [c.width, c.height, !!im.dataset.sharpUrl, btoa(s)]; } return o; });
         fs.writeFileSync(path.join(OUT, TAG + '-pics.json'), JSON.stringify(pics));
         await pg.screenshot({ path: path.join(OUT, TAG + '-playlists.png'), scale:'css' });
       } else if (w === 'works'){    // the things a person does with the list still work
@@ -113,8 +114,17 @@ const EXTRA = JSON.parse(process.env.EXTRA || '{}');
         const k = await n(); ck('search narrows', k > 0 && k < N, k);
         await pg.evaluate(() => { const s = document.getElementById('track-search'); s.value = ''; s.dispatchEvent(new Event('input', { bubbles:true })); }); await pg.waitForTimeout(1200);
         ck('search cleared', await n() === N);
-        const before = await pg.evaluate(() => window.__ppApi.tracks().slice(0, 4).map(t => t.dbId));
-        ck('reorder', await pg.evaluate(() => { const A = window.__ppApi; return !!A && document.querySelectorAll('#playlist .track-drag-handle').length === document.querySelectorAll('#playlist .track').length; }), before);
+        const top = () => pg.evaluate(() => [...document.querySelectorAll('#playlist .track')].slice(0, 6).map(r => window.__ppApi.tracks()[+r.dataset.dragIdx].dbId).join());
+        const at = i => pg.evaluate(i => { const h = document.querySelectorAll('#playlist .track')[i].querySelector('.track-drag-handle').getBoundingClientRect(); return [h.x + h.width / 2, h.y + h.height / 2, h.height]; }, i);
+        await pg.evaluate(() => document.querySelector('#playlist .track').scrollIntoView({ block:'center' })); await pg.waitForTimeout(600);
+        const was = await top(), a = await at(1), b = await at(4);
+        await pg.mouse.move(a[0], a[1]); await pg.mouse.down(); for (let k = 1; k <= 12; k++){ await pg.mouse.move(a[0], a[1] + (b[1] + 14 - a[1]) * k / 12); await pg.waitForTimeout(40); } await pg.mouse.up(); await pg.waitForTimeout(1500);
+        const now = await top(); ck('drag to reorder', was !== now && now.split(',').sort().join() === was.split(',').sort().join(), [was, now]);
+        await pg.evaluate(() => document.querySelector('#sort-dropdown [data-sort="title"]').click()); await pg.waitForTimeout(1500);
+        ck('sort by title', await pg.evaluate(() => { const t = [...document.querySelectorAll('#playlist .track .marquee-track')].map(x => x.textContent); return t.length > 100 && t.every((x, i) => !i || t[i - 1].localeCompare(x, undefined, { numeric:true, sensitivity:'base' }) <= 0 || t[i - 1].toLowerCase() <= x.toLowerCase()); }));
+        await pg.evaluate(() => document.querySelector('#sort-dropdown [data-sort="default"]').click()); await pg.waitForTimeout(1500);
+        ck('back to default order', await top() === now);
+        ck('select several', await pg.evaluate(async () => { const A = window.__ppApi, t = A.tracks(); A.sel.toggle(t[2]); A.sel.toggle(t[3]); await new Promise(r => setTimeout(r, 400)); const n = document.querySelectorAll('#playlist .track.selected').length; A.sel.exit(); return n; }) === 2);
         await pg.evaluate(() => document.querySelectorAll('#playlist .track')[60].scrollIntoView({ block:'center' })); await pg.waitForTimeout(1500);
         ck('covers shown after scrolling', await pg.evaluate(() => { const v = [...document.querySelectorAll('#playlist .track')].filter(r => { const b = r.getBoundingClientRect(); return b.top > 100 && b.bottom < 700; }); return v.length > 3 && v.every(r => { const b = r.querySelector('.track-thumb'), i = b.querySelector('img'); return i && i.complete && i.naturalWidth && b.classList.contains('th-h') && b.style.width; }); }));
         await pg.evaluate(() => { const r = document.querySelector('#playlist .track[data-drag-idx="60"] .track-info'); r.click(); }); await pg.waitForTimeout(1500);
