@@ -6,7 +6,7 @@ case $1 in
   same)  for t in "old www-old" "new www"; do set -- $t; TAG=$1 CPU=1 STEPS=shapes $B $2 /tmp/covers $S/full; TAG=$1 CPU=1 STEPS=shapes $B $2 /tmp/small $S/small; done
          node tools/bench-playlist/compare.js $S/full; node tools/bench-playlist/compare.js $S/small ;;
   works) TAG=new CPU=1 STEPS=works $B www /tmp/covers $S
-         TAG=old CPU=1 STEPS=shapes $B www-old /tmp/small $S; NOOFF=1 TAG=new CPU=1 STEPS=shapes $B www /tmp/small $S; echo "COMPARE without canvas in workers"; node tools/bench-playlist/compare.js $S ;;
+         ;;
   engine) node tools/bench-playlist/engine.js ;;
   web)   git clone -q --depth 1 -b claude/playlist-freeze-6evzxd https://github.com/MyMan577/Press-Play-Media /tmp/web && node tools/bench-playlist/web.js /tmp/web ;;
   page)  TAG=old CPU=1 STEPS=shapes $B www-old /tmp/small $S & NOOFF=1 TAG=new CPU=1 STEPS=shapes $B www /tmp/small $S; wait; node tools/bench-playlist/compare.js $S ;;
