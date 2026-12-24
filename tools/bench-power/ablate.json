@@ -1,13 +1,7 @@
 {
-"panel's backdrop": "body.player-layout.player-layout.player-layout.player-layout[data-pl-player] #controls-col::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}",
-"panel": "body.player-layout.player-layout.player-layout.player-layout[data-pl-player] #controls-col::after{display:none!important}",
-"visualizer": "#pl-viz,#viz{display:none!important}",
-"cover glow": "#art-glow,#pl-art-glow,.art-glow{display:none!important}",
-"cover": "#art-ring{display:none!important}",
-"any filter": "*,*::before,*::after{filter:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}",
-"any mask": "*,*::before,*::after{-webkit-mask:none!important;mask:none!important}",
-"any blend": "*,*::before,*::after{mix-blend-mode:normal!important}",
-"any shadow": "*,*::before,*::after{box-shadow:none!important}",
-"library under it": "#main>.tab-page,#library,#side,#sidebar,#lib-col{visibility:hidden!important}",
-"controls": "#controls-col{visibility:hidden!important}"
+"blur (blurred)": "body.player-layout.player-layout.player-layout.player-layout[data-pl-player] #controls-col::after{-webkit-backdrop-filter:blur(26px) saturate(1.5)!important;backdrop-filter:blur(26px) saturate(1.5)!important}",
+"blur (colour lift only)": "body.player-layout.player-layout.player-layout.player-layout[data-pl-player] #controls-col::after{-webkit-backdrop-filter:saturate(1.5)!important;backdrop-filter:saturate(1.5)!important}",
+"blur or lift": "body.player-layout.player-layout.player-layout.player-layout[data-pl-player] #controls-col::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}",
+"shadows": "*,*::before,*::after{box-shadow:none!important}",
+"visualizer": "#pl-viz,#viz{display:none!important}"
 }
