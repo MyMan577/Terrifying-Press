@@ -341,8 +341,9 @@ class PlaybackService : MediaLibraryService() {
     }
     private var callWas = false
     private var pausedByCall = false
-    // the call state is also checked every couple of seconds: phones before Android 12 have no listener for it
-    private val focusTick = object : Runnable { override fun run() { syncFocus(); main.postDelayed(this, 2000) } }
+    // the call state is also checked every couple of seconds: phones before Android 12 have no listener for it. With the
+    // listener this is only a safety net, so it can be rare (each check asks another part of Android)
+    private val focusTick = object : Runnable { override fun run() { syncFocus(); main.postDelayed(this, if (Build.VERSION.SDK_INT >= 31) 10_000L else 2000L) } }
 
     // the media notification: Media3 shows it through here; with it switched off it is taken away instead
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
