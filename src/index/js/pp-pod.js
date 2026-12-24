@@ -542,7 +542,6 @@
     var sx = 0, sy = 0, tw = sw, th = sh;
     if (crop){ var a = $('video-el'), r = a && a.videoWidth ? a.videoWidth / a.videoHeight : 0; if (r){ if (sw / sh > r * 1.02){ var nw = sh * r; sx = (sw - nw) / 2; sw = nw; } else if (sw / sh < r / 1.02){ var nh = sw / r; sy = (sh - nh) / 2; sh = nh; } } }
     if (g){
-      if (!crop && s.nodeName === 'VIDEO' && window.__podHalf !== 0) s = half(s, sw, sh, c);
       try { g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, s); } catch(e){ return noChip(c); }   // (a video from the web that may not be read)
       c._src = [sx, sy, sw, sh, tw, th]; c._any = 1; paint(c); return;
     }
@@ -550,12 +549,6 @@
     x.fillStyle = '#000'; x.fillRect(0, 0, W, H2); x.imageSmoothingQuality = 'medium';
     try { x.drawImage(s, sx, sy, sw, sh, p[0], p[1], p[2], p[3]); } catch(e){ return; }
     c._any = 1; if (!P.full) dither(x, W, H2, depth());
-  }
-  var small = null;
-  function half(v, w, h, c){
-    if (w < c.width * 4 || h < 4) return v;
-    var W = w >> 1, H2 = h >> 1; if (!small) small = document.createElement('canvas'); if (small.width !== W || small.height !== H2){ small.width = W; small.height = H2; }
-    var x = small.getContext('2d', { alpha:false }); x.imageSmoothingQuality = 'low'; x.drawImage(v, 0, 0, W, H2); return small;
   }
   function place2(sw, sh, W, H2){ var fill = P.fit === 'Fill' && sw > sh, k = (fill ? Math.max : Math.min)(W / sw, H2 / sh), w = Math.round(sw * k), h = Math.round(sh * k); return [Math.round((W - w) / 2), Math.round((H2 - h) / 2), w, h]; }
   // The graphics chip draws the video: it makes it small (the middle of a few spots for each dot) and gives it the same
@@ -595,7 +588,7 @@
   function drop(c){ if (c && c._gl){ var x = c._gl.getExtension('WEBGL_lose_context'), g = c._gl; c._gl = null; c._flat = 1; if (x && !g.isContextLost()) x.loseContext(); } }
   function paint(c){
     var g = c._gl, u = c._u, s = c._src, W = c.width, H2 = c.height, p = place2(s[2], s[3], W, H2), pal = P.full ? null : screen().pal, d = P.full ? 'All' : depth();
-    var n = function(a, b){ return lim(Math.ceil(a / b / 2), 1, 8); }, q = pal ? [2, 0, 0, 0] : d === 'All' ? [0, 1, 1, 1] : d === '65K' ? [1, 31, 63, 31] : [1, 7, 7, 7];
+    var n = function(a, b){ return lim(Math.ceil(a / b / 3), 1, 8); }, q = pal ? [2, 0, 0, 0] : d === 'All' ? [0, 1, 1, 1] : d === '65K' ? [1, 31, 63, 31] : [1, 7, 7, 7];
     g.viewport(0, 0, W, H2); g.uniform4f(u.D, p[0], p[1], p[2], p[3]); g.uniform4f(u.S, s[0] / s[4], s[1] / s[5], s[2] / s[4], s[3] / s[5]); g.uniform1f(u.H, H2);
     g.uniform2f(u.N, n(s[2], p[2]), n(s[3], p[3])); g.uniform4f(u.Q, q[0], q[1], q[2], q[3]);
     var f = new Float32Array(12); if (pal) pal.forEach(function(x, i){ for (var k = 0; k < 3; k++) f[i * 3 + k] = x[k] / 255; }); g.uniform3fv(u.P, f);
