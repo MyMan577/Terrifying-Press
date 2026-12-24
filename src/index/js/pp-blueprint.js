@@ -574,7 +574,7 @@
     'panel:fade':'Fade', 'panel:glass':'Frosted', 'play:filled':'Filled', 'cover:xl':'Edge',
     'art-bg:app':'App', 'art-bg:blur':'Blurred', 'art-bg:tint':'Colours', 'art-bg:solid':'One colour', 'art-accent:app':'App accent', 'art-accent:cover':'From cover',
     'art-side:left':'Left', 'art-side:right':'Right', 'art-frame:edge':'Edge', 'art-frame:sharp':'Square', 'art-frame:circle':'Circle', 'art-frame:round':'Rounded',
-    'art-room:group':'Together', 'art-room:center':'Centred', 'art-room:top':'Top', 'art-room:square':'Square card', 'art-room:fill':'Card fills', 'art-room:screen':'Full screen',
+    'art-room:group':'Together', 'art-room:center':'Centered', 'art-room:top':'Top', 'art-room:square':'Square card', 'art-room:fill':'Card fills', 'art-room:screen':'Full screen',
     'art-size:max':'Biggest', 'art-glow:soft':'Soft', 'art-glow:beat':'Beat', 'art-motion:breathe':'Breathes', 'art-dock:glass':'Frosted',
     'big-shade:app':'App', 'big-shade:deep':'Deep colour', 'big-shade:dark':'Near black', 'next-card:plain':'Plain', 'next-card:blur':'Blurred',
     'deck-bg:app':'App', 'deck-bg:cover':'Cover', 'deck-trace:follow':'Moves in', 'deck-trace:fixed':'Stays', 'deck-spin:spin':'Turns', 'deck-art:cover':'Cover', 'deck-art:plain':'Plain', 'deck-label:m':'Real size',

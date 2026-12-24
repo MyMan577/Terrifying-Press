@@ -377,7 +377,7 @@
   // makes the way the phone is held right now the middle; the screen glides back to centre
   function recenter(say){
     rest = null; fx.v = fy.v = null; tx = ty = 0; kick();
-    if (say){ try { if (window.ppToast) window.ppToast('Tilt recentred'); } catch(e){} }
+    if (say){ try { if (window.ppToast) window.ppToast('Tilt recentered'); } catch(e){} }
   }
   // a quick two-finger tap anywhere recentres (not on the video, where a two-finger tap has its own action)
   var tf = null;
@@ -588,7 +588,7 @@
         '<div class="plx-pv" aria-label="Preview: tilt the phone or drag here"><div class="plx-pv-b"></div><div class="plx-pv-m"><i></i><i></i><i></i></div>' +
           '<div class="plx-pv-fw"><div class="plx-pv-f"></div></div><div class="plx-pv-hint">Tilt the phone, or drag here</div></div>' +
         '<label class="plx-mrow"><span>Show meter (frames per second, frame time, items moving, sensor rate)</span><input type="checkbox" id="plx-meter-toggle"></label>' +
-        '<div class="plx-mrow"><span>Tilt off-centre? Recenter makes the way you hold the phone now the middle (a two-finger tap does it too).</span><button type="button" class="pill-btn" id="plx-recenter">Recenter</button></div>' +
+        '<div class="plx-mrow"><span>Tilt off-center? Recenter makes the way you hold the phone now the middle (a two-finger tap does it too).</span><button type="button" class="pill-btn" id="plx-recenter">Recenter</button></div>' +
         '<label class="plx-str">Strength <input type="range" min="0.4" max="2" step="0.1" id="plx-strength" aria-label="Parallax strength"><span id="plx-str-v"></span></label>' +
       '</div>';
     sec.appendChild(row);
