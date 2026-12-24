@@ -211,7 +211,7 @@
       if (vizStyle === 'disc3d' && !v3Init()) vizStyle = 'bars';     // no WebGL: stay on the plain bars
       try { localStorage.setItem('ppVizStyle', vizStyle); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
       vizIdle = false;                                                // draw the new style even while paused
-      if (vizStyle === 'off'){ vizSetMode('off'); v3Tilt(false); vizSetDiscScale(1); ctx.clearRect(0, 0, canvas.width, canvas.height); }
+      if (vizStyle === 'off'){ vizSetMode('off'); v3Tilt(false); vizSetDiscScale(1); vizC.clearRect(0, 0, vizC.canvas.width, vizC.canvas.height); }
       paint();
     });
     if (presSeg) presSeg.addEventListener('click', (e) => {
@@ -308,6 +308,27 @@
   // The levels the ring draws (32 bands, 0..1) and the kick, for the Visualiser widget and the layouts' own visualizer
   // (pp-layout-viz.js), with the chosen style, Spin, and when the last beat landed (a rAF time). Read only, never changed.
   window.__ppVizLevels = () => ({ bands: vizLevel, pulse: Math.min(1, vizPulse * vizSensitivity), style: vizStyle, video: vizVideo, spin: vizSpinOn, beatAt: vizBeatAt });
+  // Where a style is drawn: bars, blocks and pulse on the graphics chip (pp-gl2d.js) when it can be used, the rest (and
+  // everything, without WebGL) on the plain canvas. Each has a canvas of its own; the one in use is #viz, the other is hidden.
+  let vizC = ctx, vizGC = null, vizGCTried = false;
+  function vizTarget(st){
+    let to = ctx;
+    if (st === 'bars' || st === 'blocks' || st === 'pulse'){
+      if (!vizGCTried){
+        vizGCTried = true;
+        const c = document.createElement('canvas'); c.id = 'viz-spare'; c.setAttribute('aria-hidden', 'true'); canvas.after(c);
+        vizGC = window.PPGL2D ? window.PPGL2D(c) : null; if (!vizGC) c.remove();
+      }
+      if (vizGC && vizGC.ok) to = vizGC;
+    }
+    if (to !== vizC){
+      vizC.clearRect(0, 0, vizC.canvas.width, vizC.canvas.height);
+      vizC.canvas.id = 'viz-spare'; to.canvas.id = 'viz'; vizC = to;
+    }
+    if (vizC !== ctx) vizSyncCanvas(vizC.canvas);
+  }
+  // a colour for the canvas in use: numbers for the graphics chip, the usual text for the plain canvas
+  const vizCol = (r, g, b, a) => vizC !== ctx ? [r, g, b, a] : `rgba(${r},${g},${b},${a.toFixed(3)})`;
   let vizLast = 0, vizIdle = false, vizEverLive = false;
   // While there is nothing to draw it only looks again every 100 ms (250 ms with the app in the background), without
   // asking for a frame: each frame asked for makes the whole page check itself for changes.
@@ -335,7 +356,6 @@
     vizLast = ts;
 
     const w = canvas.width, h = canvas.height, S = Math.min(w, h);
-    ctx.clearRect(0, 0, w, h);
     const cx = w / 2, cy = h / 2;
 
     let raw = null;
@@ -419,12 +439,14 @@
     if (st !== 'disc3d') v3Tilt(false);
 
     // --- draw ---
+    vizTarget(st);
+    vizC.clearRect(0, 0, w, h);
     // The canvas is 20% larger than the ring box (see #viz), so the disc radius (0.36 of the box) is 0.30 here.
     const baseR = S * 0.307 * (1 + (vizThump ? pulse * 0.05 : 0)) + S * 0.006;
     const maxLen = S * 0.5 - baseR - S * 0.02;
     const [cr, cg, cb] = vizAccent(ts);
     const barW = Math.max(2, (Math.PI * 2 * baseR / (VIZ_BANDS * 2)) * 0.42);
-    ctx.lineCap = 'butt';   // square ends
+    vizC.lineCap = 'butt';   // square ends
     const pal = vizPalette([cr, cg, cb]);
     vizSpin();
     const spinA = vizSpinPh * Math.PI * 2;
@@ -432,13 +454,13 @@
     if (vizStyle === 'disc3d' && vizDraw3D(ts, dt, pal, pulse, stems, !!raw)) return;
     if (vizStyle === 'wave' || vizStyle === 'scope'){
       let avg = 0; for (let k = 0; k < VIZ_BANDS; k++) avg += vizLevel[k] / VIZ_BANDS;
-      if (vizStyle === 'wave'){ vizDrawWaveRing(ctx, cx, cy, baseR, maxLen, S, pal, pulse, stems, avg); return; }
+      if (vizStyle === 'wave'){ vizDrawWaveRing(vizC, cx, cy, baseR, maxLen, S, pal, pulse, stems, avg); return; }
       vizDrawScope(ts, pal, pulse, stems);
       // the ring around the disc keeps the beat rings and the stem glow, so it is not empty under the line
-      vizDrawStemRing(ctx, cx, cy, baseR, maxLen, S, stems, pal);
+      vizDrawStemRing(vizC, cx, cy, baseR, maxLen, S, stems, pal);
       for (const wv of vizWaves){
-        ctx.strokeStyle = vizRgba(pal.acc, 0.45 * (1 - wv) * (1 - wv)); ctx.lineWidth = S * 0.01 * (1 - wv) + 1;
-        ctx.beginPath(); ctx.arc(cx, cy, baseR + maxLen * wv, 0, Math.PI * 2); ctx.stroke();
+        vizC.strokeStyle = vizRgba(pal.acc, 0.45 * (1 - wv) * (1 - wv)); vizC.lineWidth = S * 0.01 * (1 - wv) + 1;
+        vizC.beginPath(); vizC.arc(cx, cy, baseR + maxLen * wv, 0, Math.PI * 2); vizC.stroke();
       }
       return;
     }
@@ -449,35 +471,35 @@
       let bassLv = 0, restLv = 0;
       for (let k = 0; k < VIZ_BANDS; k++){ if (k < VIZ_BASS) bassLv += vizLevel[k] / VIZ_BASS; else restLv += vizLevel[k] / (VIZ_BANDS - VIZ_BASS); }
       if (stems && stems.has.bass) bassLv = Math.max(bassLv * 0.5, stems.bass);      // the bass stem itself, when there is one
-      if (stems && stems.has.vocals) vizDrawStemRing(ctx, cx, cy, baseR, maxLen, S, { has: { vocals: true }, vocals: stems.vocals }, pal);
+      if (stems && stems.has.vocals) vizDrawStemRing(vizC, cx, cy, baseR, maxLen, S, { has: { vocals: true }, vocals: stems.vocals }, pal);
       for (const wv of vizWaves){
-        ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.5 * (1 - wv) * (1 - wv)).toFixed(3)})`;
-        ctx.lineWidth = S * 0.012 * (1 - wv) + 1;
-        ctx.beginPath(); ctx.arc(cx, cy, baseR + maxLen * wv, 0, Math.PI * 2); ctx.stroke();
+        vizC.strokeStyle = vizCol(cr, cg, cb, 0.5 * (1 - wv) * (1 - wv));
+        vizC.lineWidth = S * 0.012 * (1 - wv) + 1;
+        vizC.beginPath(); vizC.arc(cx, cy, baseR + maxLen * wv, 0, Math.PI * 2); vizC.stroke();
       }
       const thick = S * 0.004 + Math.pow(bassLv, 1.6) * maxLen * 0.6;
-      const grad = ctx.createRadialGradient(cx, cy, baseR, cx, cy, baseR + thick * 1.6);
-      grad.addColorStop(0, `rgba(${cr},${cg},${cb},${(0.3 + bassLv * 0.5).toFixed(3)})`);
+      const grad = vizC.createRadialGradient(cx, cy, baseR, cx, cy, baseR + thick * 1.6);
+      grad.addColorStop(0, vizCol(cr, cg, cb, 0.3 + bassLv * 0.5));
       grad.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
-      ctx.fillStyle = grad;
-      ctx.beginPath(); ctx.arc(cx, cy, baseR + thick * 1.6, 0, Math.PI * 2); ctx.arc(cx, cy, baseR, 0, Math.PI * 2, true); ctx.fill();
+      vizC.fillStyle = grad;
+      vizC.beginPath(); vizC.arc(cx, cy, baseR + thick * 1.6, 0, Math.PI * 2); vizC.arc(cx, cy, baseR, 0, Math.PI * 2, true); vizC.fill();
       const w2 = Math.round(cr + (255 - cr) * bassLv * 0.6), g3 = Math.round(cg + (255 - cg) * bassLv * 0.6), b3 = Math.round(cb + (255 - cb) * bassLv * 0.6);
-      ctx.strokeStyle = `rgba(${w2},${g3},${b3},${(0.45 + bassLv * 0.55).toFixed(3)})`;
-      ctx.lineWidth = thick;
-      ctx.beginPath(); ctx.arc(cx, cy, baseR + thick / 2, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = `rgba(255,255,255,${(0.12 + restLv * 0.6).toFixed(3)})`;
-      ctx.lineWidth = Math.max(1, S * 0.003);
-      ctx.beginPath(); ctx.arc(cx, cy, baseR + thick + S * 0.012 + restLv * maxLen * 0.35, 0, Math.PI * 2); ctx.stroke();
+      vizC.strokeStyle = vizCol(w2, g3, b3, 0.45 + bassLv * 0.55);
+      vizC.lineWidth = thick;
+      vizC.beginPath(); vizC.arc(cx, cy, baseR + thick / 2, 0, Math.PI * 2); vizC.stroke();
+      vizC.strokeStyle = `rgba(255,255,255,${(0.12 + restLv * 0.6).toFixed(3)})`;
+      vizC.lineWidth = Math.max(1, S * 0.003);
+      vizC.beginPath(); vizC.arc(cx, cy, baseR + thick + S * 0.012 + restLv * maxLen * 0.35, 0, Math.PI * 2); vizC.stroke();
       return;
     }
     // 'blocks': the same bars cut into stacked segments, lit a whole segment at a time
     const blocks = vizStyle === 'blocks', VIZ_SEGS = 10, segStep = maxLen / VIZ_SEGS;
 
-    vizDrawStemRing(ctx, cx, cy, baseR, maxLen, S, stems, pal);
+    vizDrawStemRing(vizC, cx, cy, baseR, maxLen, S, stems, pal);
     if (vizWave > 0){   // ring thrown off by a kick
-      ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.34 * (1 - vizWave)).toFixed(3)})`;
-      ctx.lineWidth = S * 0.006 * (1 - vizWave) + 1;
-      ctx.beginPath(); ctx.arc(cx, cy, baseR + maxLen * (0.15 + 0.85 * vizWave), 0, Math.PI * 2); ctx.stroke();
+      vizC.strokeStyle = vizCol(cr, cg, cb, 0.34 * (1 - vizWave));
+      vizC.lineWidth = S * 0.006 * (1 - vizWave) + 1;
+      vizC.beginPath(); vizC.arc(cx, cy, baseR + maxLen * (0.15 + 0.85 * vizWave), 0, Math.PI * 2); vizC.stroke();
     }
     // Soft glow behind a GROUP of bars that are up together (not an outline around single bars): one faint
     // wedge of light per band, fading outwards, whose strength follows the band and its neighbours. Neighbouring
@@ -494,39 +516,39 @@
       if (gl <= 0.02) continue;
       gl = Math.min(1, gl);
       const outer = Math.min(S * 0.5, baseR + (S * 0.006 + vizLevel[k] * maxLen) * 1.2 + S * 0.02);
-      const grad = ctx.createRadialGradient(cx, cy, baseR, cx, cy, outer);
+      const grad = vizC.createRadialGradient(cx, cy, baseR, cx, cy, outer);
       const al = gl * (isBass ? 0.34 : 0.22);
-      grad.addColorStop(0, `rgba(${cr},${cg},${cb},${al.toFixed(3)})`);
-      grad.addColorStop(0.55, `rgba(${cr},${cg},${cb},${(al * 0.45).toFixed(3)})`);
+      grad.addColorStop(0, vizCol(cr, cg, cb, al));
+      grad.addColorStop(0.55, vizCol(cr, cg, cb, al * 0.45));
       grad.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
-      ctx.fillStyle = grad;
+      vizC.fillStyle = grad;
       for (let side = -1; side <= 1; side += 2){
         const mid = -Math.PI / 2 + side * (k + 0.5) * step + spinA, a0 = mid - step * 0.95, a1 = mid + step * 0.95;   // wider than one band: wedges blend
-        ctx.beginPath(); ctx.arc(cx, cy, baseR, a0, a1); ctx.arc(cx, cy, outer, a1, a0, true); ctx.closePath(); ctx.fill();
+        vizC.beginPath(); vizC.arc(cx, cy, baseR, a0, a1); vizC.arc(cx, cy, outer, a1, a0, true); vizC.closePath(); vizC.fill();
       }
     }
-    ctx.setLineDash(blocks ? [segStep * 0.68, segStep * 0.32] : []);
+    vizC.setLineDash(blocks ? [segStep * 0.68, segStep * 0.32] : []);
     for (let k = 0; k < VIZ_BANDS; k++){            // plain sharp bars, bass ones a little thicker
       const lv = vizLevel[k];
       const len = blocks ? Math.max(1, Math.round(lv * VIZ_SEGS)) * segStep - segStep * 0.32 : S * 0.006 + lv * maxLen;
       const white = lv * lv * 0.55;
       const r = Math.round(cr + (255 - cr) * white), g2 = Math.round(cg + (255 - cg) * white), b = Math.round(cb + (255 - cb) * white);
-      ctx.strokeStyle = `rgba(${r},${g2},${b},${(0.35 + lv * 0.65).toFixed(3)})`;
-      ctx.lineWidth = k < VIZ_BASS ? barW * (1.35 - 0.35 * k / VIZ_BASS) : barW;
+      vizC.strokeStyle = vizCol(r, g2, b, 0.35 + lv * 0.65);
+      vizC.lineWidth = k < VIZ_BASS ? barW * (1.35 - 0.35 * k / VIZ_BASS) : barW;
       const off = (k + 0.5) / VIZ_BANDS * Math.PI;
-      ctx.beginPath();
+      vizC.beginPath();
       for (let side = -1; side <= 1; side += 2){
         const a = -Math.PI / 2 + side * off + spinA, ca = Math.cos(a), sa = Math.sin(a);
-        ctx.moveTo(cx + ca * baseR, cy + sa * baseR);
-        ctx.lineTo(cx + ca * (baseR + len), cy + sa * (baseR + len));
+        vizC.moveTo(cx + ca * baseR, cy + sa * baseR);
+        vizC.lineTo(cx + ca * (baseR + len), cy + sa * (baseR + len));
       }
-      ctx.stroke();
+      vizC.stroke();
     }
-    ctx.setLineDash([]);
+    vizC.setLineDash([]);
     // base ring, brighter on a kick
-    ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.1 + pulse * 0.5).toFixed(3)})`;
-    ctx.lineWidth = 1 + pulse * S * 0.004;
-    ctx.beginPath(); ctx.arc(cx, cy, baseR - S * 0.004, 0, Math.PI * 2); ctx.stroke();
+    vizC.strokeStyle = vizCol(cr, cg, cb, 0.1 + pulse * 0.5);
+    vizC.lineWidth = 1 + pulse * S * 0.004;
+    vizC.beginPath(); vizC.arc(cx, cy, baseR - S * 0.004, 0, Math.PI * 2); vizC.stroke();
   }
   // Square and Bars below (Visualizer > Cover): the same 32 levels, as straight bars around the square cover
   // (bass at the top centre, mirrored down both sides) or as a mirrored row under it (bass in the middle).
@@ -534,8 +556,8 @@
   function vizDrawFlat(w, h, S, rgb, pulse, blocks){
     const [cr, cg, cb] = rgb, B = S / 1.2, cx = w / 2, cy = h / 2;
     { const img = document.getElementById('art-img'), key = img ? img.currentSrc + '|' + img.style.display + '|' + img.naturalWidth + 'x' + img.naturalHeight : ''; if (key !== vizDrawFlat.key){ vizDrawFlat.key = key; vizFitArt(); } }   // a new picture, or none
-    const col = (lv, a) => { const wh = lv * lv * 0.55; return `rgba(${Math.round(cr + (255 - cr) * wh)},${Math.round(cg + (255 - cg) * wh)},${Math.round(cb + (255 - cb) * wh)},${a.toFixed(3)})`; };
-    const rr = (x, y, ww, hh, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, ww, hh, r); else ctx.rect(x, y, ww, hh); };
+    const col = (lv, a) => { const wh = lv * lv * 0.55; return vizCol(Math.round(cr + (255 - cr) * wh), Math.round(cg + (255 - cg) * wh), Math.round(cb + (255 - cb) * wh), a); };
+    const rr = (x, y, ww, hh, r) => { vizC.beginPath(); if (vizC.roundRect) vizC.roundRect(x, y, ww, hh, r); else vizC.rect(x, y, ww, hh); };
     const SEGS = 10;
     if (vizPres === 'square'){
       // The outline of the picture: its own shape (see vizFitArt), with rounded corners. The bars stand evenly all the way
@@ -570,12 +592,12 @@
       const top0 = sx;                                           // the top centre, measured along the outline
       if (vizWave > 0){                                         // the outline thrown off by a kick
         const d = L0 * (0.15 + 0.85 * vizWave);
-        ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.34 * (1 - vizWave)).toFixed(3)})`; ctx.lineWidth = S * 0.006 * (1 - vizWave) + 1;
-        rr(cx - ax - d, cy - ay - d, 2 * (ax + d), 2 * (ay + d), rcov + d); ctx.stroke();
+        vizC.strokeStyle = vizCol(cr, cg, cb, 0.34 * (1 - vizWave)); vizC.lineWidth = S * 0.006 * (1 - vizWave) + 1;
+        rr(cx - ax - d, cy - ay - d, 2 * (ax + d), 2 * (ay + d), rcov + d); vizC.stroke();
       }
-      ctx.lineCap = blocks ? 'butt' : 'round';
+      vizC.lineCap = blocks ? 'butt' : 'round';
       for (let pass = 0; pass < 2; pass++){                     // 0: soft glow behind, 1: the sharp bars
-        ctx.setLineDash(pass && blocks ? [bSeg * 0.68, bSeg * 0.32] : []);
+        vizC.setLineDash(pass && blocks ? [bSeg * 0.68, bSeg * 0.32] : []);
         for (let i = 0; i < N; i++){
           const k = i < VIZ_BANDS ? i : N - 1 - i, lv = vizLevel[k];   // mirrored: bass meets bass, treble meets treble
           if (!pass && lv < 0.3) continue;
@@ -584,45 +606,45 @@
           // keep the whole bar on the canvas
           const room = Math.min(nx ? (lim - Math.abs(px)) / Math.abs(nx) : 1e9, ny ? (lim - Math.abs(py)) / Math.abs(ny) : 1e9) - g - bw;
           len = Math.max(0, Math.min(len, room));
-          ctx.strokeStyle = pass ? col(lv, 0.35 + lv * 0.65) : `rgba(${cr},${cg},${cb},${((lv - 0.3) * 0.22).toFixed(3)})`;
-          ctx.lineWidth = pass ? (k < VIZ_BASS ? bw * (1.3 - 0.3 * k / VIZ_BASS) : bw) : bw * 2.4;
-          ctx.beginPath(); ctx.moveTo(cx + px + nx * g, cy + py + ny * g); ctx.lineTo(cx + px + nx * (g + len), cy + py + ny * (g + len)); ctx.stroke();
+          vizC.strokeStyle = pass ? col(lv, 0.35 + lv * 0.65) : vizCol(cr, cg, cb, (lv - 0.3) * 0.22);
+          vizC.lineWidth = pass ? (k < VIZ_BASS ? bw * (1.3 - 0.3 * k / VIZ_BASS) : bw) : bw * 2.4;
+          vizC.beginPath(); vizC.moveTo(cx + px + nx * g, cy + py + ny * g); vizC.lineTo(cx + px + nx * (g + len), cy + py + ny * (g + len)); vizC.stroke();
         }
       }
-      ctx.lineCap = 'butt'; ctx.setLineDash([]);
-      ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.1 + pulse * 0.5).toFixed(3)})`; ctx.lineWidth = 1 + pulse * S * 0.004;
-      rr(cx - ax - S * 0.003, cy - ay - S * 0.003, 2 * ax + S * 0.006, 2 * ay + S * 0.006, rcov); ctx.stroke();
+      vizC.lineCap = 'butt'; vizC.setLineDash([]);
+      vizC.strokeStyle = vizCol(cr, cg, cb, 0.1 + pulse * 0.5); vizC.lineWidth = 1 + pulse * S * 0.004;
+      rr(cx - ax - S * 0.003, cy - ay - S * 0.003, 2 * ax + S * 0.006, 2 * ay + S * 0.006, rcov); vizC.stroke();
       return;
     }
     // below: the cover sits in the top 74% of the box; the bars stand on a line near the box's bottom edge,
     // with a faint reflection under it (the canvas runs 10% past the box)
     const top = cy - B / 2, base = top + B * 0.975, maxUp = B * 0.19, span = B * 0.96, n = VIZ_BANDS * 2;
     const spacing = span / n, barW = Math.max(2, spacing * 0.5), segStep = maxUp / SEGS;
-    ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.12 + pulse * 0.5).toFixed(3)})`; ctx.lineWidth = 1 + pulse * S * 0.003;
-    ctx.beginPath(); ctx.moveTo(cx - span / 2, base + 0.5); ctx.lineTo(cx + span / 2, base + 0.5); ctx.stroke();
+    vizC.strokeStyle = vizCol(cr, cg, cb, 0.12 + pulse * 0.5); vizC.lineWidth = 1 + pulse * S * 0.003;
+    vizC.beginPath(); vizC.moveTo(cx - span / 2, base + 0.5); vizC.lineTo(cx + span / 2, base + 0.5); vizC.stroke();
     if (vizWave > 0){                                           // a line rising off a kick
       const y = base - maxUp * (0.1 + 0.9 * vizWave);
-      ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.3 * (1 - vizWave)).toFixed(3)})`; ctx.lineWidth = S * 0.004 * (1 - vizWave) + 1;
-      ctx.beginPath(); ctx.moveTo(cx - span / 2, y); ctx.lineTo(cx + span / 2, y); ctx.stroke();
+      vizC.strokeStyle = vizCol(cr, cg, cb, 0.3 * (1 - vizWave)); vizC.lineWidth = S * 0.004 * (1 - vizWave) + 1;
+      vizC.beginPath(); vizC.moveTo(cx - span / 2, y); vizC.lineTo(cx + span / 2, y); vizC.stroke();
     }
     for (let pass = 0; pass < 2; pass++){                       // 0: reflection, 1: the bars
-      ctx.setLineDash(pass && blocks ? [segStep * 0.68, segStep * 0.32] : []);
+      vizC.setLineDash(pass && blocks ? [segStep * 0.68, segStep * 0.32] : []);
       for (let k = 0; k < VIZ_BANDS; k++){
         const lv = vizLevel[k];
         const len = blocks ? Math.max(1, Math.round(lv * SEGS)) * segStep - segStep * 0.32 : S * 0.005 + lv * maxUp;
-        ctx.strokeStyle = pass ? col(lv, 0.35 + lv * 0.65) : col(lv, 0.08 + lv * 0.14);
-        ctx.lineWidth = k < VIZ_BASS ? barW * (1.3 - 0.3 * k / VIZ_BASS) : barW;
-        ctx.beginPath();
+        vizC.strokeStyle = pass ? col(lv, 0.35 + lv * 0.65) : col(lv, 0.08 + lv * 0.14);
+        vizC.lineWidth = k < VIZ_BASS ? barW * (1.3 - 0.3 * k / VIZ_BASS) : barW;
+        vizC.beginPath();
         for (let side = -1; side <= 1; side += 2){
           // spinning: the whole row slides along, and what leaves one end comes back in at the other
           const u = side * (k + 0.5) * spacing + vizSpinPh * span, x = cx + (((u + span / 2) % span) + span) % span - span / 2;
-          if (pass){ ctx.moveTo(x, base - 1); ctx.lineTo(x, base - 1 - len); }
-          else { ctx.moveTo(x, base + 2); ctx.lineTo(x, base + 2 + len * 0.3); }
+          if (pass){ vizC.moveTo(x, base - 1); vizC.lineTo(x, base - 1 - len); }
+          else { vizC.moveTo(x, base + 2); vizC.lineTo(x, base + 2 + len * 0.3); }
         }
-        ctx.stroke();
+        vizC.stroke();
       }
     }
-    ctx.setLineDash([]);
+    vizC.setLineDash([]);
   }
   requestAnimationFrame(drawViz);
 

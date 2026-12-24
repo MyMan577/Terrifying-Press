@@ -25,7 +25,7 @@
   var cv = null, ctx = null, P = null, key = '', dpr = 1;
   function wrap(){
     var vw = $('viz-wrap'); if (!vw) return null;
-    if (!cv){ cv = document.createElement('canvas'); cv.id = 'pl-viz'; cv.setAttribute('aria-hidden', 'true'); ctx = cv.getContext('2d'); }
+    if (!cv){ cv = document.createElement('canvas'); cv.id = 'pl-viz'; cv.setAttribute('aria-hidden', 'true'); ctx = (window.PPGL2D && PPGL2D(cv)) || cv.getContext('2d'); }   // drawn by the graphics chip where it can be
     if (cv.parentNode !== vw) vw.insertBefore(cv, vw.firstChild);
     return vw;
   }
@@ -125,9 +125,10 @@
   }
   function col(lv, a){
     var wh = lv * lv * 0.55;
-    return 'rgba(' + Math.round(rgb[0] + (255 - rgb[0]) * wh) + ',' + Math.round(rgb[1] + (255 - rgb[1]) * wh) + ',' + Math.round(rgb[2] + (255 - rgb[2]) * wh) + ',' + a.toFixed(3) + ')';
+    return rgba(Math.round(rgb[0] + (255 - rgb[0]) * wh), Math.round(rgb[1] + (255 - rgb[1]) * wh), Math.round(rgb[2] + (255 - rgb[2]) * wh), a);
   }
-  function acc(a){ return 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + a.toFixed(3) + ')'; }
+  function acc(a){ return rgba(rgb[0], rgb[1], rgb[2], a); }
+  function rgba(r, g, b, a){ return ctx.gl ? [r, g, b, a] : 'rgba(' + r + ',' + g + ',' + b + ',' + a.toFixed(3) + ')'; }   // numbers save the graphics chip's side reading a text
 
   // ---- the shape the bars stand on: a point along it (u from 0 to 1, the top middle first) and the way out ----
   // rect: the cover's outline, on a rounder path so the bars fan evenly round the corners; ring: a circle; row: a line
@@ -219,7 +220,7 @@
       var th = 2 + Math.pow(bass, 1.6) * L0 * 0.4;
       ctx.strokeStyle = acc(0.1 + bass * 0.18); ctx.lineWidth = th * 2; S.path(4 + th); ctx.stroke();
       ctx.strokeStyle = col(bass, 0.45 + bass * 0.55); ctx.lineWidth = th; S.path(4 + th / 2); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,' + (0.12 + rest * 0.6).toFixed(3) + ')'; ctx.lineWidth = 1.2;
+      ctx.strokeStyle = rgba(255, 255, 255, 0.12 + rest * 0.6); ctx.lineWidth = 1.2;
       S.path(4 + th + 7 + rest * L0 * 0.35); ctx.stroke();
       return;
     }
@@ -265,7 +266,7 @@
       var th = 2 + Math.pow(bass, 1.6) * maxUp * 0.5, g = ctx.createLinearGradient(0, base - th * 1.8, 0, base);
       g.addColorStop(0, acc(0)); g.addColorStop(1, col(bass, 0.4 + bass * 0.5));
       ctx.fillStyle = g; ctx.fillRect(x0 - span / 2, base - th * 1.8, span, th * 1.8);
-      ctx.strokeStyle = 'rgba(255,255,255,' + (0.12 + rest * 0.6).toFixed(3) + ')'; ctx.lineWidth = 1.2;
+      ctx.strokeStyle = rgba(255, 255, 255, 0.12 + rest * 0.6); ctx.lineWidth = 1.2;
       var y2 = base - th * 1.8 - 6 - rest * maxUp * 0.3; ctx.beginPath(); ctx.moveTo(x0 - span / 2, y2); ctx.lineTo(x0 + span / 2, y2); ctx.stroke();
       return;
     }

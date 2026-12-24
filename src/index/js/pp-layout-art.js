@@ -71,6 +71,30 @@
   new MutationObserver(function(){ setTimeout(sync, 0); }).observe(img, { attributes:true, attributeFilter:['src', 'style'] });
   new MutationObserver(function(){ lastSrc = ''; sync(); loop(); }).observe(body, { attributes:true, attributeFilter:['data-lsa-mode', 'data-lsa-art-glow', 'data-lsa-art-motion', 'data-pl-player', 'class'] });
 
+  // ---- the frosted panel behind the controls ----
+  // Blurring what is behind it was over half of the player's drawing work: it is worked out again on every frame while
+  // anything near it moves, and the visualizer always does. Where the page behind it is already smooth (a colour, a
+  // gradient, the blurred cover) a blur changes nothing, so only the colour lift is kept (body[data-glass="flat"], see
+  // pp-layout-art.css). With a picture as the background, or the cover reaching behind the panel, it stays a real blur.
+  var glassT = 0;
+  function hit(a, b){ return a && b && a.width > 1 && b.width > 1 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }
+  function glass(){
+    glassT = 0;
+    if (!body.hasAttribute('data-pl-player') || body.classList.contains('pl-video')) return;
+    var cc = document.getElementById('controls-col'), bg = body.getAttribute('data-lsa-art-bg'); if (!cc) return;
+    var smooth = on() && (bg === 'blur' || bg === 'tint' || bg === 'solid' || body.getAttribute('data-lsa-art-room') === 'screen');
+    if (!smooth) smooth = ![document.documentElement, body, document.getElementById('app'), document.getElementById('main')].some(function(e){ return e && /url\(/.test(getComputedStyle(e).backgroundImage); });
+    var r = cc.getBoundingClientRect();
+    if (smooth) smooth = !['viz-wrap', 'pl-next', 'video-wrap', 'dc-widget'].some(function(id){ var e = document.getElementById(id); return e && getComputedStyle(e).visibility !== 'hidden' && hit(e.getBoundingClientRect(), r); });
+    if (smooth) body.setAttribute('data-glass', 'flat'); else body.removeAttribute('data-glass');
+  }
+  function glassSoon(){ if (!glassT) glassT = setTimeout(glass, 250); }
+  new MutationObserver(glassSoon).observe(body, { attributes:true, attributeFilter:['data-pl-player', 'data-lsa-mode', 'data-lsa-panel', 'data-lsa-art-bg', 'data-lsa-art-room', 'data-lsa-art-dock', 'data-lsa-art-size', 'style', 'class'] });
+  img.addEventListener('load', glassSoon);
+  window.addEventListener('resize', glassSoon);
+  window.addEventListener('ppstudio', glassSoon);
+  glassSoon();
+
   // ---- the beat: glow and breathing ----
   var raf = 0, lv = 0, peak = 0.08;
   // The level goes on the cover box alone (its breathing scale and its glow are the only things that read it), and only

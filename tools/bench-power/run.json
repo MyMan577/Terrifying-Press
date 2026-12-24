@@ -1,36 +1,44 @@
 {
 "jobs": [
 {
+"name": "gl",
+"run": "node tools/bench-power/gl.js"
+},
+{
+"name": "who-new",
+"run": "TAG=new WHO=0 PROF=playing ONLY=playing SHOW=playing STEPS=p-classic,p-art,p-next node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
 "name": "p-classic",
-"run": "TAG=new WHO=0 SECS=1 ABLATE=1 ONLY=playing STEPS=p-classic node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"run": "bash tools/bench-power/pair.sh p-classic playing"
 },
 {
 "name": "p-deck",
-"run": "TAG=new WHO=0 SECS=1 ABLATE=1 ONLY=playing STEPS=p-deck node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"run": "bash tools/bench-power/pair.sh p-deck playing"
 },
 {
 "name": "p-art",
-"run": "TAG=new WHO=0 SECS=1 ABLATE=1 ONLY=playing STEPS=p-art node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"run": "bash tools/bench-power/pair.sh p-art playing"
 },
 {
 "name": "p-big",
-"run": "TAG=new WHO=0 SECS=1 ABLATE=1 ONLY=playing STEPS=p-big node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"run": "bash tools/bench-power/pair.sh p-big playing"
 },
 {
 "name": "p-next",
-"run": "TAG=new WHO=0 SECS=1 ABLATE=1 ONLY=playing STEPS=p-next node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"run": "bash tools/bench-power/pair.sh p-next playing"
 },
 {
 "name": "p-mine",
-"run": "TAG=new WHO=0 SECS=1 ABLATE=1 ONLY=playing STEPS=p-mine node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"run": "bash tools/bench-power/pair.sh p-mine playing"
 },
 {
-"name": "video",
-"run": "TAG=new WHO=0 SECS=1 ABLATE=1 ONLY=playing STEPS=video node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "same-p-classic",
+"run": "SHOW=paused bash tools/bench-power/same.sh p-classic,p-art"
 },
 {
-"name": "home",
-"run": "TAG=new WHO=0 SECS=1 ABLATE=1 ONLY=playing STEPS=home node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "same-p-next",
+"run": "SHOW=paused bash tools/bench-power/same.sh p-next,p-big"
 }
 ]
 }
