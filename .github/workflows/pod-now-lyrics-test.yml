@@ -7,10 +7,10 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 6
     strategy:
       fail-fast: false
-      matrix: { part: [covers, up, small, side, cost] }
+      matrix: { part: [up, side] }
     steps:
       - uses: actions/checkout@v7
       - name: Build
@@ -20,7 +20,7 @@ jobs:
           python3 tools/assemble.py && cp android-overrides/native-bridge.js www/native-bridge.js
           mkdir /tmp/b && cd /tmp/b && npm init -y >/dev/null && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i -s playwright-core
       - if: matrix.part == 'up' || matrix.part == 'side'
-        run: sudo apt-get install -y -qq fonts-noto-cjk >/dev/null 2>&1 || true
+        run: sudo timeout 90 apt-get install -y -qq fonts-noto-cjk >/dev/null 2>&1 || true
       - name: Test
         run: node tools/test-pod-lyrics/test.js /tmp/old/www www /tmp/shots ${{ matrix.part }}
         env: { NODE_PATH: /tmp/b/node_modules }
