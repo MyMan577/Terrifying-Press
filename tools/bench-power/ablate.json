@@ -1,9 +1,0 @@
-{
-"glow layer": ".bb-card::after{will-change:opacity}.bb-cover img{will-change:transform}",
-"no glow": ".bb-card::after{display:none!important}",
-"no card shadow": ".bb-card{box-shadow:none!important}",
-"no scrim": ".bb-scrim{display:none!important}",
-"no ring": ".bb-row [data-for=\"play-btn\"]{box-shadow:none!important}",
-"none of them": ".bb-card::after{display:none!important}.bb-card{box-shadow:none!important}.bb-row [data-for=\"play-btn\"]{box-shadow:none!important}",
-"card own layer": ".bb-card{will-change:transform}.bb-card::after{will-change:opacity}"
-}
