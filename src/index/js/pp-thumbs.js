@@ -63,6 +63,34 @@
     trims.set(src, res);
     return res;
   }
+  // The same look for list rows and cards, without holding the page. Covers are kept at full size (up to 3000 px), and
+  // drawing one to look at it makes the page open the whole picture there and then: tens of ms each, a screenful at a
+  // time, which stopped the app over and over while a list came into view. Here the browser opens the file and shrinks
+  // it in the background, two at a time, and only the 96 px copy is looked at on the page.
+  var looks = [], looking = 0, looked = new Map(), idleFns = [];
+  function askTrim(img, box){
+    var src = img.currentSrc || img.src, q = looked.get(src);
+    if (q){ q.add(box); return; }
+    looked.set(src, new Set([box])); looks.push([src, img]); nextLook();
+  }
+  function nextLook(){
+    while (looking < 2 && looks.length){ looking++; look.apply(null, looks.shift()).then(function(){ looking--; nextLook(); }); }
+    if (!looking && !looks.length) idleFns.splice(0).forEach(function(f){ f(); });
+  }
+  async function look(src, img){
+    if (!trims.has(src)) try {
+      var W = img.naturalWidth, H = img.naturalHeight, k = 96 / Math.max(W, H), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
+      var small = await createImageBitmap(await (await fetch(src)).blob(), { resizeWidth: w, resizeHeight: h, resizeQuality: 'low' });
+      if (!tc) tc = document.createElement('canvas');
+      tc.width = w; tc.height = h;
+      var g = tc.getContext('2d', { willReadFrequently: true }); g.drawImage(small, 0, 0); small.close();
+      var res = findBars(g.getImageData(0, 0, w, h).data, w, h);
+      if (trims.size > 600) trims.clear();
+      trims.set(src, res);
+    } catch (e) { trimOf(img); }   // a drawing (SVG) or another site's picture: looked at the old way
+    var boxes = looked.get(src); looked.delete(src);
+    if (boxes) boxes.forEach(queue);
+  }
   // Inside the picture: { x, y, w, h } as parts of 1, or null when there are no bars. Bars come in pairs, on opposite
   // sides and about the same size: solid ones (one colour, as when a square cover is padded out to 16:9), or blurred
   // ones (the cover blown up and blurred behind itself) that end in a straight, sharp edge and leave a squarish picture.
@@ -166,8 +194,10 @@
       if (pw && bw >= pw * 0.9) m.cls = 'th-w';
       else { m.cls = 'th-h'; m.slot = bw + 'x' + bh; }
     }
-    m.r = targetRatio(box);
     m.img = liveImg(box);
+    // not looked at for bars yet: shaped once that is known (it is asked for here), so it changes shape only once
+    if (m.img && shape === 'auto' && !trims.has(m.img.currentSrc || m.img.src)){ askTrim(m.img, box); return null; }
+    m.r = targetRatio(box);
     m.trim = m.img && shape === 'auto' ? trimOf(m.img) : null;
     return m;
   }
@@ -264,5 +294,7 @@
   }
   function boot(){ apply(); start(); wire(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-  window.PPThumbs = { refresh: function(){ scan(document.body); }, trim: function(img){ return img && img.naturalWidth > 0 ? trimOf(img) : null; } };
+  // settled(): resolves once every picture asked for so far has been looked at and its box shaped (the loading screen waits for it)
+  window.PPThumbs = { refresh: function(){ scan(document.body); },
+    settled: function(){ return new Promise(function(r){ setTimeout(function(){ if (looking || looks.length) idleFns.push(function(){ setTimeout(r, 50); }); else r(); }, 60); }); }, trim: function(img){ return img && img.naturalWidth > 0 ? trimOf(img) : null; } };
 })();

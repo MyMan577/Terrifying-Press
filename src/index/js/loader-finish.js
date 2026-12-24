@@ -89,6 +89,9 @@
     mark('library');
     try { if (window.__ppRenderHomeNow) window.__ppRenderHomeNow(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     return coversShown();
+  }).then(function(){
+    // their boxes take the pictures' shapes (pp-thumbs.js), which is worked out in the background
+    if (window.PPThumbs && PPThumbs.settled) return Promise.race([PPThumbs.settled(), new Promise(function(r){ setTimeout(r, 2500); })]);
   }).then(function(){ mark('covers'); return quiet(); })
     .then(function(){ mark('calm'); afterFrames(function(){ finish('ready'); }); },
           function(){ finish('failed'); });
