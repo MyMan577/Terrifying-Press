@@ -165,7 +165,7 @@
   #art-glass{ display:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-glass="copy"] #controls-col::after{ -webkit-backdrop-filter:none; backdrop-filter:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-glass="copy"] #controls-col > #art-glass{
-    display:block; position:absolute; inset:0; z-index:-1; pointer-events:none; margin:0; border-radius:inherit; clip-path:inset(0 round calc(26px*var(--ui-round,1))); will-change:opacity; background:var(--glass-b, transparent);
+    display:block; position:absolute; inset:0; z-index:-1; pointer-events:none; margin:0; border-radius:inherit; clip-path:inset(0 round var(--glass-r, 0px)); will-change:opacity; background:var(--glass-b, transparent);
   }
   /* two of them: the lower one is only richer in color, and fills in where the frosted one fades out at the screen's edge */
   body #art-glass#art-glass > .art-behind{ filter:saturate(1.5); }

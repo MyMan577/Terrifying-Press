@@ -136,7 +136,7 @@
       if (c.backgroundImage !== 'none') break;
       if (!/, 0\)$/.test(c.backgroundColor)) return false;
     }
-    if (!e || c.animationName !== 'none' || c.transitionDuration !== '0s' && e.classList.contains('ppxp-anim-bg') || c.backgroundAttachment !== 'scroll' || c.filter !== 'none' || +c.opacity !== 1) return false;
+    if (!e || c.animationName !== 'none' || c.transitionDuration !== '0s' && e.classList.contains('ppxp-anim-bg') || /fixed|local/.test(c.backgroundAttachment) || c.filter !== 'none' || +c.opacity !== 1) return false;
     var r = (e === body ? document.documentElement : e).getBoundingClientRect(), m = gls.parentNode ? 1 : 0;
     ows.forEach(function(o){
       LOOK.forEach(function(k){ if (o['_' + k] !== c[k]) o.style[k] = o['_' + k] = c[k]; });
@@ -166,6 +166,7 @@
     else if ((c = glassUnder())){
       var cc = document.getElementById('controls-col'); if (gls.parentNode !== cc) cc.appendChild(gls);
       var fill = c === 'none' ? 'transparent' : c; if (body.style.getPropertyValue('--glass-b') !== fill) body.style.setProperty('--glass-b', fill);
+      var rad = getComputedStyle(cc).borderRadius || '0px'; if (gls.style.getPropertyValue('--glass-r') !== rad) gls.style.setProperty('--glass-r', rad);
       if (body.getAttribute('data-glass') !== 'copy') body.setAttribute('data-glass', 'copy');
       if (c === 'none' && glassUnder() === null) body.removeAttribute('data-glass');       // it does not stand where the backdrop does
       else { gLast = ''; softGlow(); }
