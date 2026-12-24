@@ -31,6 +31,7 @@
   var I = {
     eq:'<path d="M5 21v-7M5 10V3M12 21v-9M12 8V3M19 21v-5M19 12V3M2 14h6M9 8h6M16 16h6"/>', speed:'<path d="M4 17a9 9 0 1116 0"/><path d="M12 14l4-5"/>', cast:'<path d="M3 17a4 4 0 014 4M3 13a8 8 0 018 8M3 8V6a2 2 0 012-2h14a2 2 0 012 2v12a2 2 0 01-2 2h-5"/>',
     mix:'<circle cx="8.500" cy="12" r="5.500"/><circle cx="15.500" cy="12" r="5.500"/>', phones:'<path d="M4 15v-3a8 8 0 0116 0v3"/><rect x="3" y="14" width="4.500" height="7" rx="2"/><rect x="16.500" y="14" width="4.500" height="7" rx="2"/>', loop:'<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 01-3 3H3"/>',
+    podai:'<rect x="5" y="2" width="14" height="20" rx="2.500"/><circle cx="12" cy="16.500" r="3"/><path d="M12 4.500l1.100 2.400 2.400 1.100-2.400 1.100L12 11.500l-1.100-2.400L8.500 8l2.400-1.100z"/>',
     pod:'<rect x="5" y="2" width="14" height="20" rx="2.500"/><path d="M8 5h8v5H8z"/><circle cx="12" cy="16" r="3.500"/><circle cx="12" cy="16" r="1"/>', mark:'<path d="M6 3h12v18l-6-4-6 4z"/>', alarm:'<circle cx="12" cy="13" r="7.500"/><path d="M12 9v4l2.500 2M4 5l3-2M20 5l-3-2"/>', film:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M16 5v14M3 12h18"/>', big:'<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'
   };
   function svg(k, s){ return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + I[k] + '</svg>'; }
@@ -57,6 +58,7 @@
     games:function(){ var G = window.__ppGames, h = ''; if (!G) return h; try { G.list.slice(0, 3).forEach(function(g){ h += '<span>' + G.art(g) + '</span>'; }); } catch(e){ h = ''; } return h ? '<div class="fx-gm">' + h + '</div>' : ''; },
     clicker:function(){ return '<div class="fx-disc"></div>'; },
     pod:function(){ return svg('pod', 38); },
+    podai:function(){ return svg('podai', 38); },
     tilt:function(){ return '<div class="fx-tl"><i></i><i></i></div>'; }
   };
 
@@ -86,6 +88,7 @@
     { id:'clicker', name:'Disc clicker', group:'Fun', tool:1, line:'Tap the disc, build an empire', where:[MENU, BAR, 'A button widget', 'A tab at the side, if you want it (Progress & games)'], open:['Play', function(){ if (window.PPClicker) window.PPClicker.show(); }],
       hide:['#dc-widget', '#dc-sheet', '.settings-section:has(#dc-sidebar-toggle)', '.settings-section:has(#dc-background-earn-toggle)'], more:'Your grooves and everything you own are kept while it is off.' },
     { id:'pod', name:'Pod mode', group:'Fun', line:'The app as a small screen and a scroll wheel', where:['Customize'], get:function(){ return !!window.PPPod && window.PPPod.on(); }, set:function(v){ if (window.PPPod) window.PPPod[v ? 'enter' : 'leave'](); }, more:'Switch it on and the app becomes a tiny screen with music and video, and a wheel you turn and press. To come back: Settings, then Leave Pod mode.' },
+    { id:'podai', name:'AI in Pod mode', group:'Fun', line:'Stems, Bloopy and the rest on the small screen', where:['Pod mode’s main menu', 'A song’s options in Pod mode'], more:'Adds an AI tools menu to Pod mode: split songs, mix the parts, write and translate lyrics, tag songs, talk to Bloopy. Switched off, Pod mode stays just music and video. The AI in the rest of the app is not changed.' },
     { id:'tilt', name:'Tilt', group:'Fun', line:'Depth when you move the phone', where:['The background and the cover', 'Videos, with their own switch'], own:'pp-plx-toggle', more:'' }
   ];
   var BY = {}; MODS.forEach(function(m){ BY[m.id] = m; });
