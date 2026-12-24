@@ -404,6 +404,20 @@ AI on your phone: the models
     License: Apache 2.0
     https://github.com/spotify/basic-pitch
 
+* BTC, Bi-directional Transformer for Chord recognition (chords)
+    By: Jonggwon Park, Keunwoo Choi, Sungkyun Jeon and Seoyeon Jo (ISMIR 2019); Copyright (c) 2019 Jonggwon Park
+    Why: Chords in the Stems panel: finds a song's chords (170 kinds), heard from its stems when it has been split.
+    Changed for the app: its large-vocabulary model put in one ONNX file with the constant-Q spectrum it was trained on
+        (made with librosa's wavelets) inside, weights stored in half precision (tools/npu/btc_export.py).
+    License: MIT. The MIT license text is in Part 2.
+    https://github.com/jayg996/BTC-ISMIR19
+
+* librosa
+    By: Brian McFee and the librosa development team
+    Why: Its constant-Q wavelets are built into the Chords file, so the app hears sound the way the chord finder was taught.
+    License: ISC. The ISC license text is in Part 2.
+    https://github.com/librosa/librosa
+
 * all-MiniLM-L6-v2
     By: The sentence-transformers project (Nils Reimers and others), on MiniLM by Microsoft
     Why: Understands song descriptions and requests: similar songs, smart playlists, the assistant.
@@ -784,7 +798,7 @@ Vanilagy), three.js (Copyright (c) 2010-2023 three.js authors), PeerJS
 (Copyright (c) 2015 Michelle Bu and Eric Zhang), qrcode-generator (Copyright
 (c) 2009 Kazuhiko Arase), pdf-lib (Copyright (c) 2019 Andrew Dillon), PptxGenJS
 (Copyright (c) 2015-2022 Brent Ely), Feather (Copyright (c) 2013-2023 Cole Bemis),
-Node.js and npm (their authors).
+BTC chord recognition (Copyright (c) 2019 Jonggwon Park), Node.js and npm (their authors).
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -810,7 +824,8 @@ ISC License
 
 Used by: Lucide (Copyright (c) for portions of Lucide are held by Cole Bemis
 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are
-held by Lucide Contributors 2022).
+held by Lucide Contributors 2022), librosa (Copyright (c) 2013--2023, librosa
+development team).
 
 Permission to use, copy, modify, and/or distribute this software for any
 purpose with or without fee is hereby granted, provided that the above
