@@ -171,10 +171,11 @@
   body #art-glass#art-glass > .art-behind{ filter:saturate(1.5); }
   #art-glass#art-glass:not(.back) > .art-behind{ display:none !important; }
   body #art-glass#art-glass > .art-behind.ab-frost{ filter:blur(26px) saturate(1.5); }
-  /* a gradient of your own as background: the same, with its look copied over */
-  body #art-glass#art-glass > .art-own{ display:none; position:fixed; pointer-events:none; filter:saturate(1.5); }
-  body #art-glass#art-glass > .art-own.ab-frost{ filter:blur(26px) saturate(1.5); }
-  #art-glass.own-bg > .art-own.art-own{ display:block !important; }
+  /* a background of your own (a gradient or a picture): its piece behind the panel, with mirror pictures round it */
+  #art-glass > .art-own{ display:none; position:absolute; inset:-80px; overflow:hidden; pointer-events:none; filter:blur(26px) saturate(1.5); }
+  #art-glass.own-bg > .art-own{ display:block; }
+  .art-own > i{ position:absolute; overflow:hidden; display:block; }
+  .art-own > i > b{ position:absolute; display:block; }
   #art-glass > canvas{ position:absolute; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-dock="none"] #controls-col::after{ display:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-dock="none"] #controls-col{ padding-top:6px; }

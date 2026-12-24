@@ -1,0 +1,40 @@
+{
+"jobs": [
+{
+"name": "d-asis",
+"run": "true; CHIP=1 TAG=new WHO=0 ONLY=playing STEPS=z-disc3d node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
+"name": "d-noaa",
+"run": "sed -i 's/alpha: true, antialias: true, premultipliedAlpha: true, depth: true/alpha: true, antialias: false, premultipliedAlpha: true, depth: true/' www/index.html; CHIP=1 TAG=new WHO=0 ONLY=playing STEPS=z-disc3d node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
+"name": "d-nofloor",
+"run": "sed -i 's/if (waves.length || low > 0.002) v3Glow/if (0) v3Glow/' www/index.html; CHIP=1 TAG=new WHO=0 ONLY=playing STEPS=z-disc3d node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
+"name": "d-nodraw",
+"run": "sed -i \"s/if (vizStyle === 'disc3d' \\&\\& vizDraw3D(ts, dt, pal, pulse, stems, !!raw)) return;/if (vizStyle === 'disc3d') return;/\" www/index.html; CHIP=1 TAG=new WHO=0 ONLY=playing STEPS=z-disc3d node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
+"name": "glass-art",
+"run": "CHIP=1 TAG=new WHO=0 STEPS=glass-art node tools/bench-power/power.js www /tmp/covers /tmp/shots; python3 tools/bench-power/glass.py /tmp/shots; python3 tools/bench-power/sheet.py glass-art /tmp/shots/glass-art-*.png"
+},
+{
+"name": "glass-next",
+"run": "CHIP=1 TAG=new WHO=0 STEPS=glass-next node tools/bench-power/power.js www /tmp/covers /tmp/shots; python3 tools/bench-power/glass.py /tmp/shots; python3 tools/bench-power/sheet.py glass-next /tmp/shots/glass-next-*.png"
+},
+{
+"name": "z-off",
+"run": "bash tools/bench-power/tri.sh z-off playing"
+},
+{
+"name": "bubble",
+"run": "CHIP=1 TAG=new WHO=0 PROF=. STEPS=bubble node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
+"name": "fx",
+"run": "which kotlinc; kotlinc tools/bench-power/Fx.kt -include-runtime -d /tmp/fx.jar 2>&1 | grep -v warning | head -20; java -jar /tmp/fx.jar"
+}
+]
+}

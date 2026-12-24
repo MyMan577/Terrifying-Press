@@ -1,0 +1,9 @@
+{
+"frosted panel": "#controls-col::after{backdrop-filter:none!important}",
+"glow": "#art-glow-cv{display:none!important}",
+"cover growing": "#viz-wrap{scale:none!important}",
+"viz": "#pl-viz,#viz{display:none!important}",
+"panel and glow": "#controls-col::after{backdrop-filter:none!important}#art-glow-cv{display:none!important}",
+"panel glow scale": "#controls-col::after{backdrop-filter:none!important}#art-glow-cv{display:none!important}#viz-wrap{scale:none!important}",
+"backdrop": "#art-backdrop{display:none!important}"
+}
