@@ -13,6 +13,7 @@
 # Usage: rofo_export.py <weights .safetensors or .ckpt> <T> <out npu fp32.onnx> <out app.onnx (fp16 weights, fp32 math)> [model]
 #   model: sw (default), kara (anvuew BS-RoFormer karaoke), melvoc (Kim Mel-Band RoFormer vocals), melderev (anvuew dereverb),
 #          melcrowd (crowd removal), meldenoise (noise removal), malefemale (male / female voices), viperx (BS-RoFormer ViperX 1297 vocals),
+#          melvoc-<name>: any other Mel-Band RoFormer of Kim's design (dim 384, depth 6, 60 bands), e.g. Aname's Duality,
 #          mega-trunk / mega-head:<instrument>: MVSep Mega (ZFTurbo, MIT; 53 instruments) cut in two, so each instrument downloads on its own:
 #            trunk: spectrogram in, the shared band features out: X [1, T, 4100] -> feats [1, 62, T, 256] (band split, the 24 transformers, final norm)
 #            head:  feats [1, 62, T, 256] -> masks [1, 1, T, 4100] (that instrument's mask estimator; same layout as the other RoFormers)
@@ -446,7 +447,7 @@ if __name__ == '__main__':
             with torch.no_grad(): e = m(X).numpy()
             e = np.sqrt(np.mean((e - ref_full) ** 2) / np.mean(ref_full ** 2)); print('trunk + head vs the uncut model: rel rms err %.2e' % e); assert e < 1e-5
     else:
-        CFG = CFGS[arg]
+        CFG = CFGS['melvoc'] if arg.startswith('melvoc-') else CFGS[arg]   # melvoc-<name>: another vocal model of Kim's design (Duality, fine-tunes)
         if CFG.get('conformer'): W = {k: v.float() if v.is_floating_point() else v for k, v in W.items()}   # its checkpoint may hold half-precision weights
         m = Rofo(T, W, CFG).eval()
         X = torch.randn(1, T, 4100) * 10

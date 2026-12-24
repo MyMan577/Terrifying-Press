@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c, mega (MVSep Mega: trunk + 53 instrument heads), conf (BS Conformer 4 stems), bandit (BandIt v2: speech, music, effects), clap2 (CLAP2-M for Sound Search; publish it to clap2-1), clap2check (Sound Search: how different its answers are, nothing published), drumsep6 (DrumSep MDX23C: kick, snare, toms, hi-hat, ride, crash; also compared with DrumSep v2 on test drums), drumsep6check (that comparison again on the published file, more grooves and chunk overlaps, nothing published), drumsep5 (DrumSep 5 parts by jarredou, from the OpenVINO copy by Intel: kick, snare, toms, hi-hat, cymbals; compared with both drum splits above on test drums), drumsep5check (that comparison on other grooves, nothing published), sw_rs (BS-RoFormer SW with the rotary split, Speedworks test; publish to speedworks-1)'
+        description: 'Models to export (JSON list): kara, melvoc, melderev, melcrowd, meldenoise, malefemale, viperx, mdx23c, mega (MVSep Mega: trunk + 53 instrument heads), conf (BS Conformer 4 stems), bandit (BandIt v2: speech, music, effects), clap2 (CLAP2-M for Sound Search; publish it to clap2-1), clap2check (Sound Search: how different its answers are, nothing published), drumsep6 (DrumSep MDX23C: kick, snare, toms, hi-hat, ride, crash; also compared with DrumSep v2 on test drums), drumsep6check (that comparison again on the published file, more grooves and chunk overlaps, nothing published), drumsep5 (DrumSep 5 parts by jarredou, from the OpenVINO copy by Intel: kick, snare, toms, hi-hat, cymbals; compared with both drum splits above on test drums), drumsep5check (that comparison on other grooves, nothing published), voc-<name> (other vocal models of the Kim design: duality, syhft, unwaft3, unwaft2bl, gaboxfv6, becruily), voccheck<k> (the vocal models against Kim, ViperX and SW on two MUSDB songs from the k-th on; nothing published), sw_rs (BS-RoFormer SW with the rotary split, Speedworks test; publish to speedworks-1)'
         default: '["kara","melvoc","melderev"]'
       release:
         description: 'Pre-release to publish to (must match the file addresses in MODELS)'
@@ -59,7 +59,15 @@ jobs:
             # DrumSep 5 parts (jarredou, MDX23C): its PyTorch checkpoint is no longer online, so the weights are read from Intel's
             # OpenVINO copy of it (CC BY-NC-SA 4.0) by tools/npu/ov_import.py, which checks the result against OpenVINO itself
             drumsep5) url=-; size=-; out=drumsep5_mdx23c.onnx ;;
-            clap2|clap2check|drumsep6check|drumsep5check) url=-; size=-; out=- ;;   # Sound Search: tools/npu/clap2_export.py fetches LAION's files itself
+            # Other vocal models of Kim's design (Mel-Band RoFormer, dim 384, depth 6): tried against the app's vocal models by voccheck<k>.
+            # Aname's Duality v1 (Apache-2.0, a fine-tune of SYH99999's MIT merge of Kim's model), pinned to the revision Musetric names
+            voc-duality)  url=https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality/resolve/07a189ffdceb69db0ddacc5175569bef59850016/duality_v1.ckpt; size=913043907; out=melrofo_vocals_duality.onnx ;;
+            voc-syhft)    url=https://huggingface.co/SYH99999/MelBandRoformerMergedSYHFTBeta1/resolve/main/merge_syhft.ckpt; size=913036186; out=melrofo_vocals_syhft.onnx ;;   # MIT
+            voc-unwaft3)  url=https://huggingface.co/pcunwa/Kim-Mel-Band-Roformer-FT/resolve/main/kimmel_unwa_ft3_prev.ckpt; size=913090472; out=melrofo_vocals_unwaft3.onnx ;;   # no licence stated
+            voc-unwaft2bl) url=https://huggingface.co/pcunwa/Kim-Mel-Band-Roformer-FT/resolve/main/kimmel_unwa_ft2_bleedless.ckpt; size=913101368; out=melrofo_vocals_unwaft2bl.onnx ;;   # no licence stated
+            voc-gaboxfv6) url=https://huggingface.co/GaboxR67/MelBandRoformers/resolve/main/melbandroformers/vocals/voc_fv6.ckpt; size=913031195; out=melrofo_vocals_gaboxfv6.onnx ;;   # no licence stated
+            voc-becruily) url=https://huggingface.co/becruily/mel-band-roformer-vocals/resolve/main/mel_band_roformer_vocals_becruily.ckpt; size=913107578; out=melrofo_vocals_becruily.onnx ;;   # no licence stated
+            clap2|clap2check|drumsep6check|drumsep5check|voccheck[0-9]*) url=-; size=-; out=- ;;   # Sound Search: tools/npu/clap2_export.py fetches LAION's files itself
             *) echo "unknown model ${{ matrix.model }}"; exit 2 ;;
           esac
           if [ "${{ matrix.model }}" = clap2check ]; then   # prints numbers only: no file is made or published
@@ -68,6 +76,17 @@ jobs:
             curl -fsSL --retry 4 https://huggingface.co/datasets/marsyas/gtzan/resolve/main/data/genres.tar.gz | tar xz -C /tmp
             python tools/npu/clap2_overlap.py clap2m_audio.onnx clap2m_text.onnx /tmp/genres tools/npu/clap2_queries.json; exit 0
           fi
+          case "${{ matrix.model }}" in voccheck[0-9]*)   # the vocal models (published files) on two MUSDB songs from the k-th on; nothing published
+            pip install -q musdb==0.4.2; which ffmpeg || { sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg >/dev/null; }
+            R=https://github.com/$GITHUB_REPOSITORY/releases/download
+            curl -fsSL --retry 4 -O $R/rofo-cpu-1/melrofo_vocals_kim.onnx; curl -fsSL --retry 4 -O $R/rofo-cpu-1/bsrofo_vocals_viperx.onnx
+            curl -fsSL --retry 4 -O $R/npu-prebuilt-5/bsrofo_sw.onnx
+            set -- kim=melrofo_vocals_kim.onnx viperx=bsrofo_vocals_viperx.onnx sw=bsrofo_sw.onnx:512:3
+            for v in ${VOC_NEW:-duality syhft unwaft3 unwaft2bl gaboxfv6 becruily}; do
+              curl -fsSL --retry 4 -O $R/rofo-cpu-1/melrofo_vocals_$v.onnx && set -- "$@" "$v=melrofo_vocals_$v.onnx" || echo "no file for $v"
+            done
+            K=${{ matrix.model }}; N=2 SKIP=${K#voccheck} OUT=voc.json python -u tools/npu/vocal_check.py "$@"; exit 0 ;;
+          esac
           if [ "${{ matrix.model }}" = drumsep6check ]; then   # prints numbers only: no file is made or published
             sudo apt-get -qq update && sudo apt-get -qq install -y fluidsynth fluid-soundfont-gm timgm6mb-soundfont >/dev/null
             pip install -q mido==1.3.2 soundfile==0.12.1
@@ -127,7 +146,8 @@ jobs:
             for i in $(python -c "import sys; sys.path.insert(0, 'tools/npu'); from rofo_export import MEGA; print(' '.join(MEGA))"); do
               python tools/npu/rofo_export.py w.ckpt 256 npu.onnx "dist/mega_$i.onnx" "mega-head:$i"
             done
-          else python tools/npu/rofo_export.py w.ckpt 512 npu.onnx "dist/$out" ${{ matrix.model }}; fi
+          else M=${{ matrix.model }}; case "$M" in voc-*) M=melvoc-${M#voc-} ;; esac
+            python tools/npu/rofo_export.py w.ckpt 512 npu.onnx "dist/$out" "$M"; fi
           ls -la dist
       - uses: actions/upload-artifact@v4
         with:
@@ -137,7 +157,7 @@ jobs:
 
   publish:
     needs: export
-    if: ${{ !cancelled() && !contains(inputs.models, 'clap2check') && !contains(inputs.models, 'drumsep6check') && !contains(inputs.models, 'drumsep5check') }}   # publish whichever models exported
+    if: ${{ !cancelled() && !contains(inputs.models, 'clap2check') && !contains(inputs.models, 'drumsep6check') && !contains(inputs.models, 'drumsep5check') && !contains(inputs.models, 'voccheck') }}   # publish whichever models exported
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
