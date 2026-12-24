@@ -242,6 +242,7 @@ case "${1:-all}" in
   rofo_derev)  rofo rdv https://huggingface.co/anvuew/dereverb_mel_band_roformer/resolve/main/dereverb_mel_band_roformer_anvuew_sdr_19.1729.ckpt 913107578 melrofo_dereverb.v75.qnn.onnx - melderev 8 ;;
   rofo_crowd)  rofo rcw https://huggingface.co/oulianov/mel_band_roformer_crowd_aufr33_viperx/resolve/main/mel_band_roformer_crowd_aufr33_viperx_sdr_8.7144.ckpt 913096801 melrofo_crowd.v75.qnn.onnx - melcrowd 8 ;;
   rofo_denoise) rofo rdn https://huggingface.co/poiqazwsx/melband-roformer-denoise/resolve/main/denoise_mel_band_roformer_aufr33_sdr_27.9959.ckpt 913097300 melrofo_denoise.v75.qnn.onnx - meldenoise 8 ;;
+  rofo_guitar) rofo rgt https://huggingface.co/becruily/mel-band-roformer-guitar/resolve/main/becruily_guitar.ckpt 45142183 melrofo_guitar_becruily.v75.qnn.onnx - melguitar 4 ;;   # becruily's guitar (dim 256, depth 4)
   rofo_mf)     rofo rmf https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer/resolve/main/model_chorus_bs_roformer_ep_267_sdr_24.1275.ckpt 527121477 bsrofo_male_female.v75.qnn.onnx - malefemale 8 ;;
   rofo_viperx) rofo rvx https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt 639331213 bsrofo_vocals_viperx.v75.qnn.onnx - viperx 8 256 ;;
   # Speedworks test: ViperX with its time positions twice as far apart, for STFT steps of 882 (rofo_export.py, name suffix _c2)
