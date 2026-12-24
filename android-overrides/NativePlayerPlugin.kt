@@ -64,9 +64,9 @@ class NativePlayerPlugin : Plugin() {
     private var vizTicking = false
     private var viz = false
     private var vizWave = true
-    // The picture is always a little behind the data it is drawn from (the hop into the page, the wait for the next
-    // frame, the screen itself), so the visualizer is shown the sound from this far ahead of the speaker.
-    private var vizLeadUs = 45_000L
+    // Each spectrum is made this far before its sound is heard and sent with the time it will be: the page keeps it
+    // until then (native-bridge.js), so how long the hop into the page takes does not move the bars.
+    private var vizLeadUs = 120_000L
     private var inBackground = false
     private var skipping = false        // skipToQueued is moving the player on: "advanced" says it was a skip
     private val freq = ByteArray(512)
@@ -517,9 +517,11 @@ class NativePlayerPlugin : Plugin() {
             if (!viz || inBackground || s == null || !s.player.isPlaying) { vizTicking = false; return }   // off screen nobody sees it (setBackground starts it again)
             // The effect chain sees the sound up to a second before it reaches the speaker (it waits in the output
             // buffer, longer over Bluetooth). Ask for the part that is playing now, not the part just processed.
-            val now = s.vizClock?.nowUs() ?: FxAudioProcessor.UNSET
-            s.fx.analyse(freq, wave, if (now == FxAudioProcessor.UNSET) now else now + vizLeadUs)
-            val d = JSObject().put("f", Base64.encodeToString(freq, Base64.NO_WRAP)).put("sr", s.fx.sampleRate)
+            val at = s.vizClock?.heardUs(vizLeadUs) ?: FxAudioProcessor.UNSET
+            val wall = System.currentTimeMillis()               // the page's Date.now()
+            val off = s.fx.analyse(freq, wave, at)
+            val heard = if (at == FxAudioProcessor.UNSET) wall else wall + (vizLeadUs + off) / 1000L
+            val d = JSObject().put("f", Base64.encodeToString(freq, Base64.NO_WRAP)).put("sr", s.fx.sampleRate).put("at", heard)
             if (vizWave) d.put("t", Base64.encodeToString(wave, Base64.NO_WRAP))      // only Wave, Scope and the like read it
             notifyListeners("fft", d)
             main.postDelayed(this, 16)
@@ -943,7 +945,7 @@ class NativePlayerPlugin : Plugin() {
         viz = call.getBoolean("on", false) ?: false
         vizWave = call.getBoolean("wave", true) ?: true
         val lead = call.data.optDouble("leadMs", Double.NaN)
-        if (!lead.isNaN()) vizLeadUs = (lead.coerceIn(-500.0, 1000.0) * 1000).toLong()
+        if (!lead.isNaN()) vizLeadUs = (lead.coerceIn(-2500.0, 1000.0) * 1000).toLong()
         withSvc(call) { updateTicker(); call.resolve() }
     }
 
