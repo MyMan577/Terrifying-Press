@@ -1,24 +1,20 @@
 {
 "jobs": [
 {
-"name": "works-new",
-"run": "TAG=new WHO=0 STEPS=works node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "ctl-p-classic,p-next",
+"run": "sed -i 's# www /tmp# www-old /tmp#' tools/bench-power/same.sh && bash tools/bench-power/same.sh p-classic,p-next"
 },
 {
-"name": "works-old",
-"run": "TAG=old WHO=0 STEPS=works node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+"name": "ctl-p-mine,video,p-big",
+"run": "sed -i 's# www /tmp# www-old /tmp#' tools/bench-power/same.sh && bash tools/bench-power/same.sh p-mine,video,p-big"
 },
 {
-"name": "same1",
-"run": "bash tools/bench-power/same.sh home,tabs,p-classic,video"
+"name": "see-p-classic",
+"run": "SHOW=paused bash tools/bench-power/same.sh p-classic,p-next"
 },
 {
-"name": "same2",
-"run": "bash tools/bench-power/same.sh p-deck,p-art,p-big"
-},
-{
-"name": "same3",
-"run": "bash tools/bench-power/same.sh p-next,p-mine"
+"name": "see-p-mine",
+"run": "SHOW=paused bash tools/bench-power/same.sh p-mine,video,p-big"
 }
 ]
 }
