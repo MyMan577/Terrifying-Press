@@ -1,44 +1,28 @@
 {
 "jobs": [
 {
-"name": "st-deck",
-"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-deck node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-deck node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots deck"
-},
-{
 "name": "st-art",
 "run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-art node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-art node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots art"
+},
+{
+"name": "st-deck",
+"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-deck node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-deck node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots deck"
 },
 {
 "name": "st-big",
 "run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-big node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-big node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots big"
 },
 {
-"name": "st-next",
-"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-next node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-next node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots next"
+"name": "wave",
+"run": "TAG=new WHO=0 STEPS=wave node tools/bench-power/power.js www /tmp/covers /tmp/shots; python3 tools/bench-power/sheet.py wave /tmp/shots/new-wave-*.png"
 },
 {
-"name": "st-mine",
-"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-mine node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-mine node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots mine"
+"name": "works",
+"run": "TAG=new STEPS=works WHO=0 node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "p-big",
-"run": "bash tools/bench-power/tri.sh p-big playing"
-},
-{
-"name": "p-next",
-"run": "bash tools/bench-power/tri.sh p-next playing"
-},
-{
-"name": "p-mine",
-"run": "bash tools/bench-power/tri.sh p-mine playing"
-},
-{
-"name": "p-art",
-"run": "bash tools/bench-power/tri.sh p-art playing"
-},
-{
-"name": "video",
-"run": "ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 ONLY=playing STEPS=video node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "p-classic",
+"run": "SECS=5 bash tools/bench-power/pair.sh p-classic playing"
 }
 ]
 }

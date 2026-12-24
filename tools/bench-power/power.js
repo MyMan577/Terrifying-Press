@@ -40,11 +40,11 @@ function bridge(){
   setI(() => { if (st.playing) fire('time', { posMs:pos(), durMs:st.dur }); }, 250);
   setI(() => { if (!st.playing || !st.viz) return; const s = pos() / 1000, k = Math.exp(-((s * 2) % 1) * 5), h = Math.exp(-((s * 4) % 1) * 9);   // 120 a minute: a kick, hats and moving notes
     for (let i = 0; i < 512; i++){ const note = 40 * Math.max(0, Math.sin(i * 0.37 + s * 3)) * Math.max(0, Math.sin(s * 1.7 + i * 0.05)); f[i] = Math.min(255, 205 * Math.exp(-i / 190) * (i < 6 ? 0.45 + 0.8 * k : i > 200 ? 0.5 + 0.8 * h : 0.75) + note); t[i] = 128 + 90 * Math.sin(i * 0.05 + s * 40) * (0.4 + 0.6 * k); }
-    fire('fft', JSON.parse(JSON.stringify({ f:b64(f), t:b64(t), sr:44100 }))); }, 16);
+    window.__waves = (window.__waves || 0) + (st.wave ? 1 : 0); fire('fft', JSON.parse(JSON.stringify(st.wave ? { f:b64(f), t:b64(t), sr:44100 } : { f:b64(f), sr:44100 }))); }, 16);
   const player = { addListener: (n, cb) => { (L[n] = L[n] || []).push(cb); return Promise.resolve({ remove(){} }); },
     loadMedia: m => { st.uri = m.uri; st.base = 0; st.at = performance.now(); st.playing = false; say('load'); return later({}); },
     play: () => { if (!st.playing){ st.at = performance.now(); st.playing = true; } say('play'); return later({}); }, pause: () => { st.base = pos(); st.playing = false; say('pause'); return later({}); },
-    stop: () => { st.playing = false; st.uri = null; return later({}); }, seek: o => { st.base = o.ms; st.at = performance.now(); say('seeked'); return later({}); }, getState: () => later(snap('ask')), setViz: o => { st.viz = !!o.on; return later({}); } };
+    stop: () => { st.playing = false; st.uri = null; return later({}); }, seek: o => { st.base = o.ms; st.at = performance.now(); say('seeked'); return later({}); }, getState: () => later(snap('ask')), setViz: o => { st.viz = !!o.on; st.wave = o.wave !== false; return later({}); } };
   const c = {};
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', convertFileSrc: u => location.origin + '/_cap' + String(u).replace(/^file:\/\//, '').replace(/^content:\/\//, '/'), isPluginAvailable: () => true,
     Plugins: new Proxy({}, { get: (o, k) => typeof k === 'symbol' || k === 'then' ? undefined : (c[k] = c[k] || plug(k, k === 'PPPlayer' ? player : null)) }) };
@@ -185,6 +185,12 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
       console.log('GLASS', m, n, JSON.stringify(st)); fs.writeFileSync(k + '.json', JSON.stringify(st.box));
       await pg.screenshot({ path: k + '-now.png' }); await pg.evaluate(() => document.body.removeAttribute('data-glass')); await pg.waitForTimeout(120); await pg.screenshot({ path: k + '-frosted.png' }); await pg.waitForTimeout(1500); await pg.evaluate(() => { document.body.style.setProperty('--x', Math.random()); });
     } } };
+  // Wave and Scope get the sound's shape, the others don't ask for it
+  S.wave = { save:studio('classic'), run: async (pg) => {
+    await play(pg, 1); await open(pg); await pg.waitForTimeout(1000);
+    for (const v of ['bars', 'wave', 'blocks', 'scope', 'pulse', 'wave']){ await pg.evaluate(v => document.querySelector('#viz-style-seg button[data-v="' + v + '"]').click(), v); await pg.waitForTimeout(3500); const a = await pg.evaluate(() => window.__waves || 0); await pg.waitForTimeout(1500); const n = await pg.evaluate(() => window.__waves || 0) - a, w = v === 'wave' || v === 'scope';
+      console.log('CHECK', TAG, (w ? n > 40 : n === 0) ? 'ok  ' : 'FAIL', v + ': pictures of the sound sent in 1.5 s', n); await pg.screenshot({ path: path.join(OUT, TAG + '-wave-' + v + '.png') }); }
+  } };
   // every visualizer style in every look, with the levels held still, old and new
   for (const m of ['classic', 'deck', 'art', 'big', 'next', 'mine']) S['styles-' + m] = { save:studio(m), run: async (pg) => {
     await play(pg, 1); await open(pg); await pg.waitForTimeout(1200); await pg.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Got it'); if (b) b.click(); });

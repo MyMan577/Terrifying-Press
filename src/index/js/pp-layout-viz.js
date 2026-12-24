@@ -113,7 +113,7 @@
       var s = cv.style;
       s.left = Math.round(f.l - wb.l) + 'px'; s.top = Math.round(f.t - wb.t) + 'px';
       s.width = Math.round(f.r - f.l) + 'px'; s.height = Math.round(f.b - f.t) + 'px';
-      cv.width = Math.round((f.r - f.l) * dpr); cv.height = Math.round((f.b - f.t) * dpr);
+      cv.width = Math.round(Math.round(f.r - f.l) * dpr); cv.height = Math.round(Math.round(f.b - f.t) * dpr);   // the size on the page times dpr, so the picture is never stretched
       cv.classList.toggle('pv-over', !!(row && row.over));
     }
     cv.classList.add('on');
