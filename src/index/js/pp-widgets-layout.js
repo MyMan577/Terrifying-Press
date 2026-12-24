@@ -2046,7 +2046,7 @@
     pane.appendChild(sec);
   }
   function boot(){ if (window.__ppAlarmPage) return;   // the alarm page (www/alarm.html) draws only the ringing screen
-    settingsEntry(); applyTabs(); renderPlayer(); renderLibrary(); renderMids(); renderSettingsZones(); setTimeout(renderSettingsZones, 1600); if (kit()) kit().renderHome(true); }
+    settingsEntry(); applyTabs(); renderPlayer(); renderLibrary(); renderMids(); renderSettingsZones(); setTimeout(renderSettingsZones, 1600); if (kit()) kit().renderHome(true, true); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   // Back button leaves a page or edit mode first.
   window.addEventListener('keydown', function(e){ if (e.key === 'Escape'){ if (!sheet.hidden) closeSheet(); else if (editing) stopEdit(); } });

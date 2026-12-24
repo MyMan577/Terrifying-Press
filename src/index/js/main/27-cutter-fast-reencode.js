@@ -546,6 +546,7 @@
   // Banner shown when an export finishes. Same look and slide-in as the mode banners (Lite style).
   // If the page is hidden at that moment it waits until you're back, so it isn't missed.
   function showExportBanner(title, sub, kind){
+    if (window.ppPodOn && ppPodOn()) return void showToast(title + (kind === 'err' && sub ? ': ' + sub : ''));   // PressPod shows it on its own screen
     if (!document.getElementById('pp-export-banner-style')){
       const st = document.createElement('style');
       st.id = 'pp-export-banner-style';

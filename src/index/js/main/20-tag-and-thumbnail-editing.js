@@ -584,6 +584,14 @@
   // Small bridge for the media-player layout (Home screen).
   window.__ppApi = {
     tracks: () => tracks,
+    // PressPod's tools (pp-pod-tools.js): change one tag, take a song out of the library
+    editTrack: (i, key, value) => {
+      const t = tracks[i], v = String(value || '').trim(); if (!t || (!v && (key === 'title' || key === 'artist'))) return false;
+      t[key] = v; saveLibraryMeta(); renderPlaylist();
+      if (i === currentIndex){ npTitleTrack.textContent = t.title; npArtist.textContent = t.artist; document.title = `${t.title} · Player`; updateMediaSession(); }
+      return true;
+    },
+    removeTrack: i => { if (tracks[i]) removeTrack(i); },
     // Home's Folders and New widgets: where each file sits, and what waits in New on this phone
     trackFolder: t => ppTrackFolder(t),
     // The Library as it is set right now, for PressPod. key null: its list, or its groups when it is browsed by album, artist...;

@@ -87,11 +87,12 @@
     return Promise.all([fontsOrTimeout, lib]);
   }).then(function(){
     mark('library');
-    try { if (window.__ppRenderHomeNow) window.__ppRenderHomeNow(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    // true: Home is left as it is when it is already drawn just so
+    try { if (window.__ppRenderHomeNow) window.__ppRenderHomeNow(true); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     return coversShown();
   }).then(function(){
     // their boxes take the pictures' shapes (pp-thumbs.js), which is worked out in the background
-    if (window.PPThumbs && PPThumbs.settled) return Promise.race([PPThumbs.settled(), new Promise(function(r){ setTimeout(r, 2500); })]);
+    if (window.PPThumbs && PPThumbs.settled) return Promise.race([PPThumbs.settled(true), new Promise(function(r){ setTimeout(r, 2500); })]);
   }).then(function(){ mark('covers'); return quiet(); })
     .then(function(){ mark('calm'); afterFrames(function(){ finish('ready'); }); },
           function(){ finish('failed'); });

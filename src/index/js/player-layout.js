@@ -862,6 +862,15 @@
   var openPlId = null;   // playlist whose own page is open on the Playlists tab
   let plSelIds = null;   // playlists ticked in Select mode on the Playlists tab (null = not selecting)
   let lastSig = '', lastView = '', homeTimer = null;
+  // What Home was last filled with. At start Home was drawn three times over with the same cards (the layout, the
+  // widgets once they are ready, the loading screen once the library is in), each a few hundred ms on a slow phone:
+  // a drawing asked for with keep=true leaves Home as it is when it would come out the same.
+  let homeHtml = null, homeFirst = null, homeKept = false, homeKeep = false;
+  function setHome(html){
+    const keep = homeKeep; homeKeep = false;
+    if (keep && html === homeHtml && homeEl.firstChild === homeFirst && homeFirst){ homeKept = true; return; }
+    homeEl.innerHTML = html; homeHtml = html; homeFirst = homeEl.firstChild;
+  }
   const thumbCache = new Map();   // dbId -> dataURL | null (failed)
   const thumbQueue = [], thumbPending = new Set();
   let thumbRunning = 0;
@@ -873,13 +882,16 @@
     const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), r = sec % 60;
     return h ? h + ':' + String(m).padStart(2,'0') + ':' + String(r).padStart(2,'0') : m + ':' + String(r).padStart(2,'0');
   };
+  // the same as toLocaleDateString(), with one formatter kept: making one for each card added about 25 ms to every
+  // drawing of Home on a slowed test computer
+  let dayFmt = null;
   const relTime = ts => {
     const d = (Date.now() - ts) / 1000;
     if (d < 60) return 'Just now';
     if (d < 3600) return Math.floor(d / 60) + ' min ago';
     if (d < 86400) return Math.floor(d / 3600) + ' h ago';
     if (d < 86400 * 30) return Math.floor(d / 86400) + ' d ago';
-    return new Date(ts).toLocaleDateString();
+    try { return (dayFmt = dayFmt || new Intl.DateTimeFormat()).format(new Date(ts)); } catch(e){ return new Date(ts).toLocaleDateString(); }
   };
   const IC_PH = '<svg class="ph-ph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><polygon points="10 9 16 12 10 15 10 9" fill="currentColor"/></svg>';
   const IC_PH_AUDIO = '<svg class="ph-ph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
@@ -1048,7 +1060,7 @@
       '<div class="ph-sub">' + esc(sub) + '</div></button></div>';
   }
 
-  function renderHome(force){
+  function renderHome(force, keep){
     if (!on || (view !== 'home' && view !== 'playlists')) return;
     const A = window.__ppApi; if (!A) return;
     const tracks = A.tracks(), pls = A.playlists().filter(p => !p.libOnly), cur = A.currentIndex();
@@ -1072,6 +1084,7 @@
     ]);
     if (!force && sig === lastSig) return;
     lastSig = sig;
+    homeKeep = keep === true; homeKept = false;
 
     // Videos
     const vCards = vidIdx.map(i => cardHTML(tracks[i], i, 'videos', tracks[i].height ? tracks[i].height + 'p' : (tracks[i].ext || '').toUpperCase(), i === cur));
@@ -1138,7 +1151,7 @@
 
     const top = homeEl.scrollTop;
     if (view === 'playlists'){
-      homeEl.innerHTML =
+      setHome(
         (openPlId ? '' : '<div class="ph-pl-titlebar"><h1 class="ph-app-title">Playlists</h1>' +
           (plData.length > 1 && !plSelIds ? '<button type="button" class="ph-link" data-act="pl-sel-start">Select</button>' : '') + '</div>') +
         (!openPlId && window.PPWidgets && window.PPWidgets.has('playlists') ? '<div class="pw-pl-zone">' + window.PPWidgets.renderZone('playlists') + '</div>' : '') +   // Customize > Layout
@@ -1146,17 +1159,17 @@
         (plSelIds && !openPlId ? '<div class="ph-plsel-bar"><span>' + plSelIds.size + ' selected</span>' +
           '<button type="button" data-act="pl-sel-all">All</button>' +
           '<button type="button" data-act="pl-sel-edit"' + (plSelIds.size ? '' : ' disabled') + '>Edit\u2026</button>' +
-          '<button type="button" data-act="pl-sel-done">Done</button></div>' : '');
+          '<button type="button" data-act="pl-sel-done">Done</button></div>' : ''));
     } else if (openSec){
       // One section on its own page: every item in a grid
       const items = openSec === 'videos' ? vCards : (openSec === 'audio' ? aCards : hCards);
-      homeEl.innerHTML =
+      setHome(
         tabsHTML(openSec) +
         '<div class="ph-sec-head ph-page-head"><h1 class="ph-app-title ph-page-title">' + SEC_TITLE[openSec] + '</h1>' +
           '<span class="ph-count">' + (items.length || '') + '</span><span class="ph-spacer"></span>' +
           (openSec === 'history' && items.length ? '<button type="button" class="ph-link dim" data-act="clear-history">Clear</button>' : '') + '</div>' +
         (items.length ? '<div class="ph-row expanded ph-page-grid">' + items.join('') + '</div>'
-          : '<div class="ph-empty">' + (openSec === 'videos' ? 'No videos yet. Add files from the Library tab.' : openSec === 'audio' ? 'No audio yet. Add files from the Library tab.' : 'Played tracks show up here.') + '</div>');
+          : '<div class="ph-empty">' + (openSec === 'videos' ? 'No videos yet. Add files from the Library tab.' : openSec === 'audio' ? 'No audio yet. Add files from the Library tab.' : 'Played tracks show up here.') + '</div>'));
     }
     const ed = window.__ppEdition ? window.__ppEdition() : '';
     homeEl.dataset.ed = ed;
@@ -1179,33 +1192,34 @@
         (ed ? '<div class="ph-tag">' + TAGLINES[ed] + '</div>' : '');
       if (window.PPWidgets && (window.PPWidgets.homeWidgets ? window.PPWidgets.homeWidgets() : window.PPWidgets.has('home'))){
         // Customize > Layout: the user's own arrangement. The built-in parts are handed over ready-made.
-        homeEl.innerHTML = window.PPWidgets.renderHome({ ed, head, hero, tabs, vidIdx, audIdx, histAll, cur, audSub,
+        setHome(window.PPWidgets.renderHome({ ed, head, hero, tabs, vidIdx, audIdx, histAll, cur, audSub,
           chips: vidIdx.length ? '<div class="ph-chips"><button type="button" class="ph-chip" data-act="shuffle-all">' + IC_SHUF + 'Shuffle all</button>' +
             (histAll.length ? '<button type="button" class="ph-chip" data-act="resume">' + IC_PLAYSM + 'Resume</button>' : '') + '</div>' : '',
           playground: ed === 'playground' && window.PPPlayground && window.PPPlayground.homeStrip ? window.PPPlayground.homeStrip() : '',
-          tagline: ed ? '<div class="ph-tag">' + TAGLINES[ed] + '</div>' : '', histBtn });
+          tagline: ed ? '<div class="ph-tag">' + TAGLINES[ed] + '</div>' : '', histBtn }));
       } else if (ed === 'lite'){
         const rows = vidIdx.map(i => listRowHTML(tracks[i], i, 'videos', tracks[i].height ? tracks[i].height + 'p' : (tracks[i].ext || '').toUpperCase(), i === cur));
         const aRows = audIdx.map(i => listRowHTML(tracks[i], i, 'audio', audSub(tracks[i]), i === cur));
-        homeEl.innerHTML = head + tabs + hero +
+        setHome(head + tabs + hero +
           '<section class="ph-sec"><div class="ph-sec-head"><h2>Videos</h2><span class="ph-count">' + (rows.length || '') + '</span></div>' +
           (rows.length ? '<div class="ph-list">' + rows.join('') + '</div>' : '<div class="ph-empty">No videos yet. Add files from the Library tab.</div>') + '</section>' +
           '<section class="ph-sec"><div class="ph-sec-head"><h2>Audio</h2><span class="ph-count">' + (aRows.length || '') + '</span></div>' +
-          (aRows.length ? '<div class="ph-list">' + aRows.join('') + '</div>' : '<div class="ph-empty">No audio yet. Add files from the Library tab.</div>') + '</section>';
+          (aRows.length ? '<div class="ph-list">' + aRows.join('') + '</div>' : '<div class="ph-empty">No audio yet. Add files from the Library tab.</div>') + '</section>');
       } else if (ed === 'plus'){
         const chips = vidIdx.length
           ? '<div class="ph-chips"><button type="button" class="ph-chip" data-act="shuffle-all">' + IC_SHUF + 'Shuffle all</button>' +
             (histAll.length ? '<button type="button" class="ph-chip" data-act="resume">' + IC_PLAYSM + 'Resume</button>' : '') + '</div>'
           : '';
-        homeEl.innerHTML = head + tabs + chips + vSec + aSec + hSec;
+        setHome(head + tabs + chips + vSec + aSec + hSec);
       } else if (ed === 'premium'){
-        homeEl.innerHTML = head + tabs + hero + vSec + aSec + hSec;
+        setHome(head + tabs + hero + vSec + aSec + hSec);
       } else if (ed === 'playground'){
-        homeEl.innerHTML = head + (window.PPPlayground && window.PPPlayground.homeStrip ? window.PPPlayground.homeStrip() : '') + tabs + vSec + aSec + hSec;
+        setHome(head + (window.PPPlayground && window.PPPlayground.homeStrip ? window.PPPlayground.homeStrip() : '') + tabs + vSec + aSec + hSec);
       } else {
-        homeEl.innerHTML = head + tabs + vSec + aSec + hSec;
+        setHome(head + tabs + vSec + aSec + hSec);
       }
     }
+    if (homeKept) return;   // Home is already showing exactly this
     const pageKey = view + ':' + (openPlId || '') + ':' + (openSec || '');
     homeEl.scrollTop = (lastView === pageKey) ? top : 0;
     lastView = pageKey;
@@ -1473,11 +1487,11 @@
   window.__ppHomeKit = {
     cardHTML, listRowHTML, sectionHTML, thumbHTML, esc, relTime, fmtDur,
     history: () => playHistory, playFrom, openPlayer, closePlayer, playerOpen: () => body.hasAttribute('data-pl-player'), goTab: v => goTab(v), setView: v => setView(v),
-    view: () => view, on: () => on, renderHome: f => renderHome(f),
+    view: () => view, on: () => on, renderHome: (f, keep) => renderHome(f, keep),
     observe: el => { if (thumbObserver) el.querySelectorAll('.ph-thumb:not(.has-img)').forEach(t => thumbObserver.observe(t)); },
     hasTrack: () => body.classList.contains('pl-has-track')
   };
-  window.__ppRenderHomeNow = () => { try { renderHome(true); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } renderStrip(true); };
+  window.__ppRenderHomeNow = keep => { try { renderHome(true, keep === true); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } renderStrip(true); };
   window.__ppOnChange = scheduleHome;
   window.__ppOnPlay = t => {
     if (miniDismissed){ miniDismissed = null; syncMini(); }   // playing a track again brings the mini-player back
