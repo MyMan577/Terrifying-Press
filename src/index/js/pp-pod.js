@@ -3,9 +3,9 @@
 //   ppPodV1  { on, look, body, scr, px, fps, full, fit, speed, clicks, vib, touch, hold, side, subs }
 // Screens are a stack of { id, arg, name, sel, off }: LISTS makes the rows of a list, VIEWS names what is not a list.
 // render() writes the screen as HTML and patch() changes only what is different, so it can run as often as it likes.
-// Video: the page's own <video> is drawn small into a canvas (rVFC keeps a hidden video going). With Android's own video
+// Video: the page's own <video> is drawn small into a canvas (a hidden video goes on). With Android's own video
 // player on, that draws small behind this layer and its picture is copied (film(); sendRect in native-bridge.js).
-// This is the mode that has to use the least battery: the app under it is not laid out or drawn (pp-pod.css), what moves
+// This is the mode that has to use the least battery: the app under it is not drawn (pp-pod.css), what moves
 // there rests (ppPodOn(), event 'pppodcover'), and here the clock moves once a second (pace), a picture is drawn only when
 // it is another one, and the graphics chip makes the shades of a video (chip). Nothing here may run every frame.
 (function(){
@@ -482,8 +482,7 @@
     else { var u = w / 58; g.fillStyle = '#d5d8d2'; g.fillRect(0, 0, w, w); g.fillStyle = '#20302f'; [[20, 14, 4, 26], [38, 10, 4, 26], [20, 12, 22, 6], [12, 36, 12, 8], [30, 32, 12, 8]].forEach(function(r){ g.fillRect(r[0] * u, r[1] * u, r[2] * u, r[3] * u); }); }
     if (!P.full) dither(g, w, w, depth());
   }
-  // One loop draws whatever moves on the screen. A video frame is asked for (rVFC), so nothing is drawn twice, and while
-  // the picture stands still the loop rests (film.rest) until wake().
+  // One loop draws whatever moves on the screen, and while the picture stands still it rests (film.rest) until wake().
   var run = 0;
   function film(c){
     var k = c.dataset.pic + c.width;
@@ -520,11 +519,12 @@
       return;
     }
     var v = $('video-el'); if (!v || v.paused || !wait()) frame(c);
-    var done = false, t = 0, next = function(){ if (!done){ done = true; clearTimeout(t); loop(id); } };
-    if (window.__podPoll && v && !v.paused){ setTimeout(next, P.fps ? Math.max(4, due - performance.now()) : 16); return; }
-    if (!v || !v.requestVideoFrameCallback || v.paused){ setTimeout(next, 100); return; }
-    // asked for just before a frame is due, so a video with more frames than the setting does not wake the page for each
-    setTimeout(function(){ if (live(c, id) && !v.paused){ v.requestVideoFrameCallback(next); t = setTimeout(next, 250); } else next(); }, P.fps ? Math.max(0, due - performance.now() - 14) : 0);
+    if (!v || v.paused) return void setTimeout(loop, 100, id);
+    // At a set number of frames a second the clock is enough. Asking the video for its next frame (rVFC) makes Chrome run
+    // the page at the full rate of the screen until it comes, so that is only for as many frames as the video has.
+    if (P.fps || !v.requestVideoFrameCallback) return void setTimeout(loop, P.fps ? Math.max(4, due - performance.now()) : 33, id);
+    var t = 0, done = false, next = function(){ if (!done){ done = true; clearTimeout(t); loop(id); } };
+    v.requestVideoFrameCallback(next); t = setTimeout(next, 250);
   }
   function frame(c){
     if (native()) return;
@@ -756,14 +756,7 @@
   }
 
   // ---------- going in and out ----------
-  // The app is not laid out while it is covered (pp-pod.css), and a list that is not laid out can forget where it was.
-  var spots = [];
-  function covers(on){
-    if (on){ spots = []; document.querySelectorAll('#app, #app *, #pl-home, #pl-home *').forEach(function(e){ if (e.scrollTop || e.scrollLeft) spots.push([e, e.scrollTop, e.scrollLeft]); }); }
-    ROOT.classList.toggle('pp-pod', on);
-    if (!on){ spots.forEach(function(s){ if (!s[0].isConnected) return; if (s[0].scrollTop !== s[1]) s[0].scrollTop = s[1]; if (s[0].scrollLeft !== s[2]) s[0].scrollLeft = s[2]; }); spots = []; }
-    try { window.dispatchEvent(new Event('pppodcover')); } catch(e){}
-  }
+  function covers(on){ ROOT.classList.toggle('pp-pod', on); try { window.dispatchEvent(new Event('pppodcover')); } catch(e){} }
   function begin(){
     if (!el) build();
     P.on = true; covers(true); el.hidden = false; stack = [{ id:'main', sel:2 }]; mode = 'time'; msg = '';   // (on Music)
