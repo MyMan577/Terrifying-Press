@@ -1,44 +1,28 @@
 {
 "jobs": [
 {
-"name": "variants1",
-"run": " CHIP=1 TAG=new WHO=0 PROF=. SECS=4 STEPS=p-art,v-blur,v-alive,v-circle node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "full",
+"run": " ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 SHOW=. ONLY=playing STEPS=full node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "variants2",
-"run": " CHIP=1 TAG=new WHO=0 PROF=. SECS=4 STEPS=p-classic,v-screen,v-nextblur,v-deckcover,v-glass node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "fullart",
+"run": " ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 SHOW=. ONLY=playing STEPS=fullart node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "styles",
-"run": " CHIP=1 TAG=new WHO=0 PROF=. SECS=4 STEPS=z-wave,z-scope,z-disc3d,z-off node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "v-alive",
+"run": " ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 SHOW=. ONLY=playing STEPS=v-alive node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "lyrics",
-"run": "SHOW=l- CHIP=1 TAG=new WHO=0 PROF=. SECS=4 STEPS=l-classic,l-art,menus node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "v-blur",
+"run": " ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 SHOW=. ONLY=playing STEPS=v-blur node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "scroll",
-"run": "N=2000 CHIP=1 TAG=new WHO=0 PROF=. SECS=4 STEPS=scroll node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "v-screen",
+"run": " ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 SHOW=. ONLY=playing STEPS=v-screen node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "switch",
-"run": " CHIP=1 TAG=new WHO=0 PROF=. SECS=4 STEPS=switch node tools/bench-power/power.js www /tmp/covers /tmp/shots"
-},
-{
-"name": "reg-home",
-"run": "bash tools/bench-power/tri.sh home playing"
-},
-{
-"name": "reg-p-classic",
-"run": "bash tools/bench-power/tri.sh p-classic playing"
-},
-{
-"name": "reg-p-art",
-"run": "bash tools/bench-power/tri.sh p-art playing"
-},
-{
-"name": "reg-p-next",
-"run": "bash tools/bench-power/tri.sh p-next playing"
+"name": "menus",
+"run": " ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 SHOW=. ONLY=playing STEPS=menus node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 }
 ]
 }
