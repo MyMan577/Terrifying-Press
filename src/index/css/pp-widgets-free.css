@@ -1,0 +1,43 @@
+/* Editing a screen (tap a part, its options slide up) and pages laid out freely: pp-widgets-free.js, pp-widgets-layout.js */
+#pw-edbar{ left:0; right:0; top:0; padding:calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px; gap:2px; border:0; border-radius:0; box-shadow:none; border-bottom:1px solid var(--line); -webkit-backdrop-filter:none; backdrop-filter:none; background:var(--bg); }
+#pw-edbar button{ flex:none; justify-content:center; width:42px; height:42px; padding:0; border:0; background:none; border-radius:50%; } #pw-edbar button[hidden]{ display:none; } #pw-edbar button svg{ width:21px; height:21px; } #pw-edbar button:disabled{ opacity:.3; }
+#pw-edbar .pw-ed-done{ width:auto; padding:0 18px; margin-left:6px; border-radius:99px; font-size:14.500px; font-weight:750; background:var(--accent); } #pw-edbar .pw-ed-add{ color:var(--text); }
+#pw-edbar .pw-ed-title{ font-size:17px; padding-left:4px; } #pw-edbar .pw-ed-title input{ height:40px; font-size:16px; border-color:transparent; background:color-mix(in srgb, var(--text) 7%, transparent); }
+/* what can be tapped is only hinted at; what is picked has a clear outline and four corners */
+.pw-zone-ed .pw-box{ outline:1px dashed color-mix(in srgb, var(--text) 20%, transparent); outline-offset:3px; }
+body.pw-editing .pw-part-ed{ outline:1px dashed color-mix(in srgb, var(--text) 20%, transparent); }
+body.pw-editing .pw-sub, body.pw-editing .pw-part-ed .pw-sub{ outline:0; }
+body.pw-editing .pw-picked, body.pw-editing .pw-part-ed.pw-picked, body.pw-editing .pw-zone-ed .pw-box.pw-picked{ outline:2.5px solid var(--accent); outline-offset:3px; }
+body.pw-editing .pw-sub.pw-picked, body.pw-editing .pw-part-ed .pw-sub.pw-picked{ outline:2.5px solid var(--accent); outline-offset:-2px; background-color:color-mix(in srgb, var(--accent) 8%, transparent); }
+.pw-zone-ed .pw-row-block{ padding:0; } .pw-zone-ed .pw-row-block > .pw-picked{ outline-offset:-3px !important; }
+.pw-zone-ed .pw-wh{ opacity:.35; } .pw-zone-ed .pw-shield{ -webkit-touch-callout:none; }
+body.pw-editing.pw-grab-now .pw-picked{ touch-action:none; } body.pw-editing.pw-grab-now .pw-picked .pw-shield{ touch-action:none; }
+body.pw-editing :is(.pw-shield, .pw-sub, .pw-part-ed){ user-select:none; -webkit-user-select:none; }
+#pw-part-layer .pw-rsz{ width:44px; height:44px; margin:-22px 0 0 -22px; background:none; box-shadow:none; border-radius:0; }
+#pw-part-layer .pw-rsz::before{ inset:14px; border:0; border-radius:50%; background:var(--accent); box-shadow:0 1px 5px rgba(0,0,0,.5); }
+#pw-part-layer :is(.pw-rsz-ne, .pw-rsz-sw){ cursor:nesw-resize; }
+#pw-part-layer .pw-rsz span{ right:auto; left:50%; top:-22px; translate:-50% 0; padding:3px 8px; border-radius:8px; background:var(--accent); color:var(--on-accent, #08110f); } #pw-part-layer :is(.pw-rsz-sw, .pw-rsz-se) span{ top:40px; } #pw-part-layer :is(.pw-rsz-nw, .pw-rsz-sw) span{ left:0; translate:0 0; } #pw-part-layer :is(.pw-rsz-ne, .pw-rsz-se) span{ left:auto; right:0; translate:0 0; }
+body.pw-drag-on #pw-part-layer .pw-rsz{ opacity:0; }
+.pw-gl{ position:fixed; background:var(--accent); opacity:.9; }
+/* nothing covers the screen while a finger moves something on it */
+#pw-sheet.pw-sheet-edit .pw-sheet-card{ transition:opacity .15s; } body.pw-drag-on #pw-sheet.pw-sheet-edit .pw-sheet-card{ opacity:0; pointer-events:none; }
+#pw-sheet#pw-sheet.pw-sheet-edit.pw-sheet-left{ justify-content:flex-start; } #pw-sheet#pw-sheet.pw-sheet-left .pw-sheet-card{ border-radius:0 calc(18px*var(--ui-round,1)) 0 0; padding-right:0; padding-left:env(safe-area-inset-left, 0px); }
+.pw-keepn{ display:flex; align-items:center; gap:8px; } .pw-keepn svg{ width:15px; height:15px; flex:none; }
+.pw-frp{ display:grid; grid-template-columns:repeat(6, 1fr); gap:4px; } .pw-frp button{ height:42px; display:grid; place-items:center; padding:0; border:0; border-radius:calc(10px*var(--ui-round,1)); background:color-mix(in srgb, var(--text) 7%, transparent); color:var(--text); } .pw-frp svg{ width:21px; height:21px; }
+/* a free page */
+.pw-free{ position:relative; min-height:100%; --ph-l:16px; --ph-r:16px; } .pw-free-mid{ width:min(100%, 480px); margin-inline:auto; } .pw-free-wait{ visibility:hidden; }
+.pw-free > .pw-fbox{ position:absolute; box-sizing:border-box; margin:0; min-width:0; min-height:0 !important; max-width:none; overflow:hidden; container-type:inline-size; border-radius:calc(16px*var(--ui-round,1)); } .pw-free > .pw-fnew{ position:relative; }
+.pw-fbox.pw-k-block{ display:block; overflow:hidden auto; scrollbar-width:none; border-radius:0; } .pw-fbox.pw-k-block .ph-sec{ margin-top:0; } .pw-zone-ed .pw-fbox.pw-k-block{ overflow:hidden; }
+.pw-fbox:is(.pw-sh-soft, .pw-sh-deep, .pw-sh-glow){ overflow:visible; }
+.pw-fin{ width:100%; flex:none; } .pw-fbox:not(.pw-fnew) > .pw-fin:has(> .pw-card, > .pw-cardwrap > .pw-card, > .pw-btn:not(.pw-btn-icon), > .pw-games-tile){ height:100%; } .pw-fbox:not(.pw-fnew) > .pw-fin > :is(.pw-card, .pw-cardwrap, .pw-btn:not(.pw-btn-icon), .pw-games-tile){ height:100%; box-sizing:border-box; } .pw-fbox:not(.pw-fnew):is(.pw-t-image, .pw-t-viz, .pw-t-divider) > .pw-fin, .pw-fbox:not(.pw-fnew):is(.pw-t-image, .pw-t-viz) > .pw-fin > :is(.pw-img, .pw-viz){ height:100% !important; margin:0; }
+.pw-zone-ed .pw-fbox.pw-picked{ outline-offset:0 !important; } .pw-free > .pw-add-big{ position:absolute; top:0; left:0; }
+/* in rows or anywhere */
+.pw-lays{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; } .pw-lays button{ display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:10px; border:0; border-radius:calc(16px*var(--ui-round,1)); background:color-mix(in srgb, var(--text) 7%, transparent); color:var(--text); font:inherit; text-align:left; } .pw-lays button.on{ outline:2px solid var(--accent); }
+.pw-lays small{ font-size:12.500px; color:var(--text-dim); } .pw-lays button > b{ font-size:15px; } .pw-lay{ position:relative; display:block; width:100%; height:104px; margin-bottom:8px; border-radius:calc(10px*var(--ui-round,1)); background:var(--bg); } .pw-lay b{ position:absolute; border-radius:4px; background:color-mix(in srgb, var(--text) 26%, transparent); } .pw-lay b:first-child{ background:var(--accent); }
+/* sideways the options are beside the screen, which makes room for them */
+body.player-layout.pw-ed-side :is(#pl-home, #pw-page, #sidebar, #pw-edbar){ right:340px !important; width:auto !important; max-width:none !important; }
+/* the rest of the app waits while a screen is edited */
+body.pw-editing:not(.pc-edit):not([data-pl-player]) :is(#pl-tabbar, #pl-mini){ pointer-events:none; opacity:.35 !important; }
+body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .pp-sg-search{ pointer-events:none; opacity:.4; }
+.pw-fbox .ph-app-title{ padding:0; margin:0; } .pw-zone-ed .pw-fbox.pw-picked{ z-index:8; }
+#pw-sheet#pw-sheet.pw-sheet-edit.pw-sheet-up{ align-items:flex-start; } #pw-sheet#pw-sheet.pw-sheet-up .pw-sheet-card{ margin-top:calc(env(safe-area-inset-top, 0px) + 58px); border-radius:0 0 calc(18px*var(--ui-round,1)) calc(18px*var(--ui-round,1)); box-shadow:0 14px 34px rgba(0,0,0,.5); }

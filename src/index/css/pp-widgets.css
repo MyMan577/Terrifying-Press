@@ -195,12 +195,6 @@
   .pw-zone-ed .pw-row-block + .pw-row-block, .pw-zone-ed .pw-row-box + .pw-row-block{ margin-top:14px; }
   .pw-zone-ed .pw-row-block{ padding:2px 6px; }
   .pw-shield{ position:absolute; inset:0; z-index:5; cursor:pointer; touch-action:pan-y; }
-  .pw-tools{ position:absolute; z-index:6; top:-12px; right:2px; display:flex; align-items:center; gap:2px; padding:2px; border-radius:999px; background:var(--accent); color:var(--on-accent, #08110f); box-shadow:0 4px 12px rgba(0,0,0,.5); }
-  .pw-tools button, .pw-tools .pw-grip{ width:28px; height:28px; display:flex; align-items:center; justify-content:center; border:0; border-radius:50%; background:transparent; color:inherit; padding:0; }
-  .pw-tools svg{ width:15px; height:15px; }
-  .pw-tools .pw-grip{ touch-action:none; cursor:grab; }
-  .pw-tname{ font-size:11px; font-weight:700; padding:0 4px; max-width:110px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .pw-w-quarter .pw-tname, .pw-w-third .pw-tname, .pw-w-auto .pw-tname{ display:none; }
   .pw-dragging{ z-index:50; opacity:.85; box-shadow:0 18px 40px -10px rgba(0,0,0,.8); }
   .pw-drop-before{ box-shadow:0 -4px 0 0 var(--accent); }
   .pw-row-box .pw-drop-before{ box-shadow:-4px 0 0 0 var(--accent); }
@@ -778,12 +772,6 @@
   body.pw-editing .settings-section.ls-sec-hidden.pw-hid{ display:block !important; }
   #pw-part-layer{ position:fixed; inset:0; z-index:110; pointer-events:none; overflow:hidden; }
   #pw-part-layer[hidden]{ display:none; }
-  #pw-part-layer .pw-part-pill{ position:absolute; left:0; top:0; right:auto; pointer-events:auto; will-change:transform; }
-  #pw-part-layer .pw-part-pill{ transition:opacity .12s; }
-  #pw-part-layer.pw-scrolling .pw-part-pill{ opacity:0; pointer-events:none; }
-  .pw-part-pill .pw-tname{ max-width:170px; }
-  .pw-part-pill .pw-lockic{ width:28px; height:28px; display:flex; align-items:center; justify-content:center; opacity:.75; }
-  .pw-tools .pw-putback{ width:auto; padding:0 10px 0 8px; gap:5px; border-radius:999px; background:color-mix(in srgb, var(--on-accent, #08110f) 14%, transparent); font:inherit; font-size:12px; font-weight:750; }
   .pw-ess{ display:flex; flex-direction:column; gap:6px; margin-bottom:8px; }
   .pw-ess-row{ display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:calc(10px*var(--ui-round,1)); background:var(--bg); font-size:13px; font-weight:650; }
   .pw-ess-row span{ flex:1; }
@@ -805,9 +793,4 @@
   #pw-part-layer .pw-rsz span{ position:absolute; right:32px; top:4px; font-size:12px; font-weight:700; color:var(--text, #eee); background:rgba(0,0,0,.6); border-radius:6px; padding:0 6px; white-space:nowrap; }
   #pw-part-layer .pw-rsz span:empty{ display:none; }
   #pw-part-layer.pw-scrolling .pw-rsz{ opacity:0; pointer-events:none; }
-  #pw-part-layer .pw-rsz-w{ width:18px; height:32px; border-radius:9px; cursor:ew-resize; }
-  #pw-part-layer .pw-rsz-h{ width:32px; height:18px; border-radius:9px; cursor:ns-resize; }
-  #pw-part-layer :is(.pw-rsz-w, .pw-rsz-h)::before{ inset:auto; left:50%; top:50%; width:8px; height:8px; border:0; translate:-50% -50%;
-    background:var(--on-accent, #0b0c0f); border-radius:50%; }
-  #pw-part-layer .pw-rsz-h span{ right:auto; left:36px; top:0; }
   #pw-part-layer .pw-rsz{ z-index:20; }

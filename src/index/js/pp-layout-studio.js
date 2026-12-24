@@ -70,7 +70,7 @@
           { k:'mode', label:'Layout', c:[['classic','Disc']] }] },
         { name:'Title & artist', opts:[
           { k:'title', label:'Where', c:[['bar','In the top bar'],['flow','Above the controls'],['hide','Hidden']] },
-          { k:'talign', label:'Line up', c:[['left','Left'],['center','Centre']], when:function(v){ return v('title') === 'flow' || laysTitle(v('mode')); } }] },
+          { k:'talign', label:'Line up', c:[['left','Left'],['center','Center']], when:function(v){ return v('title') === 'flow' || laysTitle(v('mode')); } }] },
         { name:'Cover', opts:[
           { k:'cover', label:'Size', c:[['l','Large'],['s','Small'],['m','Medium'],['xl','Edge to edge'],['off','Hidden']] },
           { k:'shape', label:'Shape', c:[['disc','Disc'],['circle','Full circle'],['round','Rounded'],['square','Square'],['squircle','Squircle'],['leaf','Leaf'],['arch','Arch'],['hexagon','Hexagon']] }] },
