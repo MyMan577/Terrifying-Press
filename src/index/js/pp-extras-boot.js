@@ -57,6 +57,19 @@
     window.clearInterval = stop(CI); window.clearTimeout = stop(CT);
     window.addEventListener('pppodcover', together); document.addEventListener('visibilitychange', function(){ if (on) together(); });
   })();
+  // What is built out of sight (a Settings section, say) can wait: ppWhenSeen(el, fn) runs fn once, when el comes near
+  // the screen, or when the app has gone quiet after the loading screen, whichever is first. Built at start, such parts
+  // added to the freeze while the app opened (the drawings in Settings > Layout were a third of it).
+  window.ppWhenSeen = function(el, fn){
+    var done = false, io = null;
+    function go(){ if (done) return; done = true; if (io) io.disconnect(); fn(); }
+    if (!el || !window.IntersectionObserver) return void setTimeout(go, 0);
+    io = new IntersectionObserver(function(es){ if (es.some(function(e){ return e.isIntersecting; })) go(); }, { rootMargin: '600px 0px' });
+    io.observe(el);
+    function idle(){ setTimeout(function(){ if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 2000 }); else go(); }, 300); }
+    if (window.__ppLoading === false) idle(); else window.addEventListener('pp-loader-done', idle, { once: true });
+    setTimeout(go, 35000);   // the loading screen gives up at 25 s and says so; this is in case it never did
+  };
   window.ppExtra = function(n){ return st[n] !== false; };
   window.ppExtraSet = function(n, v){
     st[n] = !!v;

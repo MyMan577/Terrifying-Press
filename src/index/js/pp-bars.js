@@ -106,7 +106,7 @@
       var row = document.getElementById('ppb-custom-row'); if (row) row.hidden = get('color') !== 'custom';
       var pr = document.getElementById('ppb-pct-row'); if (pr) pr.classList.toggle('ppb-off', !/^(l|xl)$/.test(get('size')));
     };
-    sync(); demo();
+    sync(); if (window.ppWhenSeen) window.ppWhenSeen(host, demo); else demo();   // the moving sample, only once Settings can show it
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
   window.ppBars = { refresh: applyOpts };

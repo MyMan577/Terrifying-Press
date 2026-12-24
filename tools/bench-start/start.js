@@ -37,7 +37,14 @@ function bridge(){
     Plugins: new Proxy({}, { get: (o, k) => typeof k === 'symbol' || k === 'then' ? undefined : (c[k] = c[k] || plug(k)) }) };
   window.__lt = []; new PerformanceObserver(l => l.getEntries().forEach(e => window.__lt.push([e.startTime, e.duration]))).observe({ type:'longtask', buffered:true });
   window.__hr = 0; document.addEventListener('readystatechange', () => { const h = document.getElementById('pl-home'); if (h && !h.__w){ h.__w = 1; new MutationObserver(l => { if (l.some(m => m.target === h && m.removedNodes.length && m.addedNodes.length)) window.__hr++; }).observe(h, { childList: true }); } });
-  document.addEventListener('DOMContentLoaded', () => { window.__dcl = performance.now(); });
+  window.__mk = {}; const mk = k => { if (!(k in window.__mk)) window.__mk[k] = Math.round(performance.now()); };
+  document.addEventListener('DOMContentLoaded', () => { window.__dcl = performance.now();
+    (window.__ppLibReady || Promise.resolve()).then(() => mk('library'));
+    document.fonts && document.fonts.ready.then(() => mk('fonts'));
+    (function poll(){ const im = [...document.querySelectorAll('#pl-home img')]; if (im.length && im.every(i => i.complete)) mk('homeImgs'); else setTimeout(poll, 20); })();
+    (function poll2(){ if (window.PPThumbs && PPThumbs.settled) PPThumbs.settled().then(() => mk('thumbs')); else setTimeout(poll2, 20); })();
+  });
+  window.addEventListener('pp-loader-done', () => mk('loaderDone'));
 }
 const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
 (async () => {
@@ -65,7 +72,7 @@ const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length 
     const gone = await pg.evaluate(() => performance.now()); await pg.waitForTimeout(4000);
     const r = await pg.evaluate(() => ({ dcl: Math.round(window.__dcl), busy: Math.round(window.__lt.reduce((a, x) => a + x[1], 0)), longest: Math.round(Math.max(0, ...window.__lt.map(x => x[1]))),
       lt: window.__lt.filter(x => x[1] > 200).map(x => x.map(Math.round)), rows: document.querySelectorAll('#playlist .track').length, homeImgs: document.querySelectorAll('#pl-home img').length,
-      nodes: document.getElementsByTagName('*').length, homeRenders: window.__hr }));
+      nodes: document.getElementsByTagName('*').length, homeRenders: window.__hr, marks: window.__mk }));
     r.gone = Math.round(gone); r.errs = errs; runs.push(r);
     if (run === 0) console.log('WHERE', LABEL, 'N=' + N, await pg.evaluate(() => {
       const all = document.getElementsByTagName('*'), live = [...all].filter(e => e.checkVisibility ? e.checkVisibility() : true).length;
