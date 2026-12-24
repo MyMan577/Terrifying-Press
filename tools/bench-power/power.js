@@ -70,6 +70,7 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
     const cdp = await ctx.newCDPSession(pg); await cdp.send('Performance.enable');
     await pg.goto(URL0, { waitUntil:'domcontentloaded' });
     await pg.waitForFunction(() => window.__ppLoading === false, null, { timeout:120000 }).catch(() => errs.push('loader never left'));
+    await pg.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Got it'); if (b) b.click(); });
     await pg.waitForTimeout(4000);
     return { ctx, pg, cdp, errs };
   }
