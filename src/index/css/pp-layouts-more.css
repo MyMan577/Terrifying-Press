@@ -88,6 +88,9 @@
     body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"]{ --art-top:calc(var(--cv-t) + 46px); }
     body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #pl-next{ left:auto; right:var(--cv-r); width:var(--art-col); padding:0; border:none; background:none; z-index:76; }
     body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #controls-col{ left:auto; right:var(--cv-r); top:calc(var(--art-top) + var(--pl-next-h, 0px)); border-radius:calc(18px*var(--ui-round,1)); }
+    /* sideways there is no room for a widget and the next song: the widget wins */
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"]:is(.pw-has-player-top, .pw-has-player-zone) #pl-next{ display:none; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"]:is(.pw-has-player-top, .pw-has-player-zone) #controls-col{ top:var(--art-top); }
   }
 
   /* ---------------- Turntable ---------------- */

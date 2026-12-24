@@ -214,6 +214,9 @@
       if (vizStyle === 'off'){ vizSetMode('off'); v3Tilt(false); vizSetDiscScale(1); vizC.clearRect(0, 0, vizC.canvas.width, vizC.canvas.height); }
       paint();
     });
+    // for a look that belongs to a song (pp-looks.js)
+    window.__ppVizStyle = v => { if (v && v !== vizStyle){ const b = styleSeg.querySelector('button[data-v="' + v + '"]'); if (b) b.click(); } return vizStyle; };
+    window.__ppVizStyles = () => [...styleSeg.querySelectorAll('button[data-v]')].map(b => [b.dataset.v, b.textContent.trim()]);
     if (presSeg) presSeg.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       vizPres = VIZ_PRES.includes(b.dataset.v) ? b.dataset.v : 'ring';
@@ -273,7 +276,7 @@
     if (now - vizRgbAt < 1000) return vizRgb;
     vizRgbAt = now;
     try {
-      const m = /^#?([0-9a-f]{6})$/i.exec(getComputedStyle(document.body).getPropertyValue('--accent').trim());   // body: a theme sets it there
+      const m = /^#?([0-9a-f]{6})$/i.exec(getComputedStyle(document.getElementById('viz-wrap') || document.body).getPropertyValue('--accent').trim());   // a theme sets it on <body>, a song's look (pp-looks.js) here too
       if (m){ const n = parseInt(m[1], 16); vizRgb = [n >> 16, (n >> 8) & 255, n & 255]; }
     } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     return vizRgb;

@@ -457,6 +457,11 @@
     reset: function(){ setTheme(null, true); },
     // Customize > Tab bar and Mini player (pp-own.js) took over, or gave back, what a theme says about them
     restyle: function(){ if (current && current.s && (current.s.tabbar || current.s.mini)){ paintSoon(current); persist(current); } },
-    presets: PRESETS.map(function(p){ return p.id; })
+    // the ready ones, and yours: [{ id, name, c }]. Yours are s0, s1...
+    presets: function(){ return PRESETS.map(function(p){ return { id:p.id, name:p.name, c:p.c || STOCK }; }).concat(savedList().map(function(t, i){ return { id:'s' + i, name:t.name || 'My theme', c:t.c }; })); },
+    use: function(id){ var p = window.PPTheme.presets().find(function(x){ return x.id === id; }), t; if (!p) return; if (id === 'default'){ setTheme(null, true); return; } t = /^s\d+$/.test(id) ? savedList()[+id.slice(1)] : clean(current || stockTheme()); if (!/^s\d+$/.test(id)){ t.c = p.c; t.preset = id; t.name = p.name; } setTheme(t, true); },
+    // for a look that belongs to a song (pp-looks.js): the colors as CSS variables, and a set of colors made from one
+    vars: function(c){ var m = /html\[data-pp-theme\] body\{([^}]*)\}/.exec(buildCss(clean({ c:c, name:'x' }))); return m ? m[1].replace(/;?--ui-round:[^;]*/, '') : ''; },
+    from: function(a){ return fromAccent(a); }, colors: function(){ return (current || stockTheme()).c; }
   };
 })();

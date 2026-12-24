@@ -1312,6 +1312,7 @@
       '<button type="button" class="phs-act" data-act="remove-pl">' + SVG('<path d="M5 12h14"/><circle cx="12" cy="12" r="9"/>') + 'Remove</button>' +
       '<button type="button" class="phs-act" data-act="rename">' + SVG('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>') + 'Rename</button>' +
       '<button type="button" class="phs-act" data-act="rename-artist">' + SVG('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>') + 'Artist</button>' +
+      '<button type="button" class="phs-act" data-act="look">' + SVG('<path d="M12 3a9 9 0 100 18c1 0 1.5-.7 1.5-1.5 0-.9-.8-1.200-.8-2 0-.8.6-1.5 1.5-1.5H17a4 4 0 004-4c0-5-4-9-9-9z"/><circle cx="7.5" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/>') + 'Look</button>' +
       '<button type="button" class="phs-act" data-act="convert">' + SVG('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>') + 'To MP3</button>' +
       '<button type="button" class="phs-act" data-act="cover">' + SVG('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>') + 'Cover</button>' +
       '<button type="button" class="phs-act" data-act="top">' + SVG('<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>') + 'Top</button>' +
@@ -1384,6 +1385,7 @@
     q('playlist').hidden = lib ? libBtn('playlist').hidden : !A.playlists().some(p => p.id !== selContextPl());
     q('move-pl').hidden = lib ? libBtn('move-pl').hidden : !inPl;
     q('remove-pl').hidden = lib ? libBtn('remove-pl').hidden : !inPl;
+    q('look').hidden = A.sel.count() !== 1 || !window.PPLooks;
     q('convert').hidden = !A.sel.hasVideo();
     LIB_ONLY.forEach(a => { q(a).hidden = !lib || libBtn(a).hidden; });
     syncBubblePlay();
@@ -1402,6 +1404,7 @@
     if (btn.dataset.bb === 'more'){ setMore(!selBar.classList.contains('more')); return; }
     if (btn.dataset.bb === 'play'){ playBtn.click(); return; }
     const act = btn.dataset.act;
+    if (act === 'look'){ const t = A.tracks().find(x => A.sel.has(x)); A.sel.exit(); if (t) window.PPLooks.make(t); return; }
     if (view === 'library' && (act === 'all' || LIB_ONLY.includes(act))) libBtn(act).click();
     else if (act === 'all') A.sel.all(homeScopeIdxs());
     else A.sel.act(act, btn);
@@ -1659,6 +1662,9 @@
     const e = es[es.length - 1], b = e.borderBoxSize && e.borderBoxSize[0];
     const h = Math.ceil(b ? b.blockSize : e.contentRect.height);
     if (h !== last){ last = h; document.body.style.setProperty('--cv-ctl-h', h + 'px'); }
+    // sideways the controls are a column beside the cover in most layouts: widgets then go in it, not above it
+    const w = b ? b.inlineSize : e.contentRect.width;
+    document.body.classList.toggle('cv-ctl-side', w > 0 && innerWidth > innerHeight && w < innerWidth * .7);
   }).observe(col);
 })();
 
