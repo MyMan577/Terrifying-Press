@@ -33,8 +33,8 @@
   var SND = ['eqGains', 'eqEnabled', 'masterBoost', 'bassBoost', 'reverbMix', 'filterAmount', 'distortionAmount', 'bitcrushAmount', 'echoMix', 'tremoloAmount'].map(function(k){ return 'playerSettings:' + k; });
   var PARTS = [
     { id:'look', name:'Colors, fonts and theme', icon:'style', keys:['ppThemeV1', 'ppThemeBarV1', 'ppThemeCssV1', 'ppxpAccentColorV1', 'playerUICustomization', 'ppLoaderAnim', 'ppRefinedLook'] },
-    { id:'player', name:'Player', icon:'s-disc', keys:['ppStudioV1', 'ppCanvasV1', 'playerLayoutMode', 'playerQuickBar', 'playerQuickBarOrder', 'ppPlayerControlsMode', 'playerVideoUiLite', 'ppRingV1', 'ppRingImgV1', 'ppRingSnapV1', 'ppVizStyle', 'ppVizSpin', 'ppVizThump', 'ppVizPres', 'ppVizVideo', 'ppVizStems', 'ppViz3dTilt', 'ppBeatBubbleV1', 'ppParallaxV1', 'ppParallaxStrV1', 'ppParallaxVideoV1'] },
-    { id:'screens', name:'Screens and pages', icon:'s-home', keys:['ppLayoutV1', 'ppHomeV2', 'ppTabHeadV1', 'ppSettingsArrV1', 'ppThumbShape', 'ppThumbSize', 'ppSongSize', 'ppBrowseMode'] },
+    { id:'player', name:'Player', icon:'s-disc', keys:['ppStudioV1', 'ppCanvasV1', 'playerLayoutMode', 'playerQuickBar', 'playerQuickBarOrder', 'ppPlayerControlsMode', 'playerVideoUiLite', 'ppRingV1', 'ppRingImgV1', 'ppRingSnapV1', 'ppVizStyle', 'ppVizSpin', 'ppVizThump', 'ppVizPres', 'ppVizVideo', 'ppVizStems', 'ppViz3dTilt', 'ppBeatBubbleV1', 'ppMotionV1', 'ppParallaxV1', 'ppParallaxStrV1', 'ppParallaxVideoV1'] },
+    { id:'screens', name:'Screens and pages', icon:'s-home', keys:['ppLayoutV1', 'ppHomeV2', 'ppTabHeadV1', 'ppSettingsArrV1', 'ppThumbShape', 'ppThumbSize', 'ppSongSize', 'ppBrowseMode', 'ppMakerV1', 'ppButtonsV1'] },
     { id:'bars', name:'Tab bar and mini player', icon:'s-bars', keys:['ppMiniV1', 'ppTabBarV1', 'ppRowsV1', 'ppSurfacesV1'] },
     { id:'sound', name:'Sound and equalizer', icon:'s-eq', keys:SND.concat(['ppPeqV1', 'ppGeq31V1', 'ppEqPageV1', 'ppTransition', 'playerReplayGainOn', 'ppxpEqCustomV1']) },
     { id:'features', name:'Which features are on', icon:'s-star', keys:['ppExtrasV1'], off:1 },
@@ -89,9 +89,15 @@
     } catch(e){}
     window.__ppSkipUnloadSave = true; location.reload();
   }
+  // Your own buttons and widgets (pp-widgets-mine.js): a setup brings the ones that are missing here, and never takes one away
+  var ADDS = { ppButtonsV1:1, ppMakerV1:1 };
+  function both(a, b){
+    var x = null, y = null; try { x = JSON.parse(a || 'null'); } catch(e){} try { y = JSON.parse(b || 'null'); } catch(e){} if (!x || !Array.isArray(x.list)) return b; if (!y || !Array.isArray(y.list)) return a;
+    var more = x.list.filter(function(i){ return i && !y.list.some(function(j){ return j.id === i.id; }); }); return more.length ? JSON.stringify({ list:y.list.concat(more) }) : b;
+  }
   // Writes these settings and starts the page again. Nothing changes when they do not fit.
   function put(keys, msg){
-    keys = full(keys); var was = {}, ks = Object.keys(keys).filter(function(k){ return keys[k] !== getKey(k); });
+    keys = full(keys); Object.keys(ADDS).forEach(function(k){ if (k in keys) keys[k] = both(keys[k], getKey(k)); }); var was = {}, ks = Object.keys(keys).filter(function(k){ return keys[k] !== getKey(k); });
     if (!ks.length){ if (msg) say(msg); return true; }
     ks.forEach(function(k){ was[k] = getKey(k); });
     window.__ppSkipUnloadSave = true;
@@ -217,10 +223,10 @@
     else if (k === 'su-del'){ if (t._sure){ var d = data(); d.list = d.list.filter(function(s){ return s.id !== v; }); if (d.cur === v) d.cur = ''; store(); auto().rules.forEach(function(r){ ['run', 'els'].forEach(function(h){ r[h] = (r[h] || []).filter(function(x){ return !(x.k === 'setup' && x.v === v); }); }); }); saveAuto(); toast('Deleted.'); C.back(); } else { t._sure = 1; t.textContent = 'Tap again to delete it'; } }
     else return false; return true;
   }
-  function drift(id){ var k = full(keysOf(find(id))); return Object.keys(k).some(function(x){ return x !== 'ppThemeCssV1' && x !== 'ppThemeBarV1' && k[x] !== getKey(x); }); }
+  function drift(id){ var k = full(keysOf(find(id))); return Object.keys(k).some(function(x){ return x !== 'ppThemeCssV1' && x !== 'ppThemeBarV1' && !ADDS[x] && k[x] !== getKey(x); }); }
 
   // ================================ Automatic ================================
-  var R = null, now = { outs:[], batt:null, charging:null }, pendingSetup = '';
+  var R = null, now = { outs:[], batt:null, charging:null }, pendingSetup = '', pendingAct = '';
   function auto(){ if (!R){ R = js(AKEY, {}); if (!Array.isArray(R.rules)) R.rules = []; if (!Array.isArray(R.seen)) R.seen = []; } return R; }
   function saveAuto(){ try { localStorage.setItem(AKEY, JSON.stringify(auto())); } catch(e){ toast('There is no room left to save that.'); } }
   function rule(id){ return auto().rules.find(function(r){ return r.id === id; }); }
@@ -242,7 +248,8 @@
   function modes(){ return [['classic', 'Disc']].concat(((window.PPLayouts || {}).list || []).map(function(l){ return [l.id, l.name]; })); }
   function nameIn(l, v){ var x = l.find(function(y){ return y[0] === v; }); return x ? x[1] : ''; }
   function pls(){ return A() ? A().playlists().map(function(p){ return ['pl:' + p.id, 'Shuffle ' + p.name]; }) : []; }
-  function acts(){ var L = window.PPWidgets && PPWidgets.actions ? PPWidgets.actions() : {}; return ACTS.filter(function(k){ return L[k]; }).map(function(k){ return [k, L[k].label]; }).concat(pls()); }
+  function own(){ return window.PPMyButtons ? PPMyButtons.list().map(function(b){ return [b.id, b.name]; }) : []; }
+  function acts(){ var L = window.PPWidgets && PPWidgets.actions ? PPWidgets.actions() : []; return own().concat(ACTS.map(function(k){ var a = L.find(function(x){ return x.id === k; }); return a && [k, a.label]; }).filter(Boolean), pls()); }
   var DO = {
     setup:{ name:'Setup', icon:'style', key:'setup', def:function(){ return (data().list[0] || {}).id; }, can:function(){ return data().list.length; }, opts:function(){ return data().list.map(function(s){ return [s.id, s.name]; }); }, say:function(v){ return 'Setup ' + ((find(v) || {}).name || 'that was deleted'); } },
     latency:{ name:'Latency', icon:'s-wave', key:'latency', range:[-500, 1000, 10], unit:' ms', def:function(){ return js('playerSettings', {}).latencyPresetMs || 150; }, say:function(v){ return v ? 'Latency ' + v + ' ms' : 'Latency off'; }, sub:'Keeps videos in time with the sound', get:function(){ return tune().latency(); }, put:function(v){ tune().latency(v); } },
@@ -254,7 +261,7 @@
     off:{ name:'Switch a feature off', icon:'s-star', key:'feat', def:function(){ return (mods()[0] || [])[0]; }, opts:mods, say:function(v){ return nameIn(mods(), v) + ' off'; }, get:function(v){ return PPModules.isOn(v); }, put:function(on, v){ PPModules.set(v, on); }, many:1 },
     play:{ name:'Keep playing where I was', icon:'s-go2', say:function(){ return 'Keep playing'; }, run:function(){ var a = A(); if (a.playing()) return; if (a.currentIndex() >= 0) document.getElementById('play-btn').click(); else if (window.ppRunAction) window.ppRunAction('resume'); } },
     pause:{ name:'Pause', icon:'s-film', say:function(){ return 'Pause'; }, run:function(){ var a = A(); if (a.playing()) a.pause(); } },
-    act:{ name:'Do something once', icon:'s-auto', def:function(){ return 'shuffleall'; }, opts:acts, say:function(v){ return nameIn(acts(), v) || 'Shuffle a deleted playlist'; }, run:function(v){ if (window.ppRunAction) window.ppRunAction(v); }, many:1 }
+    act:{ name:'Do something once', icon:'s-auto', def:function(){ return 'shuffleall'; }, opts:acts, say:function(v){ return nameIn(acts(), v) || (/^my/.test(v) ? 'A deleted button' : 'Shuffle a deleted playlist'); }, run:function(v){ if (window.ppRunAction) window.ppRunAction(v); }, many:1 }
   };
   function keyOf(d){ var x = DO[d.k]; return !x || !x.key ? '' : d.k === 'off' ? 'feat:' + d.v : x.key; }
   function saysOf(l){ return (l || []).filter(function(d){ return DO[d.k]; }).map(function(d){ return DO[d.k].say(d.v); }); }
@@ -330,7 +337,7 @@
 
   // ---------- Automatic: the pages ----------
   C.add('auto', { title:'Automatic', right:function(){ return '<button type="button" class="cz-ib" data-cz="go:ruleadd" aria-label="Add a moment">' + svg('plus') + '</button>'; }, html:function(){
-    var l = auto().rules; pendingSetup = '';
+    var l = auto().rules; pendingSetup = pendingAct = '';
     if (!l.length) return '<div class="su-none"><span class="su-bigic">' + ic(native ? 'phones' : 'clock') + '</span><b>Things that happen by themselves</b><p>' + (native ? 'Latency on when your headphones connect and off when they\u2019re gone. Another look at night. Louder in the car.' : 'Another look at night. Quieter while a video plays. Everything goes back afterwards.') + '</p><button type="button" class="cz-big" data-cz="go:ruleadd"><b>Add the first one</b></button></div>';
     return l.map(function(r){ var h = halves(r), on = live().order.some(function(x){ return x.id === r.id && !x.un; }), a = saysOf(r.run), b = r.back !== false ? ['Put back as it was'] : saysOf(r.els);
       return '<div class="su-rule' + (r.on ? '' : ' off') + '"><div class="su-rt"><button type="button" data-cz="go:rule/' + r.id + '">' + ic(ruleIcon(r)) + '<b>' + esc(title(r)) + '</b></button>' + X.sw('au-on:' + r.id, r.on, title(r)) + '</div><button type="button" class="su-two" data-cz="go:rule/' + r.id + '">' +
@@ -350,6 +357,7 @@
     var r = { id:uid(), on:true, when:w, run:[], back:true, els:[] }, was = w.t === 'dev' && auto().rules.find(function(x){ return x.when.t === 'dev' && x.when.type === w.type && x.when.name === w.name; });
     if (was) r = was; else auto().rules.push(r);
     if (pendingSetup) { r.run = r.run.filter(function(d){ return d.k !== 'setup'; }); r.run.unshift({ k:'setup', v:pendingSetup }); pendingSetup = ''; }
+    else if (pendingAct){ r.run.push({ k:'act', v:pendingAct }); pendingAct = ''; }
     else if (!was && w.t === 'dev' && w.kind === 'phones' && w.type === 'bt') r.run.push({ k:'latency', v:DO.latency.def() });
     saveAuto(); if (k === 'au-pl') C.back(); C.swap('rule/' + r.id); check(); return true;
   }
@@ -411,5 +419,10 @@
   }
   (window.__ppLibReady || Promise.resolve()).then(function(){ setTimeout(start, 400); });
 
-  window.PPSetups = { rows:function(){ var d = data(), c = find(d.cur), n = auto().rules.filter(function(r){ return r.on; }).length; return X.row('go:setups', 'Setups', c ? c.name + ' is on' : 'Save the whole app under a name, and switch in one tap') + X.row('go:auto', 'Automatic', n ? n + (n > 1 ? ' things happen by themselves' : ' thing happens by itself') : (native ? 'When headphones connect, at night, on low battery' : 'At night, when a video plays, on low battery')); }, use:use, add:add, undo:undo, check:check, clean:cleanFile, list:function(){ return data().list; } };
+  window.PPSetups = { rows:function(){ var d = data(), c = find(d.cur), n = auto().rules.filter(function(r){ return r.on; }).length; return X.row('go:setups', 'Setups', c ? c.name + ' is on' : 'Save the whole app under a name, and switch in one tap') + X.row('go:auto', 'Automatic', n ? n + (n > 1 ? ' things happen by themselves' : ' thing happens by itself') : (native ? 'When headphones connect, at night, on low battery' : 'At night, when a video plays, on low battery')); }, use:use, add:add, undo:undo, check:check, clean:cleanFile, say:say, picture:phone, things:DO, part:part,
+    phone:function(){ var d = now.outs[now.outs.length - 1]; return { batt:now.batt, charging:now.charging, out:d ? devName(d) : '' }; },
+    // one of your own buttons, by itself (pp-buttons.js)
+    by:function(id){ return auto().rules.filter(function(r){ return r.run.concat(r.els || []).some(function(d){ return d.k === 'act' && d.v === id; }); }).map(function(r){ return { id:r.id, name:title(r), icon:'s-' + ruleIcon(r) }; }); },
+    addFor:function(id){ pendingAct = id; C.go('ruleadd'); },
+    drop:function(id){ auto().rules.forEach(function(r){ ['run', 'els'].forEach(function(h){ r[h] = (r[h] || []).filter(function(d){ return !(d.k === 'act' && d.v === id); }); }); }); saveAuto(); }, list:function(){ return data().list; } };
 })();

@@ -91,7 +91,7 @@
           row('Decoder', n && n.decoder ? n.decoder : '')]) +
         section('File', [row('Name', t.fileName), row('Size', t.size ? formatBytes(t.size) : ''), row('Folder', t.folder), row('Where', where(t), true),
           row('Added', added ? when(added) : ''), row('Playlists', lists.join(', ')), row('In library', libN ? libPos + ' of ' + libN : ''),
-          '<button type="button" class="si-dl" id="song-info-download">Download track</button>']) +
+          '<button type="button" class="si-dl" id="song-info-download">Download track</button>', window.PPLooks ? '<button type="button" class="si-dl" id="song-info-look">A look for this song</button>' : '']) +
         section('Listening', [row('Plays', pl && pl.count ? pl.count.toLocaleString() : 'Not yet'), row('Time listened', pl && pl.totalMs ? spent(pl.totalMs) : ''),
           row('Last played', pl && pl.lastPlayed ? when(pl.lastPlayed) : '')]);
     }
@@ -135,6 +135,7 @@
     ov.querySelector('#song-info-cancel').addEventListener('click', () => { editing = false; render(); });
     ov.querySelector('#song-info-save').addEventListener('click', save);
     bodyEl.addEventListener('click', (e) => { if (e.target.closest('#song-info-download')) window.ppDownloadTrack(tracks[idx]); });
+    bodyEl.addEventListener('click', (e) => { if (e.target.closest('#song-info-look')){ const t = tracks[idx]; close(); window.PPLooks.make(t); } });
     editBtn.addEventListener('click', () => { editing = !editing; render(); });
     ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
     bodyEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && editing) save(); });

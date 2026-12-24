@@ -541,6 +541,23 @@
     repeat: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>'
   };
 
+  // Your own buttons (pp-widgets-mine.js) can be on any gesture, on the hold and on its wheel
+  window.__ppGestures = {
+    mine(list){
+      Object.keys(GESTURE_ACTIONS).forEach(k => { if (GESTURE_ACTIONS[k].mine && !list.some(b => b.id === k)) delete GESTURE_ACTIONS[k]; });
+      list.forEach(b => { GESTURE_ACTIONS[b.id] = { label: b.name, run: b.run, mine: true }; GESTURE_ICONS[b.id] = b.svg.replace(/^<svg[^>]*>|<\/svg>$/g, ''); HOLD_SHORT[b.id] = b.name; });
+      renderGestureMapList(); renderHoldSettings();
+    },
+    // slot: one of GESTURE_SLOTS, or 'hold' (a finger held still)
+    get: slot => slot === 'hold' ? (holdCfg.mode === 'action' ? holdCfg.action : '') : gestureMap[slot] || 'none',
+    set(slot, key){
+      if (slot === 'hold'){ if (key){ holdCfg.mode = 'action'; holdCfg.action = key; } else { holdCfg.mode = 'wheel'; holdCfg.action = 'fullscreen'; } saveHold(); renderHoldSettings(); return; }
+      gestureMap[slot] = key || GESTURE_PRESETS.standard[slot] || 'none'; gesturePreset = 'custom'; if (key) setGesturesEnabled(true); saveGestureSettings(); renderGestureMapList(); updateGesturePresetHighlight();
+    },
+    drop(id){ GESTURE_SLOTS.forEach(s => { if (gestureMap[s.id] === id) this.set(s.id, ''); }); if (holdCfg.action === id) this.set('hold', ''); Object.keys(holdCfg.wheel).forEach(d => { if (holdCfg.wheel[d] === id){ holdCfg.wheel[d] = HOLD_WHEEL_DEFAULT[d]; saveHold(); renderHoldSettings(); } }); }
+  };
+  if (window.__ppMine) window.__ppGestures.mine(window.__ppMine);
+
   function showGestureToast(surfaceEl, actionKey){
     const toast = surfaceEl.querySelector('.gesture-toast');
     if (!toast) return;

@@ -1,5 +1,5 @@
   var BUILTIN_ORDER = ['title','games','tagline','playground','tabs','hero','chips','videos','audio','history'];
-  var NEW_ORDER = ['glance','newsongs','folders','phonefolders','folder','mostplayed','mostheard','rediscover','nowplaying','cover','seekbar','upnext','queue','queuecard','queuestrip','lyrics','singalong','stems','viz','volume','speed','trackinfo','stack','action','shufpl','mood','shortcuts','search','eq','sleeper','alarm','bookmarks','practice','level','sotd','onthisday','recap','bloopy','pet','game','guess','taptempo',
+  var NEW_ORDER = ['glance','mine','newsongs','folders','phonefolders','folder','mostplayed','mostheard','rediscover','nowplaying','cover','seekbar','upnext','queue','queuecard','queuestrip','lyrics','singalong','stems','viz','volume','speed','trackinfo','stack','action','shufpl','mood','shortcuts','search','eq','sleeper','alarm','bookmarks','practice','level','sotd','onthisday','recap','bloopy','pet','game','guess','taptempo',
                    'clock','world','greeting','countdown','calendar','dayprog','stopwatch','focus','battery','todo','tally','dice','breathe','text','rotate','drawing','image','slides','stats','storage',
                    'recent','most','random','cont','genre','playlist','playlists','pltiles','tagchips','setting','setsec','spacer','divider'];
 
@@ -125,6 +125,7 @@
     if (o.op != null && +o.op < 100) st.push('opacity:' + Math.max(0.15, +o.op / 100));
     if (+o.tilt) st.push('rotate:' + Math.max(-12, Math.min(12, +o.tilt)) + 'deg');
     if (o.an && ['fade','pop','float','pulse','wiggle'].indexOf(o.an) >= 0) cls += ' pw-an-' + o.an;
+    if (o.mo && /^(pulse|bounce|glow|sway|flash)$/.test(o.mo)) data += ' data-mo="' + o.mo + '|' + (+o.mos || 2) + '|' + (/^(bass|voice)$/.test(o.mob) ? o.mob : 'beat') + '"';   // moves with the music (pp-motion.js)
     if (o.caps) cls += ' pw-caps';
     if (o.tsh) cls += ' pw-tsh';
     if (o.va === 'top' || o.va === 'bottom') cls += ' pw-va-' + o.va;
@@ -709,7 +710,7 @@
     document.querySelectorAll('.settings-section.pw-hid').forEach(function(el){ el.classList.remove('pw-hid'); });
   }
   function partsStart(){
-    partLayer.hidden = false; partSel = null; subsMark(); markHidden();
+    partLayer.hidden = false; partLayer.style.setProperty('--accent', getComputedStyle(body).getPropertyValue('--accent')); partSel = null; subsMark(); markHidden();
     clearInterval(subTimer); subTimer = setInterval(function(){ subsMark(); partsSoon(); }, 500);
     partsSoon();
   }
@@ -1599,6 +1600,7 @@
     if (type === 'action') return row('<select data-k="' + k + '">' + Object.keys(ACTIONS).map(function(a){ return '<option value="' + a + '"' + ((v || def) === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
     if (type === 'action0') return row('<select data-k="' + k + '"><option value="none"' + (!v || v === 'none' ? ' selected' : '') + '>None</option>' + Object.keys(ACTIONS).map(function(a){ return '<option value="' + a + '"' + (v === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
     if (type === 'tapact') return row('<select data-k="' + k + '"><option value="">Nothing extra</option>' + Object.keys(ACTIONS).filter(function(a){ return !ACTIONS[a].games; }).map(function(a){ return '<option value="' + a + '"' + (v === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
+    if (type === 'minew') return MK.length ? row('<select data-k="' + k + '">' + MK.map(function(m, i){ return '<option value="' + m.id + '"' + ((v ? v === m.id : i === MK.length - 1) ? ' selected' : '') + '>' + esc(m.name) + '</option>'; }).join('') + '</select>') + '<p class="pw-note">Change how it looks in Customize > Widget maker.</p>' : row('<p class="pw-note">Make one first in Customize > Widget maker.</p>');
     if (type === 'fidact') return row('<select data-k="' + k + '"><option value="">Nothing</option>' + Object.keys(ACTIONS).filter(function(a){ return ACTIONS[a].run && a !== 'page'; }).map(function(a){ return '<option value="' + a + '"' + (v === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
     if (type === 'eqp'){ var eqs = Array.prototype.map.call(document.querySelectorAll('#eq-preset-row button[data-eq-preset]'), function(b){ return [b.dataset.eqPreset, b.textContent.trim()]; });
       return row('<select data-k="' + k + '"><option value=""' + (v === '' ? ' selected' : '') + '>None</option>' + eqs.map(function(x){ return '<option value="' + esc(x[0]) + '"' + (v === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select>'); }
@@ -1652,7 +1654,7 @@
     f += fieldHTML(['op', 'Opacity', 'range', [c ? 10 : 15, 100, 5, '%', 100]], o);
     return f + moreHTML('Outline, shadow and effects', fieldHTML(['bd', 'Outline', 'seg', [['','None'],['thin','Thin'],['thick','Thick'],['dashed','Dashed'],['accent','Accent']]], o) + (o.bd && o.bd !== 'accent' ? fieldHTML(['bdc', 'Outline color', 'color', ''], o) : '') +
       fieldHTML(['sh', 'Shadow', 'seg', [['','None'],['soft','Soft'],['deep','Deep'],['glow','Glow']]], o) + (c ? fieldHTML(['bl', 'Blur', 'range', [0, 40, 1, 'px', 0]], o) : '') +
-      (!c || !c.part || c.shape ? fieldHTML(['an', 'Animation', 'seg', [['','None'],['fade','Fade in'],['pop','Pop in'],['float','Float'],['pulse','Pulse'],['wiggle','Wiggle']]], o) : ''));
+      (!c || !c.part || c.shape ? fieldHTML(['an', 'Animation', 'seg', [['','None'],['fade','Fade in'],['pop','Pop in'],['float','Float'],['pulse','Pulse'],['wiggle','Wiggle']]], o) : '')) + (!c || !c.part || c.shape || key === 'cover' ? moreHTML('Moves with the music', fieldHTML(['mo', 'How', 'seg', [['','No'],['pulse','Pulse'],['bounce','Bounce'],['glow','Glow'],['sway','Sway'],['flash','Flash']]], o) + (o.mo ? fieldHTML(['mos', 'Strength', 'steps', [['1','Little'],['','Normal'],['3','Strong']]], o) + fieldHTML(['mob', 'Follows', 'seg', [['','The beat'],['bass','The bass'],['voice','The voice']]], o) : '')) : '');
   }
   function textFields(o, c){
     return fieldHTML(['font', 'Font', 'font', ''], o) + fieldHTML(['tz', 'Text size', 'steps', [['xs','XS'],['s','S'],['','Normal'],['l','L'],['xl','XL'],['xxl','XXL']]], o) + (c ? '' : fieldHTML(['fg', 'Text color', 'color', ''], o)) +
@@ -1979,7 +1981,7 @@
     own: function(){ return [['player', 'Widgets on the player'], ['video', 'Widgets on the video'], ['home', 'Home'], ['library', 'Library'], ['playlists', 'Playlists'], ['pendulum', 'Pendulum'], ['settings', 'Settings']].map(function(z){ return { zone:z[0], name:z[1] }; }); },
     resetZone: function(z){ if (z === 'home'){ window.PPHomeLooks.use('std'); return; } remember(); zonesOf(z).concat(z).forEach(function(k){ delete L.zones[k]; }); save(); refreshAll(); },
     resetAll: function(){ remember(); L = blank(); save(); closePage(); applyTabs(); refreshAll(); toast('Layouts are back to the default.'); },
-    exportFile: exportLayout, importFile: importLayout, cleanLayout: cleanLayout, actions: function(){ return ACTIONS; },
+    exportFile: exportLayout, importFile: importLayout, cleanLayout: cleanLayout,
     // The tabs for Customize > Tab bar: those on the bar in their order, then what can be added. Settings always stays.
     tabs: function(){
       var on = tabList().filter(function(t){ return !(PEND_OFF && t.type === 'page' && t.page === POMO_ID); }), has = function(f){ return on.some(f); };
