@@ -1,5 +1,5 @@
 {"jobs":[
-{"name":"browse","run":"STEPS=home,tabs,hidden node tools/bench-power/power.js www /tmp/covers /tmp/shots"},
-{"name":"players-a","run":"STEPS=p-classic,p-deck,p-art PROF=playing node tools/bench-power/power.js www /tmp/covers /tmp/shots"},
-{"name":"players-b","run":"STEPS=p-big,p-next,p-mine,video PROF=playing node tools/bench-power/power.js www /tmp/covers /tmp/shots"}
+{"name":"probe","run":"EVENTS=1 PROF=. STEPS=blank,home node tools/bench-power/power.js www /tmp/covers /tmp/shots"},
+{"name":"probe2","run":"EVENTS=1 PROF=. STEPS=tabs ONLY=library node tools/bench-power/power.js www /tmp/covers /tmp/shots"},
+{"name":"probe3","run":"PROF=playing STEPS=p-classic,p-art,video ONLY=playing node tools/bench-power/power.js www /tmp/covers /tmp/shots"}
 ]}

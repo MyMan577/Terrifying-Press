@@ -84,16 +84,18 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
     const m1 = await perf(cdp), p1 = await procs(), c1 = await pg.evaluate(() => Object.assign({}, window.__calls)), s = m1.Timestamp - m0.Timestamp, d = k => (m1[k] - m0[k]) / s;
     // 2: frames, paint and raster from a trace
     const ev = [], on = x => ev.push(...x.value); cdp.on('Tracing.dataCollected', on);
-    await cdp.send('Tracing.start', { transferMode:'ReportEvents', traceConfig:{ includedCategories:['devtools.timeline', 'disabled-by-default-devtools.timeline', 'cc', 'viz', '__metadata'] } });
+    await cdp.send('Tracing.start', { transferMode:'ReportEvents', traceConfig:{ includedCategories:['devtools.timeline', 'disabled-by-default-devtools.timeline', 'cc', 'viz', 'blink.animations', '__metadata'] } });
     await pg.waitForTimeout(3000); const done = new Promise(r => cdp.once('Tracing.tracingComplete', r)); await cdp.send('Tracing.end'); await done; cdp.off('Tracing.dataCollected', on);
     const T = {}; ev.forEach(e => { if (e.ph !== 'X' && e.ph !== 'I' && e.ph !== 'i') return; const x = T[e.name] = T[e.name] || [0, 0]; x[0]++; x[1] += (e.dur || 0) / 1000; });
+    if (process.env.EVENTS){ Object.entries(T).sort((a, b) => b[1][0] - a[1][0]).slice(0, 45).forEach(x => console.log('    EVENT', (x[1][0] / 3).toFixed(1) + '/s', (x[1][1] / 3).toFixed(1) + ' ms/s', x[0]));
+      const seen = {}; ev.forEach(e => { if (!/Animation|RequestMain|SetNeeds|ScheduleStyle/.test(e.name) || !e.args) return; const k = e.name + ' ' + JSON.stringify(e.args).slice(0, 330); seen[k] = (seen[k] || 0) + 1; }); Object.entries(seen).sort((a, b) => b[1] - a[1]).slice(0, 25).forEach(x => console.log('    WHY', x[1], x[0])); }
     const per = n => T[n] ? +(T[n][0] / 3).toFixed(1) : 0, ms = n => T[n] ? +(T[n][1] / 3).toFixed(1) : 0;
     const row = { main:+(d('TaskDuration') * 1000).toFixed(1), script:+(d('ScriptDuration') * 1000).toFixed(1), style:+(d('RecalcStyleDuration') * 1000).toFixed(1), layout:+(d('LayoutDuration') * 1000).toFixed(1), styles:+d('RecalcStyleCount').toFixed(1), layouts:+d('LayoutCount').toFixed(1),
       renderer:Math.round(by(p0, p1, 'renderer') / s * 1000), gpu:Math.round(by(p0, p1, 'GPU') / s * 1000), mainFrames:per('Commit') || per('PrePaint'), paint:ms('Paint') , paints:per('Paint'), rasterMs:ms('RasterTask'), rasters:per('RasterTask'), drawn:per('DrawFrame'), prepaint:ms('PrePaint'), layerize:ms('Layerize'), commit:ms('Commit') };
     console.log('ROW', TAG, name.padEnd(26), JSON.stringify(row));
     // 3: who
     if (process.env.WHO !== '0'){
-      const who = await pg.evaluate(async secs => { window.__who.n = {}; window.__who.on = true; const w = await window.__writes(secs); window.__who.on = false; return { w, n:window.__who.n }; }, 3);
+      const who = name === 'blank' ? { w:{}, n:{} } : await pg.evaluate(async secs => { window.__who.n = {}; window.__who.on = true; const w = await window.__writes(secs); window.__who.on = false; return { w, n:window.__who.n }; }, 3);
       Object.entries(who.n).sort((a, b) => b[1][1] - a[1][1]).filter(x => x[1][0] > 2 || x[1][1] > 3).slice(0, +(process.env.TOP || 14)).forEach(x => console.log('    RUN', (x[1][0] / 3).toFixed(1).padStart(6) + '/s', (x[1][1] / 3).toFixed(2).padStart(7) + ' ms/s ', x[0].slice(0, 130)));
       Object.entries(who.w).sort((a, b) => b[1] - a[1]).filter(x => x[1] > 5).slice(0, 12).forEach(x => console.log('    WRITE', (x[1] / 3).toFixed(1).padStart(6) + '/s ', x[0]));
       const an = await pg.evaluate(() => { const m = {}; document.getAnimations().filter(a => a.playState === 'running').forEach(a => { const t = a.effect && a.effect.target, vis = t && t.checkVisibility && t.checkVisibility({ checkOpacity:true, checkVisibilityCSS:true }), r = t && t.getBoundingClientRect(); const k = (a.animationName || a.transitionProperty || 'script') + ' on ' + (t ? t.tagName.toLowerCase() + (t.id ? '#' + t.id : '') + '.' + String(t.className && t.className.baseVal !== undefined ? t.className.baseVal : t.className).split(' ')[0] + (a.effect.pseudoElement || '') : '?') + ' [' + [...new Set(a.effect.getKeyframes().flatMap(k => Object.keys(k)))].filter(k => !/offset|easing|composite/i.test(k)).join() + '] iter ' + a.effect.getTiming().iterations + (vis ? '' : ' NOT VISIBLE') + (r && (r.bottom < 0 || r.top > innerHeight) ? ' OFF SCREEN' : ''); m[k] = (m[k] || 0) + 1; }); return m; });
@@ -109,10 +111,11 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
   async function profile(name, pg, cdp){
     if (!process.env.PROF || !new RegExp(process.env.PROF).test(name)) return;
     await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval:200 }); await cdp.send('Profiler.start'); await pg.waitForTimeout(4000); const { profile:p } = await cdp.send('Profiler.stop');
-    const self = {}, id = {}; p.nodes.forEach(n => id[n.id] = n); p.samples.forEach((s, i) => { const f = id[s].callFrame, k = f.functionName + ' ' + f.url.split('/').pop() + ':' + (f.lineNumber + 1) + ':' + f.columnNumber; self[k] = (self[k] || 0) + (p.timeDeltas[i] || 0) / 1000; });
+    const self = {}, id = {}; p.nodes.forEach(n => id[n.id] = n); p.nodes.forEach(n => (n.children || []).forEach(c => id[c].up = n)); const nameOf = n => { const f = n.callFrame, own = f.functionName + ' ' + f.url.split('/').pop() + ':' + (f.lineNumber + 1) + ':' + f.columnNumber; return f.url || !n.up || n.up.callFrame.functionName === '(root)' ? own : f.functionName + ' < ' + nameOf(n.up); };
+    p.samples.forEach((s, i) => { const k = nameOf(id[s]); self[k] = (self[k] || 0) + (p.timeDeltas[i] || 0) / 1000; });
     Object.entries(self).sort((a, b) => b[1] - a[1]).filter(x => !/^\((idle|program)/.test(x[0])).slice(0, 25).forEach(x => console.log('    PROF', (x[1] / 4).toFixed(2).padStart(7) + ' ms/s ', x[0]));
   }
-  const S = { // each: what to save first, then the steps
+  const S = { blank: { url:'about:blank', run: async (pg, go) => { await pg.setContent('<body style="background:#111"><h1>hi</h1>'); await go('blank'); } }, // each: what to save first, then the steps
     home: { run: async (pg, go) => { await go('home-nothing-loaded'); await tab(pg, 'home'); await play(pg, 1); await tab(pg, 'home'); await go('home-playing'); await pause(pg); await go('home-paused'); } },
     tabs: { run: async (pg, go) => { await play(pg, 1); await tab(pg, 'library'); await go('library-playing'); await tab(pg, 'playlists'); await go('playlists-playing'); await tab(pg, 'settings'); await go('settings-playing'); await pause(pg); await go('settings-paused'); await tab(pg, 'library'); await go('library-paused'); } },
     hidden: { run: async (pg, go) => { await play(pg, 1); await tab(pg, 'home'); await hide(pg, true); await go('hidden-playing'); await pause(pg); await go('hidden-paused'); } },
@@ -126,9 +129,9 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
   const hide = async (pg, on) => { await pg.evaluate(on => { window.__hidden = on; Object.defineProperty(document, 'hidden', { get:() => on, configurable:true }); Object.defineProperty(document, 'visibilityState', { get:() => on ? 'hidden' : 'visible', configurable:true }); document.dispatchEvent(new Event('visibilitychange')); }, on); await pg.waitForTimeout(1500); };
   for (const w of (process.env.STEPS || Object.keys(S).join()).split(',')){
     if (!S[w]){ console.log('FAIL no step', w); continue; }
-    const f = await fresh(S[w].save);
+    const f = await fresh(S[w].save); if (S[w].url) await f.pg.goto(URL0 + 'none').catch(() => {});
     try { await S[w].run(f.pg, async n => { await measure(n, f.pg, f.cdp); await profile(n, f.pg, f.cdp); }); } catch (e){ console.log('FAIL', w, String(e).slice(0, 500)); }
-    console.log('STATE', w, await f.pg.evaluate(() => document.body.className.slice(0, 200) + ' | mode ' + document.body.getAttribute('data-lsa-mode') + ' | playing ' + document.getElementById('play-btn').getAttribute('aria-label')).catch(e => String(e)));
+    console.log('STATE', w, w === 'blank' ? '' : await f.pg.evaluate(() => document.body.className.slice(0, 200) + ' | mode ' + document.body.getAttribute('data-lsa-mode') + ' | playing ' + document.getElementById('play-btn').getAttribute('aria-label')).catch(e => String(e)));
     if (f.errs.length) console.log('ERRORS', JSON.stringify(f.errs.slice(0, 6)));
     await f.ctx.close();
   }
