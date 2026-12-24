@@ -93,7 +93,7 @@ async function combos(){
   await turn(-1); await key('c'); await to('Sort by'); await key('c'); s = await st(); ck('sorted by duration', s.names[2] === 'Sort by~Duration', s.names); await key('t'); s = await st(); ck('lengths shown', /~\d:\d\d$/.test(s.names[1]), s.names.slice(0, 3)); await shot('5-duration');
   await turn(-1); await key('c'); await to('Sort by'); await to('Browse by'); s = await st(); ck('Browse by albums', s.names[1] === 'Browse by~Albums' && s.names[2] === 'Sort by~Default', s.names);
   await key('t'); await shot('6-albums'); s = await st(); ck('albums listed', s.names.slice(1, 4).join() === 'Album 0~>,Album 1~>,Album 2~>', s.names);
-  await turn(2); await key('c'); await shot('7-album'); s = await st(); ck('an album opens', s.title === 'Album 0' && s.names.length > 3 && !/^Sort/.test(s.names[0]), s);
+  await turn(2); await key('c'); await shot('7-album'); s = await st(); ck('an album opens', s.title === 'Album 2' && s.names.length > 3 && !/^Sort/.test(s.names[0]), s);
   const tn = await pg.evaluate(() => PPPod._.rows().map(r => window.__ppApi.tracks()[r.song].trackNo || 99)); ck('in track order', tn.every((x, i) => !i || tn[i - 1] <= x), tn);
   await key('c'); await pg.waitForTimeout(400); q = await pg.evaluate(() => window.__ppQueue.state(9999).up.length); ck('the album is the queue', q === s.names.length - 1, [q, s.names.length]); await key('t'); await key('t');
   await turn(-9); await key('c'); for (let i = 0; i < 4; i++) await to('Browse by'); s = await st(); ck('back to All', s.names[1] === 'Browse by~All', s.names);
