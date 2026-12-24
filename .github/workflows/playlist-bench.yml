@@ -5,12 +5,11 @@ on:
     paths: ['tools/bench-playlist/**', '.github/workflows/playlist-bench.yml']
 permissions:
   contents: read
-concurrency: { group: playlist-bench, cancel-in-progress: true }
 jobs:
   bench:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { part: [small, works, big, pics] } }
+    strategy: { fail-fast: false, matrix: { part: [web, page] } }
     steps:
       - uses: actions/checkout@v7
       - name: Build and prepare

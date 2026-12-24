@@ -918,8 +918,11 @@ async function ppMp4Chapters(blob){
     return artWorker;
   }
   async function artRun(file){
-    if (artStartWorker()) return new Promise((ok, no) => { const id = ++artJobId; artJobs.set(id, { ok, no }); artWorker.postMessage({ id, file }); });
-    // no canvas in workers here (an old browser): the same engine on the page, which still waits its turn between steps
+    if (artStartWorker()){
+      try { return await new Promise((ok, no) => { const id = ++artJobId; artJobs.set(id, { ok, no }); artWorker.postMessage({ id, file }); }); }
+      catch (e){ if (/no WebGL2/.test(e.message)) artWorker = false; if (artWorker) throw e; }
+    }
+    // the worker can't draw here (an old browser): the same engine on the page, which still waits its turn between steps
     if (!(await srEnsureLoaded())) return null;
     if (!artLocal){
       const run = artSharpEngine(window.PP_SR_MODELS[ART_SHARP_MODEL], (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; });
