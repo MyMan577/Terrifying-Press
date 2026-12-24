@@ -87,7 +87,7 @@
     return Promise.all([fontsOrTimeout, lib]);
   }).then(function(){
     mark('library');
-    // true: Home is left as it is when it is already drawn just so (it was, at nearly every start)
+    // true: Home is left as it is when it is already drawn just so
     try { if (window.__ppRenderHomeNow) window.__ppRenderHomeNow(true); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     return coversShown();
   }).then(function(){
