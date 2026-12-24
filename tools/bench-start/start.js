@@ -42,7 +42,7 @@ function bridge(){
     (window.__ppLibReady || Promise.resolve()).then(() => mk('library'));
     document.fonts && document.fonts.ready.then(() => mk('fonts'));
     (function poll(){ const vh = innerHeight, im = [...document.querySelectorAll('#pl-home img')].filter(i => { const r = i.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < vh; }); if (im.length && im.every(i => i.complete)) mk('shownImgs:' + im.length); else setTimeout(poll, 30); })();
-    (function poll2(){ if (window.PPThumbs && PPThumbs.settled) PPThumbs.settled().then(() => mk('thumbs')); else setTimeout(poll2, 20); })();
+    (function poll2(){ if (window.PPThumbs && PPThumbs.settled){ const o = PPThumbs.settled; PPThumbs.settled = function(a){ mk('settleAsked'); return o.apply(this, arguments).then(v => { mk('settled'); return v; }); }; } else setTimeout(poll2, 20); })();
   });
   window.addEventListener('pp-loader-done', () => mk('loaderDone'));
   window.__opens = []; (function w(){ if (window.PPCovers && PPCovers.open && !PPCovers.__w){ const o = PPCovers.open; PPCovers.__w = 1; PPCovers.open = async function(src){ const t = performance.now(); try { return await o.apply(this, arguments); } finally { window.__opens.push([Math.round(t), Math.round(performance.now() - t)]); } }; } else setTimeout(w, 5); })();
