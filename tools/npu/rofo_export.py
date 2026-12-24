@@ -12,7 +12,7 @@
 # In:  X [1, T, 4100]  spectrogram, last axis ((freq * 2 + stereo) * 2 + re/im)   Out: [1, S, T, 4100] complex masks, same layout.
 # Usage: rofo_export.py <weights .safetensors or .ckpt> <T> <out npu fp32.onnx> <out app.onnx (fp16 weights, fp32 math)> [model]
 #   model: sw (default), kara (anvuew BS-RoFormer karaoke), melvoc (Kim Mel-Band RoFormer vocals), melderev (anvuew dereverb),
-#          melcrowd (crowd removal), meldenoise (noise removal), malefemale (male / female voices), viperx (BS-RoFormer ViperX 1297 vocals),
+#          melguitar (becruily's guitar), melcrowd (crowd removal), meldenoise (noise removal), malefemale (male / female voices), viperx (BS-RoFormer ViperX 1297 vocals),
 #          mega-trunk / mega-head:<instrument>: MVSep Mega (ZFTurbo, MIT; 53 instruments) cut in two, so each instrument downloads on its own:
 #            trunk: spectrogram in, the shared band features out: X [1, T, 4100] -> feats [1, 62, T, 256] (band split, the 24 transformers, final norm)
 #            head:  feats [1, 62, T, 256] -> masks [1, 1, T, 4100] (that instrument's mask estimator; same layout as the other RoFormers)
@@ -33,6 +33,7 @@ CFGS = {
     'malefemale': dict(dim=384, depth=8, heads=8, dim_head=64, num_stems=2, freqs_per_bands=SW),  # config_chorus_male_female_bs_roformer.yaml (Sucial)
     'viperx':   dict(dim=512, depth=12, heads=8, dim_head=64, num_stems=1, freqs_per_bands=SW),   # model_bs_roformer_ep_317_sdr_12.9755.yaml
     'mega':     dict(dim=256, depth=12, heads=8, dim_head=64, num_stems=53, freqs_per_bands=SW),  # mvsep_mega_model_bs_roformer_53_stems.yaml (mlp_expansion 2: read from the weights)
+    'melguitar': dict(dim=256, depth=4, heads=8, dim_head=64, num_stems=1, mel_bands=60),        # config_guitar_becruily.yaml (becruily; mlp_expansion 1: read from the weights)
     'conf':     dict(dim=256, depth=6, heads=8, dim_head=64, num_stems=4, freqs_per_bands=SW, conformer=True),   # BS Conformer (Medium), ZFTurbo v1.0.18: drums, bass, other, vocals
 }
 # MVSep Mega's instruments, in its mask estimators' order (training.instruments of mvsep_mega_model_bs_roformer_53_stems.yaml)
