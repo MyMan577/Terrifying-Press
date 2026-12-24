@@ -142,8 +142,8 @@
       var cc = document.getElementById('controls-col'); if (gls.parentNode !== cc) cc.appendChild(gls);
       if (body.style.getPropertyValue('--glass-b') !== c) body.style.setProperty('--glass-b', c === 'none' ? 'transparent' : c);
       if (body.getAttribute('data-glass') !== 'copy') body.setAttribute('data-glass', 'copy');
-      gLast = '';
       if (c === 'none' && glassUnder() === null) body.removeAttribute('data-glass');       // it does not stand where the backdrop does
+      else { gLast = ''; softGlow(); }
     }
     else if (body.hasAttribute('data-glass')) body.removeAttribute('data-glass');
   }
@@ -187,8 +187,8 @@
   var lvl = 0;
   function glow(v){
     var vw = document.getElementById('viz-wrap'), on = vw && body.getAttribute('data-lsa-art-glow') === 'beat' && shown(), now = performance.now();
-    if (!on){ if (gcv && gcv.isConnected){ gcv.remove(); body.removeAttribute('data-glow'); gLast = ''; under(); glassSoon(); } return; }
-    if (!gcv){ gcv = document.createElement('canvas'); gcv.id = 'art-glow-cv'; gcv.setAttribute('aria-hidden', 'true'); gx = gcv.getContext('2d'); if (!gx || !gx.roundRect){ gcv = null; return; } }
+    if (!on){ if (gcv && gcv.isConnected){ gcv.remove(); body.removeAttribute('data-glow'); gLast = ''; gb = null; under(false); glassSoon(); } return; }
+    if (!canvas()) return;
     if (vw.firstChild !== gcv){ vw.insertBefore(gcv, vw.firstChild); gb = null; }
     if (!gb || now - gAt > 500){
       gAt = now; var g = glowBox(vw); if (!g) return;
@@ -199,25 +199,39 @@
       }
     }
     var ink = body.style.getPropertyValue('--art-ink') || 'rgb(136,170,221)', m = /rgba?\(([^)]+)\)/.exec(ink), key = v + ink; lvl = v; if (key === gLast) return; gLast = key;
-    v = +v; var sp = v * 22, r = gb.r < sp ? gb.r + sp * (1 + Math.pow(gb.r / sp - 1, 3)) : gb.r + sp, far = 4000;
+    v = +v; paint(70 + v * 90, v * 22, 'rgba(' + (m ? m[1].split(',').slice(0, 3).join(',') : '136,170,221') + ',' + (0.28 + v * 0.52).toFixed(3) + ')');
+    under(true);
+  }
+  // the box's shadow on the small canvas: how far it is blurred, how much bigger than the box it starts, its color
+  function paint(blur, sp, color){
+    var r = gb.r < sp ? gb.r + sp * (1 + Math.pow(gb.r / sp - 1, 3)) : gb.r + sp, far = 4000;
     gx.setTransform(1, 0, 0, 1, 0, 0); gx.clearRect(0, 0, gcv.width, gcv.height);
-    gx.shadowColor = 'rgba(' + (m ? m[1].split(',').slice(0, 3).join(',') : '136,170,221') + ',' + (0.28 + v * 0.52).toFixed(3) + ')';
-    gx.shadowBlur = (70 + v * 90) * gk; gx.shadowOffsetX = far; gx.fillStyle = '#000';
+    gx.shadowColor = color; gx.shadowBlur = blur * gk; gx.shadowOffsetX = far; gx.fillStyle = '#000';
     gx.beginPath(); gx.roundRect((gb.l - sp) * gk - far, (gb.t - sp) * gk, (gb.w + 2 * sp) * gk, (gb.h + 2 * sp) * gk, r * gk); gx.fill();
     // like the CSS shadow, nothing under the box itself (its edge is hidden by the cover)
     gx.shadowColor = 'transparent'; gx.globalCompositeOperation = 'destination-out'; gx.beginPath(); gx.roundRect(gb.l * gk + 1, gb.t * gk + 1, gb.w * gk - 2, gb.h * gk - 2, Math.max(0, gb.r * gk - 1)); gx.fill(); gx.globalCompositeOperation = 'source-over';
-    under();
+  }
+  function canvas(){
+    if (!gcv){ gcv = document.createElement('canvas'); gcv.id = 'art-glow-cv'; gcv.setAttribute('aria-hidden', 'true'); gx = gcv.getContext('2d'); if (!gx || !gx.roundRect) gcv = null; }
+    return gcv;
+  }
+  // The soft glow stands still, so the panel's copy gets its share of it only when glass() looks again
+  function softGlow(){
+    if (body.getAttribute('data-lsa-art-glow') === 'beat') return;
+    var vw = document.getElementById('viz-wrap'), cs = vw && getComputedStyle(vw, '::before'), m = cs && cs.display !== 'none' && /^(.+\)) 0px 0px ([\d.]+)px ([\d.]+)px$/.exec(cs.boxShadow), g = m && canvas() && glowBox(vw);
+    if (!g){ under(false); return; }
+    gb = g; gcv.width = g.cw; gcv.height = g.ch; paint(+m[2], +m[3], m[1]); lvl = 0; pr = null; under(true);
   }
   // The part of the glow behind the panel, frosted like the rest of it (blur 26, saturate 1.5, the edges mirrored as the
   // browser does it): a few thousand dots, so it costs next to nothing.
   var pctx = null, tcv = null, tctx = null, pr = null, prAt = 0;
-  function under(){
-    if (body.getAttribute('data-glass') !== 'copy' || !gcv || !gcv.isConnected){ if (pr){ pr = null; pcv.width = pcv.width; } return; }
+  function under(lit){
+    if (body.getAttribute('data-glass') !== 'copy' || !lit){ if (pr){ pr = null; pcv.width = pcv.width; } return; }
     var now = performance.now();
     if (!pr || now - prAt > 500){
-      prAt = now; var vw = gcv.parentNode, p = gls.getBoundingClientRect(), v = vw.getBoundingClientRect(), z = vw.offsetWidth ? v.width / vw.offsetWidth : 1;
+      prAt = now; var vw = document.getElementById('viz-wrap'), p = gls.getBoundingClientRect(), v = vw.getBoundingClientRect(), z = vw.offsetWidth ? v.width / vw.offsetWidth : 1;
       // the glow's place inside the panel, measured from the middle of the cover (which stays put while it grows)
-      pr = { w:Math.max(2, Math.round(p.width * gk)), h:Math.max(2, Math.round(p.height * gk)), x:v.left + v.width / 2 - p.left, y:v.top + v.height / 2 - p.top, ox:gcv.offsetLeft - vw.offsetWidth / 2, oy:gcv.offsetTop - vw.offsetHeight / 2, kx:0, ky:0 };
+      pr = { w:Math.max(2, Math.round(p.width * gk)), h:Math.max(2, Math.round(p.height * gk)), x:v.left + v.width / 2 - p.left, y:v.top + v.height / 2 - p.top, ox:-gb.w / 2 - gb.l, oy:-gb.h / 2 - gb.t, kx:0, ky:0 };
       pr.kx = pr.w / p.width; pr.ky = pr.h / p.height;
       if (!tcv){ tcv = document.createElement('canvas'); tctx = tcv.getContext('2d'); pctx = pcv.getContext('2d'); }
       var M = 14; if (pcv.width !== pr.w || pcv.height !== pr.h){ pcv.width = pr.w; pcv.height = pr.h; } if (tcv.width !== pr.w + 2 * M || tcv.height !== pr.h + 2 * M){ tcv.width = pr.w + 2 * M; tcv.height = pr.h + 2 * M; }
