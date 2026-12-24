@@ -9,8 +9,9 @@
   // sound at 22050 Hz in, a score for each of 170 chords out, 108 times over the 10 s. 11 MB.
   const ID = 'ch_btc', FILE = 'https://raw.githubusercontent.com/MyMan577/Terrifying-Press/main/models/btc_chords.onnx';
   const SR = 22050, N = 220500, FR = 108, HOP = 2048, C = 170, X = 168, NC = 169;
-  // How much a change of chord costs (log probability) when the most likely path through the scores is picked. Measured with
-  // tools/npu/chord_check.py on songs whose chords are known (see the pull request that brought Chords in).
+  // How much a change of chord costs (log probability) when the most likely path through the scores is picked. tools/npu/chord_check.py,
+  // 48 built songs with known chords and real vocals and drums (Dec 24, 2026), share of time with the right chord (major/minor):
+  // whole song 0.49, SW's pitched stems 0.69, the chords alone 0.67; 2 was the best of 0, 1, 2, 4 and 8 for the stems.
   const PEN = 2;
   const SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'], FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
   // BTC's chord qualities, in the order of its outputs (root * 14 + quality), as they are written on a chord sheet
