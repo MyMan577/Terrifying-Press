@@ -223,10 +223,12 @@
     function blAnchor() {
       if (cbox.style.display !== 'flex' || blAnchoring) return; blAnchoring = true;
       try {
-        const f = cfab.getBoundingClientRect(), vw = innerWidth, vh = innerHeight, g = 8, m = 6, w = Math.min(420, vw - 2 * m);
+        const f = cfab.getBoundingClientRect(), vw = innerWidth, vh = innerHeight, g = 8, m = 6, tb = document.getElementById('pl-tabbar'),
+          sb = document.body.dataset.tb === 'side' && !document.body.hasAttribute('data-pl-player') && tb ? tb.getBoundingClientRect().width : 0,   // the tab bar at the side: stay off it
+          w = Math.min(420, vw - sb - 2 * m);
         cbox.style.width = w + 'px'; cbox.style.maxHeight = ''; cbox.style.right = 'auto';
-        const h = cbox.getBoundingClientRect().height, clampX = x => Math.max(m, Math.min(vw - w - m, x)), clampY = y => Math.max(m, Math.min(vh - h - m, y));
-        const up = f.top - g - m, down = vh - f.bottom - g - m, lw = f.left - g - m, rw = vw - f.right - g - m, hx = clampX(f.left + f.width / 2 - w / 2), vy = clampY(f.top + f.height / 2 - h / 2);
+        const h = cbox.getBoundingClientRect().height, clampX = x => Math.max(sb + m, Math.min(vw - w - m, x)), clampY = y => Math.max(m, Math.min(vh - h - m, y));
+        const up = f.top - g - m, down = vh - f.bottom - g - m, lw = f.left - sb - g - m, rw = vw - f.right - g - m, hx = clampX(f.left + f.width / 2 - w / 2), vy = clampY(f.top + f.height / 2 - h / 2);
         const set = (l, t, b) => { cbox.style.left = l + 'px'; cbox.style.top = t == null ? 'auto' : t + 'px'; cbox.style.bottom = b == null ? 'auto' : b + 'px'; };
         if (h <= up) set(hx, null, vh - f.top + g);                    // above (anchored by its bottom edge so it grows upward)
         else if (h <= down) set(hx, f.bottom + g, null);               // below

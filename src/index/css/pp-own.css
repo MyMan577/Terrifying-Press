@@ -3,6 +3,9 @@
 
 /* ---- mini player ---- */
 #pl-mini:has(#pl-mini-heart, #pl-mini-queue, #pl-mini-sleep) button{ width:38px; } #pl-mini:has(#pl-mini-heart, #pl-mini-queue, #pl-mini-sleep){ gap:4px; } #pl-mini:has(#pl-mini-heart, #pl-mini-queue, #pl-mini-sleep) #pl-mini-text{ margin-left:6px; }
+/* the info side fills the bar: the extra buttons belong to the song side, and would push its middle line off centre */
+body:is(.pl-info-face, .pl-info-only:not(.pl-has-track)) :is(#pl-mini-heart, #pl-mini-queue, #pl-mini-sleep){ display:none !important; }
+body.player-layout:is(.pl-info-face, .pl-info-only:not(.pl-has-track)):not([data-pl-player]) #pl-mini{ padding-left:6px; padding-right:6px; }
 #pl-mini-heart.on svg{ fill:currentColor; color:var(--accent); }
 body[data-mini="line"].pl-has-track:not(.pl-info-face){ --pl-mini:50px; }
 body[data-mini="big"].pl-has-track:not(.pl-info-face){ --pl-mini:106px; }
@@ -30,13 +33,20 @@ body[data-mini="bubble"].pl-has-track:not(.pl-info-face) #pl-mini-play[aria-labe
 body[data-mini="free"].pl-has-track:not(.pl-info-face) #pl-mini #pl-mini-info{ display:none !important; }
 body[data-mini="free"].pl-has-track:not(.pl-info-face) #pl-mini button svg, .cz-mfree button svg{ width:var(--i, 22px) !important; height:var(--i, 22px) !important; }
 
+/* Bloopy's ball and speech bubble, until dragged somewhere, sit above the mini player whatever its size */
+body.player-layout:is(.pl-has-track, .pl-info-only):not([data-pl-player]) :is(#ppv-cfab, #ppv-mfloat){ bottom:calc(var(--pl-bar) + var(--pl-mini) + env(safe-area-inset-bottom, 0px) + 12px); }
+
+/* messages come up above the tab bar and the mini player, not over them */
+body.player-layout:not([data-pl-player]) #toast-stack{ bottom:calc(var(--pl-bar) + env(safe-area-inset-bottom, 0px) + 14px); }
+body.player-layout:is(.pl-has-track, .pl-info-only):not([data-pl-player]) #toast-stack{ bottom:calc(var(--pl-bar) + var(--pl-mini) + env(safe-area-inset-bottom, 0px) + 14px); }
+
 /* ---- tab bar ---- */
 body[data-tb]{ --tb-h:54px; } 
 body[data-tb="float"]{ --pl-bar:66px; } body[data-tb="top"]{ --pl-bar:0px; --tb-t:var(--tb-h); } body[data-tb="side"]{ --pl-bar:0px; --tb-l:calc(66px + env(safe-area-inset-left, 0px)); } body[data-tb="hidden"]{ --pl-bar:18px; }
 @media (max-height:480px) and (orientation:landscape){ body[data-tb]{ --tb-h:42px; } body[data-tb="float"]{ --pl-bar:52px; } }
 body.player-layout[data-tb="float"] #pl-tabbar, body.player-layout[data-tb="hidden"] #pl-tabbar{ left:12px; right:12px; bottom:calc(env(safe-area-inset-bottom, 0px) + 8px); height:var(--tb-h); padding-bottom:0; border:1px solid var(--line); border-radius:calc(24px*var(--ui-round,1)); box-shadow:0 12px 32px -10px rgba(0,0,0,.75); }
 body.player-layout[data-tb="hidden"]:not(.tb-peek) #pl-tabbar{ display:none; }
-body.tb-peek #pl-mini{ --pl-bar:66px; }
+body.tb-peek :is(#pl-mini, #bb-open, #bbx, #bb-pop, #ph-select-bar){ --pl-bar:66px; }
 body.player-layout[data-tb="hidden"].tb-peek #pl-tabbar{ z-index:62; background:var(--bg-elev); }
 #tb-grip{ display:none; }
 body.player-layout[data-tb="hidden"]:not([data-pl-player]):not(.tb-peek) #tb-grip{ display:flex; position:fixed; z-index:61; left:50%; bottom:0; translate:-50% 0; width:150px; height:calc(18px + env(safe-area-inset-bottom, 0px)); padding:7px 0 0; border:0; background:none; justify-content:center; align-items:flex-start; touch-action:none; }
@@ -55,6 +65,11 @@ body.player-layout[data-tb="side"] #pl-tabbar button.active{ background:color-mi
 body.player-layout[data-tb="side"] :is(#pl-tab-ind, .pw-tb-arrow){ display:none !important; }
 body.player-layout[data-tb="side"] #sidebar, body.player-layout[data-tb="side"][data-pl-view] #pl-home, body.player-layout[data-tb="side"][data-pw-page] #pw-page{ left:var(--tb-l); --ph-l:18px; }
 body.player-layout[data-tb="side"]:not([data-mini="bubble"]) #pl-mini{ left:calc(var(--tb-l) + 8px); }
+/* what opens over the screens keeps clear of the bar at the side (the full player has no tab bar) */
+body.player-layout[data-tb="side"]:not([data-pl-player]) :is(#bb-open .bb-card, .bbx-card, #pw-edbar, #ls-edbar){ left:calc(var(--tb-l) + 8px); }
+body.player-layout[data-tb="side"]:not([data-pl-player]) :is(#ph-select-bar, #ppv-cfab, #ppv-chat){ left:calc(var(--tb-l) + 12px); }
+body.player-layout[data-tb="side"]:not([data-pl-player]) #dc-widget{ left:var(--tb-l); }
+body.player-layout[data-tb="side"]:not([data-pl-player]) :is(#bb-pop, #toast-stack, #bl-react, #ppv-panel){ left:calc(50% + var(--tb-l)/2); max-width:calc(100vw - var(--tb-l) - 24px); }
 body.player-layout[data-tb="side"] .track.detailed .track-info{ min-width:90px; flex-basis:90px; }
 body.player-layout[data-tbl="icon"] #pl-tabbar button span, body.player-layout[data-tbl="name"] #pl-tabbar button svg{ display:none; }
 body.player-layout[data-tbl="icon"] #pl-tabbar button svg{ width:26px; height:26px; }

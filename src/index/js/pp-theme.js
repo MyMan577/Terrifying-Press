@@ -388,6 +388,7 @@
       }
       styleEl2.appendChild(row);
     });
+    if (window.PPChoice) window.PPChoice.watch(styleEl2);
     var nameIn = panel.querySelector('#ppth-name'), savedEl = panel.querySelector('.ppth-saved');
     panel.querySelector('#ppth-save').addEventListener('click', function(){
       var name = nameIn.value.trim() || ('Theme ' + (savedList().length + 1));

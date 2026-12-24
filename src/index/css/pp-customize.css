@@ -48,3 +48,5 @@
 .cz-rpv.tiles{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; padding:14px; } .cz-rpv.tiles > div{ position:relative; flex-direction:column; align-items:stretch; gap:7px; padding:0; } .cz-rpv.tiles .cz-rc{ width:100%; height:auto; aspect-ratio:1; order:-1; }
 /* while Customize is open the screens under it are not drawn at all */
 body.cz-open :is(#pl-tabbar, #tb-grip){ visibility:hidden; }
+.cz-mfree > u{ position:absolute; background:#ff4d8d; pointer-events:none; text-decoration:none; } .cz-gx{ top:-14px; bottom:-14px; width:1px; } .cz-gy{ left:0; right:0; height:1px; }
+.cz-del.cz-back{ color:var(--text); }

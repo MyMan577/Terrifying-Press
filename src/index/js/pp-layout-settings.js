@@ -16,7 +16,7 @@
     '<div class="settings-row-sub" style="margin:-4px 0 10px">How the player looks while a song plays. Each layout keeps its own choices.</div>' +
     '<div class="pls-body"></div>';
   pane.appendChild(sec);
-  var bodyEl = sec.querySelector('.pls-body');
+  var bodyEl = sec.querySelector('.pls-body'); if (window.PPChoice) window.PPChoice.watch(bodyEl);
 
   function layouts(){
     var S = St(); if (!S) return [];

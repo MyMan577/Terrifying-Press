@@ -500,7 +500,7 @@
     '<div class="bbs-mockwrap"><button type="button" class="bbs-try" data-bbs="try">Try it</button><div class="bbs-stage"></div></div>' +
     '<div class="bbs-tabs"></div><div class="ls-body"></div></div>';
   body.appendChild(el);   // inside <body>, so the bubble's body[data-bb-*] rules reach the preview too
-  var stage = el.querySelector('.bbs-stage'), tabsEl = el.querySelector('.bbs-tabs'), bodyEl = el.querySelector('.ls-body');
+  var stage = el.querySelector('.bbs-stage'), tabsEl = el.querySelector('.bbs-tabs'), bodyEl = el.querySelector('.ls-body'); if (window.PPChoice) window.PPChoice.watch(bodyEl);
 
   // The live preview: the bubble's own markup, so every rule that styles the bubble styles this too.
   function buildMock(){
@@ -809,6 +809,9 @@
   // none even with a bubble showing under the finger, so a hold or swipe there did the mini player's own thing.)
   function cellAt(x, y){
     var slot = slotEl(); if (!slot || !shown.length) return null;
+    // Where the info fills the bar, the strip round its middle line is no side: a swipe up there goes to Up next. A hold there still opens the nearer card (infoHold).
+    var r = slot.getBoundingClientRect();
+    if (r.width && getComputedStyle(slot).flexDirection === 'row' && Math.abs(x - (r.left + r.right) / 2) < Math.min(44, r.width * .13)) return null;
     var el = document.elementFromPoint(x, y), p = el && el.closest ? el.closest('.bbi-pill') : null;
     return p && slot.contains(p) ? p : null;
   }
