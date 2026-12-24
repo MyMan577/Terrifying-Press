@@ -448,7 +448,7 @@ if __name__ == '__main__':
             e = np.sqrt(np.mean((e - ref_full) ** 2) / np.mean(ref_full ** 2)); print('trunk + head vs the uncut model: rel rms err %.2e' % e); assert e < 1e-5
     else:
         CFG = CFGS[arg]
-        if CFG.get('conformer'): W = {k: v.float() if v.is_floating_point() else v for k, v in W.items()}   # its checkpoint may hold half-precision weights
+        W = {k: v.float() if v.is_floating_point() else v for k, v in W.items()}   # some checkpoints hold half-precision weights (BS Conformer, becruily's guitar)
         m = Rofo(T, W, CFG).eval()
         X = torch.randn(1, T, 4100) * 10
         if ROT_SPLIT:   # the rotary split against the default form, same weights
