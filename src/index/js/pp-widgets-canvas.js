@@ -1011,7 +1011,7 @@
     var o = it.o, d = T[it.type], key = it.type.slice(2), part = !!d.cv, shape = it.type === 'p-shape', text = !part || d.txt || key === 'tool', c = { key:key, part:part, shape:shape, btn:d.btn };
     var num = function(k, l){ return '<label>' + l + '<input type="number" inputmode="numeric" data-cvn="' + k + '" value="' + Math.round(it[k] || 0) + '"></label>'; };
     var sl = function(k, l, a, b, v, u){ return '<div class="pw-f"><label>' + l + '</label><div class="pw-range"><input type="range" data-cvz="' + k + '" data-unit="' + u + '" min="' + a + '" max="' + b + '" step="1" value="' + Math.round(v) + '"><output>' + Math.round(v) + u + '</output></div></div>'; };
-    var look = '', pal = PPChoice.colours, own = o.fgm === 'own' && okCol(o.fg) ? o.fg.toLowerCase() : '';
+    var look = '', pal = PPChoice.colors, own = o.fgm === 'own' && okCol(o.fg) ? o.fg.toLowerCase() : '';
     if (!shape && key !== 'cover' && key !== 'cc' && key !== 'vtools'){
       look += '<div class="pw-f"><label>' + (key === 'seek' || key === 'vol' ? 'Bar color' : 'Color') + '</label><div class="pw-dots">' + [['', 'Theme'], ['accent', 'Accent'], ['cover', 'Cover']].map(function(x){ return '<button type="button" class="pw-dot-t' + ((o.fgm || '') === x[0] ? ' on' : '') + '" data-fgm="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
         pal.map(function(p){ return '<button type="button" data-dot="' + p + '" style="--dot:' + p + '" aria-label="Color ' + p + '"' + (own === p ? ' class="on"' : '') + '></button>'; }).join('') + '<label aria-label="Any color"' + (own && pal.indexOf(own) < 0 ? ' class="on" style="--dot:' + own + '"' : '') + '><input type="color" data-k="fg" value="' + (own.length === 7 ? own : '#6ee7d0') + '"></label></div></div>';

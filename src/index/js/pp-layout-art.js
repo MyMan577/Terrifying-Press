@@ -36,7 +36,7 @@
   function hex(c){ return 'rgb(' + c.map(function(v){ return Math.round(v); }).join(',') + ')'; }
   // brighten a color until it reads on a dark backdrop, keeping its hue
   function lift(c, min){ c = c.slice(); for (var i = 0; i < 12 && lum(c) < min; i++) c = c.map(function(v){ return v + (255 - v) * 0.18; }); return c; }
-  function colours(){
+  function colors(){
     var c1 = [40, 42, 52], c2 = [16, 17, 22];
     if (hasPic()){
       try {
@@ -65,7 +65,7 @@
     abImg.style.backgroundImage = u; body.style.setProperty('--art-url', u);
     bd.classList.toggle('ab-none', !src);
     shape();
-    if (src !== lastSrc){ lastSrc = src; colours(); }
+    if (src !== lastSrc){ lastSrc = src; colors(); }
   }
   img.addEventListener('load', function(){ setTimeout(sync, 0); });
   new MutationObserver(function(){ setTimeout(sync, 0); }).observe(img, { attributes:true, attributeFilter:['src', 'style'] });

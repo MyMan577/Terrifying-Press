@@ -40,7 +40,7 @@
     cache.set(s, c); return c;
   }
   function Grad(x0, y0, r0, y1, r1){ this.x = x0; this.y0 = y0; this.r0 = r0; this.y1 = y1; this.r1 = r1; this.s = []; }
-  Grad.prototype.addColorStop = function(o, c){ this.s.push([o, colour(c)]); };
+  Grad.prototype.addColorStop = function(o, c){ this.s.push([o, color(c)]); };
 
   function shader(gl, type, src){ var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('visualizer shader: ' + gl.getShaderInfoLog(s)); return s; }
 
