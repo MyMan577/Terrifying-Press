@@ -27,6 +27,12 @@ html.pp-pod #toast-stack{ visibility:hidden; }
 .pod-pb{ position:relative; height:16px; border:2px solid var(--pi); }
 .pod-pb i{ position:absolute; left:0; top:0; bottom:0; background:var(--pi); }
 .pod-cov{ flex:none; width:116px; height:116px; outline:2px solid var(--pi); }
+/* lyrics on Now playing: the line before, the one being sung (two rows of it if need be), the one after */
+.pod-ly{ flex:0 0 96px; padding:0 4px; overflow:hidden; text-align:center; font-size:22px; line-height:24px; }
+.pod-sung{ height:48px; margin:0 -4px; padding:0 6px; display:flex; align-items:center; justify-content:center; }
+.pod-sung span{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; text-wrap:balance; font-size:27px; line-height:24px; }
+.pod-sung .m{ font-size:24px; line-height:22px; }
+.pod-sung .s{ font-size:19px; line-height:15px; -webkit-line-clamp:3; }
 .pod-pic{ position:absolute; left:0; top:0; width:100%; height:100%; background:#000; }
 .pod-px{ image-rendering:pixelated; }
 .pod-osd{ position:absolute; left:8px; right:8px; bottom:8px; padding:7px 10px 6px; background:var(--pl); border:2px solid var(--pi); font-size:23px; line-height:1.1; }
