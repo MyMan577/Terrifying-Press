@@ -58,7 +58,7 @@ const h = s => crypto.createHash('sha1').update(s).digest('hex').slice(0, 10);
     await pg.evaluate(still); await pg.waitForTimeout(300);
     const dom = sel => pg.evaluate(sel => { const e = document.querySelector(sel); return e ? e.innerHTML.replace(/blob:[^"')\s]+/g, 'blob:').replace(/\?t=[\d.]+/g, '') : 'none'; }, sel);
     const rep = {};
-    rep.home = h(await dom('#pl-home')); await pg.screenshot({ path: OUT + '/' + lab + '-home.png' });
+    const hd = await dom('#pl-home'); fs.writeFileSync(OUT + '/' + lab + '-home.html', hd); rep.home = h(hd); await pg.screenshot({ path: OUT + '/' + lab + '-home.png' });
     await pg.evaluate(() => document.querySelector('#pl-tabbar [data-pl-view="playlists"]').click()); await pg.waitForTimeout(1500);
     rep.playlists = h(await dom('#pl-home')); await pg.screenshot({ path: OUT + '/' + lab + '-playlists.png' });
     await pg.evaluate(() => document.querySelector('#pl-tabbar [data-pl-view="library"]').click()); await pg.waitForTimeout(1500);
