@@ -416,12 +416,13 @@
     var el = box.firstElementChild; if (!el || !box.clientWidth) return;
     var cs = getComputedStyle(box), w = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), h = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
     var key = Math.round(w) + 'x' + Math.round(h) + ':' + el.textContent.length + ':' + (it.o.zf || ''); if (box._pcFit === key || w < 4 || h < 4) return; box._pcFit = key;
-    var ok = function(z){ el.style.zoom = z; return el.scrollHeight * z <= h + 1 && el.scrollWidth * z <= w + 1.5; };
+    var clip = function(){ return [].some.call(el.querySelectorAll('*'), function(x){ return x.scrollWidth > x.clientWidth && x.clientWidth && getComputedStyle(x).textOverflow === 'ellipsis'; }); };   // grown so far that words are cut off
+    var ok = function(z){ el.style.zoom = z; if (it.free && z > 1 && clip()) return false; return el.scrollHeight * z <= h + 1 && el.scrollWidth * z <= w + 1.5; };
     var max = it.o.zf === 'off' ? 1 : CV_GROW[it.type] ? 5 : 1, lo = .45, hi = max;
     if (it.o.zf === 'off'){ el.style.zoom = ''; return; }
     if (ok(max)) return;
     for (var n = 0; n < 7; n++){ var mid = (lo + hi) / 2; if (ok(mid)) lo = mid; else hi = mid; }
-    el.style.zoom = lo.toFixed(3);
+    el.style.zoom = (it.free && lo > 1 ? Math.max(1, lo * .97) : lo).toFixed(3);
   }
   function cvFitAll(){ if (!cvLayer) return; var a = cvArr(); a.items.forEach(function(it){ if (T[it.type] && !T[it.type].cv){ var b = cvLayer.querySelector('.pc-w[data-wid="' + it.id + '"]'); if (b) cvFit(b, it); } }); }
 

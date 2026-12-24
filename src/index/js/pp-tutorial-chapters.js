@@ -260,7 +260,7 @@ window.__ppTutDefine(function(CH, T){
       { at: '#pl-home .pw-zone || #pl-home', say: 'This is your Home screen! Everything here is a **widget**, and you can move, resize or swap out every single one.' },
       { at: '#pl-home .pw-zone || #pl-home', free: true, say: '**Hold** an empty spot.', wait: function(){ return document.body.classList.contains('pw-editing'); },
         doit: function(){ if (window.__ppPwEdit) window.__ppPwEdit('home'); } },
-      { say: 'You\'re in edit mode! **Drag** widgets to move them and pull their corners to resize.' },
+      { say: 'You\'re in edit mode! **Tap** a widget to change it, **hold** and drag to move it, and pull its corners to resize.' },
       { at: '.pw-add-big', pass: true, say: 'Tap **+** to add one.', wait: function(){ return vis(find('#pw-sheet', true)); } },
       { top: true, say: 'Over 50 widgets to pick from!', pre: async function(){ T.pass(); },
         boxes: [{ t: '🎵 Music', d: 'Now playing, lyrics, stems, mood dial' }, { t: '🕒 Time', d: 'Clocks, countdowns, calendar, stopwatch' }, { t: '🧰 Tools', d: 'To-do, battery, focus timer' },
