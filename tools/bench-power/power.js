@@ -189,6 +189,7 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
   for (const m of ['classic', 'deck', 'art', 'big', 'next', 'mine']) S['styles-' + m] = { save:studio(m), run: async (pg) => {
     await play(pg, 1); await open(pg); await pg.waitForTimeout(1200); await pg.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Got it'); if (b) b.click(); });
     await pg.evaluate(() => { const o = window.__ppVizLevels, B = Array.from({ length:32 }, (_, i) => 0.12 + ((i * 11) % 17) / 17 * 0.8); window.__ppVizLevels = () => Object.assign({}, o(), { bands:B, pulse:0, beatAt:0, spin:false }); });
+    if (m !== 'classic') await pg.addStyleTag({ content:'#art-ring,#viz-wrap{scale:none!important;transform:none!important;animation:none!important}#controls-col{visibility:hidden!important}#viz-wrap{--art-beat:0!important}.tt-arm{display:none!important}' });
     for (const v of ['bars', 'blocks', 'pulse', 'wave', 'scope', 'off', 'bars']){ await pg.evaluate(v => document.querySelector('#viz-style-seg button[data-v="' + v + '"]').click(), v); await pg.waitForTimeout(2500);
       await pg.screenshot({ path: path.join(OUT, TAG + '-' + m + '-' + v + '.png') }); }
     if (TAG !== 'new') return;
