@@ -1,44 +1,36 @@
 {
 "jobs": [
 {
-"name": "pod1",
-"run": "CHIP=1 TAG=main SECS=6 SHOW=pod STEPS=pod-menu,pod-now node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+"name": "back",
+"run": "CHIP=1 TAG=new SECS=5 STEPS=pod-back node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "pod2",
-"run": "CHIP=1 TAG=main SECS=6 SHOW=viz STEPS=pod-over,pod-hidden,pod-viz node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+"name": "works",
+"run": "CHIP=1 TAG=new SECS=5 STEPS=pod-works node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "pod3",
-"run": "CHIP=1 TAG=main SECS=6 SHOW=pod STEPS=pod-video node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+"name": "shades",
+"run": "CHIP=1 TAG=new STEPS=pod-shades node tools/bench-power/power.js www /tmp/covers /tmp/shots; NOCHIP=1 CHIP=1 TAG=new STEPS=pod-shades node tools/bench-power/power.js www /tmp/covers /tmp/shots; python3 tools/bench-power/shades.py /tmp/shots; cd /tmp/shots; for n in orig-220 color-220 full; do for k in chip plain; do echo \"SHOT $k-$n $(base64 -w0 shades-$k-$n.png)\"; done; done"
 },
 {
-"name": "home",
-"run": "CHIP=1 TAG=main SECS=6 TOP=5 STEPS=home,hidden node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+"name": "native",
+"run": "CHIP=1 TAG=new SECS=5 STEPS=pod-native node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "players-a",
-"run": "CHIP=1 TAG=main SECS=6 TOP=4 STEPS=p-classic,p-deck node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+"name": "native-old",
+"run": "CHIP=1 TAG=old STEPS=pod-native node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
 },
 {
-"name": "players-b",
-"run": "CHIP=1 TAG=main SECS=6 TOP=4 STEPS=p-art,p-big node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+"name": "m1",
+"run": "CHIP=1 TAG=new SECS=5 STEPS=pod-menu,pod-now node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "players-c",
-"run": "CHIP=1 TAG=main SECS=6 TOP=4 STEPS=p-next,p-mine node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+"name": "m2",
+"run": "CHIP=1 TAG=new SECS=5 STEPS=pod-over,pod-hidden,pod-viz node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "video-a",
-"run": "CHIP=1 TAG=main SECS=6 TOP=4 STEPS=v-classic,v-deck node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
-},
-{
-"name": "video-b",
-"run": "CHIP=1 TAG=main SECS=6 TOP=4 STEPS=v-art,v-big node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
-},
-{
-"name": "video-c",
-"run": "CHIP=1 TAG=main SECS=6 TOP=4 STEPS=v-next,v-mine node tools/bench-power/power.js www-old /tmp/covers /tmp/shots"
+"name": "m3",
+"run": "CHIP=1 TAG=new SECS=5 STEPS=pod-video node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 }
 ]
 }

@@ -33,7 +33,7 @@ function bridge(){
     : k === 'addListener' ? () => Promise.resolve({ remove(){} }) : () => { calls[n + '.' + k] = (calls[n + '.' + k] || 0) + 1; return new Promise(r => setTimeout(() => r(dflt()), 3)); } });
   // ---- the phone's player ----
   const L = {}, st = { uri:null, playing:false, base:0, at:0, dur:200000, viz:false }, pos = () => st.base + (st.playing ? performance.now() - st.at : 0);
-  const fire = (n, d) => (L[n] || []).forEach(f => f(d)), snap = why => ({ uri:st.uri, playWhenReady:st.playing, playing:st.playing, state:st.uri ? 'ready' : 'idle', posMs:pos(), durMs:st.dur, rate:1, why });
+  const fire = (n, d) => (L[n] || []).forEach(f => f(d)), snap = why => ({ uri:st.uri, playWhenReady:st.playing, playing:st.playing, state:st.uri ? 'ready' : 'idle', posMs:pos(), durMs:st.dur, rate:1, why, vw:1920, vh:1080 });
   const later = v => new Promise(r => setTimeout(() => r(v), 2)), say = why => setTimeout(() => fire('state', snap(why)), 4);
   const b64 = a => btoa(String.fromCharCode.apply(null, a)), f = new Uint8Array(512), t = new Uint8Array(512);
   const setT = window.setTimeout.bind(window), setI = window.setInterval.bind(window);
@@ -44,7 +44,8 @@ function bridge(){
   const player = { addListener: (n, cb) => { (L[n] = L[n] || []).push(cb); return Promise.resolve({ remove(){} }); },
     loadMedia: m => { st.uri = m.uri; st.base = 0; st.at = performance.now(); st.playing = false; say('load'); return later({}); },
     play: () => { if (!st.playing){ st.at = performance.now(); st.playing = true; } say('play'); return later({}); }, pause: () => { st.base = pos(); st.playing = false; say('pause'); return later({}); },
-    stop: () => { st.playing = false; st.uri = null; return later({}); }, seek: o => { st.base = o.ms; st.at = performance.now(); say('seeked'); return later({}); }, getState: () => later(snap('ask')), setViz: o => { st.viz = !!o.on; st.wave = o.wave !== false; return later({}); } };
+    stop: () => { st.playing = false; st.uri = null; return later({}); }, seek: o => { st.base = o.ms; st.at = performance.now(); say('seeked'); return later({}); }, getState: () => later(snap('ask')), setVideoRect: o => { (window.__rects = window.__rects || []).push(o); return later({}); }, setQuiet: o => { window.__quiet = o.on; return later({}); }, setMemc: o => { window.__memc = o; return later({}); },
+    snapshot: o => { window.__snaps = (window.__snaps || 0) + 1; window.__snapW = o.w; const r = (window.__rects || []).slice(-1)[0]; if (!r || !r.visible) return Promise.reject(new Error('no video on screen')); const c = document.createElement('canvas'); c.width = o.w; c.height = Math.round(o.w * r.h / r.w); const g = c.getContext('2d'); g.fillStyle = 'hsl(' + (window.__snaps * 20 % 360) + ' 80% 60%)'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#fff'; g.fillRect(20, 20, 60, 40); return later({ type:'image/jpeg', png:c.toDataURL('image/jpeg', 0.8).split(',')[1], w:c.width, h:c.height }); }, setViz: o => { st.viz = !!o.on; st.wave = o.wave !== false; return later({}); } };
   const c = {};
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', convertFileSrc: u => location.origin + '/_cap' + String(u).replace(/^file:\/\//, '').replace(/^content:\/\//, '/'), isPluginAvailable: () => true,
     Plugins: new Proxy({}, { get: (o, k) => typeof k === 'symbol' || k === 'then' ? undefined : (c[k] = c[k] || plug(k, k === 'PPPlayer' ? player : null)) }) };
@@ -68,6 +69,7 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
     const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
     await pg.addInitScript(bridge); await pg.addInitScript(seed, { N, extra: Object.assign({}, EXTRA, extra) });
     const cdp = await ctx.newCDPSession(pg); await cdp.send('Performance.enable');
+    if (process.env.NOCHIP) await pg.addInitScript(() => { const o = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function(k){ return /webgl/.test(k) ? null : o.apply(this, arguments); }; });
     if (process.env.NOGL) await pg.addInitScript(() => Object.defineProperty(window, 'PPGL2D', { get:() => () => null, set(){} }));
     await pg.goto(URL0, { waitUntil:'domcontentloaded' });
     await pg.waitForFunction(() => window.__ppLoading === false, null, { timeout:120000 }).catch(() => errs.push('loader never left'));
@@ -139,12 +141,12 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
     p.samples.forEach((s, i) => { const k = nameOf(id[s]); self[k] = (self[k] || 0) + (p.timeDeltas[i] || 0) / 1000; });
     Object.entries(self).sort((a, b) => b[1] - a[1]).filter(x => !/^\((idle|program)/.test(x[0])).slice(0, 25).forEach(x => console.log('    PROF', (x[1] / 4).toFixed(2).padStart(7) + ' ms/s ', x[0]));
   }
-  const S = { blank: { url:'about:blank', run: async (pg, go) => { await pg.goto(URL0 + 'none.html').catch(() => {}); await pg.waitForTimeout(500); await go('blank'); } }, // each: what to save first, then the steps
+  const S = {}; Object.assign(S, { blank: { url:'about:blank', run: async (pg, go) => { await pg.goto(URL0 + 'none.html').catch(() => {}); await pg.waitForTimeout(500); await go('blank'); } }, // each: what to save first, then the steps
     home: { run: async (pg, go) => { await go('home-nothing-loaded'); await tab(pg, 'home'); await play(pg, 1); await tab(pg, 'home'); await go('home-playing'); await pause(pg); await go('home-paused'); } },
     tabs: { run: async (pg, go) => { await play(pg, 1); await tab(pg, 'library'); await go('library-playing'); await tab(pg, 'playlists'); await go('playlists-playing'); await tab(pg, 'settings'); await go('settings-playing'); await pause(pg); await go('settings-paused'); await tab(pg, 'library'); await go('library-paused'); } },
     hidden: { run: async (pg, go) => { await play(pg, 1); await tab(pg, 'home'); await hide(pg, true); await go('hidden-playing'); await pause(pg); await go('hidden-paused'); } },
     video: { run: async (pg, go) => { await play(pg, 4); await pg.waitForTimeout(1500); await open(pg); await go('video-playing'); await pause(pg); await go('video-paused'); } }
-  };
+  });
   S.works = { run: async (pg, go) => {
     const ck = (n, ok, x) => console.log('CHECK', TAG, ok ? 'ok  ' : 'FAIL', n, x === undefined ? '' : JSON.stringify(x)), ev = f => pg.evaluate(f);
     const line = () => ev(() => { const i = document.querySelector('#pl-mini-prog i'), p = i.parentElement; return i.getBoundingClientRect().width / p.getBoundingClientRect().width; });
@@ -218,6 +220,59 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
   S['pod-video'] = { run: async (pg, go) => { await play(pg, 4); await pg.waitForTimeout(1500); await tab(pg, 'home'); await pod(pg); if (await pg.evaluate(() => window.PPPod._.stack().slice(-1)[0].id) !== 'video'){ await key(pg, 'c'); await key(pg, 'c'); } await at(pg, 'video'); await pg.waitForTimeout(3500); await go('pod-video-playing'); await pause(pg); await go('pod-video-paused'); } };
   S['pod-hidden'] = { run: async (pg, go) => { await play(pg, 1); await tab(pg, 'home'); await pod(pg); await hide(pg, true); await go('pod-hidden-playing'); await pause(pg); await go('pod-hidden-paused'); } };
   S['pod-viz'] = { run: async (pg, go) => { await play(pg, 1); await tab(pg, 'home'); await pod(pg); await pg.evaluate(() => { const s = window.PPPod._.stack(); s.push({ id:'viz', sel:0 }); }); await pg.waitForTimeout(1200); await at(pg, 'viz'); await go('pod-viz-playing'); } };
+
+  const ck = (n, ok, x) => console.log('CHECK', TAG, ok ? 'ok  ' : 'FAIL', n, x === undefined ? '' : JSON.stringify(x));
+  const shot = async (pg, n) => { const b = await pg.screenshot({ type:'png', scale:'css' }); console.log('SHOT', TAG + '-' + n, (await pg.screenshot({ type:'jpeg', quality:50, scale:'css' })).toString('base64')); return b; };
+  // everything is as it was after Pod mode, and nothing under it is drawn meanwhile
+  S['pod-back'] = { run: async (pg) => {
+    const ev = (f, a) => pg.evaluate(f, a);
+    console.log('KIDS', JSON.stringify(await ev(() => [...document.body.children].filter(e => !/SCRIPT|STYLE|TEMPLATE/.test(e.tagName)).map(e => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return [e.tagName.toLowerCase() + '#' + e.id + '.' + String(e.className).split(' ')[0], c.display, c.visibility, c.position, c.zIndex, Math.round(r.width) + 'x' + Math.round(r.height)].join(' '); }))));
+    await play(pg, 1); await pause(pg);
+    const sc = () => ev(() => [...document.querySelectorAll('#app, #app *, #pl-home, #pl-home *')].filter(e => e.scrollTop > 0).map(e => (e.id || e.className) + ':' + Math.round(e.scrollTop)));
+    for (const v of ['library', 'home', 'settings', 'playlists']){
+      await tab(pg, v); await ev(() => [...document.querySelectorAll('#app *, #pl-home, #pl-home *')].forEach(e => { const o = getComputedStyle(e).overflowY; if (/auto|scroll/.test(o) && e.scrollHeight > e.clientHeight + 40 && e.checkVisibility()) e.scrollTop = 333; })); await pg.waitForTimeout(1200);
+      const s0 = await sc(), a = await shot(pg, 'back-' + v + '-before'); await pod(pg); await pg.waitForTimeout(700); await ev(() => window.PPPod.leave());
+      const t = await ev(() => new Promise(r => { const t0 = performance.now(); requestAnimationFrame(() => requestAnimationFrame(() => r(Math.round(performance.now() - t0)))); })); await pg.waitForTimeout(1500);
+      const s1 = await sc(), b = await shot(pg, 'back-' + v + '-after'); ck(v + ' scrolled as before', JSON.stringify(s0) === JSON.stringify(s1), [s0, s1, 'back in ms', t]);
+      fs.writeFileSync(path.join(OUT, 'b0.png'), a); fs.writeFileSync(path.join(OUT, 'b1.png'), b);
+      ck(v + ' looks as before', a.equals(b), a.length + ' ' + b.length);
+    }
+    await tab(pg, 'home'); await open(pg); await play(pg, 1); await open(pg); await pod(pg); await pg.waitForTimeout(800); await ev(() => window.PPPod.leave()); await pg.waitForTimeout(1200);
+    const lv = []; for (let i = 0; i < 6; i++){ lv.push(await ev(() => +window.__ppVizLevels().bands.reduce((s, v) => s + v, 0).toFixed(1))); await pg.waitForTimeout(150); } ck('the player\'s visualizer moves again', new Set(lv).size > 3 && Math.max(...lv) > 1, lv); await shot(pg, 'back-player');
+  } };
+  S['pod-works'] = { run: async (pg) => {
+    const ev = (f, a) => pg.evaluate(f, a), lcd = () => ev(() => document.getElementById('pod-lcd').innerText.replace(/\n+/g, ' | '));
+    await play(pg, 1); await tab(pg, 'home'); await pod(pg); const seen = []; for (let i = 0; i < 24; i++){ seen.push(await lcd()); await pg.waitForTimeout(125); } ck('the clock goes on', new Set(seen).size >= 3 && new Set(seen).size <= 5, [...new Set(seen)]);
+    await key(pg, 'b'); const p0 = await ev(() => document.querySelector('.pod-bar svg path').getAttribute('d')); await pg.waitForTimeout(300); await key(pg, 'b'); const p1 = await ev(() => document.querySelector('.pod-bar svg path').getAttribute('d')); ck('play and pause show', p0 !== p1);
+    const n0 = await lcd(); await key(pg, 'r'); await pg.waitForTimeout(400); const n1 = await lcd(); ck('next song shows', n0.slice(0, 60) !== n1.slice(0, 60), [n0, n1]);
+    await ev(() => { document.getElementById('play-btn').click(); }); await pg.waitForTimeout(80); const w0 = await ev(() => document.querySelector('.pod-bar svg path').getAttribute('d')); ck('a pause from outside shows at once', w0 === p0); await ev(() => { document.getElementById('play-btn').click(); }); await pg.waitForTimeout(300);
+    await ev(() => { const a = window.__ppApi; a.media().currentTime = 100; }); await pg.waitForTimeout(300); ck('a seek from outside shows', /1:4[01]/.test(await lcd()), await lcd());
+    // the visualizer on Pod's screen
+    await ev(() => window.PPPod._.stack().push({ id:'viz', sel:0 })); await pg.waitForTimeout(1500); const px = () => ev(() => { const c = document.querySelector('#pod-lcd canvas'), t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const g = t.getContext('2d'); g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, t.width, t.height).data; let h = 0, k = {}; for (let i = 0; i < d.length; i += 4){ h = (h * 31 + d[i] * 3 + d[i + 1] * 5 + d[i + 2]) | 0; k[d[i] + ',' + d[i + 1] + ',' + d[i + 2]] = 1; } return [h, Object.keys(k).length, Object.keys(k).slice(0, 5).join(' ')]; });
+    const v = []; for (let i = 0; i < 8; i++){ v.push(await px()); await pg.waitForTimeout(150); } ck('Pod visualizer moves', new Set(v.map(x => x[0])).size > 5, v.slice(0, 2)); await shot(pg, 'works-viz');
+    await key(pg, 'b'); await pg.waitForTimeout(3500); const r0 = await px(); await pg.waitForTimeout(600); ck('Pod visualizer settles', (await px())[0] === r0[0]); await key(pg, 'b'); await pg.waitForTimeout(700); const q0 = await px(); await pg.waitForTimeout(400); ck('and starts again', (await px())[0] !== q0[0]);
+    await key(pg, 't'); await pg.waitForTimeout(200);
+  } };
+  // the same paused frame, drawn by the chip and the plain way, in every kind of screen
+  S['pod-shades'] = { run: async (pg) => {
+    const ev = (f, a) => pg.evaluate(f, a); await play(pg, 4); await pod(pg); if (await ev(() => window.PPPod._.stack().slice(-1)[0].id) !== 'video'){ await key(pg, 'c'); await key(pg, 'c'); } await at(pg, 'video'); await pg.waitForTimeout(1500); await pause(pg); await ev(() => { document.getElementById('video-el').currentTime = 7.5; }); await pg.waitForTimeout(4500);
+    const kind = await ev(() => { const c = document.querySelector('#pod-lcd canvas'); return !!c._gl; }); ck(TAG + ' draws with the chip', kind === !process.env.NOCHIP, kind);
+    const grab = () => pg.locator('#pod-lcd').screenshot({ scale:'device' });
+    for (const [n, o] of [['orig-160', { scr:'Original', px:160 }], ['orig-220', { scr:'Original', px:220 }], ['blue-320', { scr:'Blue', px:320 }], ['green-480', { scr:'Green', px:480 }], ['color-160', { scr:'Full color', px:160 }], ['color-220', { scr:'Full color', px:220 }], ['color-480', { scr:'Full color', px:480 }], ['fill-220', { scr:'Original', px:220, fit:'Fill' }], ['full', { scr:'Original', full:true }]]){
+      await ev(o => { Object.assign(window.PPPod._.P, { fit:'Fit', full:false }, o); window.PPPod.look(window.PPPod.look()); }, o); await ev(() => window.PPPod.look(window.PPPod._.P.look)); await pg.waitForTimeout(1200); fs.writeFileSync(path.join(OUT, 'shades-' + (process.env.NOCHIP ? 'plain' : 'chip') + '-' + n + '.png'), await grab()); }
+    await ev(() => Object.assign(window.PPPod._.P, { full:false, px:220, fit:'Fit', scr:'' })); await ev(() => window.PPPod.look(window.PPPod.look()));
+    if (!process.env.NOCHIP){ await pg.waitForTimeout(500); await ev(() => { const c = document.querySelector('#pod-lcd canvas'); c._gl.getExtension('WEBGL_lose_context').loseContext(); }); await pg.waitForTimeout(1500); ck('a lost chip comes back', await ev(() => { const c = document.querySelector('#pod-lcd canvas'); return !!(c && c._gl && c._any); })); }
+    await ev(() => document.getElementById('play-btn').click()); await pg.waitForTimeout(1000); const t = []; for (let i = 0; i < 6; i++){ t.push((await grab()).toString('base64').length); await pg.waitForTimeout(200); } ck('and plays on', new Set(t).size > 3, t);
+    await key(pg, 't'); await key(pg, 't'); await pg.waitForTimeout(500); ck('the chip is let go in the menus', await ev(() => !document.querySelector('#pod-lcd canvas')));
+  } };
+  // Android's own video player, faked: what the page asks of it
+  S['pod-native'] = { save: { ppNativeVideo:'on' }, run: async (pg) => {
+    const ev = (f, a) => pg.evaluate(f, a); await play(pg, 4); await pg.waitForTimeout(1500); console.log('NATIVE video active', await ev(() => PPNative.videoActive()), 'rects', await ev(() => JSON.stringify((window.__rects || []).slice(-2))));
+    await pod(pg); if (await ev(() => window.PPPod._.stack().slice(-1)[0].id) !== 'video'){ await key(pg, 'c'); await key(pg, 'c'); } await at(pg, 'video'); await pg.waitForTimeout(1500);
+    const s0 = await ev(() => window.__snaps || 0); await pg.waitForTimeout(3000); const s1 = await ev(() => window.__snaps || 0); console.log('NATIVE snapshots a second', (s1 - s0) / 3, 'w', await ev(() => window.__snapW), 'rect', await ev(() => JSON.stringify((window.__rects || []).slice(-1))), 'memc', await ev(() => JSON.stringify(window.__memc)), 'quiet', await ev(() => window.__quiet), 'solid', await ev(() => document.querySelectorAll('.pp-hole-anc').length)); await shot(pg, 'native-pod');
+    await pause(pg); await pg.waitForTimeout(1500); const s2 = await ev(() => window.__snaps || 0); await pg.waitForTimeout(2000); console.log('NATIVE snapshots a second, paused', ((await ev(() => window.__snaps || 0)) - s2) / 2);
+    await key(pg, 't'); await key(pg, 't'); await pg.waitForTimeout(800); console.log('NATIVE in the menus', await ev(() => JSON.stringify((window.__rects || []).slice(-1)))); await ev(() => window.PPPod.leave()); await pg.waitForTimeout(800); console.log('NATIVE left', await ev(() => JSON.stringify((window.__rects || []).slice(-1)))); await open(pg); await pg.waitForTimeout(1000); console.log('NATIVE player open', await ev(() => JSON.stringify((window.__rects || []).slice(-1))), 'quiet', await ev(() => window.__quiet));
+  } };
   for (const m of ['classic', 'deck', 'art', 'big', 'next', 'mine']) S['v-' + m] = { save: studio(m), run: async (pg, go) => { await play(pg, 4); await pg.waitForTimeout(1500); await open(pg); await pg.waitForTimeout(4000); await go('video-' + m + '-playing'); await pause(pg); await go('video-' + m + '-paused'); } };
   const tab = async (pg, v) => { await pg.evaluate(v => document.querySelector('#pl-tabbar [data-pl-view="' + v + '"]').click(), v); await pg.waitForTimeout(1500); };
   const play = async (pg, i) => { await tab(pg, 'library'); await pg.evaluate(i => document.querySelector('#playlist .track[data-drag-idx="' + i + '"] .track-info').click(), i); await pg.waitForTimeout(1500); const ok = await pg.evaluate(() => document.getElementById('play-btn').getAttribute('aria-label') === 'Pause'); if (!ok){ await pg.evaluate(() => document.getElementById('play-btn').click()); await pg.waitForTimeout(800); } };
