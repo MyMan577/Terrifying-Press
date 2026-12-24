@@ -1,32 +1,28 @@
 {
 "jobs": [
 {
-"name": "web",
-"run": "rm -rf /tmp/web; git clone -q --depth 1 -b claude/pressed-offscreen-1798083841 https://github.com/myman577/press-play-media /tmp/web && node tools/bench-power/web.js /tmp/web"
+"name": "p-classic-1",
+"run": "SECS=6 bash tools/bench-power/pair.sh p-classic playing"
 },
 {
-"name": "who-home",
-"run": "CHIP=1 TAG=new PROF=. TOP=20 STEPS=home node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "p-classic-2",
+"run": "SECS=6 bash tools/bench-power/pair.sh p-classic playing"
 },
 {
-"name": "who-tabs",
-"run": "CHIP=1 TAG=new PROF=. TOP=20 STEPS=tabs node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "p-art-1",
+"run": "SECS=6 bash tools/bench-power/pair.sh p-art playing"
 },
 {
-"name": "who-hidden",
-"run": "CHIP=1 TAG=new PROF=. TOP=20 STEPS=hidden node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "p-art-2",
+"run": "SECS=6 bash tools/bench-power/pair.sh p-art playing"
 },
 {
-"name": "who-p-classic",
-"run": "CHIP=1 TAG=new PROF=. TOP=20 STEPS=p-classic node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "p-mine-1",
+"run": "SECS=6 bash tools/bench-power/pair.sh p-mine playing"
 },
 {
-"name": "who-p-art",
-"run": "CHIP=1 TAG=new PROF=. TOP=20 STEPS=p-art node tools/bench-power/power.js www /tmp/covers /tmp/shots"
-},
-{
-"name": "who-video",
-"run": "CHIP=1 TAG=new PROF=. TOP=20 STEPS=video node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "p-mine-2",
+"run": "SECS=6 bash tools/bench-power/pair.sh p-mine playing"
 }
 ]
 }
