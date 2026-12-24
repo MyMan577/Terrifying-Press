@@ -242,10 +242,11 @@
     });
     paint();
     window.__ppVizPaint = paint;
-    // Timing: only the native player can be shifted (the page's own analyser is already exactly on the sound).
+    // Timing: only the native player can be shifted (the page's own is timed by vizTapTime).
     const trimRow = document.getElementById('viz-trim-row'), trim = document.getElementById('viz-trim'), trimVal = document.getElementById('viz-trim-value');
     if (trimRow && PPNative.enabled && PPNative.vizTrim){
       const show = (v) => { trimVal.textContent = v === 0 ? 'Automatic' : (v > 0 ? v + ' ms later' : -v + ' ms earlier'); };
+      window.__ppVizTrimPaint = () => { trim.value = PPNative.vizTrim(); show(PPNative.vizTrim()); };   // the timing test changed it
       trimRow.style.display = '';
       trim.value = PPNative.vizTrim(); show(PPNative.vizTrim());
       trim.addEventListener('input', () => { const v = parseInt(trim.value, 10) || 0; show(v); PPNative.setVizTrim(v); });
@@ -361,7 +362,8 @@
     let raw = null;
     if (vizLive){
       const g = currentGraph();
-      g.analyser.getByteFrequencyData(g.dataArray);
+      vizTapTime(g);
+      g.vizAnalyser.getByteFrequencyData(g.dataArray);
       raw = g.dataArray;
       // The native player's spectrum is at the song's own sample rate, not the page's: with the wrong one every
       // bar sat about 8% off its pitch on 44.1 kHz songs, and songs at different rates looked different.

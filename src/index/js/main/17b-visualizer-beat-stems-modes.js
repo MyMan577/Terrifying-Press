@@ -234,7 +234,7 @@
     if (vs.forId !== t.dbId){ vs.forId = t.dbId; vs.curves = null; vs.status = 'none'; if (!vs.busy) vsLoad(t); }
     else if (!vs.curves && !vs.busy && vs.status === 'none' && vsStemsOf(t).length) vsLoad(t);   // split while playing
     if (!vs.curves) return null;
-    let time = 0; try { time = media().currentTime || 0; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    let time = 0; try { time = media().currentTime || 0; if (PPNative.vizAim) time += PPNative.vizAim() / 1000; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     const C = vs.curves.curves, f = time * vs.curves.fps, i = Math.floor(f), fr = f - i;
     const at = (a) => { if (!a || i < 0 || i >= a.length - 1) return 0; return (a[i] * (1 - fr) + a[i + 1] * fr) / 255; };
     const raw = { vocals: at(C.vocals), drums: at(C.drums), kick: at(C.kick), bass: at(C.bass), other: at(C.other) };
@@ -285,7 +285,7 @@
     vizWavPrev.set(vizWav);
     if (live && g){
       if (!vizWavBuf || vizWavBuf.length !== g.analyser.fftSize) vizWavBuf = new Uint8Array(g.analyser.fftSize);
-      g.analyser.getByteTimeDomainData(vizWavBuf);
+      g.vizAnalyser.getByteTimeDomainData(vizWavBuf);
       const n = vizWavBuf.length; let pk = 0;
       for (let i = 0; i < 1024; i++){ const x = (vizWavBuf[Math.floor(i * n / 1024)] - 128) / 128; vizWav[i] = x; if (Math.abs(x) > pk) pk = Math.abs(x); }
       vizWavPeak += (pk - vizWavPeak) * (pk > vizWavPeak ? 0.2 : 0.02);

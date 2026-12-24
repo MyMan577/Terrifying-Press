@@ -491,13 +491,16 @@ class FxAudioProcessor : BaseAudioProcessor() {
      * The sound around playback time [atUs] (or the newest sound when the time is not known):
      * [freq] like AnalyserNode.getByteFrequencyData (-100..-10 dB mapped to 0..255, the range the page sets), [wave] as 0..255 samples.
      */
-    @Synchronized fun analyse(freq: ByteArray, wave: ByteArray, atUs: Long) {
-        val end: Int; var back = 0L
+    // Returns how far (us) the sound looked at is from [atUs]: 0, or below 0 when sound that new was not made yet.
+    @Synchronized fun analyse(freq: ByteArray, wave: ByteArray, atUs: Long): Long {
+        val end: Int; var back = 0L; var known = false; val hz: Int
         synchronized(clk) {
-            end = wPos
-            if (clkBaseUs != UNSET && atUs != UNSET) back = (clkBaseUs + clkFrames * 1_000_000L / rate - atUs) * rate / 1_000_000L
+            end = wPos; hz = rate
+            known = clkBaseUs != UNSET && atUs != UNSET
+            if (known) back = (clkBaseUs + clkFrames * 1_000_000L / rate - atUs) * rate / 1_000_000L
         }
-        val start = end - back.coerceIn((FFT_N / 2).toLong(), (RING - FFT_N).toLong()).toInt() - FFT_N / 2
+        val used = back.coerceIn((FFT_N / 2).toLong(), (RING - FFT_N).toLong())
+        val start = end - used.toInt() - FFT_N / 2
         val step = max(1, FFT_N / wave.size)
         for (i in wave.indices) {
             val v = ring[(start + i * step) and (RING - 1)]
@@ -510,6 +513,7 @@ class FxAudioProcessor : BaseAudioProcessor() {
             val db = 20 * log10(max(mag, 1e-9))
             freq[i] = (((db + 100.0) / 90.0) * 255.0).coerceIn(0.0, 255.0).toInt().toByte()   // -100..-10 dB, as the page's analyser
         }
+        return if (known) (back - used) * 1_000_000L / hz else 0L
     }
 
     private fun fft() {
@@ -597,11 +601,11 @@ class VizClockSink(sink: AudioSink, private val fx: FxAudioProcessor) : Forwardi
         fx.clockReset()
     }
 
-    /** The playback time that is audible right now, or UNSET while nothing has played yet. */
-    fun nowUs(): Long = synchronized(lock) {
+    /** The playback time that is audible [aheadUs] from now, or UNSET while nothing has played yet. */
+    fun heardUs(aheadUs: Long): Long = synchronized(lock) {
         if (posUs == FxAudioProcessor.UNSET) return FxAudioProcessor.UNSET
         val dtUs = ((SystemClock.elapsedRealtimeNanos() - posAtNs) / 1000L).coerceIn(0L, 150_000L)
-        posUs + (dtUs * speed).toLong()
+        posUs + ((dtUs + aheadUs) * speed).toLong()
     }
 }
 

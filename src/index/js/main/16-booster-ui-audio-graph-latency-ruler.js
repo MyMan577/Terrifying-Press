@@ -261,6 +261,10 @@
   const LT_EARLY = 300, LT_LATE = 700;   // a tap is matched to the beep from LT_EARLY ms after it to LT_LATE ms before it
   const ltEl = document.getElementById('lat-tester');
   const ltScale = document.getElementById('lt-scale');
+  const VIZ_SCREEN_MS = 25;          // a frame drawn now is seen about this much later
+  let ltViz = false;                 // opened from the visualizer's Timing: sets that, not Latency
+  const ltGet = () => ltViz ? PPNative.vizTrim() : subtitleLatencyMs;
+  const ltHeld = () => ltViz ? PPNative.vizTrim() + Math.max(0, effLatencyMs()) : subtitleLatencyMs;   // the whole delay the picture gets
   let ltT0 = 0, ltNextBeat = 0, ltTimer = null, ltRaf = null, ltTab = 'measure', ltTaps = [], ltWasPlaying = false, ltOpenNow = false;
 
   function ltBeep(at, accent){
@@ -348,6 +352,11 @@
   }
 
   function ltSetLatency(v){
+    if (ltViz){
+      PPNative.setVizTrim(Math.max(-300, Math.min(300, Math.round(v / 10) * 10)));
+      if (window.__ppVizTrimPaint) __ppVizTrimPaint();
+      ltPaintTune(); return;
+    }
     v = Math.max(-2000, Math.min(2000, Math.round(v / 10) * 10));
     subtitleLatencyMs = v;
     latencySlider.value = v;
@@ -358,15 +367,15 @@
     ltPaintTune();
   }
   function ltPaintTune(){
-    document.getElementById('lt-cur').textContent = Math.round(subtitleLatencyMs) + ' ms';
-    document.getElementById('lt-slider').value = subtitleLatencyMs;
+    document.getElementById('lt-cur').textContent = Math.round(ltGet()) + ' ms';
+    document.getElementById('lt-slider').value = ltGet();
   }
   // Fine-tune picture: the beat as a video would show it, i.e. held back by the setting.
   function ltFrame(){
     ltRaf = requestAnimationFrame(ltFrame);
     if (ltTab !== 'tune') return;
     const P = LT_PERIOD * 1000;
-    let u = (performance.now() - subtitleLatencyMs - ltCtxToPerf(ltT0)) % P; if (u < 0) u += P;
+    let u = (performance.now() + VIZ_SCREEN_MS - ltHeld() - ltCtxToPerf(ltT0)) % P; if (u < 0) u += P;
     document.getElementById('lt-flash').classList.toggle('on', u < 90);
     const track = document.getElementById('lt-track');
     const p = ((u / P) + 0.75) % 1;   // reaches the line (75%) exactly on the held-back beat
@@ -379,9 +388,17 @@
     document.getElementById('lt-tune').hidden = t !== 'tune';
     if (t === 'measure') ltPaintResult(); else ltPaintTune();
   }
-  async function ltOpen(){
+  const LT_TITLE = document.getElementById('lt-title').textContent, LT_TUNE = document.querySelector('#lt-tune .lt-hint').textContent;
+  async function ltOpen(forViz){
     if (ltOpenNow) return;
     ltOpenNow = true;
+    ltViz = forViz === true;
+    document.getElementById('lt-title').textContent = ltViz ? 'Visualizer timing' : LT_TITLE;
+    document.querySelector('#lt-tune .lt-hint').textContent = ltViz ? 'Change it until the flash and the ball hitting the line land exactly on the beep. The visualizer uses the same timing.' : LT_TUNE;
+    const sl = document.getElementById('lt-slider'), ends = document.querySelectorAll('#lt-tune .lt-range-labels span');
+    sl.min = ltViz ? -300 : -500; sl.max = ltViz ? 300 : 1000;
+    ends[0].textContent = '\u2212' + (-sl.min); ends[2].textContent = '+' + sl.max + ' ms';
+    if (ltViz){ ltTaps = []; ltTab = 'measure'; }
     ltWasPlaying = !!isPlaying;
     if (ltWasPlaying) togglePlay();
     latencyDropdown.classList.remove('open');
@@ -403,6 +420,7 @@
     if (ltWasPlaying && !isPlaying) togglePlay();
   }
   document.getElementById('latency-tester-btn').addEventListener('click', (e) => { e.stopPropagation(); ltOpen(); });
+  { const b = document.getElementById('viz-trim-test'); if (b) b.addEventListener('click', (e) => { e.stopPropagation(); ltOpen(true); }); }
   document.getElementById('lt-close').addEventListener('click', ltClose);
   ltEl.addEventListener('click', (e) => { if (e.target === ltEl) ltClose(); });
   document.addEventListener('keydown', (e) => { if (ltOpenNow && e.key === 'Escape'){ e.stopPropagation(); ltClose(); } }, true);
@@ -414,10 +432,10 @@
   document.getElementById('lt-reset').addEventListener('click', () => { ltTaps = []; ltPaintResult(); });
   document.getElementById('lt-use').addEventListener('click', () => {
     const st = ltStats(); if (!st) return;
-    ltSetLatency(st.med);
+    ltSetLatency(ltViz ? st.med - Math.max(0, effLatencyMs()) : st.med);
     ltShowTab('tune');
   });
-  ltEl.querySelectorAll('[data-lt-step]').forEach(b => b.addEventListener('click', () => ltSetLatency(subtitleLatencyMs + parseInt(b.dataset.ltStep, 10))));
+  ltEl.querySelectorAll('[data-lt-step]').forEach(b => b.addEventListener('click', () => ltSetLatency(ltGet() + parseInt(b.dataset.ltStep, 10))));
   const ltSlider = document.getElementById('lt-slider');
   ltSlider.addEventListener('input', () => ltSetLatency(parseFloat(ltSlider.value) || 0));
   window.addEventListener('resize', () => { if (ltOpenNow && ltTab === 'measure') ltDrawScale(); });
@@ -712,9 +730,19 @@
     // late). Only wired in while in use, so it costs nothing at 0.
     const audioDelay = ctx.createDelay(2.0);
     audioDelay.delayTime.value = 0;
+    // The analyser hears the sound before the speaker does (outputLatency, long over Bluetooth), so in a browser the
+    // visualizer reads a second one that is held back by it (vizTapTime). The native player times its own spectrum.
+    let vizAnalyser = analyser, vizHold = null;
+    if (!PPNative.enabled){
+      vizHold = ctx.createDelay(3.0);
+      vizAnalyser = ctx.createAnalyser();
+      vizAnalyser.fftSize = analyser.fftSize; vizAnalyser.smoothingTimeConstant = 0;
+      vizAnalyser.minDecibels = analyser.minDecibels; vizAnalyser.maxDecibels = analyser.maxDecibels;
+      analyser.connect(vizHold); vizHold.connect(vizAnalyser);
+    }
 
     graphs[kind] = {
-      analyser, dataArray, source, filters, masterGain, trackGain, filtersConnected: null,
+      analyser, vizAnalyser, vizHold, dataArray, source, filters, masterGain, trackGain, filtersConnected: null,
       subsonicFilter, bassFilter, bassPeak, filterLP, filterHP, distortion, bitcrusher, lastDistortionAmount: distortionAmount,
       exciterBandpass, exciterShaper, exciterHighpass, exciterGain, lastExciterAmount: -1,
       convolver, wetDampLP, wetDampHP, reverbDryGain, reverbWetGain, outGain, limiter, boostSat,
@@ -726,6 +754,13 @@
     rewireFxChain(graphs[kind]);
     applyAudioDelay(graphs[kind]);
     return graphs[kind];
+  }
+
+  PPNative.vizLateFn = () => Math.max(0, effLatencyMs());   // sound that arrives late: the bars wait for it too
+  function vizTapTime(g){
+    if (!g.vizHold) return;
+    const ctx = g.vizHold.context, sec = Math.min(3, Math.max(0, (ctx.outputLatency || ctx.baseLatency || 0) - VIZ_SCREEN_MS / 1000 + Math.max(0, effLatencyMs()) / 1000));
+    if (Math.abs(sec - g.vizHold.delayTime.value) > 0.005) g.vizHold.delayTime.value = sec;   // (small wobbles of the reading are left alone)
   }
 
   // Wires source -> filters... -> trackGain when the EQ is on, or
