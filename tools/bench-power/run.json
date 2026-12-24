@@ -1,28 +1,20 @@
 {
 "jobs": [
 {
-"name": "p-classic",
-"run": "SHOW=playing bash tools/bench-power/tri.sh p-classic playing"
-},
-{
-"name": "p-deck",
-"run": "SHOW=playing bash tools/bench-power/tri.sh p-deck playing"
-},
-{
 "name": "p-art",
-"run": "SHOW=playing bash tools/bench-power/tri.sh p-art playing"
-},
-{
-"name": "p-big",
-"run": "SHOW=playing bash tools/bench-power/tri.sh p-big playing"
+"run": "RECTS=1 CHIP=1 TAG=new WHO=0 SECS=1 ONLY=playing SHOW=playing STEPS=p-art node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
 "name": "p-next",
-"run": "SHOW=playing bash tools/bench-power/tri.sh p-next playing"
+"run": "RECTS=1 CHIP=1 TAG=new WHO=0 SECS=1 ONLY=playing SHOW=playing STEPS=p-next node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "p-mine",
-"run": "SHOW=playing bash tools/bench-power/tri.sh p-mine playing"
+"name": "p-classic,p-deck",
+"run": "RECTS=1 CHIP=1 TAG=new WHO=0 SECS=1 ONLY=playing SHOW=playing STEPS=p-classic,p-deck node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
+"name": "p-big,p-mine",
+"run": "RECTS=1 CHIP=1 TAG=new WHO=0 SECS=1 ONLY=playing SHOW=playing STEPS=p-big,p-mine node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 }
 ]
 }

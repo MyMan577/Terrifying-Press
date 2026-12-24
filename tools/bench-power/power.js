@@ -83,7 +83,9 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
   async function measure(name, pg, cdp){
     if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return;
     if (CPU > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate:CPU });
-    await pg.waitForTimeout(1500);
+    const gotIt = () => pg.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Got it'); if (b) b.click(); }); await gotIt();
+    await pg.waitForTimeout(1500); await gotIt();
+    if (process.env.RECTS) console.log('    RECTS', name, JSON.stringify(await pg.evaluate(() => { const o = { glass:document.body.getAttribute('data-glass') }; ['controls-col', 'viz-wrap', 'art-ring', 'album-art', 'viz', 'pl-viz', 'pl-next', 'art-glow', 'video-wrap', 'dc-widget', 'now-playing', 'stage'].forEach(i => { const e = document.getElementById(i); if (!e) return; const r = e.getBoundingClientRect(); o[i] = [r.left, r.top, r.right, r.bottom].map(Math.round).join(',') + (getComputedStyle(e).visibility === 'hidden' ? ' hidden' : ''); }); const cc = document.getElementById('controls-col'); const c = cc && getComputedStyle(cc, '::after'); if (c) o.after = [c.content, c.display, c.backdropFilter, c.inset, c.zIndex].join(' | '); o.bg = [document.documentElement, document.body, document.getElementById('app'), document.getElementById('main')].map(e => e ? getComputedStyle(e).backgroundImage.slice(0, 60) : '-'); o.behind = document.elementsFromPoint(200, 700).map(e => e.id || e.className || e.tagName).slice(0, 12); return o; })));
     // 1: the plain cost
     const h0 = await threads(), m0 = await perf(cdp), p0 = await procs(), c0 = await pg.evaluate(() => Object.assign({}, window.__calls)); await pg.waitForTimeout(SECS * 1000);
     const m1 = await perf(cdp), p1 = await procs(), c1 = await pg.evaluate(() => Object.assign({}, window.__calls)), s = m1.Timestamp - m0.Timestamp, d = k => (m1[k] - m0[k]) / s;

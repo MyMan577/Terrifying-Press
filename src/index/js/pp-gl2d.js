@@ -169,11 +169,22 @@
   };
   var T = new Float32Array(8), U = new Float32Array(8);
 
-  window.PPGL2D = function(cv){
+  var OPT = { alpha:true, premultipliedAlpha:true, antialias:false, depth:false, stencil:false, preserveDrawingBuffer:false, powerPreference:'low-power' }, able;
+  // tried once on a canvas of its own: one that has been asked for WebGL can never be drawn on the plain way again
+  function can(){
+    if (able !== undefined) return able;
+    able = false;
     try {
-      var o = { alpha:true, premultipliedAlpha:true, antialias:false, depth:false, stencil:false, preserveDrawingBuffer:false, powerPreference:'low-power' };
-      var gl = cv.getContext('webgl', o); if (!gl) return null;
-      return new Ctx(cv, gl);
-    } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); return null; }
+      var c = document.createElement('canvas'); c.width = c.height = 1;
+      var gl = c.getContext('webgl', OPT); if (!gl) return able;
+      able = new Ctx(c, gl).ok && !gl.isContextLost();
+      var x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
+    } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }
+    return able;
+  }
+  window.PPGL2D = function(cv){
+    if (!can()) return null;
+    var gl = cv.getContext('webgl', OPT);
+    return gl ? new Ctx(cv, gl) : null;
   };
 })();
