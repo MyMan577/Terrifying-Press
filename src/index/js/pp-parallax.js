@@ -286,7 +286,8 @@
     if ((cs.perspective && cs.perspective !== 'none') || !freeOfPins(p)) return;
     // a perspective makes the box the frame that position:fixed things inside it are placed in, so a box pinned to the
     // screen (like the player's controls, whose title bar is pinned to the top) or holding anything pinned never gets one
-    if (cs.position === 'fixed' || holdsFixed(p)) return;
+    // (nor the box round the song's title: that is pinned to the top only once the player is open)
+    if (cs.position === 'fixed' || p.querySelector('#now-playing') || holdsFixed(p)) return;
     // never a page or a long list: only a card, a row of cards or a small box around the tipping thing
     if (/(auto|scroll)/.test(cs.overflowY) || p.offsetHeight > innerHeight * 0.6 || p.offsetWidth > innerWidth + 1) return;
     if (cs.position === 'static' && !staticSafe(p)) return;

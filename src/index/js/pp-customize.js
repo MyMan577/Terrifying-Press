@@ -97,7 +97,7 @@
       var p = W().pages().find(function(x){ return x.id === id; }); if (!p) return '<p class="cz-p">That page no longer exists.</p>';
       return '<div class="cz-duo"><button type="button" class="cz-big" data-cz="edit:page:' + esc(id) + '">' + svg('pen') + '<b>Change it on the screen</b></button></div>' +
         '<div class="cz-list"><label class="cz-row"><span><b>Name</b></span><input type="text" class="cz-in" maxlength="24" data-czn="' + esc(id) + '" value="' + esc(p.name) + '"></label>' +
-        '<div class="cz-row"><span><b>On the tab bar</b></span>' + sw('ptab:' + id, p.tab, 'On the tab bar') + '</div>' + row('openpage:' + id, 'Open it') + '</div>' +
+        '<div class="cz-row"><span><b>On the tab bar</b></span>' + sw('ptab:' + id, p.tab, 'On the tab bar') + '</div><div class="cz-row"><span><b>Put things anywhere</b><small>Off: they line up in rows</small></span>' + sw('pfree:' + id, p.free, 'Put things anywhere') + '</div>' + row('openpage:' + id, 'Open it') + '</div>' +
         '<button type="button" class="cz-del" data-cz="delpage:' + esc(id) + '">Delete this page</button>';
     } },
 
@@ -292,7 +292,7 @@
     if (k === 'go') go(v);
     else if (k === 'edit') edit(v);
     else if (k === 'bg'){ go('style'); var b = main.querySelector('.ppth-switch [data-p="bg"]'); if (b) b.click(); }
-    else if (k === 'newpage'){ var from = stack.slice(); W().newPage(); if (el.hidden) back2 = from; }
+    else if (k === 'newpage'){ var from = stack.slice(); W().newPage(function(){ if (el.hidden) back2 = from; }); }
     else if (k === 'loading') window.PPLoaderStudio.open();
     else if (k === 'bubble') window.PPBeatBubble.open();
     else if (k === 'set'){ close(); if (K() && K().playerOpen && K().playerOpen() && K().closePlayer) K().closePlayer(); W().run('settings'); setTimeout(function(){ if (window.__ppSettings) window.__ppSettings.open(v); }, 60); }
@@ -332,6 +332,7 @@
     if (!a) return; i = a.indexOf(':'); var k = a.slice(0, i), x = a.slice(i + 1);
     if (k === 'hdr') W().header(x);
     else if (k === 'ptab') W().pageTab(x);
+    else if (k === 'pfree'){ var P0 = W().pages().find(function(q){ return q.id === x; }); if (P0) W().pageFree(x, !P0.free); }
     else if (k === 'sf'){ var sf = x.split('/'); PPSurfaces.set(sf[0], sf[1], v ? '' : 'off'); }
     else if (k === 'mi'){ PPSurfaces.toggleItem(x); draw(true); }
     else if (k === 'tab'){ W().tabToggle(x); draw(true); }
