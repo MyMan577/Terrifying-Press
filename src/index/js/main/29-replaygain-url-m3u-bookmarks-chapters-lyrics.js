@@ -776,14 +776,15 @@ async function ppMp4Chapters(blob){
   // ---------- Sharper artwork (AI) ----------
   // Covers and video thumbnails are often far smaller than they are shown (a 300 px cover on the player, a 160 px video
   // frame on a home card). When one is shown at least 25% bigger than it is, it is redrawn once at 2x with QuickSRNet
-  // medium (see "AI upscalers") on a small WebGL context of its own, and the sharper copy replaces it. Results are kept
-  // for the session; the context is let go when idle. Settings > Sharper artwork (AI) turns it off.
+  // medium (see "AI upscalers") on a small WebGL context of its own, and the sharper copy replaces it. Copies are saved
+  // on the device (pp-covers.js), so a cover is sharpened once and not at every start; the context is let go when idle. Settings > Sharper artwork (AI) turns it off.
   // All of it (reading the picture, starting the model, running it, making the copy) happens in a background worker:
   // on the page it held the whole app for over 7 seconds on a Galaxy S24 Ultra, each time Playlists showed a small cover.
   const ART_SHARP_KEY = 'ppArtSharp', ART_SHARP_MODEL = 'quicksrnet_medium';
   let artSharpOn = true;
   try { if (localStorage.getItem(ART_SHARP_KEY) === '0') artSharpOn = false; } catch (e){}
-  const artSharpCache = new Map(), artSharpPending = new Map();
+  const ART_SHARP_VER = ART_SHARP_MODEL + ':1';   // raise the number when the engine's result changes: saved copies are then made again
+  const artSharpCache = new Map(), artSharpPending = new Map();   // by address, for this session
   // The model's engine. Self-contained (it is sent to the worker as text): nothing from outside it may be used here.
   // The weights are data in a uniform buffer. The player's version (srSpec) writes them into the shaders as thousands
   // of numbers, which is quickest per frame of video but takes the phone's graphics driver seconds to compile; here the
@@ -947,9 +948,10 @@ async function ppMp4Chapters(blob){
       if (artSharpOn && j.imgs.some(i => i.isConnected && i.getAttribute('src') === j.src)){
         u = '';
         try {
-          const blob = await artRun(await (await fetch(j.src)).blob());
+          let blob = await PPCovers.sharp(j.key, ART_SHARP_VER);   // the same cover on another song may just have been done
+          if (blob === undefined){ blob = await artRun(j.file); PPCovers.setSharp(j.key, ART_SHARP_VER, blob); }
           if (blob) u = URL.createObjectURL(blob);
-        } catch (e){ u = ''; }   // e.g. a picture from another site that may not be read
+        } catch (e){ u = ''; }   // not saved: tried again at the next start
         artSharpCache.set(j.src, u);
       }
       artSharpPending.delete(j.src);
@@ -957,13 +959,25 @@ async function ppMp4Chapters(blob){
     }
     artBusy = false;
   }
+  // A saved copy is used at once; only covers without one join the line.
+  async function artFind(j){
+    try {
+      const c = await PPCovers.open(j.src), had = await PPCovers.sharp(c.key, ART_SHARP_VER);
+      if (had !== undefined){
+        const u = had ? URL.createObjectURL(had) : '';
+        artSharpCache.set(j.src, u); artSharpPending.delete(j.src); j.ok(u);
+        return;
+      }
+      j.key = c.key; j.file = c.file; artLine.push(j); artNext();
+    } catch (e){ artSharpCache.set(j.src, ''); artSharpPending.delete(j.src); j.ok(''); }   // e.g. a picture from another site that may not be read
+  }
   function artSharpen(src, img){
     if (artSharpCache.has(src)) return Promise.resolve(artSharpCache.get(src));
     let j = artSharpPending.get(src);
     if (j) j.imgs.push(img);
     else {
       j = { src, imgs: [img] }; j.done = new Promise(ok => { j.ok = ok; });
-      artSharpPending.set(src, j); artLine.push(j); artNext();
+      artSharpPending.set(src, j); artFind(j);
     }
     return j.done;
   }

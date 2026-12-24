@@ -66,7 +66,7 @@
   // What the app keeps in IndexedDB rather than localStorage. text: plain records, carried in the settings
   // (Obby Builder's own levels, song summaries). Campaign Table's pictures and files are bytes, so only the
   // library backup .zip carries them. Each entry matches how its owner creates the store, because a restore
-  // may be the first to create it. Caches (models, Stem Jam charts, visualizer) are left out: they come back by themselves.
+  // may be the first to create it. Caches (models, Stem Jam charts, visualizer, sharpened covers) are left out: they come back by themselves.
   const PP_BACKUP_STORES = [
     { db: 'obby_levels', store: 'levels', keyPath: 'id', text: true },
     { db: 'ppSummariesDB', store: 'sums', keyPath: 'id', text: true },

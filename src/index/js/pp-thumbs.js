@@ -67,6 +67,7 @@
   // drawing one to look at it makes the page open the whole picture there and then: tens of ms each, a screenful at a
   // time, which stopped the app over and over while a list came into view. Here the browser opens the file and shrinks
   // it in the background, two at a time, and only the 96 px copy is looked at on the page.
+  var BARS = 1;   // raise it when findBars changes, so saved answers are worked out again
   var looks = [], looking = 0, looked = new Map(), idleFns = [];
   function askTrim(img, box){
     var src = img.currentSrc || img.src, q = looked.get(src);
@@ -79,12 +80,16 @@
   }
   async function look(src, img){
     if (!trims.has(src)) try {
-      var W = img.naturalWidth, H = img.naturalHeight, k = 96 / Math.max(W, H), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
-      var small = await createImageBitmap(await (await fetch(src)).blob(), { resizeWidth: w, resizeHeight: h, resizeQuality: 'low' });
-      if (!tc) tc = document.createElement('canvas');
-      tc.width = w; tc.height = h;
-      var g = tc.getContext('2d', { willReadFrequently: true }); g.drawImage(small, 0, 0); small.close();
-      var res = findBars(g.getImageData(0, 0, w, h).data, w, h);
+      var c = await PPCovers.open(src), res = PPCovers.bars(c.key, BARS);   // found on an earlier day (pp-covers.js)
+      if (res === undefined){
+        var W = img.naturalWidth, H = img.naturalHeight, k = 96 / Math.max(W, H), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
+        var small = await createImageBitmap(c.file, { resizeWidth: w, resizeHeight: h, resizeQuality: 'low' });
+        if (!tc) tc = document.createElement('canvas');
+        tc.width = w; tc.height = h;
+        var g = tc.getContext('2d', { willReadFrequently: true }); g.drawImage(small, 0, 0); small.close();
+        res = findBars(g.getImageData(0, 0, w, h).data, w, h);
+        PPCovers.setBars(c.key, BARS, res);
+      }
       if (trims.size > 600) trims.clear();
       trims.set(src, res);
     } catch (e) { trimOf(img); }   // a drawing (SVG) or another site's picture: looked at the old way
