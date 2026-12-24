@@ -1,20 +1,12 @@
 {
 "jobs": [
 {
-"name": "why",
-"run": "CHIP=1 TAG=new SECS=5 STEPS=pod-why node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "half",
+"run": "CHIP=1 TAG=new SECS=5 STEPS=pod-half node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "back",
-"run": "CHIP=1 TAG=new SECS=5 STEPS=pod-back node tools/bench-power/power.js www /tmp/covers /tmp/shots"
-},
-{
-"name": "works",
-"run": "CHIP=1 TAG=new SECS=5 STEPS=pod-works,pod-native node tools/bench-power/power.js www /tmp/covers /tmp/shots"
-},
-{
-"name": "m1",
-"run": "CHIP=1 TAG=new SECS=5 EVENTS=1 STEPS=pod-now node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "half2",
+"run": "CHIP=1 TAG=new SECS=5 STEPS=pod-half node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 }
 ]
 }
