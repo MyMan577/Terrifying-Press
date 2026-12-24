@@ -167,7 +167,7 @@
           one('len', 'Length', len !== 'off', pos('len', [['right', 'Right'], ['under', 'Under the title']], len === 'under' ? 'under' : 'right')) + one('heart', 'Heart', r.heart !== 'off', pos('heart', [['right', 'Right'], ['left', 'Left']], r.heart === 'left' ? 'left' : 'right')) +
           (window.__ppTagMood ? one('mood', 'Mood', r.mood !== 'off', pos('mood', [['under', T.some(function(t){ return t.m; }) ? 'Under the title' : 'Shows on songs that AI tagging has been through']])) : '') +
           one('meta', 'File details', sub === 'all', pos('meta', [['under', 'Size and picture size']])) + one('num', 'Number', v('num') !== 'off', pos('num', [['left', 'Left']])) + one('acts', 'Edit buttons', v('acts') !== 'off', pos('acts', [['show', 'Always'], ['tap', 'After a tap']], v('acts') === 'tap' ? 'tap' : 'show')) + '</div>' +
-        h4('Size') + seg('rs', [['s', 'Small'], ['m', 'Normal'], ['l', 'Large'], ['xl', 'Huge']], W().songSize()) + '<div class="cz-list" style="margin-top:14px">' + row('rowlook', 'Lines, colours and more', 'Everything about the list') + '</div>';
+        h4('Size') + seg('rs', [['s', 'Small'], ['m', 'Normal'], ['l', 'Large'], ['xl', 'Huge']], W().songSize()) + '<div class="cz-list" style="margin-top:14px">' + row('rowlook', 'Lines, colors and more', 'Everything about the list') + '</div>';
     } }
   };
 
@@ -212,7 +212,7 @@
   document.addEventListener('pointermove', function(e){
     if (!md) return; var r = md.box.getBoundingClientRect(), it = md.M.free.items[md.k], snap = function(v, a, near){ var best = v, d0 = near; a.forEach(function(t){ var d = Math.abs(v - t); if (d < d0){ d0 = d; best = t; } }); return best; };
     var others = Object.keys(md.M.free.items).filter(function(k){ return k !== md.k && md.box.querySelector('[data-m="' + k + '"]'); }).map(function(k){ return md.M.free.items[k]; }), mid = function(i){ return i.w ? i.x + i.w / 2 : i.x; };
-    // it catches on the middle, on the others, on the mirror image of one, and where the gaps to its neighbours are even
+    // it catches on the middle, on the others, on the mirror image of one, and where the gaps to its neighbors are even
     var hw = it.w ? it.w / 2 : 0, x = Math.max(0, Math.min(100, md.x0 + (e.clientX - md.x) / r.width * 100)) + hw, y = Math.max(0, Math.min(100, md.y0 + (e.clientY - md.y) / r.height * 100));
     var gy = snap(y, [50].concat(others.map(function(i){ return i.y; })), 420 / r.height), row = others.filter(function(i){ return Math.abs(i.y - gy) < 12; }).map(mid).sort(function(a, b){ return a - b; }), xs = [50].concat(others.map(mid), others.map(function(i){ return 100 - mid(i); }));
     row.forEach(function(v, i){ if (i) xs.push((v + row[i - 1]) / 2, v + v - row[i - 1], row[i - 1] - v + row[i - 1]); });
@@ -240,7 +240,7 @@
       ['Pendulum', 'alarm pomodoro clock', 'edit:pendulum'], ['Over the video', 'video buttons widgets', 'edit:video'], ['Settings page', 'sections order', 'edit:settings'], ['Loading screen', 'start scene', 'loading'], ['Add a page', 'new own screen', 'newpage'],
       ['Mini player', 'bubble slim line big card buttons heart sleep queue', 'go:mini'], ['Tab bar', 'floating side top hidden tabs icons names', 'go:tabs'], ['Song rows', 'artist length heart mood cover size compact tiles', 'go:rows'], ['Covers', 'thumbnails shape size art', 'go:covers'], ['Headers', 'title games button tagline mode name', 'go:headers'], ['Beat Bubble', 'hold card island info bubbles', 'bubble'],
       ['Queue', 'up next board list covers side card', 'go:sf/queue'], ['Player menu', 'left right bottom hide order items', 'go:sf/menu'], ['Pop-ups', 'sheets middle top dim corners glass', 'go:sf/pop'], ['Messages', 'toast top middle size', 'go:sf/msg'],
-      ['Colours and themes', 'theme accent preset dark light', 'go:style'], ['Font', 'text size headings', 'go:style'], ['Corners and shadows', 'round shape', 'go:style'], ['Backgrounds', 'picture gradient oled black image', 'bg'], ['Gestures', 'tap hold swipe wheel', 'set:gest'], ['Features', 'turn off modules', 'set:feat'],
+      ['Colors and themes', 'theme accent preset dark light', 'go:style'], ['Font', 'text size headings', 'go:style'], ['Corners and shadows', 'round shape', 'go:style'], ['Backgrounds', 'picture gradient oled black image', 'bg'], ['Gestures', 'tap hold swipe wheel', 'set:gest'], ['Features', 'turn off modules', 'set:feat'],
       ['Main buttons', 'shuffle repeat previous next order', 'arr:transport'], ['Tools row', 'speed bookmarks sleep', 'arr:tools'], ['Video buttons', 'subtitles rotate fullscreen', 'arr:video'], ['Save or open a layout file', 'export import share', 'go:files'], ['Put things back to normal', 'reset default', 'go:files']]
       .concat((W() ? W().pages() : []).map(function(p){ return [p.name, 'page', 'go:page/' + p.id]; }));
     var ws = q.toLowerCase().split(/\s+/).filter(Boolean);

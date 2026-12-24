@@ -46,7 +46,7 @@
   T.picfx = { name:'Your picture', icon:'image', kind:'box', zones:FZ, w:'half', desc:'Any picture of yours, the cover art or a drawing, to spin, boing, squish, flip or throw',
     o0:{ fx:'spin', shape:'round' }, rerender:['fx','src'],
     fields:[['src','Picture','seg',[['','Your own'],['cover','Cover art'],['drawing','A drawing']]],['img','Your picture','image','', function(o){ return !o.src; }],
-            ['pic','Drawing','select',DRAWINGS, function(o){ return o.src === 'drawing'; }],['color','Colour','color','', function(o){ return o.src === 'drawing'; }],
+            ['pic','Drawing','select',DRAWINGS, function(o){ return o.src === 'drawing'; }],['color','Color','color','', function(o){ return o.src === 'drawing'; }],
             ['h','Size','range',[80, 360, 10, 'px', 170]]].concat(fxFields(false)),
     render:function(o, c, ctx, it){
       var oo = fxOn(o) ? o : Object.assign({}, o, { fx:'spin' }), inner;
@@ -335,7 +335,7 @@
   var BREATHE = { '': [['in', 4], ['out', 4]], box: [['in', 4], ['hold', 4], ['out', 4], ['hold2', 4]], '478': [['in', 4], ['hold', 7], ['out', 8]] };
   var BR_WORD = { in:'Breathe in', hold:'Hold', out:'Breathe out', hold2:'Hold' };
   T.breathe = { name:'Breathe', icon:'wave', kind:'box', zones:['home','page','player','video'], w:'full', desc:'A calm circle to breathe along with. Tap to start',
-    fields:[['pat','Rhythm','seg',[['','Calm (4, 4)'],['box','Box (4, 4, 4, 4)'],['478','Relax (4, 7, 8)']]],['h','Size','range',[120, 320, 10, 'px', 180]],['color','Colour','color',''],['card','On a card','toggle',false]],
+    fields:[['pat','Rhythm','seg',[['','Calm (4, 4)'],['box','Box (4, 4, 4, 4)'],['478','Relax (4, 7, 8)']]],['h','Size','range',[120, 320, 10, 'px', 180]],['color','Color','color',''],['card','On a card','toggle',false]],
     render:function(o, c, ctx, it){
       var h = Math.max(120, Math.min(320, +o.h || 180));
       return card(o, '<div class="pw-br" data-pw-live="breathe" data-id="' + esc(it ? it.id : 'x') + '" data-pat="' + esc(BREATHE[o.pat] ? o.pat : '') + '" style="height:' + h + 'px' + (okCol(o.color) ? ';--pw-fc:' + o.color : '') + '">' +

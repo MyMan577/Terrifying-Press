@@ -334,7 +334,7 @@ final class Accel {
      *  the model is marked and the NPU compile is not started again, so a split never waits on it twice. */
     static long qnnLimitMs(File f) { return 180_000L + f.length() / 2_000L; }
 
-    /** Marker: this model's NPU compile ran past its limit and no saved graph came of it. Honoured even with "Retry the NPU every time"
+    /** Marker: this model's NPU compile ran past its limit and no saved graph came of it. Honored even with "Retry the NPU every time"
      *  (that switch retries remembered CPU verdicts, not a compile known to run for ages). Cleared when a graph is saved, the model is replaced or deleted. */
     private static String slowKey(File f) { return "qnnslow:" + f.getAbsolutePath() + ":" + f.length(); }
     static boolean compileTimedOut(File f) { return prefs != null && prefs.getBoolean(slowKey(f), false) && !qnnCache(f).exists(); }
@@ -689,7 +689,7 @@ final class Accel {
             } catch (Throwable ignored) { }
         }
         if (nnapi) {
-            addNnapi(o);                                    // phone GPU / NPU, fp16 maths when the runtime supports the flag
+            addNnapi(o);                                    // phone GPU / NPU, fp16 math when the runtime supports the flag
         } else {
             try {
                 Map<String, String> xo = new HashMap<>();
@@ -731,7 +731,7 @@ final class Accel {
         return open(env, key, f, wantNnapi, shape, true);
     }
 
-    /** tune = false: never run the NNAPI-vs-CPU race. A verdict from an earlier race is still honoured, otherwise NNAPI is used
+    /** tune = false: never run the NNAPI-vs-CPU race. A verdict from an earlier race is still honored, otherwise NNAPI is used
      *  as asked (run() already swaps to CPU on a crash or NaN and remembers it). */
     static Sess open(OrtEnvironment env, String key, File f, boolean wantNnapi, long[] shape, boolean tune) throws Exception {
         final String wk = warmKey(key, f, wantNnapi);
@@ -828,7 +828,7 @@ final class Accel {
         }
         try { ensurePrebuilt(f); }                            // the download is not part of the load time limit
         catch (Exception e) { lastNpuNote = e.getMessage(); stage("Running Demucs on the CPU: " + e.getMessage()); return open(env, key, f, false, null); }
-        final boolean race = tune && v == null;               // a verdict from an earlier race is honoured
+        final boolean race = tune && v == null;               // a verdict from an earlier race is honored
         if (!ignoreVerdicts) { prefs.edit().putString(tk, "TRYING").commit(); TRYING_FOR.put(id, tk); }
         // Time limit: the first NPU load compiles the whole 316 MB graph. If that (plus the race) is not done in the limit, this
         // split goes to the CPU. Nothing is remembered for a timeout: the compile keeps running (COMPILING), saves its graph, settles

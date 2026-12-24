@@ -31,7 +31,7 @@
   const WORDS = 'https://huggingface.co/laion/clap2-medium-audioxl-s1B/resolve/main/open_clip_tiktoken/r50k_base.tiktoken';
   const D = 640, H = 42, WIN = 480960, RATE = 32000, TXT = 64, MAX_MIN = 15;   // songs over 15 minutes are skipped: decoding one whole takes too much memory
   const AROUSAL = 40, VALENCE = 41;
-  // The emotion heads worth showing, as words for a song (the unsure ones, like envy or shame, are left out), each with its colour's hue
+  // The emotion heads worth showing, as words for a song (the unsure ones, like envy or shame, are left out), each with its color's hue
   const FEEL = { 0: ['tender', 335], 1: ['playful', 45], 2: ['angry', 5], 4: ['majestic', 265], 6: ['focused', 190], 8: ['thoughtful', 205], 10: ['at ease', 150], 13: ['tense', 15],
     15: ['joyful', 52], 18: ['weary', 225], 19: ['eerie', 285], 21: ['hopeful', 85], 23: ['lovestruck', 325], 25: ['trippy', 300], 27: ['longing', 240], 28: ['menacing', 355],
     29: ['aching', 230], 30: ['blissful', 170], 31: ['confident', 30], 32: ['soothing', 160], 33: ['sad', 218], 37: ['cheeky', 38], 38: ['grateful', 130], 39: ['triumphant', 60] };
@@ -331,9 +331,9 @@
   }
 
   // ---- Mood map ----
-  // Left to right: dark to bright. Bottom to top: calm to energetic. Each song is a light in the colour of its strongest feeling.
+  // Left to right: dark to bright. Bottom to top: calm to energetic. Each song is a light in the color of its strongest feeling.
   // "Eight moods" (off at first, remembered): the map is cut into eight slices round its middle, the same ring as Beat Buddies' types
-  // (www/games/beats/core.js). Lights take their slice's colour, and tapping a name picks everything in it. [name, hue, where its name sits]
+  // (www/games/beats/core.js). Lights take their slice's color, and tapping a name picks everything in it. [name, hue, where its name sits]
   const KINDS = [['Angry', 354, 'left:4px;top:4px'], ['Hyped', 26, 'left:50%;top:4px;transform:translateX(-50%)'], ['Joyful', 46, 'right:4px;top:4px'], ['Playful', 78, 'right:4px;top:50%;transform:translateY(-50%)'],
     ['Mellow', 156, 'right:4px;bottom:4px'], ['Dreamy', 190, 'left:50%;bottom:4px;transform:translateX(-50%)'], ['Blue', 226, 'left:4px;bottom:4px'], ['Eerie', 278, 'left:4px;top:50%;transform:translateY(-50%)']];
   const kindOf = d => (Math.round((Math.atan2(.5 - d.y, .5 - d.x) / Math.PI * 180 - 45) / 45) + 8) % 8, kinds = $('.ppss-kinds');

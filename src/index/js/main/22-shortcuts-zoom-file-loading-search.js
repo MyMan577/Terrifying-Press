@@ -136,7 +136,7 @@
     viewPanY = Math.max(-my, Math.min(my, viewPanY));
   }
   // A forced aspect ratio is the element drawn stretched over its whole box (object-fit: fill), then scaled down on one axis so the
-  // picture has that shape and sits centred in the box. Returns null when no ratio is forced.
+  // picture has that shape and sits centered in the box. Returns null when no ratio is forced.
   function viewRatioScale(){
     const A = VIEW_FITS[viewFitIdx][2];
     if (!A) return null;

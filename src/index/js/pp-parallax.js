@@ -374,12 +374,12 @@
     ty = oneEuro(fy, Math.sin(clamp(ay / RR) * Math.PI / 2), dt);
     kick();
   }
-  // makes the way the phone is held right now the middle; the screen glides back to centre
+  // makes the way the phone is held right now the middle; the screen glides back to center
   function recenter(say){
     rest = null; fx.v = fy.v = null; tx = ty = 0; kick();
     if (say){ try { if (window.ppToast) window.ppToast('Tilt recentered'); } catch(e){} }
   }
-  // a quick two-finger tap anywhere recentres (not on the video, where a two-finger tap has its own action)
+  // a quick two-finger tap anywhere recenters (not on the video, where a two-finger tap has its own action)
   var tf = null;
   document.addEventListener('touchstart', function(e){
     if (!want) return;

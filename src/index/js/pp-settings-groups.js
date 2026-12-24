@@ -137,7 +137,7 @@
       sorted.forEach(function(x){ card.insertBefore(x,anchor); });
     });
     var hid=A0.hide||[], every=pane.querySelectorAll('.settings-section');
-    // Credits can never be hidden (the licences require them to stay available), even if an older version saved it as hidden.
+    // Credits can never be hidden (the licenses require them to stay available), even if an older version saved it as hidden.
     for(var j=0;j<every.length;j++){ var on=hid.indexOf(key(every[j]))>=0&&every[j].id!=='credits-section'&&every[j].id!=='pp-extras-section'; if(every[j].classList.contains('ls-sec-hidden')!==on)every[j].classList.toggle('ls-sec-hidden',on); }
     var cr=document.getElementById('credits-section');   // the group holding Credits never folds it away (pp-layout-studio.css)
     GROUPS.forEach(function(g){

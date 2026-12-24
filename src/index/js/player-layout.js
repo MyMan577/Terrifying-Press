@@ -11,7 +11,7 @@
   const miniPrev = document.getElementById('pl-mini-prev');
   const miniFill = document.querySelector('#pl-mini-prog i');
   // Stop the animations this script started on an element and everything in it. CSS animations and transitions are left
-  // alone: cancelling one stops it for good (until its name changes), which froze the Beat Bubble's flowing wavy bar.
+  // alone: canceling one stops it for good (until its name changes), which froze the Beat Bubble's flowing wavy bar.
   const stopScriptAnims = el => el.getAnimations({ subtree:true }).forEach(x => {
     if ((window.CSSAnimation && x instanceof CSSAnimation) || (window.CSSTransition && x instanceof CSSTransition)) return;
     x.cancel();
@@ -246,7 +246,7 @@
   };
   tabs.forEach(b => b.addEventListener('click', () => goTab(b.dataset.plView)));
 
-  // With the tab bar customised (pages of your own, tabs moved or hidden), a swipe follows the bar: onto a page, off
+  // With the tab bar customized (pages of your own, tabs moved or hidden), a swipe follows the bar: onto a page, off
   // it, or past it, sliding the same way as between the built-in tabs. Inside an open playlist or Home section the
   // swipe still flips between those first. True when it handled the swipe (also at the ends, where nothing moves).
   function swipeTabs(step){
@@ -269,7 +269,7 @@
     }
     return true;
   }
-  // Swipe sideways to move to the neighbouring tab (no wrap-around at the ends).
+  // Swipe sideways to move to the neighboring tab (no wrap-around at the ends).
   { let tx = 0, ty = 0, tt = 0, ok = false;
     const blocked = el => {
       if (!el || !el.closest) return true;
@@ -745,7 +745,7 @@
       const cell = infoCell; infoCell = null;
       if (floating){
         floating = false; clickBlock = performance.now() + 350; mini.style.transform = '';
-        window.__ppMiniBubble.drop(floatD[0], floatD[1]);   // where it was last seen: a cancelled touch has no place of its own
+        window.__ppMiniBubble.drop(floatD[0], floatD[1]);   // where it was last seen: a canceled touch has no place of its own
         requestAnimationFrame(() => { mini.style.transition = ''; }); return;
       }
       if (growing){
@@ -759,7 +759,7 @@
       if (!locked && roll && e && e.type === 'pointerup' && PPTouch.moved(sx, sy, e.clientX, e.clientY)) locked = true;   // let go during the landing roll: read as the drag it was before
       if (!locked){ out('tap (opens the player)'); return; }
       clickBlock = performance.now() + 350;       // the click that follows a drag must not open the player
-      if (!e || e.type !== 'pointerup'){ springBack(); out('cancelled by the system, sprang back'); return; }
+      if (!e || e.type !== 'pointerup'){ springBack(); out('canceled by the system, sprang back'); return; }
       const dx = e.clientX - sx, dy = e.clientY - sy, o = offset(dx, dy), side = Math.abs(dx) > Math.abs(dy);
       const a = trail[0], z = trail[trail.length - 1], dt = Math.max(16, z[0] - a[0]), fresh = performance.now() - z[0] < 80;
       const vx = fresh ? (z[1] - a[1]) / dt : 0, vy = fresh ? (z[2] - a[2]) / dt : 0;

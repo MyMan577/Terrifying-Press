@@ -80,8 +80,8 @@
     return o;
   }
 
-  // The app's theme for the VLC player screen, so it looks like the rest of the app: colours as #rrggbb (drawn on a
-  // canvas, so any CSS colour the theme uses comes out right) and the corner roundness.
+  // The app's theme for the VLC player screen, so it looks like the rest of the app: colors as #rrggbb (drawn on a
+  // canvas, so any CSS color the theme uses comes out right) and the corner roundness.
   function vlcTheme(){
     const out = {};
     try {

@@ -620,7 +620,7 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
         return g;
     }
 
-    /** A ripple in the accent colour over an optional rounded fill. */
+    /** A ripple in the accent color over an optional rounded fill. */
     private Drawable pressable(Integer fill, float radius) {
         GradientDrawable mask = rounded(Color.WHITE, radius);
         return new RippleDrawable(ColorStateList.valueOf(alpha(accent, 0.28f)), fill == null ? null : rounded(fill, radius), mask);
@@ -732,7 +732,7 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
         bump();
     }
 
-    /** The A-B and sleep pills: shown only while they are on, in the accent colour. */
+    /** The A-B and sleep pills: shown only while they are on, in the accent color. */
     private void refreshPills() {
         if (abPill == null) return;
         boolean ab = session.abA >= 0 && session.abB > session.abA;
@@ -1193,7 +1193,7 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
 
     // ---------------------------------------------------------------- bottom sheets
 
-    /** A sheet that slides up from the bottom, in the app's colours. Shown without bringing back the system bars. */
+    /** A sheet that slides up from the bottom, in the app's colors. Shown without bringing back the system bars. */
     private Dialog sheet(String title, View body) {
         Dialog d = new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -1250,7 +1250,7 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
         return d;
     }
 
-    /** One sheet row: a label, an optional value on the right, marked in the accent colour when [on]. */
+    /** One sheet row: a label, an optional value on the right, marked in the accent color when [on]. */
     private LinearLayout row(String label, String value, boolean on, View.OnClickListener click, View.OnLongClickListener longClick) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1285,7 +1285,7 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
         return sc;
     }
 
-    /** One choice per row; [checked] is marked in the accent colour. Picking closes the sheet. */
+    /** One choice per row; [checked] is marked in the accent color. Picking closes the sheet. */
     private void listSheet(String title, String[] labels, String[] values, int checked, IntConsumer pick) {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -1373,7 +1373,7 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
         }
         list.addView(row("Load subtitle file…", ".srt  .vtt  .ass", false, v -> { h[0].dismiss(); pickSubtitleFile(); }, null));
         list.addView(row("Sync", (mp.getSpuDelay() / 1000) + " ms", false, v -> { h[0].dismiss(); subDelay(); }, null));
-        if (session.isLocalVideo()) list.addView(row("Look", "Size, colour, outline…", false, v -> { h[0].dismiss(); subLookSheet(); }, null));
+        if (session.isLocalVideo()) list.addView(row("Look", "Size, color, outline…", false, v -> { h[0].dismiss(); subLookSheet(); }, null));
         h[0] = sheet("Subtitles", scroller(list, list.getChildCount()));
         h[0].show();
     }
@@ -1451,7 +1451,7 @@ public class VlcPlayerActivity extends Activity implements VlcSession.Listener {
         list.addView(groupLabel("Size"));
         String[][] sizes = { { "s", "Small" }, { "m", "Medium" }, { "l", "Large" } };
         for (String[] s : sizes) list.addView(row(s[1], null, s[0].equals(look.optString("size", "m")), v -> { put(look, "size", s[0]); applySubLook(look, list); }, null));
-        list.addView(groupLabel("Colour"));
+        list.addView(groupLabel("Color"));
         String[][] colors = { { "#ffffff", "White" }, { "#ffeb3b", "Yellow" }, { "#4dd0e1", "Aqua" }, { "#69f0ae", "Green" }, { "#64b5f6", "Blue" }, { "#f48fb1", "Pink" }, { "#ffb74d", "Orange" } };
         for (String[] c : colors) list.addView(row(c[1], null, c[0].equalsIgnoreCase(look.optString("color", "#ffffff")), v -> { put(look, "color", c[0]); applySubLook(look, list); }, null));
         list.addView(groupLabel("Font"));

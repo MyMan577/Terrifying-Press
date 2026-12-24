@@ -62,7 +62,7 @@ d.sub("""if(S.mode!=='attack'&&!(S.liar&&S.bluff)){let top=G.deck[G.deck.length-
 """if(S.mode!=='attack'&&!(S.liar&&S.bluff)){let top=dnext();while(S.until&&top&&!ok(top)){await draw(0,1);top=dnext()}if(top&&ok(top))return drawReveal(top)}""")
 
 # ---- fix: Control / Almighty orders could make someone draw forever ----
-# The ordered card also had to be playable on the pile, so ordering a colour
+# The ordered card also had to be playable on the pile, so ordering a color
 # the pile isn't could never be met (they drew up to the 30-card safety cap).
 # An order overrides the pile: any card matching the order can be placed.
 d.sub("""function obeyTurn(t,r,by=t){const p=G.p[t],m=()=>p.hand.filter(c=>fmatch(r,c)&&ok(c));""",
@@ -105,7 +105,7 @@ d.sub("""L.querySelectorAll('[data-ck]').forEach(b=>b.onclick=e=>{e.stopPropagat
 d.sub("</style>", ".dmck{pointer-events:none}.dmcd[data-x] *{pointer-events:none}\n</style>")
 
 # ---- one button per section instead of "Check all" + "Boost all" ----
-# Each colour section (and the top "all cards" row) gets a single button that
+# Each color section (and the top "all cards" row) gets a single button that
 # moves every card in it through the same cycle as one tile:
 # normal -> boosted -> off -> normal. If the section is mixed, the next step is
 # "boost all". The label says what the next tap does. Classes keep their own

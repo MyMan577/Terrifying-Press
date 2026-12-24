@@ -288,7 +288,7 @@
     if (cutterExporting) cutterHideDuringExport();   // a stray tap outside must not cancel a running export
     else closeCutterModal();
   });
-  // ---- Hide the export window without cancelling the export ----
+  // ---- Hide the export window without canceling the export ----
   const cutterHideBtn = document.getElementById('cutter-hide-btn');
   const cutterChip = document.getElementById('cutter-export-chip');
   const cutterChipText = document.getElementById('cutter-chip-text');

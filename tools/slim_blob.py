@@ -69,7 +69,7 @@ d.sub("s:'ARMAGEDDON!'", "s:'SKYFALL!'")
 d.sub("s:'Justice!'", "s:'All even!'")
 d.sub("s:ai?'Baa!':'Tap Fire to detonate'", "s:ai?'Tick tick!':'Tap Fire to set it off'")
 
-# ---- fix: Setup button greyed out during a match ----
+# ---- fix: Setup button grayed out during a match ----
 # It was disabled every frame unless the match was over, so it looked broken.
 # Opening setup already pauses the match, Cancel resumes it, and Start match
 # begins a new match with the new settings, so it is safe to allow any time.

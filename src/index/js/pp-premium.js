@@ -86,7 +86,7 @@
     }catch(e){}
     return false;
   }
-  // Lite starts from a clean slate: effects that colour the sound or the picture are switched off, and the settings they
+  // Lite starts from a clean slate: effects that color the sound or the picture are switched off, and the settings they
   // had are kept aside and put back when Lite ends. The equalizer, speed and volume are left alone, and changes made to
   // them while in Lite are kept. Returns true when the page must reload to pick the new values up.
   var SNAP='ppLiteSnapV1', PS='playerSettings';

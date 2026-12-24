@@ -2,7 +2,7 @@
 
   // ---------- picture fidgets bounce to the music ----------
   // "Bounces to the music": while something plays, the picture swells on each beat (the player's own beat detection,
-  // the one the visualiser and haptics use). It uses the CSS scale property, so it adds to a spin or a squish.
+  // the one the visualizer and haptics use). It uses the CSS scale property, so it adds to a spin or a squish.
   (function(){
     [T.image, T.drawing, T.picfx].forEach(function(d){
       var at = d.fields.findIndex(function(f){ return f[0] === 'fxshow'; });

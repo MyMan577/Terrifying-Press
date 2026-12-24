@@ -31,7 +31,7 @@
   body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-base="art"][data-lsa-art-frame="circle"]{ --art-car:var(--art-ar, 1); --art-r:calc(26px*var(--ui-round,1)); }
   body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-base="art"][data-lsa-art-frame="circle"] #viz-wrap #art-ring{ box-shadow:0 26px 60px -22px rgba(0,0,0,.85) !important; }
 
-  /* ambient light: the picture's colours glowing into the room round it (Artwork, Big cover). Above the backdrop, under
+  /* ambient light: the picture's colors glowing into the room round it (Artwork, Big cover). Above the backdrop, under
      the cover box, so the visualizer's bars stand over it. */
   #vl-amb{ display:none; }
   body.player-layout.player-layout[data-pl-player].pl-vlay:is([data-lsa-mode="art"], [data-lsa-mode="big"], [data-lsa-mode="next"]) #vl-amb{

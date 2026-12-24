@@ -1184,7 +1184,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                 r.put("seconds", (System.currentTimeMillis() - t0) / 1000.0);
                 r.put("accel", accel);
                 // where the time went: reading the song, loading the model (0 when it was still loaded), the model's own runs,
-                // and the rest (the audio maths before and after each piece, writing the stems) is seconds minus these
+                // and the rest (the audio math before and after each piece, writing the stems) is seconds minus these
                 r.put("tDecode", tDec / 1e9);
                 r.put("tLoad", Accel.loadNanos / 1e9);
                 r.put("tModel", Accel.runNanos / 1e9);
@@ -1277,7 +1277,7 @@ public class OnnxSeparatorPlugin extends Plugin {
     }
 
     /**
-     * Subtitle mute for the native engines (same maths as makeMask in vocal-separator.js), run on the finished WAV files.
+     * Subtitle mute for the native engines (same math as makeMask in vocal-separator.js), run on the finished WAV files.
      * Outside the sung spans the Vocals stem fades down to "floor", and the sound taken out of it is ADDED to every extra
      * stem (Instrumental / Other) so nothing is lost. Streams the files in blocks and rewrites them in place.
      * vocals: path, extras: [paths], spans: [[startSec, endSec], ...], floor: 0..1, fade: seconds.

@@ -125,12 +125,12 @@
     const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
     return SS.writeInput({ name, data: b64 });
   }
-  // "loading 9 s, model 180 s, audio maths 22 s": where a native split's time went (Java's own clocks, plus the page's copy of the song).
+  // "loading 9 s, model 180 s, audio math 22 s": where a native split's time went (Java's own clocks, plus the page's copy of the song).
   const sepTimes = (out, tPrep) => {
     if (!out || out.tModel == null) return '';
     const f = x => (x < 10 ? (Math.round(x * 10) / 10) : Math.round(x)) + ' s';
     const rest = Math.max(0, out.seconds - (out.tDecode || 0) - (out.tLoad || 0) - (out.tModel || 0));
-    return ': song ' + f(tPrep + (out.tDecode || 0)) + ', ' + (out.warm ? 'model already loaded' : 'loading ' + f(out.tLoad || 0)) + ', model ' + f(out.tModel) + ', audio maths and saving ' + f(rest);
+    return ': song ' + f(tPrep + (out.tDecode || 0)) + ', ' + (out.warm ? 'model already loaded' : 'loading ' + f(out.tLoad || 0)) + ', model ' + f(out.tModel) + ', audio math and saving ' + f(rest);
   };
 
   // ---------- Second pass (Android app): a second vocal model hears the song, and the two settle what is a voice ----------
@@ -223,7 +223,7 @@
     // Saving as MP3 while the split runs: the stems that nothing changes after the split (the second pass, the vocal check and the gate rework
     // Vocals, Instrumental and Other) come over in pieces and are encoded on the idle cores meanwhile. Each stem's MP3 is
     // used only when the phone confirms that its finished WAV holds exactly the samples that were encoded; any other stem
-    // is encoded from its WAV afterwards, as before.
+    // is encoded from its WAV afterward, as before.
     const tapNames = opts.streamMp3 && !opts.pathOnly && mp3Workers() ? wanted.filter(n => !((nm || opts.second) && (n === 'Vocals' || n === 'Instrumental' || n === 'Other'))) : [];
     const taps = {};
     let hp = null;
@@ -430,7 +430,7 @@
     tg_hvoice: HFM + 'swillsoftware/describesong-tagger/resolve/main/head-voice.onnx',
     tg_mel: HFM + 'swillsoftware/describesong-tagger/resolve/main/melbank_96x257.npy',
     tg_mn10: HFM + 'minhducjp/webdonhac-models/resolve/main/mn10_as.onnx',
-    // Beat This! small (CPJKU, MIT), converted to ONNX for a fixed 30 s window: beats, downbeats, tempo, metre (11 MB)
+    // Beat This! small (CPJKU, MIT), converted to ONNX for a fixed 30 s window: beats, downbeats, tempo, meter (11 MB)
     tg_beat: 'https://raw.githubusercontent.com/MyMan577/Terrifying-Press/main/models/beat_this_small.onnx',
     // Stem Jam: ADTOF drum transcription (CC BY-NC-SA 4.0, 2 MB) and SwiftF0 pitch (MIT, 135 KB; one input and one output for the app's engine)
     tg_adtof: 'https://raw.githubusercontent.com/MyMan577/Terrifying-Press/main/models/adtof_drums.onnx',
@@ -481,7 +481,7 @@
     const blo = new Int32Array(NB), bhi = new Int32Array(NB);                // where each mel filter is non-zero: skip the rest of the 257 bins
     for (let b = 0; b < NB; b++) { let lo = K, hi = -1; for (let k = 0; k < K; k++) if (bank[b * K + k] !== 0) { if (k < lo) lo = k; hi = k; } blo[b] = lo; bhi[b] = hi; }
     for (let f = 0; f < nF; f++) {
-      const st = f * H - H;                                           // frame centred on f*256 (256 zeros in front)
+      const st = f * H - H;                                           // frame centered on f*256 (256 zeros in front)
       for (let j = 0; j < M; j++) { const q = st + j; re[j] = (q >= 0 && q < x.length ? x[q] : 0) * w[j]; im[j] = 0; }
       fftS(re, im);
       for (let k = 0; k < K; k++) pw[k] = re[k] * re[k] + im[k] * im[k];

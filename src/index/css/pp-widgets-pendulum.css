@@ -3,8 +3,8 @@
   .ppp[data-ph="short"], .pw-po[data-ph="short"]{ --po-c:#3ddc97; }
   .ppp[data-ph="long"], .pw-po[data-ph="long"]{ --po-c:#7cc4ff; }
   .ppd{ padding:0 var(--ph-r, 20px) 0 var(--ph-l, 20px); max-width:620px; margin:0 auto; color:var(--text); --po-c:#ff6b5e; }
-  /* Alarms take the app's own accent colour (and the theme's text-on-accent), like the rest of Press Play. The
-     Pomodoro keeps its phase colours (tomato red, break green, long-break blue): they say which phase it is. */
+  /* Alarms take the app's own accent color (and the theme's text-on-accent), like the rest of Press Play. The
+     Pomodoro keeps its phase colors (tomato red, break green, long-break blue): they say which phase it is. */
   .ppd[data-sec="alarms"]{ --po-c:var(--accent, #ffb547); --po-ink:var(--on-accent, #14100f); }
   .ppp{ color:var(--text); }
   .ppp-h{ display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:14px; }

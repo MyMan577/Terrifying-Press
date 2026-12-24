@@ -138,7 +138,7 @@
   }
 
   // ---------- Sidebar tabs ----------
-  // Header title: "Press Play Media <Lite|Plus|Premium|Playground|Focus>", the edition word coloured;
+  // Header title: "Press Play Media <Lite|Plus|Premium|Playground|Focus>", the edition word colored;
   // " Settings" is added on the Settings tab. Nothing is added when no edition is on.
   function currentEdition(){
     try {
@@ -347,7 +347,7 @@
       if (window.PPImageEdit){
         // crop it (or put several pictures together) in the picture editor, as a 16:9 card
         const blob = await PPImageEdit.open(files, { preset:'playlist', title: list.length > 1 ? 'Thumbnail for ' + list.length + ' playlists' : 'Playlist thumbnail', quality: 0.82 });
-        if (!blob) return;   // cancelled
+        if (!blob) return;   // canceled
         thumb = await PPImageEdit.toDataURL(blob);
       } else thumb = await playlistThumbFromFile(files[0]);
       list.forEach(pl => { pl.thumb = thumb; });

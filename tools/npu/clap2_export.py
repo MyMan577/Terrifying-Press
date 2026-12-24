@@ -1,12 +1,12 @@
 # LAION CLAP2-M (audio and text in one space, Apache-2.0) and its music emotion heads (40 emotions + arousal + valence, CC BY 4.0) as the
-# two files Sound Search downloads (src/vocal-separator/21-sound-search.js). The weights are the authors' own, stored as fp16 (fp32 maths).
+# two files Sound Search downloads (src/vocal-separator/21-sound-search.js). The weights are the authors' own, stored as fp16 (fp32 math).
 #
 #   clap2m_audio.onnx  waveform [1, 480960] mono 32 kHz (15.03 s)  -> [1, 682]: 640 sound numbers (unit length), then the 42 heads as
 #                      music z-scores (0 = average for music, 1 = one standard deviation above), in the order of HEADS below
 #   clap2m_text.onnx   token ids as float32 [1, 64] (the app's model bridge carries floats only) -> [1, 1280]: the 640 numbers of the
 #                      text (unit length), then the average of BG, plain captions that say nothing special about a song
 #
-# The log-mel front end (open_clip's: centred reflect-padded Hann STFT 1024/320, 128 HTK mels 50..16000 Hz, dB) is inside the audio graph.
+# The log-mel front end (open_clip's: centered reflect-padded Hann STFT 1024/320, 128 HTK mels 50..16000 Hz, dB) is inside the audio graph.
 # The length is fixed so the last 16-frame patch is full: 480960 samples = 1504 frames = 94 patches in time, 8 in frequency.
 #
 # Usage: clap2_export.py <out dir> [gtzan genres folder for the search check]
@@ -14,7 +14,7 @@ import glob, json, math, os, sys, time
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
 import onnxruntime as ort
 
-if hasattr(F, 'rms_norm'):   # the exporter has no rule for the built-in one: the same maths in plain operations
+if hasattr(F, 'rms_norm'):   # the exporter has no rule for the built-in one: the same math in plain operations
     def _rms(x, shape, weight=None, eps=None):
         eps = torch.finfo(x.dtype).eps if eps is None else eps
         x = x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + eps)
@@ -157,8 +157,8 @@ if __name__ == '__main__':
              'average of 3': lambda q: (emb(cap(q)) + emb('Music that sounds like ' + q + '.') + emb('A song with the feeling of ' + q + '.')) / 3}
         for wn, wf in W.items():
             V = [(g, wf(q)) for g, qs in Q.items() for q in qs]
-            for sn, score in {'plain': lambda v: E @ v, 'minus bg*0.5': lambda v: E @ (v - .5 * b), 'minus bg': lambda v: E @ (v - b), 'songs centred': lambda v: (E - mean) @ v,
-                              'centred, unit': lambda v: ((E - mean) / np.linalg.norm(E - mean, axis=1, keepdims=True)) @ v, 'centred unit, minus bg': lambda v: ((E - mean) / np.linalg.norm(E - mean, axis=1, keepdims=True)) @ (v - b)}.items():
+            for sn, score in {'plain': lambda v: E @ v, 'minus bg*0.5': lambda v: E @ (v - .5 * b), 'minus bg': lambda v: E @ (v - b), 'songs centered': lambda v: (E - mean) @ v,
+                              'centered, unit': lambda v: ((E - mean) / np.linalg.norm(E - mean, axis=1, keepdims=True)) @ v, 'centered unit, minus bg': lambda v: ((E - mean) / np.linalg.norm(E - mean, axis=1, keepdims=True)) @ (v - b)}.items():
                 p = {}
                 for g, v in V: top = np.argsort(-score(v))[:10]; p.setdefault(g, []).append((lab[top] == G.index(g)).mean())
                 print('P@10 %-24s %-24s %.3f  ' % (wn, sn, np.mean([np.mean(a) for a in p.values()])), ' '.join('%s %.2f' % (g[:4], np.mean(a)) for g, a in p.items()))

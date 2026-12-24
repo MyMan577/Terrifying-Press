@@ -120,7 +120,7 @@
       const failMsg = err && err.message ? err.message : 'unknown error';
       setCutterError('Export failed: ' + failMsg);
       // A cancel is the person's own doing, so it doesn't get a failure banner.
-      if (!(err && (err.cancelled || failMsg === 'Export cancelled.'))) showExportBanner('Export failed', failMsg, 'err');
+      if (!(err && (err.cancelled || failMsg === 'Export canceled.'))) showExportBanner('Export failed', failMsg, 'err');
     } finally {
       stopKeepAlive();
       cutterExporting = false;

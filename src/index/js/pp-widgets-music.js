@@ -77,7 +77,7 @@
     } };
 
   // ---------- Song of the day ----------
-  // One song a day you have not played for a while (a favourite gone quiet first), the same all day. Skip picks another.
+  // One song a day you have not played for a while (a favorite gone quiet first), the same all day. Skip picks another.
   var SOTD_KEY = 'ppSongOfDayV1';
   function sotdPick(skip){
     var A = api(); if (!A) return null;
@@ -187,7 +187,7 @@
     return shuffled(pick).slice(0, 60);
   }
   T.mood = { name:'Mood dial', icon:'knob', kind:'box', zones:['home','page','player'], w:'full', desc:'Turn from Sleepy to Hype and it plays songs with that energy',
-    fields:[['play','Plays when you let go','toggle',true],['color','Colour','color',''],['card','On a card','toggle',true]],
+    fields:[['play','Plays when you let go','toggle',true],['color','Color','color',''],['card','On a card','toggle',true]],
     render:function(o, c, ctx, it){
       var id = it ? it.id : 'x', m = fdMem('mood:' + id, { s: 2 });
       return card(cardOn(o), '<div class="pw-md" data-pw-live="mood" data-id="' + esc(id) + '" data-play="' + (o.play === false ? 0 : 1) + '"' + (okCol(o.color) ? ' style="--pw-fc:' + o.color + '"' : '') + '>' +

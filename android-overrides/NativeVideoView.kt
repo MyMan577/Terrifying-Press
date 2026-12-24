@@ -49,7 +49,7 @@ import kotlin.math.sqrt
  *  - Direct (smoothing off, no picture delay): each decoded frame is drawn straight from the decoder's texture with
  *    the page's filter chain, fit mode, zoom, pan and forced ratio, in one pass.
  *  - Engine (motion smoothing on, or a Bluetooth picture delay): a port of the page's WebGL2 MEMC engine
- *    (index.html, "Motion smoothing"). Frames are copied into a ring; Simple cross-fades neighbours, Advanced does
+ *    (index.html, "Motion smoothing"). Frames are copied into a ring; Simple cross-fades neighbors, Advanced does
  *    block-matching motion estimation + a motion-compensated warp, Ultra refines to 4px with a two-way field and
  *    occlusion handling. With half-float targets both then choose motion per pixel for each in-between picture
  *    (FS_PIX + FS_MC3, sharp bicubic sampling). The shaders are the page's, unchanged (GLSL ES 3.00).
@@ -68,7 +68,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
     /**
      * Where the picture sits in the box. [fit] is the page's object-fit ("contain", "cover", "fill"). [sx]/[sy]
      * and [tx]/[ty] are the page's CSS transform on the video (zoom, forced-ratio scaling and pan), with the
-     * translation already in device pixels. Scaling is about the centre of the box, like CSS.
+     * translation already in device pixels. Scaling is about the center of the box, like CSS.
      */
     data class ViewParams(val fit: String = "contain", val sx: Float = 1f, val sy: Float = 1f, val tx: Float = 0f, val ty: Float = 0f)
 
@@ -464,7 +464,7 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         if (EGL14.eglSwapBuffers(dpy, win)) framesShown++
     }
 
-    /** The picture's rectangle in the box, as CSS would lay it out: object-fit, then the transform about the centre. */
+    /** The picture's rectangle in the box, as CSS would lay it out: object-fit, then the transform about the center. */
     private fun placeQuad(w: Float, h: Float, v: ViewParams) {
         val a = aspect
         var dw: Float; var dh: Float
@@ -2100,10 +2100,10 @@ class NativeVideoView(context: Context) : SurfaceView(context), SurfaceHolder.Ca
         // and dragged fragments behind fast objects. So each in-between picture now chooses its motion per pixel, the way TV
         // chips and dedicated players do:
         //  - FS_PIX (at the analysis size, per in-between picture): candidates are the tracked forward and backward vectors,
-        //    the vectors of the neighbouring blocks of both fields, and zero (static logos, captions). Each is scored by how
+        //    the vectors of the neighboring blocks of both fields, and zero (static logos, captions). Each is scored by how
         //    well the two frames agree along it (5-tap luma match, both ways from this pixel). A candidate the fields do not
         //    confirm at both ends pays a little; where only one end confirms it (an area being covered or uncovered), it may
-        //    take its colour from that one frame for a fixed cost. Output: vector, weight of the later frame, cost.
+        //    take its color from that one frame for a fixed cost. Output: vector, weight of the later frame, cost.
         //  - FS_MC3 (output size): the 4 nearest per-pixel choices are each warped and weighed by how well their two frames
         //    agree here, so an edge takes the right side's vector instead of a blend of two vectors. Where one choice rules
         //    (almost everywhere) the frames are read with the sharp bicubic filter, so in-between pictures are as sharp as

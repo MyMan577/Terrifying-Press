@@ -111,7 +111,7 @@
     const smooth = (a, r) => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i++) { let s = 0, c = 0; for (let k = Math.max(0, i - r); k <= Math.min(a.length - 1, i + r); k++) { s += a[k]; c++; } o[i] = s / c; } return o; };
     const avg = (a, i0, i1) => { let s = 0, c = 0; for (let i = Math.max(0, i0); i < Math.min(a.length, i1); i++) { s += a[i]; c++; } return c ? s / c : 0; };
     const pct = (a, q) => { const b = Array.from(a).sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(b.length * q))]; };
-    // embeddings: centred on the song's average, lightly smoothed, unit length
+    // embeddings: centered on the song's average, lightly smoothed, unit length
     const mu = new Float64Array(D); for (let i = 0; i < n; i++) for (let d = 0; d < D; d++) mu[d] += P.emb[i * D + d] / n;
     const E = new Float32Array(n * D);
     for (let i = 0; i < n; i++) {
@@ -284,12 +284,12 @@
   }
 
   // Beat This! input: torchaudio MelSpectrogram(22050 Hz, n_fft 1024, hop 441 = 50 frames/s, 30..11000 Hz, 128 slaney mels,
-  // magnitude, normalised by the window) then log(1 + 1000 x). x: mono Float32Array at 22050 Hz. Returns [frames x 128].
+  // magnitude, normalized by the window) then log(1 + 1000 x). x: mono Float32Array at 22050 Hz. Returns [frames x 128].
   function beatMel(x) {
     const N = 1024, H = 441, M = 128, SR = 22050, half = N / 2, nF = 1 + Math.floor(x.length / H);
     const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
     const norm = 1 / Math.sqrt(N);                                   // torchaudio normalized="frame_length"
-    // slaney mel scale, no area normalisation (torchaudio's default norm=None)
+    // slaney mel scale, no area normalization (torchaudio's default norm=None)
     const hz2m = f => f < 1000 ? f / (200 / 3) : 15 + Math.log(f / 1000) / (Math.log(6.4) / 27);
     const m2hz = m => m < 15 ? m * 200 / 3 : 1000 * Math.exp((m - 15) * Math.log(6.4) / 27);
     const m0 = hz2m(30), m1 = hz2m(11000), pts = []; for (let i = 0; i < M + 2; i++) pts.push(m2hz(m0 + (m1 - m0) * i / (M + 1)));
@@ -343,7 +343,7 @@
     const bs = peaks(beat).map(i => t0 + i / 50), ds = peaks(down).map(i => t0 + i / 50);
     return { beats: bs, downs: ds };
   }
-  // Tempo, metre and how steady the beat is, from the beat times
+  // Tempo, meter and how steady the beat is, from the beat times
   function beatFacts(bt) {
     const b = bt.beats; if (b.length < 8) return null;
     const iv = []; for (let i = 1; i < b.length; i++) iv.push(b[i] - b[i - 1]);
@@ -394,14 +394,14 @@
       if (!parts) tagWins = audiosetWindows(full);                            // cut out now, so the long array can go
       const SEC = 140 * 16000, n16 = full.length >> 1, mid = !opt.deep && n16 > SEC; let off = 0;
       if (mid) off = (n16 - SEC) >> 1;                            // the middle ~2 minutes is plenty
-      if (hasBeat) { try {                                          // quick: one 30 s window from the middle is enough for tempo, metre and steadiness
+      if (hasBeat) { try {                                          // quick: one 30 s window from the middle is enough for tempo, meter and steadiness
         const W32 = 30 * 32000, a0 = opt.deep || full.length <= W32 ? 0 : (full.length - W32) >> 1, a1 = opt.deep ? full.length : Math.min(full.length, a0 + W32);
         beatT0 = a0 / 32000; beatX = to22k(full.subarray(a0, a1)); } catch (e) { beatX = null; } }
       let x = down2(full, off * 2, mid ? SEC : n16); full = null;
       const whole = !!opt.deep || r.dur <= 142;
       if (!parts) status('Finding the key…'); await tick();
       if (!parts) try { const k = await chromaKey(x); if (k) { r.key = k.name; r.camelot = k.camelot; r.keyConf = k.conf; } } catch (e) { r.errors.push('Key: ' + e.message); }
-      status('Analysing sound (1 of 2)…'); await tick();
+      status('Analyzing sound (1 of 2)…'); await tick();
       const mel = await effnetMel(x, parseNpy(await getPart('tg_mel'))); x = null;
       const nF = mel.length / 96;
       if (!parts) try { const t = tempoFromMel(mel, nF); if (t) { r.bpm = t.bpm; r.bpmConf = t.conf; } } catch (e) { r.errors.push('Tempo: ' + e.message); }
@@ -409,7 +409,7 @@
       const nP = nF >= 128 ? Math.floor((nF - 128) / 62) + 1 : 1, take = Math.min(nP, opt.deep ? 400 : 64);   // quick: 64 patches spread over the middle 2 minutes, one model run
       const idx = Array.from({ length: take }, (_, i) => Math.floor(i * nP / take));
       // Loudness of each patch (mean log-mel). Near-silent patches (intros, fades, gaps) say nothing about genre or mood,
-      // and averaging them in pulled every score towards "unsure". They still count for the vocal timeline.
+      // and averaging them in pulled every score toward "unsure". They still count for the vocal timeline.
       const pLoud = idx.map(p => { const s0 = p * 62 * 96, e0 = Math.min(mel.length, s0 + 128 * 96); let a = 0; for (let q = s0; q < e0; q++) a += mel[q]; return e0 > s0 ? a / (e0 - s0) : 0; });
       const loudRef = pLoud.slice().sort((a, b) => b - a)[Math.floor(pLoud.length * 0.2)] || 0;
       const useP = pLoud.map(v => pLoud.length < 4 || v >= loudRef * 0.45);
@@ -547,7 +547,7 @@
     finally { own.forEach(s => s.release && s.release()); own.length = 0; }
     // 2) AudioSet tagger
     try {
-      if (beatX) {                                                   // Beat This!: beats and downbeats, so tempo, metre and steadiness
+      if (beatX) {                                                   // Beat This!: beats and downbeats, so tempo, meter and steadiness
         try {
           status('Finding the beat…'); await tick();
           const bm = beatMel(beatX); beatX = null;
@@ -576,7 +576,7 @@
         }
       } finally { own.forEach(s => s.release && s.release()); own.length = 0; }
       // A plain average over windows waters a tag down: a genre heard clearly in half the song came out at half its strength,
-      // and quiet intros/outros dragged everything towards zero. Each class takes the mean of its strongest half of the windows.
+      // and quiet intros/outros dragged everything toward zero. Each class takes the mean of its strongest half of the windows.
       const k = Math.max(1, Math.ceil(per.length / 2));
       for (let c = 0; c < 527; c++) { const v = per.map(y => y[c]).sort((a, b) => b - a); let sm = 0; for (let i = 0; i < k; i++) sm += v[i]; probs[c] = sm / k; }
       const pick = (lo, hi) => { const o = []; for (let i = lo; i <= hi; i++) o.push([AUDIOSET[i], probs[i]]); return o; };
@@ -672,7 +672,7 @@
       const tv = new Map(V0.map(p => [p, best(p, V0, far)[0]])), nn = [...tv.values()].filter(x => x > -2).sort((a, b) => a - b);
       if (nn.length >= 4) {
         const tau = nn[Math.floor(nn.length * 0.25)], VT = V0.filter(p => tv.get(p) >= tau);
-        const tauLo = nn[Math.floor(nn.length * 0.05)];                    // for the neighbour rule: unlike all but the oddest 5% of the singing
+        const tauLo = nn[Math.floor(nn.length * 0.05)];                    // for the neighbor rule: unlike all but the oddest 5% of the singing
         for (const p of fp) typ[p] = best(p, VT, far)[0] >= tauLo ? 1 : 0;
         likeCut = (p, rs) => { if (!U[p]) return false; let sc = -2; for (const r of rs) if (U[r] && Math.abs(r - p) >= 2) sc = Math.max(sc, cos(p, r)); return sc > best(p, VT, far)[0]; };
         for (const p of N0) {                                               // innocent: sounds like the singing, more than like the other cuts
@@ -702,7 +702,7 @@
       dk[s] = lean[at] ? lean[at] > 0 : yes[at] * 2 > nJ;
       if (st[s] === 'c') lab[s] = nm(at);
     }
-    // Guilty by neighbourhood: a solo rarely stops exactly where the taggers' 2 s patches do.
+    // Guilty by neighborhood: a solo rarely stops exactly where the taggers' 2 s patches do.
     //  - Up to 4 s between two cut parts (a bit of the solo the taggers let through) goes to the list set to Cut.
     //  - Up to 2 s on either side of a cut part goes to the list set to Cut too, unless it sounds like the song's singing
     //    (or there is no fingerprint to tell). A quiet second right next to a cut part is simply cut with it.

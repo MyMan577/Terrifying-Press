@@ -66,7 +66,7 @@
       { level: 105, desc: 'New backgrounds: Harvest Fields & Stormy Coast.' },
       { level: 120, desc: 'New backgrounds: Autumn Ember & Frontier Bronze.' },
       { level: 140, desc: 'New EQ preset: Caesar\u2019s Laurel, and the badge picks up a bronze finish.' },
-      { level: 160, desc: 'A grand milestone: an exclusive Imperial Marble background and a laurelled badge for Press Play Media\u2019s Caesar.' },
+      { level: 160, desc: 'A grand milestone: an exclusive Imperial Marble background and a laureled badge for Press Play Media\u2019s Caesar.' },
       { level: 175, desc: 'New backgrounds: Nebula Bloom & Obsidian Tide.' },
       { level: 195, desc: 'New backgrounds: Sandstone Sun & Nile Teal, plus the Pharaoh\u2019s Pulse EQ preset.' },
       { level: 215, desc: 'New EQ presets: Concert Hall & Deep Resonance, and the badge picks up a platinum finish.' },

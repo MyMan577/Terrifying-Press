@@ -3,7 +3,7 @@
 Demucs works out the spread of the input as sqrt(mean(d^2) * N / (N - 1)) with N = 687960 (and 2752512 for the
 spectrogram). Both numbers are above 65504, the largest 16-bit float, so on the NPU the spread came out as 0 and
 every stem was multiplied by 0: all stems silent. Mul(x, a) followed by Div(., b), with a and b single numbers,
-becomes Mul(x, a / b). Afterwards no single-number constant above 65504 may be left on Mul/Div/Add/Sub.
+becomes Mul(x, a / b). Afterward no single-number constant above 65504 may be left on Mul/Div/Add/Sub.
 
 usage: fp16_fix.py in.onnx out.onnx
 """

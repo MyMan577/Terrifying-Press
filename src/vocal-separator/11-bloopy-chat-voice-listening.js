@@ -33,7 +33,7 @@
       else if (/^Decoding/.test(text)) { k = 'dec'; lines = L.dec; }
       else if (/^Separating/.test(text)) { k = 'sep'; lines = L.sep; }
       else if (/^Encoding/.test(text)) { k = 'enc'; lines = L.enc; }
-      else if (/^(Tagging|Analysing|Finding|Listening)/.test(text)) { k = 'tag'; lines = L.tag; }
+      else if (/^(Tagging|Analyzing|Finding|Listening)/.test(text)) { k = 'tag'; lines = L.tag; }
       else if (/transcrib|whisper|lyrics/i.test(text)) { k = 'wh'; lines = L.wh; }
       else if (!/…|\d+%\s*$/.test(text)) {                         // "Ready", "Model not downloaded yet"... = nothing running
         if (mood === 'work') { key = ''; set('idle', blLine('idle', L.idle)); }

@@ -60,7 +60,7 @@
     return [
       { id:'p-mix', kind:'preset', name:'Shuffle everything', icon:I.shuffle, sub:'All your songs, mixed', idxs:mix, empty:'No songs in your library yet.' },
       { id:'p-new', kind:'preset', name:'Recently added', icon:I.clock, sub:'Newest first', idxs:all.slice().reverse().slice(0, 100), empty:'Nothing added yet.' },
-      { id:'p-most', kind:'preset', name:'Most played', icon:I.fire, sub:'What you come back to', idxs:most, empty:'Play a few things and your favourites show up here.' },
+      { id:'p-most', kind:'preset', name:'Most played', icon:I.fire, sub:'What you come back to', idxs:most, empty:'Play a few things and your favorites show up here.' },
       { id:'p-vid', kind:'preset', name:'Videos', icon:I.film, sub:'Every video, in library order', idxs:all.filter(function(i){ return t[i].kind === 'video'; }), empty:'No videos in your library yet.' }
     ];
   }

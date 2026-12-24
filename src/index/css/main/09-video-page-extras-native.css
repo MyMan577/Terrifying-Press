@@ -190,7 +190,7 @@
     body.player-layout #main{ flex-direction:row; justify-content:center; gap:28px; padding:10px 24px 10px 64px; }
     body.player-layout #viz-wrap{ width:min(52dvh, 40vw); height:min(52dvh, 40vw); }
     /* The controls column takes whatever width is left beside the art (it used to be a fixed 420px that could not shrink, so on
-       narrower phones it ran past the edge and the centred row got pushed off to the left), and everything inside it is centred. */
+       narrower phones it ran past the edge and the centered row got pushed off to the left), and everything inside it is centered. */
     body.player-layout #controls-col, body.player-layout #controls-col.custom-bg-active{ flex:1 1 0; min-width:0; max-width:560px; align-items:stretch; text-align:center; }
     body.player-layout #now-playing{ margin-bottom:10px; text-align:center; }
     body.player-layout #now-playing #np-title{ text-align:center; font-size:clamp(17px, 5dvh, 22px); }

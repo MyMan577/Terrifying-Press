@@ -62,7 +62,7 @@
   #pl-lq button{ display:flex; align-items:center; gap:10px; background:none; border:none; color:var(--text); font:700 15px inherit; font-family:inherit; letter-spacing:.06em; padding:8px 6px; cursor:pointer; }
   #pl-lq svg{ width:24px; height:24px; }
 
-  /* ---------------- Big cover (on Artwork, cover at the top, one colour from the cover) ---------------- */
+  /* ---------------- Big cover (on Artwork, cover at the top, one color from the cover) ---------------- */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]{ --art-gx:18px; --art-r:calc(12px*var(--ui-round,1)); }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #now-playing #np-title{ font-weight:400; letter-spacing:0; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #now-playing #np-artist{ color:var(--text); opacity:.8; font-weight:400; }
@@ -144,7 +144,7 @@
   body.player-layout.player-layout[data-lsa-deck-arm="off"] .tt-arm{ display:none !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"].tt-on .tt-arm{ rotate:0deg; }
   .tt-arm svg{ width:100%; height:100%; overflow:visible; filter:drop-shadow(-1px 3px 2px rgba(0,0,0,.5)); }
-  /* the title centred under the record */
+  /* the title centered under the record */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #now-playing{ position:static; order:0; flex:0 0 100%; width:100%; height:auto; display:block; margin:0 0 10px; pointer-events:auto; text-align:center; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #now-playing :is(#np-title, #np-artist){ text-align:center; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #now-playing #np-title{ font-size:22px; font-weight:700; }
@@ -179,7 +179,7 @@
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport #speed-btn::after{ content:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport .pill-btn > span{ display:none !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport #speed-btn > span{ display:inline !important; }
-  /* Big cover's background (app's own unless chosen): a deep shade of the cover's colour, or nearly black */
+  /* Big cover's background (app's own unless chosen): a deep shade of the cover's color, or nearly black */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) #art-backdrop{
     display:block; position:fixed; inset:0; z-index:0; pointer-events:none; background:color-mix(in srgb, var(--art-c1, #3a1b20) 30%, #08080a); }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"][data-lsa-big-shade="dark"] #art-backdrop{ background:color-mix(in srgb, var(--art-c1, #3a1b20) 12%, #060607); }

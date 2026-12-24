@@ -44,7 +44,7 @@
       <circle cx="421.5" cy="40" r="6" fill="#ffd35a"/>
     </g>
 
-    <!-- chicken mid-jump: same shapes and colours as the in-game Chicken (player 28.8 x 36.8) -->
+    <!-- chicken mid-jump: same shapes and colors as the in-game Chicken (player 28.8 x 36.8) -->
     <g transform="translate(300 160) scale(3.3)" filter="url(#sh2)">
       <rect x="4.4" y="26.8" width="6" height="10" rx="2" fill="#ffd700"/>
       <rect x="12.4" y="26.8" width="6" height="10" rx="2" fill="#ffd700"/>

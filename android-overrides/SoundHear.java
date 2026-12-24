@@ -186,7 +186,7 @@ final class SoundHear {
     }
 
     // ---------- the log-mel picture (NPU only) ----------
-    // The front end inside the app's own file (tools/npu/clap2_export.py): centred, reflect-padded Hann STFT 1024/320, power, 128 HTK mels
+    // The front end inside the app's own file (tools/npu/clap2_export.py): centered, reflect-padded Hann STFT 1024/320, power, 128 HTK mels
     // from 50 to 16000 Hz, dB; then 16 x 16 patches, eight rows of 94, each frequency first.
     private static final float[] HANN = new float[FFT], COS = new float[FFT / 2], SIN = new float[FFT / 2];
     private static final int[] REV = new int[FFT], MLO = new int[MELS];

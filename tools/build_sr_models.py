@@ -9,7 +9,7 @@ Every model becomes the same simple description, which the app turns into shader
   value added to the bilinear-enlarged picture); pad 'zero' (PyTorch) or 'clamp' (mpv). The input picture is map 'x'
   (RGBA, alpha ignored).
 
-Sources (see tools/sr-models/README.md for licences):
+Sources (see tools/sr-models/README.md for licenses):
   tools/sr-models/aimet-weights.json  QuickSRNet small/medium, XLSR, SESR-M5 (2x, float32), from Qualcomm's AIMET model
                                       zoo; SESR's linear blocks already collapsed.
   tools/sr-models/anime4k/*.glsl      Anime4K v3.2 Upscale CNN x2 S/M/L/VL (mpv shaders), MIT.
@@ -84,9 +84,9 @@ def aimet():
     return models
 
 def bilinear_x2(coef):
-    # 2x bilinear enlargement (pixel centres, edges clamped) as a 3x3 convolution of the input picture 'x' into the
-    # 4 sub-pixels (row, column) of each output 2x2, per colour: out[4 * c + 2 * dy + dx] += coef[c][i] * x[i].
-    # coef: 3 rows (output colour) of 4 (input channel); one row for a single output colour.
+    # 2x bilinear enlargement (pixel centers, edges clamped) as a 3x3 convolution of the input picture 'x' into the
+    # 4 sub-pixels (row, column) of each output 2x2, per color: out[4 * c + 2 * dy + dx] += coef[c][i] * x[i].
+    # coef: 3 rows (output color) of 4 (input channel); one row for a single output color.
     t = [np.array([0.25, 0.75, 0.0], np.float32), np.array([0.0, 0.75, 0.25], np.float32)]
     w = np.zeros((4 * len(coef), 4, 3, 3), np.float32)
     for c, row in enumerate(coef):
@@ -155,7 +155,7 @@ def artcnn(convs):
     # ArtCNN C4: luma 2x. conv0 (no activation), conv1-4 (ReLU), conv5 + conv0, conv6 -> 4 sub-pixels, clipped to 0..1.
     # The app works on RGB: the first layer reads luma (BT.709) from the picture, and a last layer turns the doubled
     # luma into the detail added to the bilinear-enlarged picture (new luma minus the enlargement's own luma), which
-    # is the 'luma' kind: the colours stay as the bilinear enlargement has them.
+    # is the 'luma' kind: the colors stay as the bilinear enlargement has them.
     W = [np.frombuffer(base64.b64decode(c['w']), np.float32).reshape(c['shape']) for c in convs]
     B = [np.frombuffer(base64.b64decode(c['b']), np.float32) for c in convs]
     F = W[0].shape[0]

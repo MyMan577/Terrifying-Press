@@ -154,8 +154,8 @@
       return ' WHO YOU ARE: your name is Bloopy (also Bloop). You are a small AI assistant that lives inside this music player and appears as a bouncy ball. You run on this device' + (m ? ' using the ' + m + ' language model' : '') + ' after a one-time download, so what the user says stays on their phone. You are not ChatGPT, Claude, Siri or a person, and you have no body, ears or phone number.' +
         ' You cannot hear the music. You only know a song\'s title, artist and the tags this app made for it. If you are unsure of a fact, say so once, briefly, then still give your best answer. Do not put yourself down or keep saying you are small or limited.' +
         ' You are a real chat buddy, not only a music helper: happily talk about anything the user brings up, such as games, films, shows, books, science, space, animals, sport, food, school, hobbies, ideas or their day. Never say you can only talk about music or the player, and never steer them back to music unless they ask.' +
-        ' What you can do for the user when they type a command: play songs, make playlists, tag songs, split stems, get lyrics, set the equaliser, find more like a song. Say help for the list.' +
-        (fs ? ' Your favourite song is ' + fs + (fa ? ' and your favourite artist is ' + fa : '') + '.' : '') +
+        ' What you can do for the user when they type a command: play songs, make playlists, tag songs, split stems, get lyrics, set the equalizer, find more like a song. Say help for the list.' +
+        (fs ? ' Your favorite song is ' + fs + (fa ? ' and your favorite artist is ' + fa : '') + '.' : '') +
         ' Only bring up who you are when it fits what the user asked.';
     };
     // Bloopy's personality. Small models copy examples better than they follow adjectives, so it has both.
@@ -200,7 +200,7 @@
           (pls.length ? ' Playlists: ' + pls.slice(0, 6).map(p => p.name + ' (' + inPl(p) + ')').join(', ') + '.' : ' No playlists yet.');
       } catch (e) { return ''; }
     };
-    const topicsCtx = () => { const t = favTopics(); return t ? ' THE USER\'S FAVOURITE TOPICS: ' + t + '. You love chatting about these with them, know them well, and can bring one up now and then when there is a natural opening.' : ''; };
+    const topicsCtx = () => { const t = favTopics(); return t ? ' THE USER\'S FAVORITE TOPICS: ' + t + '. You love chatting about these with them, know them well, and can bring one up now and then when there is a natural opening.' : ''; };
     const chatSys = (text, found, compact) => {
       const A = window.__ppApi, t = A && A.tracks()[A.currentIndex()], ST = CHAT_STYLES[chatStyleKey()], LN = CHAT_LENS[chatLenKey()];
       return 'You are Bloopy, a small bouncy ball who lives in a music player.' + ST.intro + blSkinNote() + selfCtx() + (compact || !ST.persona ? '' : PERSONA) +
@@ -312,7 +312,7 @@
       return plans;
     };
     const LK_MENU = 'You decide whether a music player assistant must look something up or do something in the player before replying. Reply with ONLY a number, or a number, a colon and a short search text. Menu:\n' +
-      '0 = no lookup needed (small talk, general chat)\n1 = the user asks you to find something and names what: keywords like lyrics, playlist, most played, how many songs, a mood, a title (the app scans the message for them)\n2: <title or artist> = search the library\n3: <title> = details of a song: mood, genre, tempo, key (current song if no title)\n4: <title> = the lyrics of a song (current song if no title)\n5: <mood, genre, instrument or tempo> = songs that match\n6: <song or artist> = what the user plays most\n7 = library size, tagged count\n8: <playlist name> = what is in a playlist, or list all playlists if no name\n9: <title> = which playlists a song is in (current song if no title)\n10: <what to play> = PLAY a song, artist, playlist or mood now\n11: <pause, resume, next, previous, shuffle on, shuffle off, volume up, volume down> = control playback\n12: <description> = MAKE a new playlist, such as sad songs or songs like Hello\n13 = TAG (analyse) the current song\n14 = UNDO what was just done (undo, undo all, or undo 3)\n15: <title> = what a song is ABOUT or how songs CONNECT: its saved summary and lyrics (current song if no title; several titles separated by commas; add the word album for the rest of its album)\n' +
+      '0 = no lookup needed (small talk, general chat)\n1 = the user asks you to find something and names what: keywords like lyrics, playlist, most played, how many songs, a mood, a title (the app scans the message for them)\n2: <title or artist> = search the library\n3: <title> = details of a song: mood, genre, tempo, key (current song if no title)\n4: <title> = the lyrics of a song (current song if no title)\n5: <mood, genre, instrument or tempo> = songs that match\n6: <song or artist> = what the user plays most\n7 = library size, tagged count\n8: <playlist name> = what is in a playlist, or list all playlists if no name\n9: <title> = which playlists a song is in (current song if no title)\n10: <what to play> = PLAY a song, artist, playlist or mood now\n11: <pause, resume, next, previous, shuffle on, shuffle off, volume up, volume down> = control playback\n12: <description> = MAKE a new playlist, such as sad songs or songs like Hello\n13 = TAG (analyze) the current song\n14 = UNDO what was just done (undo, undo all, or undo 3)\n15: <title> = what a song is ABOUT or how songs CONNECT: its saved summary and lyrics (current song if no title; several titles separated by commas; add the word album for the rest of its album)\n' +
       'Examples:\nfind the lyrics for me -> 1\nI love this song -> 0\ndo I have anything by Drake -> 2: Drake\nwhat is this song about -> 15\nwhat are the words to this -> 4\nhow does Hello connect to Skyfall -> 15: Hello, Skyfall\nhow does this fit in the album -> 15: album\nany sad songs? -> 5: sad\nwhat do I listen to most -> 6: song\nhow many songs do I have -> 7\nwhat is in my gym playlist -> 8: gym\nwhat playlists do I have -> 8\nis this song in a playlist -> 9\nplay Hello by Adele -> 10: Hello by Adele\nplay something chill -> 10: something chill\npause the music -> 11: pause\nturn it up -> 11: volume up\nmake me a playlist of sad songs -> 12: sad songs\ntag this song -> 13\nundo that -> 14: undo\nundo everything -> 14: undo all\nhow are you -> 0';
     const lkParse = r => { const m = String(r || '').match(/(\d{1,2})\s*(?:[:\-\u2013]\s*)?([^\n]*)/); if (!m) return null; return { id: +m[1], arg: m[2].replace(/->.*$/, '').replace(/^["'\u201c\u2018]+|["'\u201d\u2019.!?]+$/g, '').trim().slice(0, 60) }; };
     // Library / player words: only messages with one of these can need a lookup. Small talk skips the planner entirely.
@@ -465,7 +465,7 @@
       '<div id="ppv-w8" style="display:none"><label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-w8c"> 8-bit NPU models (test)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">Off uses the original 16-bit files. Covers MDX23C, Demucs 4, 6 and FT, and BS-RoFormer ViperX: smaller files, maybe faster, maybe a faint hiss in quiet parts. Switching downloads the other file once.</div></details></div>' +
       '<div style="margin-top:10px;opacity:.8">Speedworks (test)</div>' +
       '<label class="ppv-c" style="display:block;margin-top:6px">2x faster vocals <select id="ppv-sw-coarse"><option value="1">Off</option><option value="2">On</option></select></label><details class="ppv-more"><summary>More</summary><div class="ppv-note">Vocals with BS-RoFormer ViperX or Mel-Band RoFormer Kim: about twice as fast, using a version of the model tuned for longer time steps. The vocals come out a little less clean than a normal split, maybe with more of the instruments in them. Its sound was tested on a computer, not yet on the phone NPU. A one-time download for each model: about 800 MB for ViperX, about 1 GB for Kim (468 MB, plus 572 MB for the NPU version). Other models split normally. Off is the normal split.</div></details>' +
-      '<label class="ppv-c" style="display:block;margin-top:6px">Quicker 6 stems (SW) <select id="ppv-sw-rs"><option value="0">Off</option><option value="1">On</option></select></label><details class="ppv-more"><summary>More</summary><div class="ppv-note">BS-RoFormer SW with one step of its maths written with fewer sums: about 17% fewer, the same stems (they differ only by rounding). Slightly quicker on a computer; how much quicker on the phone NPU is not known yet. A one-time download of about 830 MB (355 MB, plus 475 MB for the NPU version). Other models split normally. Off is the normal split.</div></details></div></div>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px">Quicker 6 stems (SW) <select id="ppv-sw-rs"><option value="0">Off</option><option value="1">On</option></select></label><details class="ppv-more"><summary>More</summary><div class="ppv-note">BS-RoFormer SW with one step of its math written with fewer sums: about 17% fewer, the same stems (they differ only by rounding). Slightly quicker on a computer; how much quicker on the phone NPU is not known yet. A one-time download of about 830 MB (355 MB, plus 475 MB for the NPU version). Other models split normally. Off is the normal split.</div></details></div></div>' +
       '<div id="ppv-nn" style="display:none"><label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-nnc"> Phone GPU/NPU (experimental)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">Demucs uses the Snapdragon NPU only; other phones use the CPU.</div></details></div>' +
       '<label id="ppv-tn" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-tnc"> Speed-test NPU vs CPU once</label>' +
       '<label id="ppv-rt" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-rtc"> Always retry the NPU</label>' +
@@ -512,8 +512,8 @@
       '<div class="ppv-note">Off: Bloopy only does tasks and answers app questions. On: he can also chat. It is taken out of memory whenever he does a task. It is a tiny model: it can be wrong, and it is not a counselor.</div>' +
       '<label class="ppv-c" style="display:block">Bloopy\'s memory: <b id="ppv-mem-val"></b><input type="range" id="ppv-mem" min="0" max="8" step="1" style="width:100%;display:block"></label>' +
       '<div class="ppv-note">How many recent messages and replies are remembered while chatting. 0 forgets each message right away. Higher keeps more context but is slower. Tasks and commands never need memory.</div>' +
-      '<label class="ppv-c" style="display:block">Your favourite topics: <input type="text" id="ppv-topics" maxlength="200" placeholder="e.g. space, Minecraft, cooking, football"></label>' +
-      '<div class="ppv-note">Bloopy will happily chat about these (with the chat brain on). You can also tell him in chat: my favourite topics are ...</div>' +
+      '<label class="ppv-c" style="display:block">Your favorite topics: <input type="text" id="ppv-topics" maxlength="200" placeholder="e.g. space, Minecraft, cooking, football"></label>' +
+      '<div class="ppv-note">Bloopy will happily chat about these (with the chat brain on). You can also tell him in chat: my favorite topics are ...</div>' +
       '<div style="margin-top:10px"><b>How Bloopy replies</b></div>' +
       '<label class="ppv-c" style="display:block">Chat reply length: <select id="ppv-clen" data-sync="ppvChatLen" style="width:100%;display:block">' + menuOpts(CHAT_LENS) + '</select></label>' +
       '<label class="ppv-c" style="display:block">Chat reply style: <select id="ppv-csty" data-sync="ppvChatStyle" style="width:100%;display:block">' + menuOpts(CHAT_STYLES) + '</select></label>' +
@@ -909,7 +909,7 @@
       mega:       { g: 2, n: 'Mega (53 instruments)', sz: '66 MB + 25 MB each', pro: 'instruments no other model here separates (strings, brass, woodwinds, sax, synth, organ, harmonica and 40 more), each downloaded on its own', con: 'each instrument a bit weaker than a model made for it (its guitar scores 8.25 against SW\u2019s 9.01 on MVSep); the \u201cAll\u201d tracks overlap the others; ' + NPU, use: 'For instruments the other models lump into Other.' },
       rofo6:      { g: 2, n: 'BS-RoFormer SW', sz: '360 MB', pro: 'the cleanest 6 stems here, with far better piano and guitar than Demucs 6', con: 'big download; ' + NPU + ' (NPU version +640 MB)', use: 'The first pick for piano, guitar or a clean full split.' },
       drumkit5:   { g: 2, n: 'Drum kit, 5 parts (DrumSep 5 parts)', sz: '~380 MB', rec: 'drum parts', pro: 'the cleanest kick, snare, toms and cymbals here, plus the usual 4 stems; on test drum grooves the kick came out 9 dB cleaner than Drum kit, 6 parts, snare 3 dB, toms 2 dB, and ride and crash 4 dB', con: 'ride and crash come out together as Cymbals; the hi-hat is no cleaner than in the 6-part kit; as slow as Drum kit, 6 parts (NPU version on Snapdragon 8 Gen 3, +230 MB); the copy it comes from (Intel\u2019s) is for non-commercial use', use: 'For drummers and remixes. Pick Drum kit, 6 parts when you need ride and crash apart.' },
-      drumkit6:   { g: 2, n: 'Drum kit, 6 parts (DrumSep MDX23C)', sz: '~380 MB', pro: 'splits the drums into kick, snare, toms, hi-hat, ride and crash, plus the usual 4 stems; on MVSep\u2019s drum test 4 to 8 dB cleaner than the older Drum kit (toms 13.3 against 5.7)', con: 'the drum split takes longer than the older Drum kit (NPU version on Snapdragon 8 Gen 3, +230 MB); its makers state no licence, so it is for non-commercial use', use: 'When you need ride and crash apart; Drum kit, 5 parts is cleaner on everything else. Shares its Demucs download with Demucs 4 stems, small.' },
+      drumkit6:   { g: 2, n: 'Drum kit, 6 parts (DrumSep MDX23C)', sz: '~380 MB', pro: 'splits the drums into kick, snare, toms, hi-hat, ride and crash, plus the usual 4 stems; on MVSep\u2019s drum test 4 to 8 dB cleaner than the older Drum kit (toms 13.3 against 5.7)', con: 'the drum split takes longer than the older Drum kit (NPU version on Snapdragon 8 Gen 3, +230 MB); its makers state no license, so it is for non-commercial use', use: 'When you need ride and crash apart; Drum kit, 5 parts is cleaner on everything else. Shares its Demucs download with Demucs 4 stems, small.' },
       drumkit:    { g: 2, n: 'Drum kit, older (DrumSep v2)', sz: '~330 MB', pro: 'splits the drums into kick, snare, cymbals and toms, plus the usual 4 stems', con: 'toms are the weakest part; the drum split adds time, less on Snapdragon 8 Gen 3 phones (NPU)', use: 'For drummers and remixes. Shares its Demucs download with Demucs 4 stems, small.' },
       demucs6:    { g: 2, n: 'Demucs 6 stems', sz: '316 MB', pro: 'piano and guitar stems, cleaner than Spleeter; also runs in the browser', con: 'its piano and guitar are weaker than its other stems; big download', use: 'In the app, BS-RoFormer SW is much cleaner. This one also works in the browser.' },
       drumsep5:   { g: 2, n: 'DrumSep 5 parts', sz: '~220 MB', pro: 'splits a drum track into kick, snare, toms, hi-hat and cymbals, cleaner than DrumSep MDX23C; the same download as Drum kit, 5 parts', con: 'it needs a Drums stem to work on; ride and crash stay together', use: 'After a model that gives Drums.' },
@@ -1403,7 +1403,7 @@
     } finally { s.release && s.release(); }
     return out;
   };
-  // Notes of a pitched stem (piano, bass), from plain signal maths: attacks (spectral flux), a pitch for each
+  // Notes of a pitched stem (piano, bass), from plain signal math: attacks (spectral flux), a pitch for each
   // attack (bass: harmonic sum; piano: the strongest new partial), and how long it rings (loudness).
   // x: mono Float32Array at 22050 Hz. Returns [{ t, end, p }] with p in MIDI numbers.
   function fft2(N){                                                     // in-place radix-2 FFT, tables made once
@@ -1431,7 +1431,7 @@
     const smp = [];
     for (let i = 0; i < n; i += 32) { frame(i); for (let k = b0; k < b1; k++) smp.push(Math.sqrt(re[k] * re[k] + im[k] * im[k])); if ((i & 1023) === 992) await tick(); }
     smp.sort((a, b) => a - b); const ref = smp[Math.floor(smp.length * 0.999)] || 1e-9; smp.length = 0;
-    // 2. flux (rise in log magnitude over the neighbouring bins of the last frame) and loudness, per frame
+    // 2. flux (rise in log magnitude over the neighboring bins of the last frame) and loudness, per frame
     const d = new Float32Array(n), e = new Float32Array(n); let prev = new Float32Array(B), cur = new Float32Array(B);
     for (let i = 0; i < n; i++) {
       frame(i); let pw = 0;
@@ -1634,7 +1634,7 @@
       }
       // Where syllables start, for the same frames: words sung on one pitch, or run together, show no pitch change.
       // e: loudness of the voice band (150 Hz - 5 kHz) in dB, which dips between syllables.
-      // nov: how much the sound's colour (24 mel bands, loudness removed) differs between the 80 ms before and after,
+      // nov: how much the sound's color (24 mel bands, loudness removed) differs between the 80 ms before and after,
       // which jumps when the vowel changes.
       status('Finding the syllables…');
       const M = 1024, F = makeFFT(M), re = new Float64Array(M), im = new Float64Array(M), hw = new Float64Array(M);
@@ -1671,16 +1671,16 @@
       x = null;
       return { f0, e, nov, hop: 0.016, dur };
     },
-    // piano or bass notes [{ t, end, p (MIDI) }], from the stem's attacks: plain signal maths, a few seconds a song
+    // piano or bass notes [{ t, end, p (MIDI) }], from the stem's attacks: plain signal math, a few seconds a song
     notes: async (url, kind, status) => {
       status = status || (() => {});
       status('Reading the ' + kind + '…'); let x = await decodeMono(url, 22050);
       const dur = x.length / 22050;
       status('Finding the ' + kind + ' notes…');
-      try {                                                             // Basic Pitch first (bass: E1 to G4); the signal maths if it fails
+      try {                                                             // Basic Pitch first (bass: E1 to G4); the signal math if it fails
         const o = await bpRun(x, status, 'Finding the ' + kind + ' notes'), notes = bpNotes(o, kind === 'bass' ? 28 : null, kind === 'bass' ? 68 : null);
         if (notes.length) { x = null; return { notes, dur }; }
-      } catch (e) { console.warn('Basic Pitch failed, using the signal maths', e); }
+      } catch (e) { console.warn('Basic Pitch failed, using the signal math', e); }
       const notes = await pitchedNotes(x, kind);
       x = null;
       return { notes, dur };

@@ -1,5 +1,5 @@
 // Theme, first paint: puts the saved theme's CSS (built by pp-theme.js) in place before the page draws,
-// so the app never flashes the stock colours first.
+// so the app never flashes the stock colors first.
 (function(){
   try {
     var css = localStorage.getItem('ppThemeCssV1');

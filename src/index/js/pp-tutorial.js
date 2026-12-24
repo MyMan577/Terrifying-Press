@@ -2,7 +2,7 @@
 // Chapters of steps. Each step points at a real part of the app: the screen dims, that spot stays bright (and, when the step
 // asks for it, tappable), small Bloopy flies over and taps it, and big Bloopy says the line in his box at the bottom (at the
 // top when the spot is low on the screen). A step can wait for the user to do the thing; "Do it" makes small Bloopy do it.
-// Chapters practise on Bloopy's demo songs (made here, kept in memory only: main part 29c), and chapters that change
+// Chapters practice on Bloopy's demo songs (made here, kept in memory only: main part 29c), and chapters that change
 // settings put them back at the end (a snapshot of localStorage, restored with a reload that comes back to the end card).
 // Progress is kept in localStorage 'ppTutV1'. Offered once on a new install only (ppInstalledAt); always in Settings > Updates & about.
 (function(){

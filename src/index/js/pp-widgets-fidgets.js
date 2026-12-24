@@ -11,7 +11,7 @@
   function fdOpts(el){ try { return JSON.parse(el.dataset.o || '{}') || {}; } catch(e){ return {}; } }
   function fdData(it, o, keys){ var x = {}; keys.forEach(function(k){ if (o[k] != null && o[k] !== '') x[k] = o[k]; }); return ' data-id="' + esc(it ? it.id : 'x') + '" data-o="' + esc(JSON.stringify(x)) + '"'; }
   function fdBuzz(o, ms){ if (o.buzz === false || !navigator.vibrate) return; try { navigator.vibrate(ms); } catch(e){} }
-  // Short synthesised clicks and pops (off unless switched on: some phones duck the music for any other sound).
+  // Short synthesized clicks and pops (off unless switched on: some phones duck the music for any other sound).
   var fdCtx = null;
   function fdSound(o, kind){
     if (!o.snd) return;
@@ -120,7 +120,7 @@
     var up = function(e){ if (e.pointerId !== id) return; id = null; h.up(fdPt(f, e), e); fdWake(f.cv ? cv.parentNode : cv); };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   }
-  // Colours: the widget's colour (or the theme's accent) as numbers, and mixes of it.
+  // Colors: the widget's color (or the theme's accent) as numbers, and mixes of it.
   function rgbOf(s){
     var m = /color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/.exec(s); if (m) return [m[1] * 255, m[2] * 255, m[3] * 255].map(Math.round);
     m = /rgba?\(([^)]+)\)/.exec(s); if (m){ var p = m[1].split(/[\s,\/]+/).map(parseFloat); if (p.length >= 3) return p.slice(0, 3).map(Math.round); }
@@ -136,7 +136,7 @@
   var SPIN_FR = { short: [0.6, 1.2], '': [0.26, 0.45], long: [0.1, 0.18] };
   T.spinner = { name:'Fidget spinner', icon:'spinner', kind:'box', zones:FZ, w:'half', desc:'Flick it and watch it go. A hard flick or the stop can play something',
     fields:[['arms','Arms','seg',[['2','2'],['','3'],['4','4'],['5','5'],['6','6']]],['look','Look','seg',[['','Classic'],['ring','Ring'],['petal','Petals']]],
-            ['spin','Spins for','seg',[['short','A moment'],['','A while'],['long','Ages']]],['h','Size','range',[100, 320, 10, 'px', 170]],['color','Colour','color',''],
+            ['spin','Spins for','seg',[['short','A moment'],['','A while'],['long','Ages']]],['h','Size','range',[100, 320, 10, 'px', 170]],['color','Color','color',''],
             ['show','In the middle','seg',faceSeg(['','Nothing'],[['count','Spins'],['rpm','Speed']])],['buzz','Vibrate','toggle',true],
             ['onspin','A hard flick does','fidact',''],['onstop','When it stops after a spin','fidact','']],
     render:function(o, c, ctx, it){
@@ -246,7 +246,7 @@
   // ---------- Nebula (and fireflies, ripples) ----------
   var NEB_PAL = { '': ['#7b5cff', '#ff5fd8', '#5cc8ff', '#ffffff'], aurora: ['#3dffb5', '#29c7ff', '#9d6bff', '#d6fff3'], ember: ['#ff7a2e', '#ffcf4a', '#ff3d6e', '#fff1d6'], ocean: ['#2f7bff', '#2ee6d6', '#a8f0ff', '#ffffff'] };
   T.nebula = { name:'Nebula', icon:'swirl', kind:'box', zones:FZ, w:'full', desc:'A glowing cloud to swirl with your finger. Fireflies and ripples too',
-    fields:[['look','Kind','seg',[['','Nebula'],['fire','Fireflies'],['rip','Ripples']]],['pal','Colours','seg',[['','Galaxy'],['theme','Theme'],['aurora','Aurora'],['ember','Ember'],['ocean','Ocean']]],
+    fields:[['look','Kind','seg',[['','Nebula'],['fire','Fireflies'],['rip','Ripples']]],['pal','Colors','seg',[['','Galaxy'],['theme','Theme'],['aurora','Aurora'],['ember','Ember'],['ocean','Ocean']]],
             ['dens','How much','seg',[['low','Calm'],['','Normal'],['high','Busy']]],['h','Height','range',[80, 400, 10, 'px', 180]],['bg','Dark space behind it','toggle',true],
             ['music','Moves with the music','toggle',true],['show','Shows','seg',faceSeg(['','Nothing'],[['np','Now playing']])],
             ['onswirl','Swirling it does','fidact',''],['ontap2','A double-tap does','fidact','']],
@@ -367,7 +367,7 @@
   // ---------- Pop-it ----------
   var POP_SIZE = { s: [4, 3], '': [5, 4], l: [6, 5], xl: [8, 6] };
   T.popit = { name:'Pop-it', icon:'bubbles', kind:'box', zones:FZ, w:'full', desc:'Bubbles to pop. Pop them all and it flips over, and can play something',
-    fields:[['size','Bubbles','seg',[['s','12'],['','20'],['l','30'],['xl','48']]],['pal','Colours','seg',[['','Rainbow'],['theme','Theme'],['pastel','Pastel'],['neon','Neon'],['mono','Grey']]],
+    fields:[['size','Bubbles','seg',[['s','12'],['','20'],['l','30'],['xl','48']]],['pal','Colors','seg',[['','Rainbow'],['theme','Theme'],['pastel','Pastel'],['neon','Neon'],['mono','Gray']]],
             ['shape','Shape','seg',[['','Round'],['square','Square']]],['show','Above the bubbles','seg',faceSeg(['','Nothing'],[['count','Sheets popped']])],
             ['buzz','Vibrate','toggle',true],['snd','Pop sounds','toggle',false],['ondone','Popping every bubble does','fidact','']],
     render:function(o, c, ctx, it){
@@ -402,7 +402,7 @@
   var SW_DO = [['','Just for fun'],['play','Play / pause'],['sound','Sound on / off'],['sleep','Sleep timer (30 min)'],['custom','Your own actions']];
   function swN(o){ return Math.max(1, Math.min(4, +o.n || 3)); }
   var swFields = [['n','How many','seg',[['1','1'],['2','2'],['','3'],['4','4']]],['look','Look','seg',[['','Toggle'],['rocker','Rocker'],['arcade','Arcade button'],['lever','Lever']]],
-                  ['color','Colour','color',''],['names','Show names','toggle',true],['buzz','Vibrate','toggle',true],['snd','Click sounds','toggle',false]];
+                  ['color','Color','color',''],['names','Show names','toggle',true],['buzz','Vibrate','toggle',true],['snd','Click sounds','toggle',false]];
   [1, 2, 3, 4].forEach(function(i){
     var shown = function(o){ return swN(o) >= i; }, custom = function(o){ return swN(o) >= i && o['d' + i] === 'custom'; };
     swFields.push(['d' + i, 'Switch ' + i + ' does', 'select', SW_DO, shown], ['l' + i, 'Switch ' + i + ' name', 'text', '', shown],
@@ -452,7 +452,7 @@
   T.knob = { name:'Clicky knob', icon:'knob', kind:'box', zones:FZ, w:'half', desc:'Turn it for the clicks. Or let it turn the volume, speed, track or place in the song',
     fields:[['link','Turning it changes','seg',[['','Nothing'],['vol','Volume'],['speed','Speed'],['seek','Place in song'],['track','Track']]],
             ['show','In the middle','seg',faceSeg(['','Clicks'],[['none','Nothing']]),function(o){ return !o.link; }],
-            ['step','Clicks per turn','seg',[['12','12'],['','24'],['36','36']]],['h','Size','range',[100, 320, 10, 'px', 170]],['color','Colour','color',''],['buzz','Vibrate','toggle',true],['snd','Click sounds','toggle',false]],
+            ['step','Clicks per turn','seg',[['12','12'],['','24'],['36','36']]],['h','Size','range',[100, 320, 10, 'px', 170]],['color','Color','color',''],['buzz','Vibrate','toggle',true],['snd','Click sounds','toggle',false]],
     rerender:['link'],
     render:function(o, c, ctx, it){
       var h = Math.max(100, Math.min(320, +o.h || 170));
@@ -551,7 +551,7 @@
   var SQ_FEEL = { '': [170, 5, 34], firm: [420, 14, 60], slime: [70, 3, 22] };
   T.squishy = { name:'Squishy', icon:'blob', kind:'box', zones:FZ, w:'half', desc:'A wobbly jelly to poke and squeeze. Squeezing it can do something',
     fields:[['show','On it','seg',[['','Cute face'],['none','Nothing']].concat(FACE, [['count','Squishes']])],['feel','Feels','seg',[['','Jelly'],['firm','Bouncy'],['slime','Slime']]],
-            ['h','Size','range',[100, 320, 10, 'px', 170]],['color','Colour','color',''],['buzz','Vibrate','toggle',true],['onsqueeze','Squeezing it (hold) does','fidact','']],
+            ['h','Size','range',[100, 320, 10, 'px', 170]],['color','Color','color',''],['buzz','Vibrate','toggle',true],['onsqueeze','Squeezing it (hold) does','fidact','']],
     render:function(o, c, ctx, it){
       var h = Math.max(100, Math.min(320, +o.h || 170));
       return fdBox(o, fdData(it, o, ['show','feel','buzz','onsqueeze']) + ' data-pw-live="squishy"><canvas></canvas><div class="pw-fd-face"></div></div>', 'pw-fd-sq', h);
