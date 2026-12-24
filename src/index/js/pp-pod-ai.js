@@ -1,5 +1,5 @@
-// Pod mode's AI tools: stems, lyrics, tags, summaries, clean copies, Mashup, Sound Search and Bloopy on the small screen.
-// The switch is Settings > Features > AI in Pod mode (ppExtra('podai')); while it is off nothing here is on the menus.
+// PressPod's AI tools: stems, lyrics, tags, summaries, clean copies, Mashup, Sound Search and Bloopy on the small screen.
+// The switch is Settings > Features > AI in PressPod (ppExtra('podai')); while it is off nothing here is on the menus.
 // Everything presses the app's own controls (the stems panel, Tags, Whisper, #ppm, Bloopy's chat) and reads their status
 // line, so models, choices and results are the same in both. What this phone or this copy of the app does not have has no row.
 // One thing runs at a time: JOB says what, the view 'job' shows it, and tick() (about once a second) sees when it is done.

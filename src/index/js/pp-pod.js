@@ -1,4 +1,4 @@
-// Pod mode (window.PPPod): the whole app as a small screen and a wheel. It is one layer over the app (#pp-pod) and plays
+// PressPod (window.PPPod): the whole app as a small screen and a wheel. It is one layer over the app (#pp-pod) and plays
 // through the app's own player, queue, playlists and settings: nothing is copied, so leaving it changes nothing.
 //   ppPodV1  { on, look, body, scr, px, fps, full, fit, speed, clicks, vib, touch, hold, side, subs }
 // Screens are a stack of { id, arg, name, sel, off }: LISTS makes the rows of a list, VIEWS names what is not a list.
@@ -79,7 +79,7 @@
   var stack = [{ id:'main', sel:0 }], mode = 'time', osd = true, band = 0, letter = 0, query = '', msg = '', target = -1, wide = false, sleepPick = null;
   var calmT = 0, sayT = 0, ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   var VIEWS = { now:1, video:1, viz:1, mix:1, dial:1, lyrics:1, letters:1, note:1, text:1 };
-  // What pp-pod-ai.js adds: views of its own (XV: html, turn, press, skip, tap, size), what typed words are for (ASK), and
+  // What pp-pod-ai.js and pp-pod-play.js add: views of their own (XV: html, turn, press, skip, tap, size, hold, back, pace, spin, down, up), what typed words are for (ASK), and
   // EXT: rows() on the main menu, more() in a song's options, tag() by the battery, play() and tick() (about once a second).
   var XV = {}, ASK = {}, EXT = {}, asking = false;
   function top(){ return stack[stack.length - 1]; }
@@ -94,7 +94,7 @@
     moved(); render();
   }
   function back(){
-    if (stack.length < 2) return false;
+    if (stack.length < 2) return false; if (XV[view()] && XV[view()].back && XV[view()].back()) return true;
     leaveDial(); stack.pop(); mode = 'time'; osd = true; moved(); render(); return true;
   }
   // The sleep timer starts when its screen is left, not at every step on the way to the number.
@@ -283,7 +283,7 @@
     presets:function(){ return [].slice.call(document.querySelectorAll('#eq-preset-row [data-eq-preset]')).filter(function(b){ return !/^\ud83d\udd12/.test(b.textContent.trim()); }).map(function(b){ return { name:b.textContent.trim(), side:b.classList.contains('active') ? 'On' : '', act:function(){ b.click(); } }; }); },
     add:function(){ return [{ name:'Files', side:'', act:function(){ click('add-files-btn'); } }, { name:'Folder', side:'', act:function(){ click('add-folder-btn'); } }].concat(window.PPNative && PPNative.enabled ? [{ name:'Scan this phone', side:'', act:function(){ click('add-device-btn'); } }] : [], A.found().length ? [go('New on this phone', 'found', null, String(A.found().length))] : []); },
     found:function(){ var f = A.found(); return (f.length ? [{ name:'Add them all', side:String(f.length), act:function(){ A.takeFound(f.slice()); say('Added'); back(); } }] : []).concat(f.map(function(x){ return { name:x.title || x.name, side:x.kind === 'video' ? 'Video' : 'Add', act:function(){ A.takeFound([x]); say('Added'); } }; })); },
-    settings:function(){ return [{ name:'Look', side:skin().label, act:function(){ var k = Object.keys(SKINS); P.look = k[(k.indexOf(P.look) + 1) % k.length]; save(); dress(); } }, dial('Case color', 'body'), choice('Screen color', Object.keys(SCREENS), screenName(), function(v){ P.scr = SCREENS[v] === skin() ? '' : v; save(); dress(); }), dial('Resolution', 'screen'), dial('Frame rate', 'fps'), go('Wheel, controls', 'wheel'), go('Playback, audio', 'playback'), go('Video, subtitles', 'picture'), go('Library settings', 'library'), go('Privacy', 'privacy'), go('Features', 'features'), go('Updates, about', 'about'), go('Leave Pod mode', 'note', 'leave')]; },
+    settings:function(){ return [{ name:'Look', side:skin().label, act:function(){ var k = Object.keys(SKINS); P.look = k[(k.indexOf(P.look) + 1) % k.length]; save(); dress(); } }, dial('Case color', 'body'), choice('Screen color', Object.keys(SCREENS), screenName(), function(v){ P.scr = SCREENS[v] === skin() ? '' : v; save(); dress(); }), dial('Resolution', 'screen'), dial('Frame rate', 'fps'), go('Wheel, controls', 'wheel'), go('Playback, audio', 'playback'), go('Video, subtitles', 'picture'), go('Library settings', 'library'), go('Privacy', 'privacy'), go('Features', 'features'), go('Updates, about', 'about'), go('Leave PressPod', 'note', 'leave')]; },
     wheel:function(){ return [choice('Wheel speed', ['Slow', 'Normal', 'Fast'], P.speed, function(v){ P.speed = v; save(); }), mine('Wheel clicks', 'clicks'), mine('Vibrate', 'vib'), choice('Hold center for', ['Options', 'Seek', 'Screen'], P.hold, function(v){ P.hold = v; save(); }), choice('Wheel side', ['Right', 'Left'], P.side, function(v){ P.side = v; save(); place(); }), mine('Touch screen', 'touch')]; },
     playback:function(){ var x = $('xf-mode'); return [shuffleRow(), repeatRow(), pick('Between songs', 'xf-mode'), x && x.value === 'crossfade' ? dial('Crossfade', 'fade') : null, sw('Keep my place', 'remember-position-toggle'), sw('Even loudness', 'rg-toggle'), sw('Hi-res output', 'hires-toggle'), sw('Upconvert 16-bit', 'up16-toggle'), sw('USB DAC direct', 'bitperfect-toggle'), pick('Audio decoder', 'adec-select')]; },
     picture:function(){ return [choice('Picture shape', ['Fit', 'Fill'], P.fit, function(v){ P.fit = v; save(); }), mine('Subtitles', 'subs'), dial('Latency', 'latency'), sw('Lossless latency', 'lossless-latency-toggle'), pick('Video decoder', 'vdec-select')]; },
@@ -299,14 +299,14 @@
   function wrap(s, n){ n = n || 38; var o = []; s.split(/\r?\n/).forEach(function(l){ l = l.replace(/([=#*-])\1{5,}/g, ''); while (l.length > n){ var c = l.lastIndexOf(' ', n); if (c < 12) c = n; o.push(l.slice(0, c)); l = l.slice(c).trim(); } if (l || o[o.length - 1]) o.push(l); }); return o; }
   var EMPTY = { queue:'Nothing is queued', recent:'Nothing played yet', videos:'No videos yet', songs:'No songs yet', playlists:'No playlists yet' };
   var NOTES = {
-    leave:['Leave Pod mode?', 'Press Play goes back to its normal look. The music keeps going.', 'Leave', function(){ off(); }],
+    leave:['Leave PressPod?', 'Press Play goes back to its normal look. The music keeps going.', 'Leave', function(){ off(); }],
     nolyrics:['No lyrics yet', 'Press Play can look for them online.', 'Look for them', function(){
       if (!song() || !window.ppLyFind) return back();
       var id = song().dbId; back(); say('Looking');
       window.ppLyFind().then(function(r){ if (!P.on || !song() || song().dbId !== id) return; if (r.ok && lyr().rows.length && /^(options|now|video)$/.test(top().id)) push('lyrics'); say(r.msg); }, function(){ say('That did not work'); });
     }]
   };
-  var NAMES = { main:'Press Play', now:'Now playing', letters:'Search', mix:'Sound', options:'Song' };
+  var NAMES = { main:'PressPod', now:'Now playing', letters:'Search', mix:'Sound', options:'Song' };
 
   // Rows are made again at every drawing, so what they show is always the app's own state. Long lists of songs are cheap
   // (one object a song) and only the rows on screen become HTML.
@@ -369,7 +369,7 @@
     setTimeout(render, 60);
   }
   function hold(){
-    var v = view(), it = v === 'list' ? rows()[top().sel] : null, i = it ? it.song : v === 'now' || v === 'video' || v === 'lyrics' || v === 'viz' ? cur() : -1;
+    var v = view(); if (XV[v] && XV[v].hold) return XV[v].hold(); var it = v === 'list' ? rows()[top().sel] : null, i = it ? it.song : v === 'now' || v === 'video' || v === 'lyrics' || v === 'viz' ? cur() : -1;
     if (i == null || i < 0 || top().id === 'options') return false;
     if (P.hold === 'Screen' && v !== 'list'){ var i = GENS.indexOf(gen()); setGen(GENS[(i + 1) % GENS.length]); say(screenIs()); return true; }
     if (P.hold === 'Seek' && v !== 'list'){ mode = 'seek'; osd = true; calm(); render(); return true; }
@@ -469,6 +469,7 @@
         if ((v === 'now' || v === 'lyrics') && lyr().timed){ var x = lyr().rows.find(function(l){ return l.t - 0.15 > m.t; }); if (x) w = Math.min(w, x.t - 0.15 - m.t); }   // (line() is that much early)
         w = lim(w / r * 1000 + 15, 60, 1000); }
     }
+    if (XV[v] && XV[v].pace) w = XV[v].pace();
     if (paceT && paceAt <= n + w && paceAt > n) return;
     clearTimeout(paceT); paceAt = n + w; paceT = setTimeout(function(){ paceT = 0; if (EXT.tick) EXT.tick(); moved(); }, w);
   }
@@ -673,9 +674,10 @@
   }
 
   // ---------- touching the screen: rows move one by one under the finger, as with the wheel ----------
-  var tp = null, tapT = 0;
+  var tp = null, tapT = 0, hit = null;   // hit: the finger a game took as it came down
   function touch(e){
     if (!P.touch || tp) return;
+    if (XV[view()] && XV[view()].down && XV[view()].down()) return void (hit = e.pointerId);
     var n = e.target.closest ? e.target.closest('[data-tap]') : null, t = n ? n.dataset.tap.split(':') : [''];
     tp = { p:e.pointerId, x:e.clientX, y:e.clientY, what:t[0], i:+t[1], bar:t[0] === 'bar' ? n.getBoundingClientRect() : null, done:0, moved:false, at:top(), off:view() === 'list' ? first(rows().length) : 0 };
     try { scr.setPointerCapture(e.pointerId); } catch(x){}
@@ -699,6 +701,7 @@
     clack(); put(lim(t.at.sel, off, off + fit - 1), off); render();
   }
   function lift(e){
+    if (hit !== null && e.pointerId === hit){ hit = null; if (XV[view()] && XV[view()].up) XV[view()].up(); return; }
     var t = tp; if (!t || t.p !== e.pointerId) return; tp = null;
     if (e.type === 'pointercancel' || t.moved || t.at !== top()) return;
     var then = function(){ clearTimeout(tapT); tapT = setTimeout(function(){ if (P.on && top() === t.at) press(); }, 90); };
@@ -722,18 +725,21 @@
     whl.querySelector('.pod-c').classList.toggle('on', how === 'on' && k === 'c');
     if (how !== 'near') whl.querySelector('.pod-follow').classList.remove('follow');
   }
+  // In a game (XV.spin, down, up) every degree counts, and the center works as the finger comes down, also with a second finger.
   function down(e){
-    if (W) return;
     var r = whl.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5, far = Math.hypot(x, y), deg = Math.atan2(x, -y) * 180 / Math.PI, near = Math.round(deg / 90);
+    var V = XV[view()];
+    if (W){ if (far < 0.17 && V && V.down && V.down()) V.up && V.up(); return; }
     if (far > 0.52) return;
     W = { p:e.pointerId, r:r, last:angle(e, r), sum:0, drag:false, held:false, since:Date.now(), aim:far < 0.17 ? 'c' : Math.abs(deg - near * 90) <= 30 ? KEYS[(near + 4) % 4] : '' };
     try { whl.setPointerCapture(e.pointerId); } catch(x2){}
     clearTimeout(easeT); clearTimeout(sinkT); shade('', '');
     var w = W; sinkT = setTimeout(function(){ if (W === w && !w.drag) shade(w.aim, 'on'); }, 50);
-    if (w.aim === 'c') w.t = setTimeout(function(){ if (W === w && !w.drag && hold()){ w.held = true; buzz(14); shade('', ''); } }, 500);
+    if (w.aim === 'c' && V && V.down && V.down()){ w.hit = V; buzz(6); }
+    else if (w.aim === 'c') w.t = setTimeout(function(){ if (W === w && !w.drag && hold()){ w.held = true; buzz(14); shade('', ''); } }, 500);
   }
   function move(e){
-    var w = W; if (!w || w.p !== e.pointerId || w.held) return;
+    var w = W; if (!w || w.p !== e.pointerId || w.held || w.hit) return;
     var a = angle(e, w.r), d = a - w.last; if (d > 180) d -= 360; if (d < -180) d += 360; w.last = a;
     var out = Math.hypot(e.clientX - w.r.left - w.r.width / 2, e.clientY - w.r.top - w.r.height / 2) / w.r.width;
     w.sum += d * Math.min(1, out / 0.34);
@@ -741,19 +747,21 @@
     if (!w.drag) return;
     var at = a + 90, q = Math.round(at / 90); shade(Math.abs(at - q * 90) <= 30 ? KEYS[(q + 4) % 4] : '', 'near');
     var f = whl.querySelector('.pod-follow'); f.style.transform = 'rotate(' + Math.round(at) + 'deg)'; f.classList.add('follow');
+    var V = XV[view()]; if (V && V.spin && V.spin(w.sum)){ w.sum = 0; return; }
     var s = STEP[P.speed] || 36; while (Math.abs(w.sum) >= s){ var g = Math.sign(w.sum); w.sum -= g * s; turn(g); }
   }
   function up(e){
     var w = W; if (!w || w.p !== e.pointerId) return; W = null; clearTimeout(w.t); clearTimeout(sinkT);
+    if (w.hit && w.hit.up) w.hit.up();
     if (w.drag || w.held || e.type === 'pointercancel') return shade('', '');
     shade(w.aim, 'on'); easeT = setTimeout(function(){ shade('', ''); }, Math.max(0, 170 - (Date.now() - w.since)));
-    if (w.aim){ buzz(); key(w.aim); }
+    if (w.aim && !w.hit){ buzz(); key(w.aim); }
   }
   function key(k){ if (k === 't') back(); else if (k === 'l') skip(-1); else if (k === 'r') skip(1); else if (k === 'b') play(); else press(); }
 
   // ---------- on the phone's screen ----------
   function build(){
-    el = document.createElement('div'); el.id = 'pp-pod'; el.hidden = true; el.setAttribute('role', 'application'); el.setAttribute('aria-label', 'Pod mode');
+    el = document.createElement('div'); el.id = 'pp-pod'; el.hidden = true; el.setAttribute('role', 'application'); el.setAttribute('aria-label', 'PressPod');
     var k = function(id, name, inner){ return '<button type="button" class="pod-key" data-k="' + id + '" aria-label="' + name + '"><span>' + inner + '</span></button>'; }, dent = function(id, deg){ return '<div class="pod-dent" data-d="' + id + '" style="transform:rotate(' + deg + 'deg)"></div>'; };
     el.innerHTML = '<div id="pod-scr"><div id="pod-lcd"></div></div><div id="pod-whl"><div class="pod-well"></div><div class="pod-rub"></div><div class="pod-grain"></div>' + dent('t', 0) + dent('r', 90) + dent('b', 180) + dent('l', 270) + '<div class="pod-dent pod-follow"></div>' +
       k('t', 'Menu, go back', 'MENU') + k('l', 'Previous', '<svg width="28" height="19" viewBox="0 0 28 19" aria-hidden="true"><path d="M3 3v12M15 3v12L6.500 9zM26 3v12L17.500 9z"/></svg>') + k('r', 'Next', '<svg width="28" height="19" viewBox="0 0 28 19" aria-hidden="true"><path d="M25 3v12M13 3v12L21.500 9zM2 3v12L10.500 9z"/></svg>') + k('b', 'Play or pause', '<svg width="30" height="19" viewBox="0 0 30 19" aria-hidden="true"><path d="M3 3v12L13 9zM20 3v12M27 3v12"/></svg>') +
@@ -824,6 +832,9 @@
 
   window.PPPod = { enter:enter, leave:off, on:function(){ return !!P.on; }, full:function(){ return !!P.full; }, film:want, back:phoneBack, look:function(k){ if (k && SKINS[k]){ P.look = k; save(); if (el) dress(); } return P.look; }, _:{ stack:function(){ return stack; }, rows:rows, turn:turn, press:press, key:key, hold:hold, P:P },
     kit:{ XV:XV, ASK:ASK, EXT:EXT, VIEWS:VIEWS, LISTS:LISTS, DIALS:DIALS, MIX:MIX, NOTES:NOTES, NAMES:NAMES, EMPTY:EMPTY, A:A, $:$, T:T, song:song, playing:playing, go:go, choice:choice, onoff:onoff, sw:sw, pick:pick, buttons:buttons, dial:dial, songs:songs, start:start, click:click, slide:slide, wrap:wrap, esc:esc, lim:lim, say:say, push:push, back:back, top:top, render:render,
+      middle:middle, shade:function(g, w, h){ if (!P.full) dither(g, w, h, depth()); },
+      // the screen's four shades from dark to paper, and what stands out on it
+      ink:function(){ var p = screen().pal; return p ? { p:p.map(function(c){ return '#' + c.map(function(n){ return n.toString(16).padStart(2, '0'); }).join(''); }), mark:'#' + p[1].map(function(n){ return n.toString(16).padStart(2, '0'); }).join('') } : { p:['#15212e', '#1f63c9', '#a9bfd8', '#f4f6f8'], mark:'#e0532f' }; },
       stack:function(){ return stack; }, wide:function(){ return wide; }, bar:bar, on:on, ask:function(k, name, was){ push('letters', k, name); query = was || ''; type(); render(); } } };
   if (P.on) begin();
 })();

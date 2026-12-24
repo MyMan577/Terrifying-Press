@@ -190,7 +190,7 @@
              playing: !!(pb && pb.getAttribute('aria-label') === 'Pause') };
   }
   function liveUpdate(){
-    if (window.ppPodOn && ppPodOn() && !document.querySelector('#pp-ringscreen:not([hidden])')) return 1;   // under Pod mode: as it was until that is left
+    if (window.ppPodOn && ppPodOn() && !document.querySelector('#pp-ringscreen:not([hidden])')) return 1;   // under PressPod: as it was until that is left
     var live = document.querySelectorAll('[data-pw-live]'); if (!live.length) return 0;
     var st = liveState();
     live.forEach(function(el){

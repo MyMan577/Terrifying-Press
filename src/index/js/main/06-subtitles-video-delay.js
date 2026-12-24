@@ -156,7 +156,7 @@
     subtitleRaf = 0;
     if (!subtitlesOn || videoEl.paused || videoEl.ended) return;
     renderSubtitleFrame();
-    // (Pod mode looks at the line four times a second: no frames for it)
+    // (PressPod looks at the line four times a second: no frames for it)
     subtitleRaf = ppPodOn() ? setTimeout(subtitleLoop, 120) : requestAnimationFrame(subtitleLoop);
   }
   function kickSubtitleLoop(){

@@ -52,7 +52,7 @@
   // off or skipped: it uploads frames straight from the video on the GPU, which is far
   // lighter than the 2D-canvas capture path, so heavy videos stop dropping frames.
   function memcWanted(){
-    if (ppPodOn()) return false;   // Pod mode shows the video itself, small: the frames made in between would be seen by nobody
+    if (ppPodOn()) return false;   // PressPod shows the video itself, small: the frames made in between would be seen by nobody
     const glDelay = memcDelayGL && effLatencyMs() > 0 && !(losslessLatency && VIDEO_DELAY_CAN_USE_TRACK);
     return !memcFailed && (memcSmoothing() || glDelay || memcEnhOn())
       && 'requestVideoFrameCallback' in videoEl
@@ -1868,7 +1868,7 @@
   // The settings as the native renderer takes them (also sent to the VLC player, which draws through the same renderer).
   function nativeMemcConfig(){
     let strength = 0.5; try { strength = memcStrength; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // declared further down the file
-    // Pod mode's screen is a small picture at its own frame rate: no frames in between, and no upscaling or sharpening
+    // PressPod's screen is a small picture at its own frame rate: no frames in between, and no upscaling or sharpening
     // but at Full res. The delay stays, it keeps sound and picture together.
     const pod = ppPodOn(), enh = !!enhMaster && !(pod && !(window.PPPod && PPPod.full()));
     return {
