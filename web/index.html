@@ -40,6 +40,9 @@
 </style>
 <script>
   window.__ppWeb = true;
+  // the Disc Clicker's side tab is its way in here (in the app it has a button in the player's menu and the tab is off)
+  try { if (localStorage.getItem('ppClickerTabV1') === null) localStorage.setItem('ppClickerTabV1', '1'); } catch(e){}
+
 
   // App modes, website version: only the Playground, which is bought in the Points shop.
   // Same storage keys and event as the app (PPModeGate in www/index.html), so the shared scripts work unchanged.

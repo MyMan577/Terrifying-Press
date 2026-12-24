@@ -4,7 +4,7 @@
 web/index.html is the page shell. Its PP:... slots are filled from www/index.html:
   PP:games-style    the Games screen's CSS        (<style id="pp-games-style">)
   PP:games-js       the Games screen's script     (<script id="pp-games-js">)
-  PP:clicker        the Disc Clicker side game    (its self-contained block)
+  PP:clicker        the Disc Clicker side game    (src/index: pp-clicker-core.js, pp-clicker.js, pp-clicker.css)
   PP:shared-scripts pp-points.js and the Playground scripts, in the app's order
 Then www/games and those scripts are copied next to it. The shell sets window.__ppWeb,
 which makes the shared scripts leave out everything that needs the media player.
@@ -40,17 +40,10 @@ def main():
 
     style = one(app, r'<style id="pp-games-style">.*?</style>', 'Games screen style')
     games_js = one(app, r'<script id="pp-games-js">.*?</script>', 'Games screen script')
-    # Disc Clicker: from its banner comment to the end of its IIFE, which is the first
-    # "  })();" line after window.PPClicker is defined.
-    start = one(app, r'\n(  /\* =+\n     Disc Clicker, small isolated side-game\.)', 'Disc Clicker start')
-    a = app.index(start)
-    b = app.find('window.PPClicker = {', a)
-    if b < 0:
-        die('window.PPClicker not found after the Disc Clicker start')
-    end = app.find('\n  })();\n', b)
-    if end < 0:
-        die('end of the Disc Clicker block not found')
-    clicker = '<script>\n' + app[a:end + len('\n  })();')] + '\n</script>'
+    # Disc Clicker: its rules, its sheet and its look are files of their own.
+    def part(p):
+        return open(os.path.join(ROOT, 'src', 'index', p), encoding='utf-8').read()
+    clicker = '<style>\n' + part('css/pp-clicker.css') + '</style>\n<script>\n' + part('js/pp-clicker-core.js') + part('js/pp-clicker.js') + '</script>'
 
     # The shared scripts, in the order the app loads them, with a content hash so browsers pick up new versions.
     names = re.findall(r'<script src="\./(pp-[a-z-]+\.js)\?v=[^"]*"></script>', app)
