@@ -7,6 +7,7 @@
   var pane=document.getElementById('sidebar-pane-settings'); if(!pane)return;
   // [key, title, icon, what it holds]
   var GROUPS=[
+    ['feat','Features','grid','Turn parts of the app on or off'],
     ['play','Playback & audio','play','Crossfade, sound quality, decoders, where you left off'],
     ['video','Video & subtitles','film','Video player, frame drops, subtitle styling'],
     ['gest','Gestures & controls','hand','Taps, holds and swipes on the player'],
@@ -17,10 +18,11 @@
     ['priv','Privacy & internet','shield','Offline mode and everything that goes online'],
     ['notif','Notifications','bell','Reminders, rewards and streaks'],
     ['data','Backup & storage','box','Storage, backups, your progress'],
-    ['dl','Downloads','down','Add-ons, AI models, language packs'],
-    ['fun','Rewards & games','star','Level, shop, quizzes and games'],
+    ['dl','Downloads','down','AI models and language packs'],
+    ['fun','Progress & games','star','Level, streak, rewards and the disc clicker'],
     ['about','Updates & about','info','App updates, error log, credits']];
   var ICON={
+    grid:'<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><path d="M17.25 14v6.500M14 17.250h6.500"/>',
     play:'<path d="M7 5l12 7-12 7z"/>',
     film:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M3 15h18M8 5v4M16 5v4M8 15v4M16 15v4"/>',
     hand:'<path d="M8 13V5.5a1.5 1.5 0 013 0V12m0-1.5v-6a1.5 1.5 0 013 0V12m0-5.5a1.5 1.5 0 013 0V15a6 6 0 01-6 6h-1a6 6 0 01-5-2.7l-2.6-4a1.5 1.5 0 012.4-1.8L8 15"/>',
@@ -77,6 +79,7 @@
   function pick(sec){
     var id=sec.id||'';
     if(id==='ppxp-badge-slot')return null;
+    if(id==='pp-extras-section')return 'feat';   // Features is a page of its own
     var k=key(sec),pl=A0.place&&A0.place[k]; pl=OLD[pl]||pl;
     if(pl&&cards[pl])return pl;
     var ft=((sec.querySelector('.settings-row-title')||{}).textContent||'').trim();
@@ -89,7 +92,6 @@
     if(id==='playback-position-section'||id==='audio-quality-section'||id==='leave-section'||sec.querySelector('#xf-mode'))return 'play';
     if(id==='extras-settings-section'||id==='playlists-manager-section'||id==='auto-scan-section'||sec.querySelector('#detailed-mode-toggle')||/^Keep MP3 conversions/.test(ft))return 'lib';
     if(id==='downloads-section')return 'dl';
-    if(id==='pp-extras-section')return 'dl';
     if(id==='peq-section'||id==='geq31-section')return 'play';
     if(id==='storage-section'||id==='progress-section')return 'data';
     if(id==='player-layouts-section'||id==='home-layouts-section'||id==='thumbs-section'||id==='tab-headers-section'||/^Retro layout/.test(ft))return 'layout';
@@ -117,10 +119,10 @@
       var sm2=document.createElement('summary'); sm2.textContent='Backup speed'; d2.appendChild(sm2);
       bs.parentNode.insertBefore(d2,bs); d2.appendChild(bs);
     }
-    var ax=document.getElementById('pp-extras-section');   // Add-ons lead the Downloads card
-    if(ax&&ax.parentNode===cards.dl&&cards.dl.firstElementChild!==ax&&!((A0.order||{}).dl||[]).length)cards.dl.insertBefore(ax,cards.dl.firstElementChild);
     var lo=document.getElementById('player-layouts-section');   // the player's layout leads the Layout card
     if(lo&&lo.parentNode===cards.layout&&cards.layout.firstElementChild!==lo&&!((A0.order||{}).layout||[]).length)cards.layout.insertBefore(lo,cards.layout.firstElementChild);
+    var pg=document.getElementById('pp-progress-section');   // Progress leads its card
+    if(pg&&pg.parentNode===cards.fun&&cards.fun.firstElementChild!==pg&&!((A0.order||{}).fun||[]).length)cards.fun.insertBefore(pg,cards.fun.firstElementChild);
     var cz=document.getElementById('pw-customize-section');   // Customize leads the Appearance card
     if(cz&&cz.parentNode===cards.look&&cards.look.firstElementChild!==cz&&!((A0.order||{}).look||[]).length)cards.look.insertBefore(cz,cards.look.firstElementChild);
     // the user's order inside each group: only moved when it differs, so this never sets off another pass
@@ -136,7 +138,7 @@
     });
     var hid=A0.hide||[], every=pane.querySelectorAll('.settings-section');
     // Credits can never be hidden (the licences require them to stay available), even if an older version saved it as hidden.
-    for(var j=0;j<every.length;j++){ var on=hid.indexOf(key(every[j]))>=0&&every[j].id!=='credits-section'; if(every[j].classList.contains('ls-sec-hidden')!==on)every[j].classList.toggle('ls-sec-hidden',on); }
+    for(var j=0;j<every.length;j++){ var on=hid.indexOf(key(every[j]))>=0&&every[j].id!=='credits-section'&&every[j].id!=='pp-extras-section'; if(every[j].classList.contains('ls-sec-hidden')!==on)every[j].classList.toggle('ls-sec-hidden',on); }
     var cr=document.getElementById('credits-section');   // the group holding Credits never folds it away (pp-layout-studio.css)
     GROUPS.forEach(function(g){
       var hc=!!cr&&cards[g[0]].contains(cr); if(wraps[g[0]].classList.contains('pp-sg-credits')!==hc)wraps[g[0]].classList.toggle('pp-sg-credits',hc);
@@ -172,6 +174,7 @@
     GROUPS.forEach(function(x){ wraps[x[0]].classList.toggle('pp-sg-on',x[0]===cur); });
     if(push&&cur){ try{ history.pushState({ppSet:cur},''); }catch(e){} }
     var sc=document.getElementById('sidebar'); if(sc)sc.scrollTop=0; pane.scrollTop=0;
+    try{ window.dispatchEvent(new CustomEvent('ppsetgroup',{detail:cur})); }catch(e){}
   }
   function back(){ if(history.state&&history.state.ppSet){ history.back(); } else show(''); }
   // which group holds an element (for links that jump to a setting, and for search hits)
@@ -225,6 +228,6 @@
     if(busy)return;
     for(var i=0;i<ms.length;i++){ var t=ms[i].target; t=t&&t.nodeType===1?t:t&&t.parentElement; if(!t||!t.closest||(!t.closest('.ls-slot')&&!t.closest('#pp-sg-home'))){ sched(); return; } }
   }).observe(pane,{childList:true,subtree:true});
-  window.__ppSettings={ key:key, groups:GROUPS, card:function(g){ build(); return cards[OLD[g]||g]; }, wrap:function(g){ build(); return wraps[OLD[g]||g]; }, adv:function(){ return null; }, run:function(){ run(); },
+  window.__ppSettings={ up:function(){ if(!cur||!menuOn()||!pane.getClientRects().length)return false; back(); return true; }, key:key, groups:GROUPS, card:function(g){ build(); return cards[OLD[g]||g]; }, wrap:function(g){ build(); return wraps[OLD[g]||g]; }, adv:function(){ return null; }, run:function(){ run(); },
     open:function(target){ build(); var g=typeof target==='string'&&cards[target]?target:groupOf(typeof target==='string'?document.getElementById(target):target); if(g)show(g,true); return !!g; }, home:function(){ show(''); } };
 })();

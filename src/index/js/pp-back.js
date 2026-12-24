@@ -145,10 +145,9 @@
         }
         var cancel = document.querySelector('#select-bar [data-act="cancel"], #ph-select-bar [data-act="cancel"]');
         if (cancel && shown(cancel)){ cancel.click(); return did('select'); }
+        if (window.PPModules && window.PPModules.back()) return did('feature page');   // back to the cards in Settings > Features
+        if (window.__ppSettings && window.__ppSettings.up()) return did('settings page');   // a page of Settings: back to its list
         if (historyLayer()){ history.back(); return did('history ' + JSON.stringify(history.state)); }
-        // The disc clicker's slide-out panel.
-        var dc = document.getElementById('dc-widget'), dcTab = document.getElementById('dc-tab');
-        if (dc && dcTab && dc.classList.contains('dc-open') && shown(dc)){ dcTab.click(); return did('disc clicker'); }
         // The mini player flipped over to Up next: flip it back.
         if (body.classList.contains('pl-info-face')){ body.classList.remove('pl-info-face'); return did('info bar'); }
         var qb = window.__ppQueueBoard;

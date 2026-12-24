@@ -1,7 +1,7 @@
 body.pp-lite #ppxp-badge-slot, body.pp-lite #ppxp-expshop-entry-section,
 body.pp-lite #ppxp-quiz-entry-section, body.pp-lite #ppxp-rank-entry-section,
 body.pp-lite #ppxp-accent-section, body.pp-lite #ppp-entry-section,
-body.pp-lite #dc-widget,
+body.pp-lite :is(#dc-widget, #dc-sheet), body.pp-lite .menu-item:has([data-slot="clicker"]), body.pp-lite [data-item-wrapper="clicker"],
 body.pp-lite .settings-section:has(#dc-sidebar-toggle),
 body.pp-lite .settings-section:has(#dc-background-earn-toggle),
 body.pp-lite .ppxp-eq-pro-btn, body.pp-lite #ppxp-eq-custom, body.pp-lite .ppxp-quick, body.pp-lite #ppxp-perks-section, body.pp-lite #ppxp-bg-presets,

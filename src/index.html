@@ -147,8 +147,10 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
 @@include index/js/main/29-replaygain-url-m3u-bookmarks-chapters-lyrics.js@@
 @@include index/js/main/29b-vlc-engine-network-shares.js@@
 @@include index/js/main/29c-tutorial-hooks.js@@
-@@include index/js/main/30-disc-clicker.js@@
-@@include index/js/main/31-disc-clicker-loop-portfolio.js@@
+@@include index/js/main/30-track-hooks.js@@
+@@include index/js/pp-clicker-core.js@@
+@@include index/js/pp-clicker.js@@
+@@include index/js/main/31-portfolio.js@@
 @@include index/js/main/32-portfolio-stats-xp-leveling.js@@
 @@include index/js/main/33-ranks-unlocks-exp-shop.js@@
 @@include index/js/main/34-streak-badge-backgrounds-eq-slots.js@@
@@ -213,6 +215,7 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
 @@include index/js/pp-notify.js@@
 </script>
 <script id="pp-settings-groups">
+@@include index/js/pp-progress.js@@
 @@include index/js/pp-settings-groups.js@@
 </script>
 <style id="pp-tab-headers-css">
@@ -220,6 +223,8 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
 </style>
 <style id="pp-downloads-css">
 @@include index/css/pp-downloads.css@@
+@@include index/css/pp-clicker.css@@
+@@include index/css/pp-progress.css@@
 </style>
 <script id="pp-tab-headers">
 @@include index/js/pp-tab-headers.js@@

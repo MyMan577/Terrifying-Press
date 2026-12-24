@@ -108,6 +108,7 @@
       if (h.length) K.playFrom(h[0], h); else toast('Nothing played yet.'); } },
     player:    { label:'Open player', icon:'headphones', run:function(){ var K = kit(); if (K && K.hasTrack()) K.openPlayer(); else toast('Play something first.'); } },
     games:     { label:'Games', icon:'game', games:true },
+    clicker:   { label:'Disc clicker', icon:'music', run:function(){ if (window.PPClicker) window.PPClicker.show(); } },
     home:      { label:'Home', icon:'home', run:function(){ goView('home'); } },
     playlists: { label:'Playlists', icon:'list', run:function(){ goView('playlists'); } },
     library:   { label:'Library', icon:'library', run:function(){ goView('library'); } },
@@ -134,6 +135,7 @@
   function wapi(){ var A = api(); return A && A.w ? A.w : null; }
   function runAction(name, o){
     var a = ACTIONS[name]; if (!a || !a.run) return;
+    var fo = window.ppModOff && ppModOff(/^sleep/.test(name) ? 'sleep' : name); if (fo){ toast(fo); return; }
     try { a.run(o); } catch(e){ toast('That did not work: ' + e.message); }
   }
   window.ppRunAction = runPhoneAction;   // the phone's home screen widgets and app shortcuts (28-clip-naming-native-engine-glue.js)

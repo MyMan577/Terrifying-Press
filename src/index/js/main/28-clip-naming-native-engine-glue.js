@@ -733,7 +733,7 @@
       ppCatalogCheck();
     };
     PPNative.setFxProvider(() => Object.assign({
-      eqOn: !!eqEnabled,
+      eqOn: !!eqLive(),
       eq: Array.from({ length: 10 }, (_, i) => +eqGains[i] || 0),
       gain: (trackBoostOverrideActive ? trackBoost : masterBoost) * ((typeof rgFactor === 'function' && +rgFactor()) || 1),
       bass: bassBoost, reverb: reverbMix, filter: filterAmount, distortion: distortionAmount,

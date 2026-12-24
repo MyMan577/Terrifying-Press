@@ -15,7 +15,7 @@
   // real listeners already attached above) that we relocate between the
   // quick bar row and its slot inside the settings menu, rather than
   // cloning or rebuilding anything.
-  const QUICKBAR_ORDER = ['info', 'eq', 'boost', 'fx', 'speed', 'marks', 'abloop', 'cast', 'cutter', 'download', 'stems', 'mashup', 'spatial', 'sleep', 'framestep', 'viewmode', 'vizsens', 'latency', 'memc', 'upscale', 'appearance'];
+  const QUICKBAR_ORDER = ['info', 'eq', 'boost', 'fx', 'speed', 'marks', 'abloop', 'cast', 'cutter', 'download', 'stems', 'mashup', 'spatial', 'clicker', 'sleep', 'framestep', 'viewmode', 'vizsens', 'latency', 'memc', 'upscale', 'appearance'];
   const QUICKBAR_DEFAULT = ['speed', 'marks', 'abloop', 'cutter', 'sleep'];
   const QUICKBAR_KEY = 'playerQuickBar';
   // How many buttons the bar holds is the room the current player layout has for them (qbMeasure, below). These two are
@@ -147,9 +147,9 @@
   // My player (pp-widgets-canvas.js): the tools of its design, wherever they stand on the screen.
   const canvasTools = () => { const C = window.PPCanvas; return C ? C.tools() : null; };
   function shownQuickBarItems(){
-    const mine = canvasTools(); if (mine) return mine.filter(x => QUICKBAR_ORDER.includes(x));
+    const mine = canvasTools(); if (mine) return mine.filter(x => QUICKBAR_ORDER.includes(x) && !toolOff(x));
     const out = [];
-    for (const x of quickBarItems) if (qbFits(out.concat(x))) out.push(x);
+    for (const x of quickBarItems) if (!toolOff(x) && qbFits(out.concat(x))) out.push(x);
     return out;
   }
   // Places on the bar in this layout: the ones used, and the ones left for more buttons (named buttons differ in width,
@@ -173,11 +173,12 @@
   }
   // Optional order the Layout studio sets for the pills on the bar; without it they keep the menu's order.
   const QUICKBAR_ORDER_KEY = 'playerQuickBarOrder';
+  const toolOff = x => !!(window.ppToolOff && window.ppToolOff(x));   // its feature is off (Settings > Features)
   function qbOrder(){
     let o = null; try { o = JSON.parse(localStorage.getItem(QUICKBAR_ORDER_KEY)); } catch(e){}
     o = Array.isArray(o) ? o.filter(x => QUICKBAR_ORDER.includes(x)) : [];
     QUICKBAR_ORDER.forEach(x => { if (!o.includes(x)) o.push(x); });
-    return o;
+    return o.filter(x => !toolOff(x));
   }
   function renderQuickBar(){
     const shown = shownQuickBarItems(), want = [];

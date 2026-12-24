@@ -223,7 +223,7 @@
     if (_prevTrack && _prevTrack !== t) try { ppTrackOvCapture(_prevTrack); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     // Reset per-track extras, then restore anything saved for this track.
     abLoop = getSavedABLoop(t.dbId) || { a: null, b: null };
-    const savedBoost = getSavedTrackBoost(t.dbId);
+    const savedBoost = window.ppToolOff && window.ppToolOff('boost') ? null : getSavedTrackBoost(t.dbId);
     trackBoostOverrideActive = savedBoost != null;
     trackBoost = trackBoostOverrideActive ? savedBoost : 1;
 

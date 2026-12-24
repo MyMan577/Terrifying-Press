@@ -297,6 +297,7 @@
     return Math.round(Math.max(.6, z) * 100) / 100;
   }
   function cvRules(it, i, a, A){
+    if (it.type === 'p-tool' && window.ppToolOff && ppToolOff(it.o.t)) return [];   // its feature is off
     var d = T[it.type], o = it.o, b = cvPlace(it, a, A), z = i + 2, css = [], imp = function(s){ return s.split(';').filter(Boolean).map(function(x){ return x + '!important'; }).join(';'); };
     var hid = cvWhen(it), box = CV_B + ' #main .pc-w[data-wid="' + it.id + '"]', rot = it.r ? 'rotate:' + (Math.round(it.r * 10) / 10) + 'deg;' : '';
     var fx = (o.op != null && +o.op < 100 ? 'opacity:' + Math.max(.1, o.op / 100) + ';' : '') + (+o.bl ? 'filter:blur(' + Math.min(40, +o.bl) + 'px);' : ''), ink = cvInk(o), size = Math.min(b.w, b.h);
