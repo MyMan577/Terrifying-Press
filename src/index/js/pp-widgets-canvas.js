@@ -30,7 +30,7 @@
   var CV_ALIGN = [['left','Left'],['','Centre'],['right','Right']], CV_ICON = ['isz', 'Icon size', 'range', [30, 100, 5, '%', 60]];
   function cvPart(id, name, icon, sel, sz, x){ T['p-' + id] = Object.assign({ name:name, icon:icon, kind:'box', zones:['canvas'], hidden:true, builtin:true, cv:true, sel:sel, sz:sz, fields:[], render:function(){ return ''; } }, x || {}); }
   cvPart('cover', 'Cover', 'image', '#viz-wrap', [300, 300], { ar:true, fields:[
-    ['shape', 'Shape', 'seg', [['','Rounded'],['square','Square'],['circle','Circle'],['squircle','Squircle'],['leaf','Leaf'],['arch','Arch'],['hexagon','Hexagon']]],
+    ['shape', 'Shape', 'swatch', [['','Rounded','--sr:8px'],['square','Square','--sr:0'],['circle','Circle','--sr:50%'],['squircle','Squircle','--sr:30%'],['leaf','Leaf','--sr:42% 8% 42% 8%'],['arch','Arch','--sr:50% 50% 8% 8% / 38% 38% 8% 8%'],['hexagon','Hexagon','--sc:polygon(25% 2%, 75% 2%, 99% 50%, 75% 98%, 25% 98%, 1% 50%)']], 1],
     ['fit', 'Picture', 'seg', [['','Fills the shape'],['contain','Whole cover']]],
     ['spin', 'Turns while playing', 'toggle', false], ['viz', 'Visualizer round it', 'toggle', false], ['fade', 'Fades out at the bottom', 'toggle', false]] });
   cvPart('title', 'Title', 'title', '#np-title', [320, 36], { txt:true });
@@ -462,10 +462,12 @@
   // The player is shown a little smaller, with a bar above (or beside, sideways) for the whole design and one below for
   // what is picked. #pc-ui covers the screen, so nothing under it reacts; what a finger hits is worked out from the places.
   var cvEd = null, cvUIEl = null, cvG = null, cvPts = {}, cvGuides = [];
-  var CV_PREF = 'ppCanvasEd', cvPref = (function(){ try { return Object.assign({ snap:true, grid:false }, JSON.parse(localStorage.getItem(CV_PREF))); } catch(e){ return { snap:true, grid:false }; } })();
+  var CV_PREF = 'ppCanvasEd', cvPref = (function(){ try { return Object.assign({ snap:true, grid:false, even:false, step:1 }, JSON.parse(localStorage.getItem(CV_PREF))); } catch(e){ return { snap:true, grid:false, even:false, step:1 }; } })();
   function cvPrefSave(){ try { localStorage.setItem(CV_PREF, JSON.stringify(cvPref)); } catch(e){} }
   function cvStage(){
     var W0 = innerWidth, H0 = innerHeight, A = cvArea(), side = cvSide(), o = side ? { l:A.l + 66, r:66 + 8, t:6, b:6 } : { l:10, r:10, t:A.t + 62, b:86 + Math.max(0, H0 - A.h - A.t) };
+    if (cvEd && cvEd.room){ if (side) o.r = 348; else o.b = Math.min(H0 * .45, 400) + 8; }
+    else if (cvEd && cvEd.pos){ if (side) o.r += 194; else o.b += 118; }   // the Position panel never covers the player
     var k = Math.min((W0 - o.l - o.r) / W0, (H0 - o.t - o.b) / H0);
     return { k:k, ox:o.l + (W0 - o.l - o.r - W0 * k) / 2, oy:o.t + (H0 - o.t - o.b - H0 * k) / 2 };
   }
@@ -526,7 +528,7 @@
     if (u.id !== d.id) return;
     d.bg = u.bg; d.up = u.up; d.side = u.side; cvDraft = u.draft; cvStore();
     var A = cvArea(); if (!cvDraft || Math.abs(cvDraft.rw - A.w) > 1) cvOpenDraft();
-    cvEd.sel = cvEd.sel.filter(function(id){ return cvFind(id); }); cvRender();
+    cvEd.sel = cvEd.sel.filter(function(id){ return cvFind(id); }); cvRender(); if (editSheet._id === 'bg' && !sheet.hidden) cvBgSheet(); else cvFollow(true);
   }
   function cvChange(fn){ cvRemember(); fn(); cvCommit(); cvRender(); }
   function cvFind(id){ return cvDraft && cvDraft.items.find(function(i){ return i.id === id; }) || null; }
@@ -536,7 +538,7 @@
     var ids = it ? cvMates(it).map(function(x){ return x.id; }) : [];
     if (add){ var have = it && cvEd.sel.indexOf(it.id) >= 0; cvEd.sel = have ? cvEd.sel.filter(function(x){ return ids.indexOf(x) < 0; }) : cvEd.sel.concat(ids); }
     else cvEd.sel = ids;
-    cvUI();
+    cvUI(); cvFollow();
   }
   function cvDel(ids){
     var keep = ids.filter(function(id){ var i = cvFind(id); return i && CV_KEEP[i.type]; }), go = ids.filter(function(id){ return keep.indexOf(id) < 0; });
@@ -559,24 +561,98 @@
       cvDraft.items = rest.slice(0, at).concat(me, rest.slice(at));
     });
   }
-  // lines things up with the screen (one item) or with each other (several)
-  function cvAlign(k){
+  // ---------- lining up ----------
+  // Everything here goes by what you see (cvEven): the icon of a button and not the invisible room round it. A line of text
+  // counts with its whole room across, as its words change with every song.
+  function cvEven(it){ var b = cvSeen(it); if (cvHug(it) === 't') return { x:it.x, y:b.y, w:it.w, h:b.h, r:b.r }; return b.r ? cvBounds([b]) : b; }
+  function cvMid(b){ return { x:b.x + b.w / 2, y:b.y + b.h / 2 }; }
+  // with: 'screen', 'each' (each other) or 'first' (the one picked first, which stays where it is)
+  function cvAlign(k, w){
     var l = cvPicked().filter(function(i){ return !i.lock; }); if (!l.length) return;
-    var B = l.length > 1 ? cvBounds(l) : { x:0, y:0, w:cvDraft.rw, h:cvDraft.rh }, m = l.length > 1 ? 0 : 16;
+    w = l.length < 2 ? 'screen' : w || 'each';
+    var bx = {}; l.forEach(function(i){ bx[i.id] = cvEven(i); });
+    var B = w === 'screen' ? { x:0, y:0, w:cvDraft.rw, h:cvDraft.rh } : w === 'first' ? bx[l[0].id] : cvBounds(l.map(function(i){ return bx[i.id]; })), m = w === 'screen' ? 16 : 0;
+    // grouped things move as one when lined up with the screen
+    var one = w === 'screen' && l.length > 1 && l.every(function(i){ return i.group && i.group === l[0].group; }), U = one && cvBounds(l.map(function(i){ return bx[i.id]; }));
     cvChange(function(){
-      if (k === 'dx' || k === 'dy'){
-        var p = k === 'dx' ? ['x', 'w'] : ['y', 'h'], s = l.slice().sort(function(a, b){ return a[p[0]] + a[p[1]] / 2 - b[p[0]] - b[p[1]] / 2; });
-        if (l.length < 2) return;
-        if (l.length === 2){ return; }
-        var sum = s.reduce(function(n, i){ return n + i[p[1]]; }, 0), gap = (B[p[1]] - sum) / (s.length - 1), at = B[p[0]];
-        s.forEach(function(i){ i[p[0]] = at; at += i[p[1]] + gap; }); return;
+      if (k === 'dx' || k === 'dy'){ cvSpread(l, bx, k === 'dx', w === 'screen'); return; }
+      if (k === 'sw' || k === 'sh'){
+        var f = bx[l[0].id]; l.slice(1).forEach(function(i){ var b = bx[i.id], z = k === 'sw' ? f.w / b.w : f.h / b.h, hug = cvHug(i); if (!isFinite(z) || z <= 0) return;
+          cvScale(i, k === 'sw' || hug || T[i.type].ar ? z : 1, k === 'sh' || hug || T[i.type].ar ? z : 1); });
+        return;
       }
+      if (k === 'flip'){ l.forEach(function(i){ i.x = cvDraft.rw - i.x - i.w; if (i.r) cvSetR(i, -i.r); }); return; }
       l.forEach(function(i){
-        if (k === 'l') i.x = B.x + m; if (k === 'c') i.x = B.x + (B.w - i.w) / 2; if (k === 'r') i.x = B.x + B.w - i.w - m;
-        if (k === 't') i.y = B.y + m; if (k === 'm') i.y = B.y + (B.h - i.h) / 2; if (k === 'b') i.y = B.y + B.h - i.h - m;
+        var b = one ? U : bx[i.id]; if (w === 'first' && i === l[0]) return;
+        if (k === 'l') i.x += B.x + m - b.x; if (k === 'c') i.x += B.x + B.w / 2 - b.x - b.w / 2; if (k === 'r') i.x += B.x + B.w - m - b.x - b.w;
+        if (k === 't') i.y += B.y + m - b.y; if (k === 'm') i.y += B.y + B.h / 2 - b.y - b.h / 2; if (k === 'b') i.y += B.y + B.h - m - b.y - b.h;
       });
     });
   }
+  function cvScale(i, zx, zy){ var w = Math.max(10, i.w * zx), h = Math.max(8, i.h * zy); i.x += (i.w - w) / 2; i.y += (i.h - h) / 2; i.w = w; i.h = h; }
+  // the same space between all of them; over the whole screen, the same space at both ends too
+  function cvSpread(l, bx, across, screen){
+    var P = across ? ['x', 'w'] : ['y', 'h'], a = P[0], z = P[1], full = across ? cvDraft.rw : cvDraft.rh;
+    var o = l.slice().sort(function(p, q){ return cvMid(bx[p.id])[a] - cvMid(bx[q.id])[a]; }), sum = o.reduce(function(n, i){ return n + bx[i.id][z]; }, 0), B = cvBounds(o.map(function(i){ return bx[i.id]; }));
+    if (!screen && o.length < 3) return;
+    var gap = screen ? (full - sum) / (o.length + 1) : (B[z] - sum) / (o.length - 1), at = screen ? gap : B[a];
+    o.forEach(function(i){ i[a] += at - bx[i.id][a]; at += bx[i.id][z] + gap; });
+  }
+  // Tidy up: nothing is rearranged, it only takes out the unevenness. Things that stand side by side get the same middle
+  // line, near-equal buttons the same size, near-equal gaps the same gap, and a row that is nearly centred is centred.
+  // What lies on something bigger (a title on the cover, buttons on a card) moves along with it.
+  function cvTidy(){
+    var pick = cvPicked(), src = (pick.length > 1 ? pick : cvDraft.items).filter(function(i){ return !i.lock && !i.hide && !i.r && T[i.type]; }), rw = cvDraft.rw, rh = cvDraft.rh, was = JSON.stringify(cvDraft.items);
+    var bx = {}, kids = {}, own = {}; src.forEach(function(i){ bx[i.id] = cvEven(i); });
+    src = src.filter(function(i){ var b = bx[i.id]; return !(b.w * b.h > rw * rh * .6); });   // a backdrop stays
+    src.forEach(function(p){ var P = bx[p.id]; src.forEach(function(i){ var b = bx[i.id], c = cvMid(b); if (i === p || own[i.id] || own[p.id] || b.w * b.h > P.w * P.h * .7) return;
+      if (c.x > P.x && c.x < P.x + P.w && c.y > P.y && c.y < P.y + P.h){ own[i.id] = p.id; (kids[p.id] = kids[p.id] || []).push(i); } }); });
+    var top = src.filter(function(i){ return !own[i.id]; }), med = function(a){ a = a.slice().sort(function(x, y){ return x - y; }); return a[a.length >> 1]; };
+    var move = function(i, dx, dy){ i.x += dx; i.y += dy; bx[i.id].x += dx; bx[i.id].y += dy; (kids[i.id] || []).forEach(function(q){ move(q, dx, dy); }); };
+    var rowsOf = function(l){ var rows = []; l.slice().sort(function(a, b){ return cvMid(bx[a.id]).y - cvMid(bx[b.id]).y; }).forEach(function(i){
+      var b = bx[i.id], y = cvMid(b).y, r = rows.find(function(r){ return Math.abs(r.y - y) < .4 * Math.min(b.h, r.h) + 4 && r.l.every(function(q){ var B = bx[q.id]; return b.x + b.w <= B.x + 4 || B.x + B.w <= b.x + 4; }); });
+      if (r){ r.l.push(i); r.y = r.l.reduce(function(n, q){ return n + cvMid(bx[q.id]).y; }, 0) / r.l.length; r.h = Math.min(r.h, b.h); } else rows.push({ l:[i], y:y, h:b.h }); }); return rows; };
+    var even = function(l, box){   // one lot of things inside a box: the screen, or what they lie on
+      var rows = rowsOf(l);
+      rows.forEach(function(r){
+        r.l.sort(function(a, b){ return bx[a.id].x - bx[b.id].x; });
+        // buttons that are almost the same size become the same size (a bigger play button stays bigger)
+        var bt = r.l.filter(function(i){ return cvHug(i) === 'b' && i.type !== 'p-cc' && i.type !== 'p-vtools'; });
+        if (bt.length > 1){ var m = med(bt.map(function(i){ return i.h; })); bt.forEach(function(i){ var h0 = i.h, x0 = i.x, y0 = i.y; if (Math.abs(i.h / m - 1) < .22 && Math.abs(i.h - m) > .01){ cvScale(i, m / i.h, m / i.h); var o = bx[i.id], z = m / h0; bx[i.id] = { x:i.x + (o.x - x0) * z, y:i.y + (o.y - y0) * z, w:o.w * z, h:o.h * z, r:0 }; } }); }
+        r.l.forEach(function(i){ move(i, 0, r.y - cvMid(bx[i.id]).y); });
+        var gaps = r.l.slice(1).map(function(i, k){ return bx[i.id].x - bx[r.l[k].id].x - bx[r.l[k].id].w; });
+        if (gaps.length > 1 && Math.max.apply(0, gaps) - Math.min.apply(0, gaps) < Math.max(26, med(gaps) * .9)){
+          var g = gaps.reduce(function(a, b){ return a + b; }, 0) / gaps.length, at = bx[r.l[0].id].x;
+          // a middle button that is centred stays the middle: the two halves mirror each other
+          r.l.forEach(function(i){ move(i, at - bx[i.id].x, 0); at += bx[i.id].w + g; });
+        }
+        var B = cvBounds(r.l.map(function(i){ return bx[i.id]; })); r.ax = cvMid(B).x; r.hw = B.w / 2;
+      });
+      // one middle line for everything that nearly has the same one: the box's own, or that of the widest row of a column
+      var mid = box.x + box.w / 2, lines = []; rows.slice().sort(function(a, b){ return b.hw - a.hw; }).forEach(function(r){
+        var tol = Math.max(9, Math.min(20, box.w * .05)), ax = Math.abs(r.ax - mid) < tol ? mid : lines.find(function(v){ return Math.abs(v - r.ax) < tol; });
+        if (ax == null){ lines.push(r.ax); ax = r.ax; } if (ax !== r.ax) r.l.forEach(function(i){ move(i, ax - r.ax, 0); }); r.ax = ax; });
+      // rows round the same middle line that are almost as wide become as wide
+      var by = rows.slice().sort(function(a, b){ return a.ax - b.ax || a.hw - b.hw; });
+      for (var a = 0; a < by.length;){ var n = a; while (n < by.length && Math.abs(by[n].ax - by[a].ax) < .01 && by[n].hw - by[a].hw < 12) n++;
+        var hw = by.slice(a, n).reduce(function(t, r){ return t + r.hw; }, 0) / (n - a);
+        by.slice(a, n).forEach(function(r){ var d = hw - r.hw, F = r.l[0], Z = r.l[r.l.length - 1]; if (Math.abs(d) < .05) return;
+          if (r.l.length === 1){ if (!T[F.type].ar && !/^[bv]$/.test(cvHug(F))){ F.x -= d; F.w += 2 * d; bx[F.id].x -= d; bx[F.id].w += 2 * d; } return; }
+          var x0 = cvMid(bx[F.id]).x, x1 = cvMid(bx[Z.id]).x; if (x1 - x0 < 1) return;
+          r.l.forEach(function(i){ var c = cvMid(bx[i.id]).x; move(i, x0 - d + (c - x0) / (x1 - x0) * (x1 - x0 + 2 * d) - c, 0); }); });
+        a = n; }
+    };
+    cvRemember();
+    // one thing put right can bring the next within reach, so it goes on until nothing moves
+    for (var turn = 0, last = ''; turn < 8; turn++){
+      even(top, { x:0, y:0, w:rw, h:rh }); Object.keys(kids).forEach(function(id){ even(kids[id], bx[id]); });
+      var now = JSON.stringify(cvDraft.items.map(cvRnd)); if (now === last) break; last = now;
+    }
+    var old = {}; JSON.parse(was).forEach(function(i){ old[i.id] = i; });
+    if (cvDraft.items.every(function(i){ var o = old[i.id]; return ['x', 'y', 'w', 'h'].every(function(k){ return Math.abs(i[k] - o[k]) < 1.500; }); })){ cvUndoS.pop(); cvDraft.items = JSON.parse(was); toast('It is even already.'); cvRender(); return; }
+    cvCommit(); cvRender(); toast('Tidied up. Undo puts it back.');
+  }
+  function cvRnd(i){ return [i.id, Math.round(i.x), Math.round(i.y), Math.round(i.w), Math.round(i.h)]; }
   function cvRot(x, y, deg){ var a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [x * c - y * s, x * s + y * c]; }
   function cvBounds(l){   // the upright box round some items, turned ones included
     var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -626,9 +702,10 @@
     cvUIEl.innerHTML = '<div id="pc-ov" aria-label="Your player. Drag things to move them."></div><div id="pc-marks" aria-hidden="true"></div>' +
       '<div class="pc-bar pc-top"><button type="button" class="pc-done" data-pc="done">Done</button><button type="button" class="pc-name" data-pc="designs"><b></b><small></small></button>' +
       '<button type="button" data-pc="undo" aria-label="Undo">' + svg('undo') + '</button><button type="button" data-pc="redo" aria-label="Redo">' + svg('redo') + '</button>' +
-      '<button type="button" data-pc="layers" aria-label="Layers">' + svg('layers') + '</button></div><div class="pc-bar pc-bot"></div>';
+      '<button type="button" data-pc="layers" aria-label="Layers">' + svg('layers') + '</button></div><div class="pc-bar pc-bot"></div><div class="pc-pos" hidden></div>';
     body.appendChild(cvUIEl);
     cvUIEl.addEventListener('click', function(e){ var b = e.target.closest('[data-pc]'); if (b) cvDo(b.dataset.pc); });
+    cvPosWire();
     var ov = cvUIEl.querySelector('#pc-ov');
     ov.addEventListener('pointerdown', cvDown); ov.addEventListener('pointermove', cvMove); ov.addEventListener('pointerup', cvUp); ov.addEventListener('pointercancel', cvUp);
     ['touchstart', 'touchmove', 'touchend', 'contextmenu'].forEach(function(n){ cvUIEl.addEventListener(n, function(e){ e.stopPropagation(); if (n === 'contextmenu') e.preventDefault(); }, { passive:n !== 'contextmenu' }); });
@@ -637,16 +714,16 @@
   function cvUI(){
     if (!cvEd || !cvUIEl) return;
     var l = cvPicked(), one = l.length === 1 && l[0], bot = cvUIEl.querySelector('.pc-bot'), h, d = cvCur();
-    if (!l.length) h = cvBtn('add', 'plus', 'Add', 'pc-main') + cvBtn('bg', 'image', 'Background') + cvBtn('designs', 'grid', 'Designs') + cvBtn('multi', 'check', 'Pick several', cvEd.multi ? 'on' : '') +
+    if (!l.length) h = cvBtn('add', 'plus', 'Add', 'pc-main') + cvBtn('tidy', 'tidy', 'Tidy up') + cvBtn('even', 'mirror', 'Both sides alike', cvPref.even ? 'on' : '') + cvBtn('bg', 'image', 'Background') + cvBtn('designs', 'grid', 'Designs') + cvBtn('multi', 'check', 'Pick several', cvEd.multi ? 'on' : '') +
       cvBtn('snap', 'moveto', 'Snap', cvPref.snap ? 'on' : '') + cvBtn('grid', 'tabs', 'Grid', cvPref.grid ? 'on' : '');
-    else h = (one ? cvBtn('style', 'palette', 'Style', 'pc-main') : '') + cvBtn('multi', 'check', 'Pick several', cvEd.multi ? 'on' : '') + (l.length > 1 ? cvBtn('group', 'group', l.every(function(i){ return i.group && i.group === l[0].group; }) ? 'Ungroup' : 'Group') : '') + cvBtn('align', 'sliders', 'Line up') +
+    else h = (one ? cvBtn('style', 'palette', 'Style', 'pc-main') : '') + cvBtn('align', 'align', 'Position', (one ? '' : 'pc-main') + (cvEd.pos ? ' on' : '')) + (l.length > 1 ? cvBtn('tidy', 'tidy', 'Tidy up') : '') + cvBtn('multi', 'check', 'Pick several', cvEd.multi ? 'on' : '') + (l.length > 1 ? cvBtn('group', 'group', l.every(function(i){ return i.group && i.group === l[0].group; }) ? 'Ungroup' : 'Group') : '') +
       cvBtn('fwd', 'up', 'Forward') + cvBtn('bck', 'down', 'Back') + (one && !cvOnce(one) ? cvBtn('dup', 'copy', 'Copy') : '') + cvBtn('lock', 'lock', 'Lock') +
       (one && CV_KEEP[one.type] ? '' : cvBtn('del', 'trash', 'Remove', 'pc-danger')) + cvBtn('add', 'plus', 'Add');
     if (bot._h !== h){ var sx = bot.scrollLeft; bot.innerHTML = bot._h = h; bot.scrollLeft = sx; }
     var nm = cvUIEl.querySelector('.pc-name'); nm.firstChild.textContent = l.length ? (one ? cvName(one) : l.length + ' picked') : d.name;
     nm.lastChild.textContent = l.length ? 'in ' + d.name : cvSide() ? 'Sideways' + (d.side ? '' : ', automatic') : 'Upright';
     cvUIEl.querySelector('[data-pc="undo"]').disabled = !cvUndoS.length; cvUIEl.querySelector('[data-pc="redo"]').disabled = !cvRedoS.length;
-    cvMarks();
+    cvPosUI(); cvMarks();
   }
   function cvMarks(){
     var m = cvUIEl.querySelector('#pc-marks'), A = cvArea(), k = cvEd.k, h = '', B = cvSelBox(), l = cvPicked();
@@ -666,6 +743,8 @@
         (l.length === 1 && !hug ? (B.h * k > 26 || small ? '<b class="pc-sx" data-h="1,0"></b>' + (small ? '' : '<b class="pc-sx" data-h="-1,0"></b>') : '<b class="pc-sx" data-h="1,0"></b><b class="pc-sx" data-h="-1,0"></b>') + (small ? '' : '<b class="pc-sy" data-h="0,1"></b><b class="pc-sy" data-h="0,-1"></b>') : '') : '') + '</div>';
     }
     cvGuides.forEach(function(g){ h += g[0] === 'x' ? '<u style="left:' + (cvEd.ox + (g[1] + A.l) * k) + 'px;top:' + cvEd.oy + 'px;height:' + innerHeight * k + 'px;width:1px"></u>' : '<u style="top:' + (cvEd.oy + (g[1] + A.t) * k) + 'px;left:' + cvEd.ox + 'px;width:' + innerWidth * k + 'px;height:1px"></u>'; });
+    if (cvG && cvG.pair) h += '<i class="pc-one" style="' + at(cvSeen(cvG.pair.it)) + '"></i>';
+    if (cvG && cvG.moved) (cvG.gaps || []).forEach(function(g){ var x = g.a === 'x', p = x ? cvEd.ox + (g.from + A.l) * k : cvEd.ox + (g.o + A.l) * k, y = x ? cvEd.oy + (g.o + A.t) * k : cvEd.oy + (g.from + A.t) * k; h += '<s class="pc-gap' + (x ? '' : ' v') + (g.eq ? ' eq' : '') + '" style="left:' + p + 'px;top:' + y + 'px;' + (x ? 'width:' : 'height:') + g.n * k + 'px">' + (g.n * k > 15 ? '<span>' + Math.round(g.n) + '</span>' : '') + '</s>'; });
     if (cvG && cvG.say) h += '<em style="left:' + (cvEd.ox + innerWidth * k / 2) + 'px;top:' + (cvEd.oy + 8) + 'px">' + cvG.say + '</em>';
     m.innerHTML = h;
   }
@@ -684,10 +763,12 @@
     if (mode === 'pinch') cvG.fing = cvFing();
     cvG.lines = cvLines();
     var one = cvG.items.length === 1 && cvPicked().length === 1 && cvG.items[0].it; cvG.hug = one ? cvHug(one) : '';
+    if (mode === 'move' && cvG.items.length === 1) cvG.box = cvEven(cvG.items[0].it);
+    var pr = one && cvPref.even && cvPair(one); if (pr) cvG.pair = { it:pr, x:pr.x, y:pr.y, w:pr.w, h:pr.h, r:pr.r || 0 };
   }
   function cvFing(){ var p = Object.keys(cvPts).map(function(k){ return cvPts[k]; }), dx = p[1].x - p[0].x, dy = p[1].y - p[0].y; return { d:Math.hypot(dx, dy) || 1, a:Math.atan2(dy, dx) * 180 / Math.PI, x:(p[0].x + p[1].x) / 2, y:(p[0].y + p[1].y) / 2 }; }
   function cvDown(e){
-    e.preventDefault(); if (!sheet.hidden) closeSheet();
+    e.preventDefault(); if (!sheet.hidden && !editSheet._id) closeSheet();
     cvPts[e.pointerId] = { x:e.clientX, y:e.clientY }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch(x){}
     var n = Object.keys(cvPts).length;
     if (n === 2 && cvEd.sel.length){ if (cvG && cvG.moved) cvEnd(); cvStart('pinch', e); return; }
@@ -702,14 +783,50 @@
     if (cvEd.multi){ if (mine){ cvStart('move', e); cvG.toggle = mine; return; } if (under[0]) cvPick(under[0], true); cvStart('move', e); return; }
     cvPick(under[0] || null); cvStart(under[0] ? 'move' : 'none', e);
   }
-  function cvLines(){   // where things can snap to: the screen's edges, margins and middle, and every other item
-    var me = cvEd.sel, xs = [0, 16, cvDraft.rw / 2, cvDraft.rw - 16, cvDraft.rw], ys = [0, 16, cvDraft.rh / 2, cvDraft.rh - 16, cvDraft.rh];
-    cvDraft.items.forEach(function(i){ if (me.indexOf(i.id) >= 0 || i.hide || i.r || !T[i.type]) return; i = cvSeen(i); xs.push(i.x, i.x + i.w / 2, i.x + i.w); ys.push(i.y, i.y + i.h / 2, i.y + i.h); });
-    return { x:xs, y:ys };
+  // Where things can snap to: the screen's edges, margins and middle, every other item, and the mirror image of every other
+  // item (as far from the middle, on the other side).
+  function cvLines(){
+    var me = cvEd.sel, rw = cvDraft.rw, rh = cvDraft.rh, xs = [0, 16, rw / 2, rw - 16, rw], ys = [0, 16, rh / 2, rh - 16, rh], mx = [], ob = [];
+    cvDraft.items.forEach(function(i){ if (me.indexOf(i.id) >= 0 || i.hide || i.r || !T[i.type]) return; var b = cvEven(i); b.n = cvName(i); ob.push(b); xs.push(b.x, b.x + b.w / 2, b.x + b.w); ys.push(b.y, b.y + b.h / 2, b.y + b.h); if (Math.abs(b.x + b.w / 2 - rw / 2) > 4) mx.push(rw - b.x - b.w / 2); });
+    return { x:xs, y:ys, mx:mx, ob:ob };
   }
-  function cvSnapTo(pts, lines){   // the smallest nudge that puts one of pts on a line
+  function cvSnapTo(pts, lines, why){   // the smallest nudge that puts one of pts on a line
     var best = null; if (!cvPref.snap) return null;
-    pts.forEach(function(p){ lines.forEach(function(v){ var d = v - p; if (Math.abs(d) < 6 / cvEd.k && (!best || Math.abs(d) < Math.abs(best.d))) best = { d:d, at:v }; }); }); return best;
+    pts.forEach(function(p){ lines.forEach(function(v){ var d = v - p; if (Math.abs(d) < 6 / cvEd.k && (!best || Math.abs(d) < Math.abs(best.d))) best = { d:d, at:v, why:why }; }); }); return best;
+  }
+  function cvLess(a, b){ return !a ? b : !b || Math.abs(a.d) <= Math.abs(b.d) + .01 ? a : b; }
+  // What stands on either side of a box, nearest first: things it shares a row (or, down, a column) with.
+  function cvNext(b, ob, a, z){
+    var o = a === 'x' ? 'y' : 'x', oz = z === 'w' ? 'h' : 'w', c = b[a] + b[z] / 2;
+    var l = ob.filter(function(q){ return Math.min(b[o] + b[oz], q[o] + q[oz]) - Math.max(b[o], q[o]) > .35 * Math.min(b[oz], q[oz]); });
+    return { lo:l.filter(function(q){ return q[a] + q[z] / 2 < c && q[a] + q[z] <= b[a] + 8; }).sort(function(p, q){ return q[a] + q[z] - p[a] - p[z]; }), hi:l.filter(function(q){ return q[a] + q[z] / 2 >= c && q[a] >= b[a] + b[z] - 8; }).sort(function(p, q){ return p[a] - q[a]; }) };
+  }
+  // Even gaps: halfway between two things, or as far from its neighbour as that one is from the next.
+  function cvGapSnap(b, ob, a, z){
+    var N = cvNext(b, ob, a, z), l = N.lo, h = N.hi, at = [];
+    if (l[0] && h[0]) at.push((l[0][a] + l[0][z] + h[0][a] - b[z]) / 2);
+    if (l[1]){ var g = l[0][a] - l[1][a] - l[1][z]; if (g > 2) at.push(l[0][a] + l[0][z] + g); }
+    if (h[1]){ var g2 = h[1][a] - h[0][a] - h[0][z]; if (g2 > 2) at.push(h[0][a] - g2 - b[z]); }
+    return cvSnapTo([b[a]], at, 'gap');
+  }
+  // The gaps to the neighbours, drawn with their size while a finger moves something. Equal ones stand out.
+  function cvGapMarks(b, ob, a, z){
+    var N = cvNext(b, ob, a, z), l = N.lo, h = N.hi, g = [], put = function(p, q){ var v = q[a] - p[a] - p[z]; if (v > 2) g.push({ a:a, from:p[a] + p[z], n:v, o:a === 'x' ? b.y + b.h / 2 : b.x + b.w / 2 }); };
+    if (l[0]) put(l[0], b); if (h[0]) put(b, h[0]); if (l[1]) put(l[1], l[0]); if (h[1]) put(h[0], h[1]);
+    var near = g.slice(0, (l[0] ? 1 : 0) + (h[0] ? 1 : 0)); g.forEach(function(q){ q.eq = g.some(function(p){ return p !== q && Math.abs(p.n - q.n) < .6; }); });
+    return g.filter(function(q){ return near.indexOf(q) >= 0 || (q.eq && near.some(function(p){ return Math.abs(p.n - q.n) < .6; })); });
+  }
+  function cvTick(key){ if (cvG && cvG.tick !== key){ cvG.tick = key; if (key) try { if (navigator.vibrate) navigator.vibrate(6); } catch(e){} } }
+  // Both sides alike: the thing that stands as far from the middle on the other side, at the same height and about as big.
+  function cvPair(it){
+    if (it.r) return null; var b = cvEven(it), c = cvMid(b), rw = cvDraft.rw, best = null, bd = 1e9; if (Math.abs(c.x - rw / 2) < 6) return null;
+    cvDraft.items.forEach(function(q){ if (q === it || q.lock || q.hide || !T[q.type]) return; var e = cvEven(q), m = cvMid(e), d = Math.hypot(m.x - (rw - c.x), m.y - c.y); if ((m.x - rw / 2) * (c.x - rw / 2) < 0 && d < 26 && Math.abs(Math.log(e.h / b.h)) < .5 && Math.abs(Math.log(e.w / b.w)) < .7 && d < bd){ bd = d; best = q; } });
+    return best;
+  }
+  function cvPairUp(g){   // the partner follows, mirrored
+    var q = g.pair, i = g.items[0] && g.items[0].it; if (!q || !i) return;
+    if (g.mode !== 'move'){ q.it.w = q.w * i.w / g.items[0].w; q.it.h = q.h * i.h / g.items[0].h; }
+    q.it.x = cvDraft.rw - i.x - i.w / 2 - q.it.w / 2; q.it.y = i.y + i.h / 2 - q.it.h / 2; cvSetR(q.it, -(i.r || 0));
   }
   function cvGrid(v){ return cvPref.grid ? Math.round(v / 8) * 8 : v; }
   function cvMove(e){
@@ -724,12 +841,17 @@
     if (!g.items.length) return;
     var turn = function(sc, deg, mx, my){ g.items.forEach(function(q){ var v = cvRot((q.x + q.w / 2 - c.x) * sc, (q.y + q.h / 2 - c.y) * sc, deg); q.it.w = Math.max(10, q.w * sc); q.it.h = Math.max(8, q.h * sc); q.it.x = c.x + v[0] + mx - q.it.w / 2; q.it.y = c.y + v[1] + my - q.it.h / 2; cvSetR(q.it, q.r + deg); }); };
     if (g.mode === 'move'){
-      var sx = cvSnapTo([B.x + dx, c.x + dx, B.x + B.w + dx], g.lines.x), sy = cvSnapTo([B.y + dy, c.y + dy, B.y + B.h + dy], g.lines.y);
-      if (sx){ dx += sx.d; cvGuides.push(['x', sx.at]); } else dx = cvGrid(B.x + dx) - B.x;
-      if (sy){ dy += sy.d; cvGuides.push(['y', sy.at]); } else dy = cvGrid(B.y + dy) - B.y;
+      var at = { x:B.x + dx, y:B.y + dy, w:B.w, h:B.h }, ob = g.lines.ob.filter(function(q){ return !g.pair || Math.abs(cvMid(q).x - g.pair.x - g.pair.w / 2) > 1 || Math.abs(cvMid(q).y - g.pair.y - g.pair.h / 2) > 1; });
+      var sx = cvLess(cvSnapTo([at.x, at.x + B.w / 2, at.x + B.w], g.lines.x, ''), cvLess(cvGapSnap(at, ob, 'x', 'w'), g.pair ? null : cvSnapTo([at.x + B.w / 2], g.lines.mx, 'mirror')));
+      var sy = cvLess(cvSnapTo([at.y, at.y + B.h / 2, at.y + B.h], g.lines.y, ''), cvGapSnap(at, ob, 'y', 'h'));
+      if (sx){ dx += sx.d; if (sx.why !== 'gap') cvGuides.push(['x', sx.at]); if (sx.why === 'mirror') cvGuides.push(['x', cvDraft.rw - sx.at], ['x', cvDraft.rw / 2]); } else dx = cvGrid(B.x + dx) - B.x;
+      if (sy){ dy += sy.d; if (sy.why !== 'gap') cvGuides.push(['y', sy.at]); } else dy = cvGrid(B.y + dy) - B.y;
+      cvTick((sx ? 'x' + Math.round(sx.at) : '') + (sy ? 'y' + Math.round(sy.at) : ''));
       // some of it always stays on the screen
       dx = Math.max(-B.x - B.w + 20, Math.min(cvDraft.rw - B.x - 20, dx)); dy = Math.max(-B.y - B.h + 8, Math.min(cvDraft.rh - B.y - 20, dy));
       g.items.forEach(function(q){ q.it.x = q.x + dx; q.it.y = q.y + dy; });
+      at.x = B.x + dx; at.y = B.y + dy; g.gaps = cvGapMarks(at, ob, 'x', 'w').concat(cvGapMarks(at, ob, 'y', 'h').filter(function(q){ return q.eq; }));
+      var le = Math.round(at.x), ri = Math.round(cvDraft.rw - at.x - at.w); g.say = Math.abs(at.x - (cvDraft.rw - at.x - at.w)) < .8 ? 'Centred' : sx && sx.why === 'mirror' ? 'Mirrored' : '\u2190 ' + le + ' \u00a0 ' + ri + ' \u2192';
     } else if (g.mode === 'rot'){
       var A = cvArea(), px = cvEd.ox + (c.x + A.l) * k, py = cvEd.oy + (c.y + A.t) * k;
       var deg = (Math.atan2(e.clientY - py, e.clientX - px) - Math.atan2(g.y0 - py, g.x0 - px)) * 180 / Math.PI, base = B.r + deg, near = Math.round(base / 15) * 15;
@@ -743,7 +865,11 @@
       var hx = g.h[0], hy = g.h[1], q0 = g.items[0], many = g.items.length > 1 || !!g.hug, v = cvRot(dx, dy, -B.r), w = B.w + hx * v[0], h = B.h + hy * v[1];
       if (!B.r){   // the edge being pulled snaps too
         var s1 = hx && cvSnapTo([hx > 0 ? B.x + w : B.x + B.w - w], g.lines.x), s2 = hy && cvSnapTo([hy > 0 ? B.y + h : B.y + B.h - h], g.lines.y);
-        if (s1){ w += hx * s1.d; cvGuides.push(['x', s1.at]); } else if (hx) w = cvGrid(w); if (s2){ h += hy * s2.d; cvGuides.push(['y', s2.at]); } else if (hy) h = cvGrid(h);
+        // or as wide, or as tall, as something else
+        var z1 = hx && cvSnapTo([w], g.lines.ob.map(function(q){ return q.w; }), 'w'), z2 = hy && cvSnapTo([h], g.lines.ob.map(function(q){ return q.h; }), 'h'), like = [];
+        if (z1 && (!s1 || Math.abs(z1.d) < Math.abs(s1.d))){ s1 = null; w += z1.d; like.push('same width'); } if (z2 && (!s2 || Math.abs(z2.d) < Math.abs(s2.d))){ s2 = null; h += z2.d; like.push('same height'); }
+        g.like = like; cvTick((s1 ? 'x' + Math.round(s1.at) : '') + (s2 ? 'y' + Math.round(s2.at) : '') + like.join());
+        if (z1 && !s1) z1 = 1; else if (s1){ w += hx * s1.d; cvGuides.push(['x', s1.at]); } else if (hx) w = cvGrid(w); if (z2 && !s2) z2 = 1; else if (s2){ h += hy * s2.d; cvGuides.push(['y', s2.at]); } else if (hy) h = cvGrid(h);
       }
       w = Math.max(16, w); h = Math.max(12, h);
       if (hx && hy && (many || T[q0.it.type].ar)){ var sc = Math.max(w / B.w, h / B.h); if (many) sc = Math.max(sc, .1, g.hug ? 12 / Math.min(q0.w, q0.h) : 0); w = B.w * sc; h = B.h * sc; cvGuides = cvGuides.filter(function(z){ return z[0] === (Math.abs(sc - w / B.w) < 1e-6 ? 'x' : 'y'); }); }
@@ -752,17 +878,17 @@
       if (g.hug === 't'){ var th = q0.h * w / B.w; q0.it.h = th; q0.it.y = hy > 0 ? q0.y : q0.y + q0.h - th; }
       else if (many){ var s = w / B.w; g.items.forEach(function(q){ q.it.w = q.w * s; q.it.h = q.h * s; q.it.x = nc.x + (q.x + q.w / 2 - c.x) * s - q.it.w / 2; q.it.y = nc.y + (q.y + q.h / 2 - c.y) * s - q.it.h / 2; }); }
       else { q0.it.w = w; q0.it.h = h; q0.it.x = nc.x - w / 2; q0.it.y = nc.y - h / 2; }
-      g.say = Math.round(w) + ' × ' + Math.round(h);
+      g.say = Math.round(w) + ' × ' + Math.round(h) + (g.like && g.like.length && !(hx && hy && T[q0.it.type].ar) ? ' · ' + g.like.join(', ') : '');
     }
-    cvLive(g); if (window.PPVideoFit && PPVideoFit.now && body.classList.contains('pl-vlay')) PPVideoFit.now(); cvMarks();
+    cvPairUp(g); cvLive(g); if (window.PPVideoFit && PPVideoFit.now && body.classList.contains('pl-vlay')) PPVideoFit.now(); cvMarks();
   }
   function cvSetR(it, r){ r = ((r % 360) + 540) % 360 - 180; if (Math.abs(r) < .05) delete it.r; else it.r = Math.round(r * 10) / 10; }
   // while a finger moves things only they are touched (placed by hand); the rules are written again when it lifts. A
   // changed size also changes text and icons, so that goes through the rules.
   function cvLive(g){
-    if (g.mode !== 'move' || g.items.some(function(q){ return q.it.type === 'p-bar'; })){ cvRender(); return; }
+    if (g.mode !== 'move' || g.items.concat(g.pair || []).some(function(q){ return q.it.type === 'p-bar'; })){ cvRender(); return; }
     var A = cvArea();
-    g.items.forEach(function(q){
+    g.items.concat(g.pair || []).forEach(function(q){
       if (!q.els){ var s = cvSel(q.it); q.els = [].slice.call(cvLayer.querySelectorAll('.pc-w[data-wid="' + q.it.id + '"]')); if (s){ var r = document.querySelector((T[q.it.type].fix ? '' : '#main ') + s); if (r) q.els.push(r); if (q.it.type === 'p-cover' && body.classList.contains('pl-vlay')) q.vid = true; } }
       var b = cvPlace(q.it, cvDraft, A);
       q.els.forEach(function(el){ var plate = el.classList.contains('pc-w'), x = plate || b.fx == null ? b.x : b.fx, y = plate || b.fy == null ? b.y : b.fy; el.style.setProperty('left', cvPx(x), 'important'); el.style.setProperty('top', cvPx(y), 'important'); });
@@ -771,7 +897,7 @@
   function cvEnd(){
     var g = cvG; cvG = null; cvGuides = []; if (!g) return;
     if (g.raf) cancelAnimationFrame(g.raf);
-    g.items.forEach(function(q){ (q.els || []).forEach(function(el){ el.style.removeProperty('left'); el.style.removeProperty('top'); }); });
+    g.items.concat(g.pair || []).forEach(function(q){ (q.els || []).forEach(function(el){ el.style.removeProperty('left'); el.style.removeProperty('top'); }); });
     if (g.moved){ cvUndoS.push(g.was); if (cvUndoS.length > 60) cvUndoS.shift(); cvRedoS = []; cvCommit(); cvRender(); }
     else cvUI();
   }
@@ -782,7 +908,7 @@
     if (g.mode === 'pinch'){ if (Object.keys(cvPts).length < 2) cvEnd(); return; }
     if (g.moved && g.e && g.raf){ cancelAnimationFrame(g.raf); g.raf = 0; cvStep(); }
     cvEnd();
-    if (g.moved) return;
+    if (g.moved){ cvFollow(); return; }
     if (g.toggle){ cvPick(g.toggle, true); return; }
     // a second tap on the same thing opens its style
     if (g.mode === 'move' && cvEd.sel.length && Date.now() - cvLastTap < 350){ cvLastTap = 0; var l = cvPicked(); if (l.length === 1) settingsSheet(l[0].id); return; }
@@ -795,18 +921,44 @@
     if (k === 'done') stopEdit();
     else if (k === 'undo') cvBack(cvUndoS, cvRedoS); else if (k === 'redo') cvBack(cvRedoS, cvUndoS);
     else if (k === 'layers') cvLayersSheet(); else if (k === 'add') cvAddSheet(); else if (k === 'bg') cvBgSheet(); else if (k === 'designs') cvDesignsSheet();
-    else if (k === 'style' && l[0]) settingsSheet(l[0].id); else if (k === 'align') cvAlignSheet();
+    else if (k === 'style' && l[0]) settingsSheet(l[0].id); else if (k === 'align') cvPosOpen(!cvEd.pos); else if (k === 'tidy') cvTidy();
     else if (k === 'multi'){ cvEd.multi = !cvEd.multi; if (cvEd.multi) toast('Tap things to add them, or to leave them out.'); cvUI(); }
-    else if (k === 'snap' || k === 'grid'){ cvPref[k] = !cvPref[k]; cvPrefSave(); cvUI(); }
+    else if (k === 'snap' || k === 'grid' || k === 'even'){ cvPref[k] = !cvPref[k]; cvPrefSave(); cvUI(); if (k === 'even' && cvPref.even) toast('Move or resize something, and its partner on the other side follows.'); }
     else if (k === 'fwd') cvLayerMove(ids, 1); else if (k === 'bck') cvLayerMove(ids, -1); else if (k === 'dup') cvDup(ids); else if (k === 'del') cvDel(ids);
     else if (k === 'lock'){ cvChange(function(){ l.forEach(function(i){ i.lock = true; }); cvEd.sel = []; }); toast('Locked. Unlock it in Layers.'); }
     else if (k === 'group'){ var un = l.every(function(i){ return i.group && i.group === l[0].group; }), g = uid(); cvChange(function(){ l.forEach(function(i){ if (un) delete i.group; else i.group = g; }); }); cvEd.multi = false; cvUI(); toast(un ? 'Ungrouped.' : 'Grouped: they move, grow and turn together.'); }
   }
-  function cvAlignSheet(){
-    var many = cvEd.sel.length > 1, b = function(k, t){ return '<button type="button" class="pw-mini" data-al="' + k + '">' + t + '</button>'; };
-    openSheet('Line up', '<p class="pw-note">' + (many ? 'With each other.' : 'With the screen.') + '</p><div class="pw-sh-actions">' + b('l', 'Left') + b('c', 'Centre') + b('r', 'Right') + b('t', 'Top') + b('m', 'Middle') + b('b', 'Bottom') +
-      (cvEd.sel.length > 2 ? b('dx', 'Same space across') + b('dy', 'Same space down') : '') + '</div>');
-    sheetBody.querySelectorAll('[data-al]').forEach(function(x){ x.addEventListener('click', function(){ cvAlign(x.dataset.al); }); });
+  // ---------- Position: lining up, spacing, matching sizes and small steps, without covering the player ----------
+  var CV_AL = {   // [x, y, w, h] on 24 x 24; the first is the line they stand against
+    l:[[3, 3, 1.6, 18], [6.500, 6, 13, 4.500], [6.500, 13.500, 8, 4.500]], c:[[11.200, 3, 1.600, 18], [5, 6, 14, 4.500], [8, 13.500, 8, 4.500]], r:[[19.400, 3, 1.600, 18], [4.500, 6, 13, 4.500], [9.500, 13.500, 8, 4.500]],
+    t:[[3, 3, 18, 1.600], [6, 6.500, 4.500, 13], [13.500, 6.500, 4.500, 8]], m:[[3, 11.200, 18, 1.600], [6, 5, 4.500, 14], [13.500, 8, 4.500, 8]], b:[[3, 19.400, 18, 1.600], [6, 4.500, 4.500, 13], [13.500, 9.500, 4.500, 8]],
+    dx:[[3, 7, 4, 10], [10, 7, 4, 10], [17, 7, 4, 10]], dy:[[7, 3, 10, 4], [7, 10, 10, 4], [7, 17, 10, 4]], sw:[[4, 5, 16, 5], [4, 14, 16, 5]], sh:[[5, 4, 5, 16], [14, 4, 5, 16]]
+  };
+  function cvPic(k){ return '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + CV_AL[k].map(function(r, i){ return '<rect x="' + r[0] + '" y="' + r[1] + '" width="' + r[2] + '" height="' + r[3] + '" rx="1"' + (/^[lcrtmb]$/.test(k) && i ? ' opacity=".55"' : '') + '/>'; }).join('') + '</svg>'; }
+  function cvPosUI(){
+    var p = cvUIEl.querySelector('.pc-pos'), l = cvPicked(), n = l.length; if (cvEd.pos && !n){ cvEd.pos = false; Object.assign(cvEd, cvStage()); setTimeout(cvRender, 0); }
+    p.hidden = !cvEd.pos || !n; if (p.hidden) return;
+    var w = n < 2 ? 'screen' : cvEd.withW || 'each', b = function(k, name, off){ return '<button type="button" data-al="' + k + '" aria-label="' + name + '" title="' + name + '"' + (off ? ' disabled' : '') + '>' + (CV_AL[k] ? cvPic(k) : svg({ nl:'chev', nr:'chev', nu:'up', nd:'down', flip:'mirror' }[k])) + '</button>'; };
+    var h = '<div class="pc-pos-h">' + (n < 2 ? '<b>On the screen</b>' : '<span class="pc-with">' + [['each', 'Each other'], ['screen', 'Screen'], ['first', 'First picked']].map(function(x){ return '<button type="button" data-w="' + x[0] + '"' + (w === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</span>') +
+      '<button type="button" class="pc-step" data-al="step" aria-label="Size of a step">' + cvPref.step + ' px</button><button type="button" class="pc-px" data-al="x" aria-label="Close">' + svg('x') + '</button></div><div class="pc-pos-g">' +
+      b('l', 'Left') + b('c', 'Centre') + b('r', 'Right') + b('dx', 'Same space across', w === 'screen' ? n < 2 : n < 3 || w === 'first') + b('sw', 'Same width', n < 2) + b('nl', 'A step left') + b('nr', 'A step right') +
+      b('t', 'Top') + b('m', 'Middle') + b('b', 'Bottom') + b('dy', 'Same space down', w === 'screen' ? n < 2 : n < 3 || w === 'first') + b('sh', 'Same height', n < 2) + b('nu', 'A step up') + b('nd', 'A step down') + '</div>';
+    if (p._h !== h) p.innerHTML = p._h = h;
+  }
+  function cvPosOpen(on){ cvEd.pos = on; Object.assign(cvEd, cvStage()); cvRender(); }
+  function cvPosWire(){
+    var p = cvUIEl.querySelector('.pc-pos'), t = 0, run = null;
+    var step = function(k, first){ var l = cvPicked().filter(function(i){ return !i.lock; }), d = cvPref.step; if (!l.length) return; if (first) cvRemember();
+      l.forEach(function(i){ if (k === 'nl') i.x -= d; if (k === 'nr') i.x += d; if (k === 'nu') i.y -= d; if (k === 'nd') i.y += d; }); cvCommit(); cvRender(); };
+    var stop = function(){ clearTimeout(t); t = 0; run = null; };
+    p.addEventListener('pointerdown', function(e){ var b = e.target.closest('[data-al]'), k = b && b.dataset.al; if (!/^n[lrud]$/.test(k || '')) return; stop(); run = k; step(k, true); var go = function(){ if (run !== k || !cvEd) return; step(k); t = setTimeout(go, 45); }; t = setTimeout(go, 380); });   // held down it keeps going
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function(n){ p.addEventListener(n, stop); });
+    p.addEventListener('click', function(e){
+      var w = e.target.closest('[data-w]'); if (w){ cvEd.withW = w.dataset.w; cvPosUI(); return; }
+      var b = e.target.closest('[data-al]'), k = b && b.dataset.al; if (!k) return;
+      if (/^n[lrud]$/.test(k)){ if (!e.detail) step(k, true); return; }   // from a keyboard
+      if (k === 'x') cvPosOpen(false); else if (k === 'step'){ cvPref.step = { 1:5, 5:10, 10:1 }[cvPref.step] || 1; cvPrefSave(); cvPosUI(); } else cvAlign(k, cvEd.withW || 'each');
+    });
   }
   function cvLayersSheet(){
     var rows = cvDraft.items.slice().reverse().map(function(i){ if (!T[i.type]) return '';
@@ -855,55 +1007,59 @@
 
   // ---------- one item's settings (the shared settings sheet asks for these in place of "Every widget") ----------
   function cvFields(it){
-    var o = it.o, d = T[it.type], key = it.type.slice(2), part = !!d.cv, shape = it.type === 'p-shape', text = !part || d.txt || key === 'tool', num = function(k, l){ return '<label>' + l + '<input type="number" inputmode="numeric" data-cvn="' + k + '" value="' + Math.round(it[k] || 0) + '"></label>'; };
-    var f = d.note ? '<p class="pw-note">' + esc(d.note) + '</p>' : '';
-    if (d.txt) f += fieldHTML(['al', 'Line up', 'seg', key === 'cur' ? [['','Left'],['center','Centre'],['right','Right']] : key === 'dur' ? [['left','Left'],['center','Centre'],['','Right']] : CV_ALIGN], o);
-    if (!part) f += fieldHTML(['zf', 'Its size', 'seg', [['','Fits its box'],['off','Stays the same']]], o);
-    f += '<div class="pw-sh-h">Place</div><div class="pc-nums">' + num('x', 'Left') + num('y', 'Top') + num('w', 'Width') + num('h', 'Height') + num('r', 'Turn') + '</div>';
-    if (!CV_KEEP[it.type]) f += fieldHTML(['when', 'Show it', 'seg', [['','Always'],['playing','Playing'],['paused','Paused'],['music','Music'],['video','Videos']]], o);
-    if (!shape){
-      f += '<div class="pw-sh-h">Colour</div>' + (key === 'cover' || key === 'cc' || key === 'vtools' ? '' : fieldHTML(['fgm', key === 'seek' || key === 'vol' ? 'Bar colour' : 'Colour', 'seg', [['','Theme'],['accent','Accent'],['cover','From the cover'],['own','Your own']]], o) + (o.fgm === 'own' ? fieldHTML(['fg', 'Your colour', 'color', ''], o) : ''));
-    } else f += '<div class="pw-sh-h">Look</div>';
-    if (key !== 'cover'){
-      f += fieldHTML(['bx', shape ? 'Made of' : 'Behind it', 'seg', (shape ? [] : [['','Nothing']]).concat([['card','Card'],['glass','Glass'],['accent','Accent'],['tint','Cover colour'],['color','Colour'],['gradient','Gradient'],['image','Picture'],['cover','Cover art']])], o);
-      if (o.bx === 'cover'){ f += fieldHTML(['bxb', 'Blur', 'seg', [['0','None'],['','Soft'],['30','Strong']]], o) + fieldHTML(['bxd', 'Darken it', 'range', [0, 80, 5, '%', 35]], o); }
-      if (o.bx === 'color' || o.bx === 'gradient') f += fieldHTML(['bxc', o.bx === 'gradient' ? 'First colour' : 'Its colour', 'color', ''], o);
-      if (o.bx === 'gradient') f += fieldHTML(['bxc2', 'Second colour', 'color', ''], o);
-      if (o.bx === 'image') f += fieldHTML(['bxi', 'Picture', 'image', ''], o) + fieldHTML(['bxd', 'Darken it', 'range', [0, 80, 5, '%', 35]], o);
+    var o = it.o, d = T[it.type], key = it.type.slice(2), part = !!d.cv, shape = it.type === 'p-shape', text = !part || d.txt || key === 'tool', c = { key:key, part:part, shape:shape, btn:d.btn };
+    var num = function(k, l){ return '<label>' + l + '<input type="number" inputmode="numeric" data-cvn="' + k + '" value="' + Math.round(it[k] || 0) + '"></label>'; };
+    var sl = function(k, l, a, b, v, u){ return '<div class="pw-f"><label>' + l + '</label><div class="pw-range"><input type="range" data-cvz="' + k + '" data-unit="' + u + '" min="' + a + '" max="' + b + '" step="1" value="' + Math.round(v) + '"><output>' + Math.round(v) + u + '</output></div></div>'; };
+    var look = '', pal = PPChoice.colours, own = o.fgm === 'own' && okCol(o.fg) ? o.fg.toLowerCase() : '';
+    if (!shape && key !== 'cover' && key !== 'cc' && key !== 'vtools'){
+      look += '<div class="pw-f"><label>' + (key === 'seek' || key === 'vol' ? 'Bar colour' : 'Colour') + '</label><div class="pw-dots">' + [['', 'Theme'], ['accent', 'Accent'], ['cover', 'Cover']].map(function(x){ return '<button type="button" class="pw-dot-t' + ((o.fgm || '') === x[0] ? ' on' : '') + '" data-fgm="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
+        pal.map(function(p){ return '<button type="button" data-dot="' + p + '" style="--dot:' + p + '" aria-label="Colour ' + p + '"' + (own === p ? ' class="on"' : '') + '></button>'; }).join('') + '<label aria-label="Any colour"' + (own && pal.indexOf(own) < 0 ? ' class="on" style="--dot:' + own + '"' : '') + '><input type="color" data-k="fg" value="' + (own.length === 7 ? own : '#6ee7d0') + '"></label></div></div>';
     }
-    if (key !== 'cover' || !o.shape) f += fieldHTML(['rad', 'Corners', 'seg', [['', key === 'cover' || !d.btn ? 'Normal' : 'Round button'],['0','Square'],['s','Slight'],['m','Round'],['l','Rounder'],['xl','Very round']].concat(d.btn ? [] : [['c','Pill or circle']])], o);
-    if (!part) f += fieldHTML(['pad', 'Room inside', 'seg', [['','Normal'],['0','None'],['s','Snug'],['l','Roomy']]], o);
-    f += fieldHTML(['bd', 'Outline', 'seg', [['','None'],['thin','Thin'],['thick','Thick'],['dashed','Dashed'],['accent','Accent']]], o);
-    if (o.bd && o.bd !== 'accent') f += fieldHTML(['bdc', 'Outline colour', 'color', ''], o);
-    f += fieldHTML(['sh', 'Shadow', 'seg', [['','None'],['soft','Soft'],['deep','Deep'],['glow','Glow']]], o) + fieldHTML(['op', 'See-through', 'range', [10, 100, 5, '%', 100]], o) + fieldHTML(['bl', 'Blur', 'range', [0, 40, 1, 'px', 0]], o);
-    if (!part || shape) f += fieldHTML(['an', 'Animation', 'seg', [['','None'],['fade','Fade in'],['pop','Pop in'],['float','Float'],['pulse','Pulse'],['wiggle','Wiggle']]], o);
-    if (text && !shape){
-      f += '<div class="pw-sh-h">Text</div>' + fieldHTML(['font', 'Font', 'font', ''], o) + fieldHTML(['tz', 'Text size', 'seg', [['xs','XS'],['s','S'],['','Normal'],['l','L'],['xl','XL'],['xxl','XXL']]], o);
-      if (part) f += fieldHTML(['bold', 'Bold', 'toggle', false], o);
-      f += fieldHTML(['caps', 'All capitals', 'toggle', false], o) + fieldHTML(['tsh', 'Text shadow (easier to read on pictures)', 'toggle', false], o);
-    }
+    look += lookFields(it, c) + (d.note ? '<p class="pw-note">' + esc(d.note) + '</p>' : '');
+    var W = Math.round(Math.max(cvDraft.rw, it.w)), H = Math.round(Math.max(cvDraft.rh, it.h));
+    var size = (d.ar ? sl('s', 'Size', 16, Math.max(it.w, Math.min(cvDraft.rw, cvDraft.rh)), it.w, '') : sl('w', 'Width', 10, W, it.w, '') + sl('h', 'Height', 8, H, it.h, '')) +
+      (d.fields || []).filter(function(f){ return part && f[0] === 'isz'; }).map(function(f){ return fieldHTML(f, o); }).join('') + sl('r', 'Turn', -180, 180, it.r || 0, '°') +
+      (part ? '' : fieldHTML(['zf', 'Contents', 'seg', [['','Fit the box'],['off','Keep their size']]], o) + fieldHTML(['pad', 'Room inside', 'seg', [['0','None'],['s','Snug'],['','Normal'],['l','Roomy']]], o)) +
+      moreHTML('Exact numbers', '<div class="pc-nums">' + num('x', 'Left') + num('y', 'Top') + num('w', 'Width') + num('h', 'Height') + num('r', 'Turn') + '</div>');
+    var when = CV_KEEP[it.type] ? '' : fieldHTML(['when', 'Show it', 'seg', [['','Always'],['playing','Playing'],['paused','Paused'],['music','Music'],['video','Videos']]], o);
     if (key !== 'seek' && key !== 'vol' && key !== 'vtools' && key !== 'cc' && key !== 'bar'){
-      f += '<div class="pw-sh-h">Tap and hold</div>' + (part ? '' : '<p class="pw-note">On the widget itself. Its own buttons and rows keep doing what they do.</p>');
-      if (!CV_KEEP[it.type]){ f += fieldHTML(['tap', part && !shape ? 'Instead of its own tap' : 'Tap it to', 'tapact', ''], o); if (o.tap === 'page') f += fieldHTML(['tpage', 'Page to open', 'page', ''], o); }
-      f += fieldHTML(['hold', 'Long press to', 'tapact', ''], o); if (o.hold === 'page') f += fieldHTML(['hpage', 'Page to open', 'page', ''], o);
+      if (!CV_KEEP[it.type]){ when += fieldHTML(['tap', 'Tap it to', 'tapact', ''], o); if (o.tap === 'page') when += fieldHTML(['tpage', 'Page to open', 'page', ''], o); }
+      when += fieldHTML(['hold', 'Hold it to', 'tapact', ''], o); if (o.hold === 'page') when += fieldHTML(['hpage', 'Page to open', 'page', ''], o);
+      if (!part) when += '<p class="pw-note">Buttons and rows inside it keep doing what they do.</p>';
     }
-    return f;
+    return { look:look, size:size, when:when, text:text && !shape ? (d.txt ? fieldHTML(['al', 'Line up', 'seg', key === 'cur' ? [['','Left'],['center','Centre'],['right','Right']] : key === 'dur' ? [['left','Left'],['center','Centre'],['','Right']] : CV_ALIGN], o) : '') + textFields(o, c) : '' };
+  }
+  function cvNums(i){
+    ['x', 'y', 'w', 'h', 'r'].forEach(function(q){ var e = sheetBody.querySelector('[data-cvn="' + q + '"]'); if (e && document.activeElement !== e) e.value = Math.round(i[q] || 0); });
+    sheetBody.querySelectorAll('[data-cvz]').forEach(function(e){ var v = Math.round(e.dataset.cvz === 's' ? i.w : i[e.dataset.cvz] || 0); if (document.activeElement !== e) e.value = v; e.nextElementSibling.textContent = v + e.dataset.unit; });
   }
   function cvWire(id){
     sheetBody.querySelectorAll('[data-cvn]').forEach(function(n){ n.addEventListener('change', function(){
       var i = cvFind(id), k = n.dataset.cvn; if (!i || !isFinite(parseFloat(n.value))) return;
       cvChange(function(){ var v = parseFloat(n.value); if (k === 'r') cvSetR(i, v); else if (k === 'w' || k === 'h'){ v = Math.max(8, Math.min(3000, v)); i[k === 'w' ? 'x' : 'y'] += (i[k] - v) / 2; i[k] = v; } else i[k] = Math.max(-3000, Math.min(3000, v)); });
-      ['x', 'y', 'w', 'h', 'r'].forEach(function(q){ var e = sheetBody.querySelector('[data-cvn="' + q + '"]'); if (e) e.value = Math.round(i[q] || 0); });
+      cvNums(i);
     }); });
+    // the sliders: one step to undo for a whole slide, growing from the middle; turning stops at the quarters
+    sheetBody.querySelectorAll('[data-cvz]').forEach(function(n){ var live = false, raf = 0, go = function(){ raf = 0; var i = cvFind(id), k = n.dataset.cvz, v = +n.value; if (!i) return;
+        if (!live){ live = true; cvRemember(); }
+        if (k === 'r'){ var q = Math.round(v / 45) * 45; cvSetR(i, Math.abs(v - q) < 4 ? q : v); } else if (k === 's') cvScale(i, v / i.w, v / i.w); else { i[k === 'w' ? 'x' : 'y'] += (i[k] - v) / 2; i[k] = v; }
+        cvCommit(); cvRender(); cvNums(i); };
+      n.addEventListener('input', function(){ if (!raf) raf = requestAnimationFrame(go); }); n.addEventListener('change', function(){ if (raf){ cancelAnimationFrame(raf); go(); } live = false; }); });
+  }
+  // The open settings sheet goes along with what is picked, and shows it as it is now.
+  function cvFollow(fresh){
+    var id = editSheet._id; if (!cvEd || !id || sheet.hidden || id === 'bg') return; var l = cvPicked();
+    if (l.length !== 1){ closeSheet(); return; }
+    if (l[0].id !== id || fresh){ var y = sheetBody.scrollTop; settingsSheet(l[0].id); if (fresh) sheetBody.scrollTop = y; } else cvNums(l[0]);
   }
 
   // ---------- the background ----------
   function cvBgSheet(){
     var g = cvCur().bg = cvCur().bg || {}, pic = g.t === 'cover' || g.t === 'image';
-    openSheet('Background', fieldHTML(['t', 'Behind everything', 'seg', [['','The app’s own'],['cover','Cover, blurred'],['tint','Cover colours'],['solid','One colour'],['grad','Gradient'],['image','Your picture']]], g) +
+    openSheet('Background', fieldHTML(['t', 'Behind everything', 'swatch', [['','The app’s','var(--bg)'],['cover','Cover','linear-gradient(135deg, #ffb056, #f0566e 55%, #7a4ad0)'],['tint','Its colours','var(--art-c1, #7d5fd0)'],['solid','Colour',okCol(g.c1) || '#1b1d2a'],['grad','Gradient','linear-gradient(135deg, ' + (okCol(g.c1) || '#4a4f86') + ', ' + (okCol(g.c2) || '#08090d') + ')'],['image','Picture','']]], g) +
       (g.t === 'solid' || g.t === 'grad' ? fieldHTML(['c1', g.t === 'grad' ? 'First colour' : 'Colour', 'color', ''], g) : '') + (g.t === 'grad' ? fieldHTML(['c2', 'Second colour', 'color', ''], g) + fieldHTML(['ang', 'Direction', 'range', [0, 360, 15, '°', 160]], g) : '') +
       (g.t === 'image' ? fieldHTML(['img', 'Picture', 'image', ''], g) : '') + (pic ? fieldHTML(['bl', 'Blur', 'range', [0, 60, 2, 'px', g.t === 'image' ? 0 : 40]], g) : '') + (pic || g.t === 'tint' ? fieldHTML(['dim', 'Darken it', 'range', [0, 90, 5, '%', 40]], g) : '') +
-      '<div class="pw-sh-h">The whole player</div>' + fieldHTML(['acc', 'Accent colour', 'seg', [['','The theme’s'],['cover','From the cover']]], g) + fieldHTML(['light', 'Dark text and icons (for a light background)', 'toggle', false], g));
+      '<div class="pw-sh-h">The whole player</div>' + fieldHTML(['acc', 'Accent colour', 'seg', [['','The theme’s'],['cover','From the cover']]], g) + fieldHTML(['light', 'Dark text and icons', 'toggle', false], g)); editSheet('bg');
     var set = function(k, v, again){ cvChange(function(){ var b = cvCur().bg = Object.assign({}, cvCur().bg); if (v === '' || v === false || v == null) delete b[k]; else b[k] = v; if (b.t === 'solid' || b.t === 'grad'){ b.c1 = okCol(b.c1) || '#1b1d2a'; b.c2 = okCol(b.c2) || '#08090d'; } }); if (again){ var y = sheetBody.scrollTop; cvBgSheet(); sheetBody.scrollTop = y; } };
     sheetBody.querySelectorAll('.pw-seg[data-k] button').forEach(function(b){ b.addEventListener('click', function(){ set(b.parentNode.dataset.k, b.dataset.v, true); }); });
     sheetBody.querySelectorAll('input[type=checkbox][data-k]').forEach(function(i){ i.addEventListener('change', function(){ set(i.dataset.k, i.checked); }); });
@@ -1035,6 +1191,7 @@
 
   window.PPCanvas = {
     on: cvOn, edit: cvEdit, render: cvRender,
+    room: function(on){ if (!cvEd || !!cvEd.room === !!on) return; cvEd.room = !!on; Object.assign(cvEd, cvStage()); cvRender(); },   // a sheet stands over the lower part (sideways: the right)
     // the quick bar's buttons while My player is on (null: the quick bar's own list)
     tools: function(){ return cvOn() ? cvToolIds() : null; },
     // a button was ticked or unticked in the player's menu (it is on the quick bar's list already): see that it shows here

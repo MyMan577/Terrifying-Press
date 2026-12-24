@@ -619,6 +619,8 @@
   var card = el.querySelector('.ls-card'), bodyEl = el.querySelector('.ls-body'), sheetTitle = el.querySelector('.pw-sheet-head b');
   var sheetMove = window.PPSheetDrag ? window.PPSheetDrag(card, el, function(){ closeSheet(); }) : { reset: function(){} };
 
+  if (window.PPChoice) window.PPChoice.watch(bodyEl);
+
   // the dashed outlines and their tags
   var marks = document.createElement('div'); marks.id = 'ls-marks'; marks.hidden = true; UI.appendChild(marks);
 
