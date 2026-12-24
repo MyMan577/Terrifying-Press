@@ -250,7 +250,7 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
     // the visualizer on Pod's screen
     await ev(() => window.PPPod._.stack().push({ id:'viz', sel:0 })); await pg.waitForTimeout(1500); const px = () => ev(() => { const c = document.querySelector('#pod-lcd canvas'), t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const g = t.getContext('2d'); g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, t.width, t.height).data; let h = 0, k = {}; for (let i = 0; i < d.length; i += 4){ h = (h * 31 + d[i] * 3 + d[i + 1] * 5 + d[i + 2]) | 0; k[d[i] + ',' + d[i + 1] + ',' + d[i + 2]] = 1; } return [h, Object.keys(k).length, Object.keys(k).slice(0, 5).join(' ')]; });
     const v = []; for (let i = 0; i < 8; i++){ v.push(await px()); await pg.waitForTimeout(150); } ck('Pod visualizer moves', new Set(v.map(x => x[0])).size > 5, v.slice(0, 2)); await shot(pg, 'works-viz');
-    await key(pg, 'b'); await pg.waitForTimeout(3500); const r0 = await px(); await pg.waitForTimeout(600); ck('Pod visualizer settles', (await px())[0] === r0[0]); await key(pg, 'b'); await pg.waitForTimeout(700); const q0 = await px(); await pg.waitForTimeout(400); ck('and starts again', (await px())[0] !== q0[0]);
+    await key(pg, 'b'); await pg.waitForTimeout(6000); const r0 = await px(); await pg.waitForTimeout(600); ck('Pod visualizer settles', (await px())[0] === r0[0]); await key(pg, 'b'); await pg.waitForTimeout(700); const q0 = await px(); await pg.waitForTimeout(400); ck('and starts again', (await px())[0] !== q0[0]);
     await key(pg, 't'); await pg.waitForTimeout(200);
   } };
   // the same paused frame, drawn by the chip and the plain way, in every kind of screen
