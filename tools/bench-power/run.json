@@ -1,0 +1,8 @@
+{
+"jobs": [
+{
+"name": "web",
+"run": "rm -rf /tmp/web; git clone -q --depth 1 -b claude/pressed-looks-1798103920 https://github.com/myman577/press-play-media /tmp/web && node tools/bench-power/web.js /tmp/web"
+}
+]
+}
