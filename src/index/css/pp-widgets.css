@@ -92,6 +92,7 @@
 
   /* pages the user made */
   #pw-page{ display:none; }
+  .pw-page-out{ display:none; } body[data-tb="hidden"]:not(.pw-editing) .pw-page-out{ display:grid; place-items:center; width:46px; height:46px; margin:-8px 0 4px 12px; padding:0; border:0; background:none; color:var(--text); } .pw-page-out svg{ width:24px; height:24px; }
   body.player-layout[data-pw-page] #pw-page{
     display:block; position:fixed; left:0; right:0; top:0; z-index:31; overflow-y:auto; overflow-x:hidden; background:var(--bg);
     bottom:calc(var(--pl-bar) + env(safe-area-inset-bottom, 0px));
@@ -118,23 +119,28 @@
     max-height:40dvh; overflow-y:auto; overscroll-behavior:contain; --ph-l:0px; --ph-r:0px; }
   body.player-layout[data-pl-player]:not(.pl-video).pw-has-player-top.pw-editing #pw-player-top{ top:calc(var(--cv-t, 6px) + 74px); overflow:visible; max-height:none; }
   /* with widgets in the player, the cover takes only the room that is left between them */
-  body.player-layout[data-pl-player]:not(.pl-video):is(.pw-has-player-top, .pw-has-player-zone) #main{
+  body.player-layout[data-pl-player]:not(.pl-video):where(:not(.cv-ctl-side)):is(.pw-has-player-top, .pw-has-player-zone) #main{
     padding-top:calc(52px + var(--pw-top-h, 0px) + 8px); padding-bottom:calc(var(--cv-ctl-h, 150px) + 22px); }
-  body.player-layout[data-pl-player]:not(.pl-video):is(.pw-has-player-top, .pw-has-player-zone) #viz-wrap{
+  body.player-layout[data-pl-player]:not(.pl-video):where(:not(.cv-ctl-side)):is(.pw-has-player-top, .pw-has-player-zone) #viz-wrap{
     width:min(86vw, max(120px, calc(100dvh - 52px - var(--pw-top-h, 0px) - var(--cv-ctl-h, 150px) - 74px)));
     height:min(86vw, max(120px, calc(100dvh - 52px - var(--pw-top-h, 0px) - var(--cv-ctl-h, 150px) - 74px))); }
   /* sideways: both areas share a column on the right, beside the cover, so neither the cover nor the controls give up room */
   @media (max-height:480px) and (orientation:landscape){
-    body.player-layout[data-pl-player]:not(.pl-video):is(.pw-has-player-top, .pw-has-player-zone) #main{
+    body.player-layout[data-pl-player]:not(.pl-video):where(:not(.cv-ctl-side)):is(.pw-has-player-top, .pw-has-player-zone) #main{
       padding-top:52px; padding-bottom:var(--cv-main-b); padding-right:calc(min(30vw, 320px) + var(--cv-r) + 8px); }
-    body.player-layout[data-pl-player]:not(.pl-video):is(.pw-has-player-top, .pw-has-player-zone) #viz-wrap{
+    body.player-layout[data-pl-player]:not(.pl-video):where(:not(.cv-ctl-side)):is(.pw-has-player-top, .pw-has-player-zone) #viz-wrap{
       width:min(calc(100dvh - 160px), 36vw); height:min(calc(100dvh - 160px), 36vw); }
-    body.player-layout[data-pl-player]:not(.pl-video).pw-has-player-top #pw-player-top{
+    body.player-layout[data-pl-player]:not(.pl-video):where(:not(.cv-ctl-side)).pw-has-player-top #pw-player-top{
       left:auto; width:min(30vw, 320px); top:calc(var(--cv-t, 6px) + 48px); max-height:calc(100dvh - var(--cv-ctl-h, 80px) - 70px); }
-    body.player-layout[data-pl-player]:not(.pl-video).pw-has-player-zone #controls-col > #pw-player-zone{
+    body.player-layout[data-pl-player]:not(.pl-video):where(:not(.cv-ctl-side)).pw-has-player-zone #controls-col > #pw-player-zone{
       position:fixed; z-index:74; right:var(--cv-r, 12px); left:auto; width:min(30vw, 320px); flex:none; margin:0;
       bottom:calc(var(--cv-ctl-h, 80px) + 10px); max-height:calc(50dvh - 40px); overflow-y:auto; }
-    body.player-layout[data-pl-player]:not(.pl-video).pw-has-player-zone.pw-has-player-top #pw-player-top{ max-height:calc(50dvh - 70px); }
+    body.player-layout[data-pl-player]:not(.pl-video):where(:not(.cv-ctl-side)).pw-has-player-zone.pw-has-player-top #pw-player-top{ max-height:calc(50dvh - 70px); }
+    /* the controls are that column themselves: the widgets are part of it, and the cover stays as it is */
+    body.player-layout[data-pl-player]:not(.pl-video).cv-ctl-side.pw-has-player-zone #controls-col > #pw-player-zone{ max-height:34dvh; overflow-y:auto; overscroll-behavior:contain; }
+    body.player-layout[data-pl-player]:not(.pl-video).cv-ctl-side.pw-has-player-top #pw-player-top{ left:auto; width:min(40vw, 380px); max-height:30dvh; }
+    body.player-layout.player-layout.player-layout[data-pl-player]:not(.pl-video).cv-ctl-side.pw-has-player-top #controls-col{ padding-top:min(calc(var(--pw-top-h, 0px) + 6px), 32dvh); }
+    body.player-layout[data-pl-player]:not(.pl-video).cv-ctl-side.pw-has-player-top.pw-has-player-zone :is(#pw-player-top, #controls-col > #pw-player-zone){ max-height:21dvh; }
   }
 
   /* over a video: follows the controls in and out unless set to stay */

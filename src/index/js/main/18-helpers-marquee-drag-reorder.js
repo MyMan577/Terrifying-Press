@@ -42,7 +42,57 @@
     if (shown === ppListShown) for (const [el, y] of spots) if (el.scrollTop !== y) el.scrollTop = y;
     ppListShown = shown;
   }
+  // What the Library shows, worked out in one place for the list itself (buildPlaylist) and for Pod mode's Library, so the
+  // two are always the same: the view (all, split tracks, a playlist), the opened group, the sort and the search box.
+  // key: the group to look in; left out, it is the one opened in the Library, and null is the list of groups itself.
+  //   list     the tracks shown. With br set and key null they are what the groups are made of (ppShownGroups)
+  //   context  what a tapped track plays on through: the same, before the search box narrowed it down
+  var ppListVer = 0;   // goes up whenever the Library is drawn again; var: the list can be drawn before this line is reached
+  function ppLibraryNow(key){
+    const view = effectiveView(), stems = view === STEMS_VIEW;
+    const pl = view !== '__all__' && !stems ? playlists.find(p => p.id === view) : null;
+    let list = tracks.map((_, i) => i).filter(i => ppTutKeep(tracks[i]));   // the tutorial can hide the user's own tracks (29c)
+    if (stems) list = list.filter(i => tracks[i].stem);
+    else if (view !== '__all__') list = orderIndicesForPlaylist(list.filter(i => (tracks[i].playlistIds||[]).includes(view)), pl);
+    else list = list.filter(i => !tracks[i].stem);
+    // Albums / Artists / Genres / Folders: either the list of groups, or the tracks of the one that was opened.
+    const br = ppBrowseActive(stems), own = key === undefined;
+    if (own) key = br ? br.key : null;
+    if (br && key != null){
+      const inGroup = list.filter(i => ppInGroup(tracks[i], br.mode, key));
+      if (inGroup.length) list = inGroup; else key = null;
+    }
+    if (br && key == null) return { stems, pl, br, key, list, context: list, sort: null, searching: false };
+    // Title/artist/duration sorts are a view over the saved order, never a
+    // rewrite of it, so "Default order" always brings the original back.
+    const sort = activeSortMode();
+    if (sort){
+      const cmp = sortCompareFor(sort);
+      list = list.slice().sort((a, b) => cmp(tracks[a], tracks[b]));
+    } else if (br && br.mode === 'albums'){
+      list = list.map((i, n) => [i, n]).sort((a, b) => ppAlbumOrder(tracks[a[0]], tracks[b[0]]) || (a[1] - b[1])).map(x => x[0]);
+    }
+    // Snapshot the ordered list before the search box narrows things down
+    // further - this is the actual queue a click should start playing
+    // through, so a track started mid-search still plays out the whole
+    // playlist afterward rather than just the search results.
+    const context = list.slice(), searching = trackSearchQuery.length > 0 && (own || key == null);
+    if (searching){
+      const words = trackSearchQuery.split(/\s+/);
+      list = list.filter(i => {
+        const t = tracks[i];
+        const hay = (t.title + ' ' + t.artist + ' ' + (window.__ppTagText ? window.__ppTagText(t.dbId) : '')).toLowerCase();
+        return words.every(w => hay.includes(w));
+      });
+    }
+    if (stems && stemSections){          // keep each song's stems together, groups in order of first appearance
+      const order = new Map(); list.forEach(i => { const k = stemKey(tracks[i]); if (!order.has(k)) order.set(k, order.size); });
+      list = list.map((i, n) => [i, n]).sort((a, b) => (order.get(stemKey(tracks[a[0]])) - order.get(stemKey(tracks[b[0]]))) || (a[1] - b[1])).map(x => x[0]);
+    }
+    return { stems, pl, br, key, list, context, sort, searching };
+  }
   function buildPlaylist(){
+    ppListVer = (ppListVer || 0) + 1;
     if (window.__ppOnChange) window.__ppOnChange();
     if (selectMode){
       for (const st of [...selectedTracks]) if (!tracks.includes(st)) selectedTracks.delete(st);
@@ -58,50 +108,13 @@
       return;
     }
 
-    let indices = tracks.map((_, i) => i);
-    indices = indices.filter(i => ppTutKeep(tracks[i]));   // the tutorial can hide the user's own tracks (29c)
-    const filteringByPlaylist = curView !== '__all__';
-    const activePl = (filteringByPlaylist && !stemsView) ? playlists.find(p => p.id === curView) : null;
-    if (stemsView){
-      indices = indices.filter(i => tracks[i].stem);
-    } else if (filteringByPlaylist){
-      indices = indices.filter(i => (tracks[i].playlistIds||[]).includes(curView));
-      indices = orderIndicesForPlaylist(indices, activePl);
-    } else {
-      indices = indices.filter(i => !tracks[i].stem);
-    }
-    // Albums / Artists / Genres / Folders: either the list of groups, or the tracks of the one that was opened.
-    const br = ppBrowseActive(stemsView);
-    if (br && br.key != null){
-      const inGroup = indices.filter(i => ppInGroup(tracks[i], br.mode, br.key));
-      if (inGroup.length) indices = inGroup; else br.key = null;   // the group is gone (its last track was removed)
-    }
+    const lib = ppLibraryNow(), br = lib.br, activePl = lib.pl, sortMode = lib.sort, searching = lib.searching;
+    const filteringByPlaylist = curView !== '__all__', indices = lib.list, contextIndices = lib.context;
+    if (br) br.key = lib.key;   // (null when the opened group is gone: its last track was removed)
     if (br && br.key == null){ selectContextIndices = []; dragScopeIndices = []; markActiveSort(); ppRenderGroups(indices, br.mode); return; }
-    // Snapshot the playlist-ordered indices before the search box narrows
-    // things down further - this is the actual queue a click should start
-    // playing through, so a track started mid-search still plays out the
-    // whole playlist afterward rather than just the search results.
-    // Title/artist/duration sorts are a view over the saved order, never a
-    // rewrite of it, so "Default order" always brings the original back.
-    const sortMode = activeSortMode();
-    if (sortMode){
-      const cmp = sortCompareFor(sortMode);
-      indices = indices.slice().sort((a, b) => cmp(tracks[a], tracks[b]));
-    } else if (br && br.mode === 'albums'){
-      indices = indices.map((i, n) => [i, n]).sort((a, b) => ppAlbumOrder(tracks[a[0]], tracks[b[0]]) || (a[1] - b[1])).map(x => x[0]);
-    }
     markActiveSort();
-    const contextIndices = indices.slice();
     selectContextIndices = contextIndices;
     if (br) playlistEl.appendChild(ppGroupHeader(br, contextIndices));
-    const searching = trackSearchQuery.length > 0;
-    if (searching){
-      indices = indices.filter(i => {
-        const t = tracks[i];
-        const hay = (t.title + ' ' + t.artist + ' ' + (window.__ppTagText ? window.__ppTagText(t.dbId) : '')).toLowerCase();
-        return trackSearchQuery.split(/\s+/).every(w => hay.includes(w));
-      });
-    }
 
     trackCount.textContent = stemsView
       ? `${indices.length}${searching ? ' of ' + tracks.filter(t => t.stem).length : ''} split track${indices.length!==1?'s':''}`
@@ -124,10 +137,6 @@
     // Reordering by drag needs a stable, unambiguous list of positions -
     // that holds for the full library or a single playlist, just not
     // while a text search is narrowing things down.
-    if (stemsView && stemSections){          // keep each song's stems together, groups in order of first appearance
-      const order = new Map(); indices.forEach(i => { const k = stemKey(tracks[i]); if (!order.has(k)) order.set(k, order.size); });
-      indices = indices.map((i, n) => [i, n]).sort((a, b) => (order.get(stemKey(tracks[a[0]])) - order.get(stemKey(tracks[b[0]]))) || (a[1] - b[1])).map(x => x[0]);
-    }
     let lastStemKey = null, stemSecHidden = false;
     const dragEnabled = !searching && !sortMode && !stemsView && !br;
     dragScopeIndices = indices;
@@ -370,7 +379,7 @@
   const MQ_FADE = 260;
   var mqAll = new Set(), mqSeen = null;                   // var: the list can be drawn before this line is reached
   function mqShown(m){                                    // on screen, and not behind the player page or in a hidden box
-    if (!m.near || document.hidden || !m.box.isConnected) return false;
+    if (!m.near || document.hidden || ppPodOn() || !m.box.isConnected) return false;
     if (document.body.hasAttribute('data-pl-player') && document.body.classList.contains('player-layout') && m.box.closest('#sidebar, #pl-home, #pl-mini')) return false;
     return m.box.checkVisibility ? m.box.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : true;
   }
@@ -412,7 +421,7 @@
   function mqStart(box, tr, dist, key){
     if (!mqSeen && 'IntersectionObserver' in window){
       mqSeen = new IntersectionObserver(es => es.forEach(e => { const m = e.target.__mqOf; if (m){ m.near = e.isIntersecting; mqSync(m); } }));
-      document.addEventListener('visibilitychange', mqSyncAll);
+      document.addEventListener('visibilitychange', mqSyncAll); window.addEventListener('pppodcover', mqSyncAll);
       new MutationObserver(mqSyncAll).observe(document.body, { attributes: true, attributeFilter: ['class', 'data-pl-player', 'data-pl-view'] });
       setInterval(() => { if (!document.hidden && mqAll.size) mqAll.forEach(mqSync); }, 2000);   // boxes shown or hidden in other ways
     }

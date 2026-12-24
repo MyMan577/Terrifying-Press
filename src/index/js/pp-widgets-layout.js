@@ -1,5 +1,5 @@
   var BUILTIN_ORDER = ['title','games','tagline','playground','tabs','hero','chips','videos','audio','history'];
-  var NEW_ORDER = ['glance','newsongs','folders','phonefolders','folder','mostplayed','mostheard','rediscover','nowplaying','cover','seekbar','upnext','queue','queuecard','queuestrip','lyrics','singalong','stems','viz','volume','speed','trackinfo','stack','action','shufpl','mood','shortcuts','search','eq','sleeper','alarm','bookmarks','practice','level','sotd','onthisday','recap','bloopy','pet','game','guess','taptempo',
+  var NEW_ORDER = ['glance','mine','newsongs','folders','phonefolders','folder','mostplayed','mostheard','rediscover','nowplaying','cover','seekbar','upnext','queue','queuecard','queuestrip','lyrics','singalong','stems','viz','volume','speed','trackinfo','stack','action','shufpl','mood','shortcuts','search','eq','sleeper','alarm','bookmarks','practice','level','sotd','onthisday','recap','bloopy','pet','game','guess','taptempo',
                    'clock','world','greeting','countdown','calendar','dayprog','stopwatch','focus','battery','todo','tally','dice','breathe','text','rotate','drawing','image','slides','stats','storage',
                    'recent','most','random','cont','genre','playlist','playlists','pltiles','tagchips','setting','setsec','spacer','divider'];
 
@@ -125,6 +125,7 @@
     if (o.op != null && +o.op < 100) st.push('opacity:' + Math.max(0.15, +o.op / 100));
     if (+o.tilt) st.push('rotate:' + Math.max(-12, Math.min(12, +o.tilt)) + 'deg');
     if (o.an && ['fade','pop','float','pulse','wiggle'].indexOf(o.an) >= 0) cls += ' pw-an-' + o.an;
+    if (o.mo && /^(pulse|bounce|glow|sway|flash)$/.test(o.mo)) data += ' data-mo="' + o.mo + '|' + (+o.mos || 2) + '|' + (/^(bass|voice)$/.test(o.mob) ? o.mob : 'beat') + '"';   // moves with the music (pp-motion.js)
     if (o.caps) cls += ' pw-caps';
     if (o.tsh) cls += ' pw-tsh';
     if (o.va === 'top' || o.va === 'bottom') cls += ' pw-va-' + o.va;
@@ -189,6 +190,7 @@
              playing: !!(pb && pb.getAttribute('aria-label') === 'Pause') };
   }
   function liveUpdate(){
+    if (window.ppPodOn && ppPodOn() && !document.querySelector('#pp-ringscreen:not([hidden])')) return 1;   // under Pod mode: as it was until that is left
     var live = document.querySelectorAll('[data-pw-live]'); if (!live.length) return 0;
     var st = liveState();
     live.forEach(function(el){
@@ -211,6 +213,7 @@
   (function(){
     if (typeof MutationObserver !== 'function') return;
     var mo = new MutationObserver(liveSoon);
+    window.addEventListener('pppodcover', liveSoon);
     document.addEventListener('pp-queue', liveSoon);   // the queue changed (added, moved, removed)
     ['np-title', 'np-artist'].forEach(function(id){ var e = document.getElementById(id); if (e) mo.observe(e, { childList:true, characterData:true, subtree:true }); });
     var pb = document.getElementById('play-btn'); if (pb) mo.observe(pb, { attributes:true, attributeFilter:['aria-label'] });
@@ -270,6 +273,8 @@
     openPageId = id; body.setAttribute('data-pw-page', id);
     renderPage(); pageEl.scrollTop = 0; syncTabs();
   }
+  // With the tab bar hidden, an arrow at the top leads out (CSS shows it only then)
+  pageEl.addEventListener('click', function(e){ if (e.target.closest('.pw-page-out') && window.ppBack) window.ppBack(); });
   function closePage(){
     if (!openPageId) return;
     openPageId = null; body.removeAttribute('data-pw-page'); pageEl.innerHTML = ''; pageEl.style.background = ''; syncTabs(); poWake();
@@ -279,7 +284,7 @@
     if (openPageId === POMO_ID){ pageBg(); pomoPage(pageEl); poWake(); return; }   // Press Play Pendulum (pp-widgets-pendulum.js)
     var top = pageEl.scrollTop;
     var editingThis = editing === 'page:' + openPageId, empty = !(L.zones['page:' + openPageId] || []).length;
-    pageEl.innerHTML = renderZone('page:' + openPageId, null) +
+    pageEl.innerHTML = (editingThis ? '' : '<button type="button" class="pw-page-out" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>') + renderZone('page:' + openPageId, null) +
       (empty && !editingThis ? '<div class="pw-page-empty">' + svg('page') + '<b>This page is empty</b><span>Long-press an empty spot here, or use Your pages in Customize, to add a clock, buttons, rows of videos and more.</span></div>' : '');
     pageEl.scrollTop = top; pageBg();
     if (kit()) kit().observe(pageEl);
@@ -707,7 +712,7 @@
     document.querySelectorAll('.settings-section.pw-hid').forEach(function(el){ el.classList.remove('pw-hid'); });
   }
   function partsStart(){
-    partLayer.hidden = false; partSel = null; subsMark(); markHidden();
+    partLayer.hidden = false; partLayer.style.setProperty('--accent', getComputedStyle(body).getPropertyValue('--accent')); partSel = null; subsMark(); markHidden();
     clearInterval(subTimer); subTimer = setInterval(function(){ subsMark(); partsSoon(); }, 500);
     partsSoon();
   }
@@ -1589,7 +1594,7 @@
       return row('<div class="pw-seg" data-k="' + k + '">' + def.map(function(x, i){ var on = sv ? sv === x[0] : blank ? x[0] === '' : (i === 0 && k !== 'size'); return '<button type="button" data-v="' + x[0] + '"' + (on ? ' class="on"' : '') + '>' + esc(x[1]) + '</button>'; }).join('') + '</div>'); }
     if (type === 'range'){ var r = def, val = v == null ? (r[4] != null ? r[4] : r[3] === 'all' ? 0 : r[0] === 60 ? 160 : r[0] === 4 ? 24 : 12) : v;
       return row('<div class="pw-range"><input type="range" data-k="' + k + '" data-unit="' + esc(r[3] || '') + '" min="' + (r[3] === 'all' ? 0 : r[0]) + '" max="' + r[1] + '" step="' + r[2] + '" value="' + val + '"><output>' + rangeLabel(r[3], val) + '</output></div>'); }
-    if (type === 'color'){ var pal = window.PPChoice.colours, mine = v && pal.indexOf(v.toLowerCase()) < 0;
+    if (type === 'color'){ var pal = window.PPChoice.colors, mine = v && pal.indexOf(v.toLowerCase()) < 0;
       return row('<div class="pw-dots"><button type="button" class="pw-dot-t' + (v ? '' : ' on') + '" data-clear="' + k + '">Theme</button>' + pal.map(function(p){ return '<button type="button" data-dot="' + p + '" style="--dot:' + p + '" aria-label="Color ' + p + '"' + (v && v.toLowerCase() === p ? ' class="on"' : '') + '></button>'; }).join('') +
         '<label aria-label="Any color"' + (mine ? ' class="on" style="--dot:' + esc(v) + '"' : '') + '><input type="color" data-k="' + k + '" value="' + esc(v || '#6ee7d0') + '"></label></div>'); }
     if (type === 'swatch'){ var P0 = { image:svg('image') }; return row('<div class="pw-seg pw-sws' + (f[4] ? ' pw-shapes' : '') + '" data-k="' + k + '">' + def.map(function(x){ var on = (o[k] || '') === x[0]; return '<button type="button" data-v="' + x[0] + '"' + (on ? ' class="on"' : '') + '><i style="' + (f[4] ? x[2] : 'background:' + (x[2] || 'none')) + '">' + (f[4] ? '' : P0[x[0]] || '') + '</i>' + esc(x[1]) + '</button>'; }).join('') + '</div>'); }
@@ -1597,6 +1602,7 @@
     if (type === 'action') return row('<select data-k="' + k + '">' + Object.keys(ACTIONS).map(function(a){ return '<option value="' + a + '"' + ((v || def) === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
     if (type === 'action0') return row('<select data-k="' + k + '"><option value="none"' + (!v || v === 'none' ? ' selected' : '') + '>None</option>' + Object.keys(ACTIONS).map(function(a){ return '<option value="' + a + '"' + (v === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
     if (type === 'tapact') return row('<select data-k="' + k + '"><option value="">Nothing extra</option>' + Object.keys(ACTIONS).filter(function(a){ return !ACTIONS[a].games; }).map(function(a){ return '<option value="' + a + '"' + (v === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
+    if (type === 'minew') return MK.length ? row('<select data-k="' + k + '">' + MK.map(function(m, i){ return '<option value="' + m.id + '"' + ((v ? v === m.id : i === MK.length - 1) ? ' selected' : '') + '>' + esc(m.name) + '</option>'; }).join('') + '</select>') + '<p class="pw-note">Change how it looks in Customize > Widget maker.</p>' : row('<p class="pw-note">Make one first in Customize > Widget maker.</p>');
     if (type === 'fidact') return row('<select data-k="' + k + '"><option value="">Nothing</option>' + Object.keys(ACTIONS).filter(function(a){ return ACTIONS[a].run && a !== 'page'; }).map(function(a){ return '<option value="' + a + '"' + (v === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
     if (type === 'eqp'){ var eqs = Array.prototype.map.call(document.querySelectorAll('#eq-preset-row button[data-eq-preset]'), function(b){ return [b.dataset.eqPreset, b.textContent.trim()]; });
       return row('<select data-k="' + k + '"><option value=""' + (v === '' ? ' selected' : '') + '>None</option>' + eqs.map(function(x){ return '<option value="' + esc(x[0]) + '"' + (v === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select>'); }
@@ -1650,7 +1656,7 @@
     f += fieldHTML(['op', 'Opacity', 'range', [c ? 10 : 15, 100, 5, '%', 100]], o);
     return f + moreHTML('Outline, shadow and effects', fieldHTML(['bd', 'Outline', 'seg', [['','None'],['thin','Thin'],['thick','Thick'],['dashed','Dashed'],['accent','Accent']]], o) + (o.bd && o.bd !== 'accent' ? fieldHTML(['bdc', 'Outline color', 'color', ''], o) : '') +
       fieldHTML(['sh', 'Shadow', 'seg', [['','None'],['soft','Soft'],['deep','Deep'],['glow','Glow']]], o) + (c ? fieldHTML(['bl', 'Blur', 'range', [0, 40, 1, 'px', 0]], o) : '') +
-      (!c || !c.part || c.shape ? fieldHTML(['an', 'Animation', 'seg', [['','None'],['fade','Fade in'],['pop','Pop in'],['float','Float'],['pulse','Pulse'],['wiggle','Wiggle']]], o) : ''));
+      (!c || !c.part || c.shape ? fieldHTML(['an', 'Animation', 'seg', [['','None'],['fade','Fade in'],['pop','Pop in'],['float','Float'],['pulse','Pulse'],['wiggle','Wiggle']]], o) : '')) + (!c || !c.part || c.shape || key === 'cover' ? moreHTML('Moves with the music', fieldHTML(['mo', 'How', 'seg', [['','No'],['pulse','Pulse'],['bounce','Bounce'],['glow','Glow'],['sway','Sway'],['flash','Flash']]], o) + (o.mo ? fieldHTML(['mos', 'Strength', 'steps', [['1','Little'],['','Normal'],['3','Strong']]], o) + fieldHTML(['mob', 'Follows', 'seg', [['','The beat'],['bass','The bass'],['voice','The voice']]], o) : '')) : '');
   }
   function textFields(o, c){
     return fieldHTML(['font', 'Font', 'font', ''], o) + fieldHTML(['tz', 'Text size', 'steps', [['xs','XS'],['s','S'],['','Normal'],['l','L'],['xl','XL'],['xxl','XXL']]], o) + (c ? '' : fieldHTML(['fg', 'Text color', 'color', ''], o)) +
@@ -1929,18 +1935,23 @@
     var blob = new Blob([JSON.stringify({ kind:'press-play-layout', v:1, layout:L }, null, 1)], { type:'application/json' });
     if (window.ppSaveBlob) window.ppSaveBlob(blob, 'press-play-layout.json');
   }
+  // A layout from a file: only known widgets, their known parts and safe pictures
+  function cleanLayout(d){
+      var x = Object.assign(blank(), d);
+      var cleanO = function(o){ o = o && typeof o === 'object' ? o : {}; ['img', 'bxi'].forEach(function(k){ if (o[k] && !okImg(o[k])) delete o[k]; }); return o; };
+      Object.keys(x.zones).forEach(function(z){ x.zones[z] = (Array.isArray(x.zones[z]) ? x.zones[z] : []).filter(function(it){ return it && T[it.type] && !T[it.type].hidden; }).map(function(it){
+        var out = { id: String(it.id || uid()), type: it.type, w: W.indexOf(it.w) >= 0 ? it.w : undefined, o: cleanO(it.o) };
+        ['f', 'fs'].forEach(function(q){ var fr = frClean(it[q]); if (fr) out[q] = fr; }); if (it.hide) out.hide = true;
+        if (it.type === 'stack') out.kids = (Array.isArray(it.kids) ? it.kids : []).filter(function(k){ return k && stackable(k.type); }).map(function(k){ return { id: String(k.id || uid()), type: k.type, o: cleanO(k.o) }; });
+        return out; }); });
+      return x;
+  }
   function importLayout(file, after){
     var r = new FileReader();
     r.onload = function(){
       try {
         var d = JSON.parse(r.result); if (!d || d.kind !== 'press-play-layout' || !d.layout || d.layout.v !== 1) throw new Error('not a layout');
-        var x = Object.assign(blank(), d.layout);
-        var cleanO = function(o){ o = o && typeof o === 'object' ? o : {}; ['img', 'bxi'].forEach(function(k){ if (o[k] && !okImg(o[k])) delete o[k]; }); return o; };
-        Object.keys(x.zones).forEach(function(z){ x.zones[z] = (Array.isArray(x.zones[z]) ? x.zones[z] : []).filter(function(it){ return it && T[it.type] && !T[it.type].hidden; }).map(function(it){
-          var out = { id: String(it.id || uid()), type: it.type, w: W.indexOf(it.w) >= 0 ? it.w : undefined, o: cleanO(it.o) };
-          ['f', 'fs'].forEach(function(q){ var fr = frClean(it[q]); if (fr) out[q] = fr; }); if (it.hide) out.hide = true;
-          if (it.type === 'stack') out.kids = (Array.isArray(it.kids) ? it.kids : []).filter(function(k){ return k && stackable(k.type); }).map(function(k){ return { id: String(k.id || uid()), type: k.type, o: cleanO(k.o) }; });
-          return out; }); });
+        var x = cleanLayout(d.layout);
         remember(); L = x; save(); closePage(); refreshAll(); if (after) after(); toast('Layout loaded.');
       } catch(e){ toast('That file is not a Press Play layout.'); }
     };
@@ -1972,7 +1983,7 @@
     own: function(){ return [['player', 'Widgets on the player'], ['video', 'Widgets on the video'], ['home', 'Home'], ['library', 'Library'], ['playlists', 'Playlists'], ['pendulum', 'Pendulum'], ['settings', 'Settings']].map(function(z){ return { zone:z[0], name:z[1] }; }); },
     resetZone: function(z){ if (z === 'home'){ window.PPHomeLooks.use('std'); return; } remember(); zonesOf(z).concat(z).forEach(function(k){ delete L.zones[k]; }); save(); refreshAll(); },
     resetAll: function(){ remember(); L = blank(); save(); closePage(); applyTabs(); refreshAll(); toast('Layouts are back to the default.'); },
-    exportFile: exportLayout, importFile: importLayout,
+    exportFile: exportLayout, importFile: importLayout, cleanLayout: cleanLayout,
     // The tabs for Customize > Tab bar: those on the bar in their order, then what can be added. Settings always stays.
     tabs: function(){
       var on = tabList().filter(function(t){ return !(PEND_OFF && t.type === 'page' && t.page === POMO_ID); }), has = function(f){ return on.some(f); };

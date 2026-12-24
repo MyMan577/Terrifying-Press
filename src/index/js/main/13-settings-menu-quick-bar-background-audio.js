@@ -16,6 +16,8 @@
   // quick bar row and its slot inside the settings menu, rather than
   // cloning or rebuilding anything.
   const QUICKBAR_ORDER = ['info', 'eq', 'boost', 'fx', 'speed', 'marks', 'abloop', 'cast', 'cutter', 'download', 'stems', 'mashup', 'spatial', 'clicker', 'sleep', 'framestep', 'viewmode', 'vizsens', 'latency', 'memc', 'upscale', 'appearance'];
+  // Your own buttons (pp-buttons.js) that are on the bar: known before the saved bar is read
+  try { (JSON.parse(localStorage.getItem('ppButtonsV1') || '{}').list || []).forEach(b => { if (b && b.bar && /^my[a-z]+$/.test(b.id)) QUICKBAR_ORDER.push(b.id); }); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
   const QUICKBAR_DEFAULT = ['speed', 'marks', 'abloop', 'cutter', 'sleep'];
   const QUICKBAR_KEY = 'playerQuickBar';
   // How many buttons the bar holds is the room the current player layout has for them (qbMeasure, below). These two are
@@ -209,7 +211,7 @@
     }
   }
 
-  document.querySelectorAll('.qb-checkbox').forEach(cb => {
+  function qbBox(cb){
     cb.addEventListener('change', () => {
       const name = cb.dataset.qb;
       if (canvasTools()){   // My player always has room
@@ -229,7 +231,8 @@
       saveQuickBarConfig();
       renderQuickBar();
     });
-  });
+  }
+  document.querySelectorAll('.qb-checkbox').forEach(qbBox);
 
   renderQuickBar();
   // For the Layout studio: every button of the player's \u2630 menu, whether it is on the bar, and its place there.
@@ -245,6 +248,27 @@
     picked: () => qbOrder().filter(x => quickBarItems.includes(x)),   // every ticked button, room or not
     weight: qbWeight,
     pick(ids, on){ quickBarItems = quickBarItems.filter(x => !ids.includes(x)).concat(on ? ids.filter((x, i) => QUICKBAR_ORDER.includes(x) && ids.indexOf(x) === i) : []); saveQuickBarConfig(); },
+    // Your own buttons (pp-widgets-mine.js): the ones on the quick bar are rows of the menu too, like every other button there
+    mine(list){
+      const bar = list.filter(b => b.bar), panel = document.getElementById('menu-panel-body'); if (!panel) return;
+      document.querySelectorAll('.menu-item[data-mine]').forEach(e => { if (!bar.some(b => b.id === e.dataset.mine)){ const w = getItemWrapper(e.dataset.mine); if (w) w.remove(); e.remove(); } });
+      for (let i = QUICKBAR_ORDER.length - 1; i >= 0; i--) if (/^my/.test(QUICKBAR_ORDER[i]) && !bar.some(b => b.id === QUICKBAR_ORDER[i])) QUICKBAR_ORDER.splice(i, 1);
+      bar.forEach(b => {
+        if (!QUICKBAR_ORDER.includes(b.id)) QUICKBAR_ORDER.push(b.id);
+        let e = document.querySelector('.menu-item[data-mine="' + b.id + '"]');
+        if (!e){
+          e = document.createElement('div'); e.className = 'menu-item'; e.dataset.mine = e.dataset.mi = b.id;
+          e.innerHTML = '<div class="menu-item-head"><div class="menu-item-title"><i style="display:contents"></i><span></span></div><label class="qb-toggle"><input type="checkbox" class="qb-checkbox" data-qb="' + b.id + '"> Quick bar</label></div>' +
+            '<div class="menu-item-slot" data-slot="' + b.id + '"><button type="button" class="pill-btn" data-item-wrapper="' + b.id + '"><i style="display:contents"></i><span></span></button></div>';
+          panel.appendChild(e); qbBox(e.querySelector('.qb-checkbox'));
+          e.querySelector('[data-item-wrapper]').addEventListener('click', () => { if (window.ppRunAction) window.ppRunAction(b.id); });
+        }
+        const w = getItemWrapper(b.id); [e.querySelector('.menu-item-title'), w].forEach(x => { x.querySelector('i').innerHTML = b.svg; x.querySelector('span').textContent = b.name; });
+        w.title = b.name; w.setAttribute('aria-label', b.name); w.dataset.lbl = b.name;
+      });
+      quickBarItems = quickBarItems.filter(x => QUICKBAR_ORDER.includes(x));
+      renderQuickBar();
+    },
     refresh: () => renderQuickBar(),   // My player's design changed its tools
     max: () => quickBarMax(),
     all: () => qbUsed(QUICKBAR_ORDER),
@@ -266,6 +290,7 @@
     },
     reset(){ try { localStorage.removeItem(QUICKBAR_ORDER_KEY); } catch(e){} renderQuickBar(); }
   };
+  if (window.__ppMine) window.__ppQuickBar.mine(window.__ppMine);
   // Another layout, another way up, a song after a video: the room there, measured once (and once more when the page has
   // settled), and the bar drawn again only then. While the player is closed the bar keeps what it had.
   let qbSettle = 0, qbOld = '';

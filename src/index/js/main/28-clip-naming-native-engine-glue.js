@@ -338,6 +338,15 @@
   const libP = restoreLibrary();
   libP.then(refreshStorageEstimate);
   window.__ppLibReady = libP.then(() => {}, () => {});
+  // The page was started again on purpose (another setup, pp-setups.js): back to the song that was on, where it was. On
+  // Android the phone's own player kept playing it and N.adopt has already taken it on by now.
+  function ppCarryBack(){
+    let c = null; try { c = JSON.parse(sessionStorage.getItem('ppCarry') || 'null'); sessionStorage.removeItem('ppCarry'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    if (!c || currentIndex !== -1) return;
+    const i = tracks.findIndex(t => t.dbId === c.id); if (i < 0) return;
+    ppQueueBack(i); loadTrack(i, !!c.playing, +c.t || 0);
+  }
+  if (!(window.PPNative && PPNative.available)) libP.then(ppCarryBack);
 
   // ================= Android native engine glue =================
   function ppNativePick(kind){
@@ -604,6 +613,32 @@
   // a headset or the car can move through them while the app is hidden (Android holds this page's scripts then).
   // Each list stops at the first song the native player cannot open by itself; past it the page decides.
   const PP_NAV_N = 25;
+  // The queue as it is now, kept for the next start: the phone's player may still be playing from it when the app is
+  // opened again. ids: the queue's songs ('all': the whole library in order), order: the shuffled order.
+  const PP_QNOW = 'ppQueueNow';
+  let ppQSaved = [], ppQTimer = 0;
+  function ppQueueKeep(){
+    if (currentIndex === -1 || (ppQSaved[0] === playQueue && ppQSaved[1] === shuffleOrder && ppQSaved[2] === queueVer && ppQSaved[3] === tracks.length)) return;
+    ppQSaved = [playQueue, shuffleOrder, queueVer, tracks.length];
+    clearTimeout(ppQTimer);
+    ppQTimer = setTimeout(() => {
+      const id = i => tracks[i] ? tracks[i].dbId : null;
+      const all = !playQueue.length || (queuePlId === '__all__' && !queueCustom);
+      try { localStorage.setItem(PP_QNOW, JSON.stringify({ ids: all ? 'all' : playQueue.slice(0, 6000).map(id), order: shuffleOn ? shuffleOrder.slice(0, 6000).map(id) : [], picked: playingQueued ? queueAnchorId : null })); }
+      catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    }, 800);
+  }
+  function ppQueueBack(cur){
+    let q = null; try { q = JSON.parse(localStorage.getItem(PP_QNOW) || 'null'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    if (!q) return;
+    const by = new Map(tracks.map((t, i) => [t.dbId, i]));
+    const list = a => Array.isArray(a) ? a.map(x => by.get(x)).filter(i => i != null) : [];
+    const ids = list(q.ids), order = list(q.order), anchor = q.picked != null ? by.get(q.picked) : null, ref = anchor != null ? anchor : cur;
+    if (q.ids !== 'all' && !ids.includes(ref)) return;      // something else started this song since: not our queue
+    if (ids.length) playQueue = ids;
+    if (shuffleOn && order.includes(ref)) shuffleOrder = order;
+    ppQueueBack.anchor = anchor != null ? q.picked : null;
+  }
   function ppQueueNav(){
     const next = [], prev = [];
     try {
@@ -655,6 +690,25 @@
       let i = tracks.findIndex(t => !t.stem && at(ppPlayAs(t)));   // Clean mode: native moved on to a clean copy, so follow its song
       if (i < 0) i = tracks.findIndex(t => at(t));
       if (i >= 0 && i !== currentIndex){ PPNative.expectAdvance(uri); loadTrack(i, true); }
+    };
+    PPNative.hooks.phone = d => { window.dispatchEvent(new CustomEvent('ppphone', { detail: d })); };   // headphones, a speaker, the charger (pp-setups.js)
+    // The app was opened again (or its page reloaded) while the phone's player still has a song: show it, with its queue,
+    // from where it is. Not a new play: nothing is counted and the sound is left alone. See N.adopt (native-bridge.js).
+    PPNative.hooks.adopt = (s, take) => {
+      if (currentIndex !== -1) return false;
+      const at = t => t && PPNative.sameUri(t.nativeUri || t.remoteUrl, s.uri);
+      let i = tracks.findIndex(t => !t.stem && at(ppPlayAs(t)));
+      if (i < 0) i = tracks.findIndex(t => at(t));
+      if (i < 0) return false;
+      ppQueueBack(i);
+      const web = !PPNative.canNative(ppPlayAs(tracks[i]));   // a video the page itself shows: only its sound was playing
+      if (web){ loadTrack(i, !!s.playWhenReady, (s.posMs || 0) / 1000); return true; }
+      take();
+      loadTrack(i, false);
+      if (ppQueueBack.anchor != null){ playingQueued = true; queueAnchorId = ppQueueBack.anchor; }   // a song you had picked: the queue goes on from where it was
+      if (s.playWhenReady){ isPlaying = true; updatePlayIcon(); updateMediaSession(); }
+      if (s.sleepMs > 1000 && sleepTimer.mode === 'off') startSleep('duration', Date.now() + s.sleepMs);
+      return true;
     };
     // Native moved on to an item the app would not have picked (e.g. a queue chosen in a car): follow it.
     PPNative.hooks.matchesNext = (uri) => {
@@ -728,7 +782,7 @@
     }, 12000);
     PPNative.hooks.tick = () => {
       const sig = [currentIndex, shuffleOn, repeatMode, sleepTimer && sleepTimer.mode, tracks.length, queueVer].join('|');
-      if (sig !== ppNextSig){ ppNextSig = sig; syncAudioLoop(); ppQueueNext(); ppQueueNav(); }
+      if (sig !== ppNextSig){ ppNextSig = sig; syncAudioLoop(); ppQueueNext(); ppQueueNav(); ppQueueKeep(); }
       abSyncNative();   // a new song, its own A-B loop (or none) goes to the player; also runs while the app is hidden
       ppCatalogCheck();
     };
@@ -740,7 +794,7 @@
       bitcrush: bitcrushAmount, echo: echoMix, tremolo: tremoloAmount
     }, window.PPPeq ? window.PPPeq.nativeParams() : null));
     PPNative.hooks.mediaChanged = () => ppAutoScanSoon(6000);   // the phone's media library changed (a download, a transfer)
-    libP.then(() => { PPNative.boot(); return ppAutoScan(); }).then(ppBackfillDetails, ppBackfillDetails).then(ppRefreshArt, ppRefreshArt);
+    libP.then(() => PPNative.adopt()).then(() => { ppCarryBack(); PPNative.boot(); return ppAutoScan(); }).then(ppBackfillDetails, ppBackfillDetails).then(ppRefreshArt, ppRefreshArt);
     { const b = document.getElementById('add-device-btn'); if (b && PPNative.enabled) b.style.display = 'block'; }
   }
   loadCustomization();

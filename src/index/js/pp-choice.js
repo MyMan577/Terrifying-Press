@@ -32,5 +32,5 @@
     [].forEach.call(row.children, function(x){ x.classList.toggle('on', x === b); }); i.value = b.dataset.dot; i.dispatchEvent(new Event('input', { bubbles:true })); i.dispatchEvent(new Event('change', { bubbles:true }));
   });
   document.addEventListener('input', function(e){ var i = e.target; if (!e.isTrusted || !i.matches || !i.matches('.pw-dots input[type=color]')) return; i.parentNode.style.setProperty('--dot', i.value); [].forEach.call(i.closest('.pw-dots').children, function(x){ x.classList.toggle('on', x === i.parentNode); }); });
-  window.PPChoice = { watch:watch, tidy:tidy, colours:['#ffffff', '#e08b5a', '#6a8fd8', '#b57bc7', '#4fa88f'] };
+  window.PPChoice = { watch:watch, tidy:tidy, colors:['#ffffff', '#e08b5a', '#6a8fd8', '#b57bc7', '#4fa88f'] };
 })();

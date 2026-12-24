@@ -192,7 +192,7 @@
   var lv = new Float32Array(N), pulse = 0, beatAt = 0, waves = [], spinPh = 0, spinV = 0, lastT = 0, raf = 0;
   function playing(){ var b = $('play-btn'); return !!(b && b.classList.contains('is-playing')); }
   function wanted(){
-    if (!P || document.hidden || !window.__ppVizLevels) return false;
+    if (!P || document.hidden || ppPodOn() || !window.__ppVizLevels) return false;
     var L = window.__ppVizLevels(); if (!L || L.style === 'off') return false;
     return !body.classList.contains('pl-vlay') || !!L.video;      // round a video only with Visualizer > Show round videos
   }
@@ -328,10 +328,10 @@
     .observe(body, { attributes:true, attributeFilter:['data-lsa-mode', 'data-pl-player', 'class', 'data-lsa-art-frame', 'data-lsa-art-room'] });
   window.addEventListener('resize', function(){ setTimeout(tick, 120); });
   window.addEventListener('ppstudio', function(){ setTimeout(tick, 120); });
-  document.addEventListener('visibilitychange', kick);
+  document.addEventListener('visibilitychange', kick); window.addEventListener('pppodcover', kick);
   ['play', 'playing'].forEach(function(ev){ document.addEventListener(ev, kick, true); });
   { var pb = $('play-btn'); if (pb && window.MutationObserver) new MutationObserver(kick).observe(pb, { attributes:true, attributeFilter:['class'] }); }
   { var seg = $('viz-style-seg'); if (seg) seg.addEventListener('click', function(){ setTimeout(function(){ kick(); if (window.__ppVizPaint) window.__ppVizPaint(); }, 0); }); }
-  setInterval(function(){ if (body.hasAttribute('data-pl-player') || P) tick(); }, 500);
+  setInterval(function(){ if ((body.hasAttribute('data-pl-player') || P) && !ppPodOn()) tick(); }, 500);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tick); else tick();
 })();

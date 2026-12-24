@@ -489,6 +489,7 @@
     function onScreen(){
       if (document.hidden || !el.offsetParent) return false;
       if (el.closest('#pp-ringscreen')) return true;
+      if (window.ppPodOn && ppPodOn()) return false;
       var inPlayer = !!el.closest('#pw-player-zone, #pw-player-top, #pw-video-zone, #pc-layer'), playerOpen = body.hasAttribute('data-pl-player');
       return inPlayer ? playerOpen : !playerOpen;
     }

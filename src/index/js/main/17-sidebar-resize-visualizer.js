@@ -214,6 +214,9 @@
       if (vizStyle === 'off'){ vizSetMode('off'); v3Tilt(false); vizSetDiscScale(1); vizC.clearRect(0, 0, vizC.canvas.width, vizC.canvas.height); }
       paint();
     });
+    // for a look that belongs to a song (pp-looks.js)
+    window.__ppVizStyle = v => { if (v && v !== vizStyle){ const b = styleSeg.querySelector('button[data-v="' + v + '"]'); if (b) b.click(); } return vizStyle; };
+    window.__ppVizStyles = () => [...styleSeg.querySelectorAll('button[data-v]')].map(b => [b.dataset.v, b.textContent.trim()]);
     if (presSeg) presSeg.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       vizPres = VIZ_PRES.includes(b.dataset.v) ? b.dataset.v : 'ring';
@@ -242,10 +245,11 @@
     });
     paint();
     window.__ppVizPaint = paint;
-    // Timing: only the native player can be shifted (the page's own analyser is already exactly on the sound).
+    // Timing: only the native player can be shifted (the page's own is timed by vizTapTime).
     const trimRow = document.getElementById('viz-trim-row'), trim = document.getElementById('viz-trim'), trimVal = document.getElementById('viz-trim-value');
     if (trimRow && PPNative.enabled && PPNative.vizTrim){
       const show = (v) => { trimVal.textContent = v === 0 ? 'Automatic' : (v > 0 ? v + ' ms later' : -v + ' ms earlier'); };
+      window.__ppVizTrimPaint = () => { trim.value = PPNative.vizTrim(); show(PPNative.vizTrim()); };   // the timing test changed it
       trimRow.style.display = '';
       trim.value = PPNative.vizTrim(); show(PPNative.vizTrim());
       trim.addEventListener('input', () => { const v = parseInt(trim.value, 10) || 0; show(v); PPNative.setVizTrim(v); });
@@ -272,7 +276,7 @@
     if (now - vizRgbAt < 1000) return vizRgb;
     vizRgbAt = now;
     try {
-      const m = /^#?([0-9a-f]{6})$/i.exec(getComputedStyle(document.body).getPropertyValue('--accent').trim());   // body: a theme sets it there
+      const m = /^#?([0-9a-f]{6})$/i.exec(getComputedStyle(document.getElementById('viz-wrap') || document.body).getPropertyValue('--accent').trim());   // a theme sets it on <body>, a song's look (pp-looks.js) here too
       if (m){ const n = parseInt(m[1], 16); vizRgb = [n >> 16, (n >> 8) & 255, n & 255]; }
     } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     return vizRgb;
@@ -300,7 +304,7 @@
   let vizBoxAt = -1e9, vizBoxOn = false;
   function vizIsVisible(){
     if (window.ppLite) return false;   // Lite has no visualizer: nothing is drawn
-    if (vizStyle === 'off') return false;
+    if (vizStyle === 'off' || ppPodOn()) return false;
     const b = document.body;
     if (b.classList.contains('player-layout') && !b.hasAttribute('data-pl-player')) return false;
     if (window.PPLayoutViz && PPLayoutViz.owns()) return false;   // Artwork, Big cover, Up next, Turntable draw their own (pp-layout-viz.js)
@@ -333,7 +337,7 @@
     }
     if (vizC !== ctx) vizSyncCanvas(vizC.canvas);
   }
-  // a colour for the canvas in use: numbers for the graphics chip, the usual text for the plain canvas
+  // a color for the canvas in use: numbers for the graphics chip, the usual text for the plain canvas
   const vizCol = (r, g, b, a) => vizC !== ctx ? [r, g, b, a] : `rgba(${r},${g},${b},${a.toFixed(3)})`;
   let vizLast = 0, vizIdle = false, vizEverLive = false;
   // While there is nothing to draw it only looks again every 100 ms (250 ms with the app in the background), without
@@ -343,7 +347,7 @@
     const hapticOnly = !shown && live && !document.hidden && (hapticBass > 0 || (window.__ppVizWant || 0) > performance.now() - 700);
     return !((!shown && !hapticOnly) || (vizIdle && !live));
   }
-  function vizWait(){ setTimeout(() => { if (vizNeeds()) requestAnimationFrame(drawViz); else vizWait(); }, document.hidden ? 250 : 100); }
+  function vizWait(){ setTimeout(() => { if (vizNeeds()) requestAnimationFrame(drawViz); else vizWait(); }, ppPodOn() ? 500 : document.hidden ? 250 : 100); }
   function drawViz(ts){
     const vizLive = audioCtx && isPlaying && currentIndex !== -1;
     const vizShown = vizIsVisible();
@@ -353,7 +357,8 @@
     const widgetWants = (window.__ppVizWant || 0) > performance.now() - 700;
     const hapticOnly = !vizShown && (hapticBass > 0 || widgetWants) && vizLive && !document.hidden;
     if ((!vizShown && !hapticOnly) || (vizIdle && !vizLive)){ vizLast = 0; vizWait(); return; }
-    requestAnimationFrame(drawViz);
+    // Under Pod mode only its own visualizer (15 pictures a second) or the haptics read the levels: no frames for that
+    if (ppPodOn()) setTimeout(() => drawViz(performance.now()), hapticBass > 0 ? 30 : 60); else requestAnimationFrame(drawViz);
     // 60 fps: smooth falls and peaks without paying for 120. Lite and Focus draw at 30 (the motion is time-based, so it moves the same).
     // A layout's own visualizer (pp-layout-viz.js) is on screen though this canvas is not: full rate for it too.
     const layoutWants = (window.__ppVizLayoutWant || 0) > performance.now() - 700;
@@ -367,7 +372,8 @@
     let raw = null;
     if (vizLive){
       const g = currentGraph();
-      g.analyser.getByteFrequencyData(g.dataArray);
+      vizTapTime(g);
+      g.vizAnalyser.getByteFrequencyData(g.dataArray);
       raw = g.dataArray;
       // The native player's spectrum is at the song's own sample rate, not the page's: with the wrong one every
       // bar sat about 8% off its pitch on 44.1 kHz songs, and songs at different rates looked different.

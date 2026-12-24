@@ -41,6 +41,9 @@
     N.sameUri = function () { return false; };
     N.canNative = function () { return false; };
     N.expectAdvance = function () {};
+    N.tookOver = function () { return false; };
+    N.phone = function () { return Promise.resolve(null); };
+    N.adopt = function () { return Promise.resolve(false); };
     N.crossfade = function () { return Promise.resolve(false); };
     N.setAB = function () { return false; };
     N.cancelCrossfade = function () {};
@@ -217,7 +220,24 @@
   }
   N.raw = function (el) { return (el && el.__raw) || el; };
   N.sameUri = sameUri;
-  var expect = null;
+  var expect = null, taking = false;
+  // Did the player already have this song, well into it, when the page took it on? (Then it keeps its place.)
+  N.tookOver = function (el) { return !!(el && el.__pp && el.__pp.active && el.__pp.tookOver); };
+  // This page has just started, but the phone's player may still be playing from before (the app was closed, or the page
+  // was reloaded). The page shows that song and carries on from where it is, without touching the sound (hooks.adopt).
+  N.adopt = async function () {
+    if (!enabled || !Player || !Player.adopt) return false;
+    try {
+      var r = await Player.adopt();
+      if (!r || !r.uri || r.alarm || (cur && cur.active) || !N.hooks.adopt) return false;
+      return !!N.hooks.adopt(r, function () {
+        expect = r.uri; taking = true;
+        setTimeout(function () { if (expect === r.uri) expect = null; taking = false; }, 4000);
+      });
+    } catch(e){globalThis.ppCaught&&ppCaught(e); taking = false; return false; }
+  };
+  // What the sound goes to right now (headphones, a speaker, a car, by name) and the battery. Changes come as hooks.phone.
+  N.phone = function () { return enabled && Player && Player.phone ? Player.phone().catch(function () { return null; }) : Promise.resolve(null); };
   N.expectAdvance = function (uri) {
     expect = uri; setTimeout(function () { if (expect === uri) expect = null; }, 4000);
     if (cur && cur.active) { cur.advancedUri = uri; cur.adopting = true; }
@@ -364,7 +384,7 @@
     if (other) deactivate(other.__pp);
     if (S.kind === 'audio') { var wv = origGetById('video-el'); if (wv && !wv.__pp) { try { wv.pause(); } catch(e){globalThis.ppCaught&&ppCaught(e);} } }
     var id = ++S.loadId;
-    S.active = true; S.track = t; S.uri = null; S.ready = false; S.ended = false; S.playing = false; S.pwr = false;
+    S.active = true; S.track = t; S.uri = null; S.tookOver = false; S.ready = false; S.ended = false; S.playing = false; S.pwr = false;
     S.seeking = false; S.base = 0; S.baseAt = now(); S.durMs = NaN; S.vw = S.vh = 0; S.err = null; S.state = 'idle';
     cur = S;
     emit(S, 'loadstart');
@@ -382,10 +402,20 @@
       if (id !== S.loadId) return;
       S.uri = uri;
       if ((S.advancedUri && sameUri(S.advancedUri, uri)) || (expect && sameUri(expect, uri))) {  // native already moved on to this item by itself
-        S.advancedUri = null; S.adopting = false; expect = null;
+        var taken = !!(expect && sameUri(expect, uri)), first = taking;
+        S.advancedUri = null; S.adopting = false; expect = null; taking = false;
         var snap = await Player.getState();
         if (id !== S.loadId) return;
+        S.tookOver = taken || snap.posMs > 2000;         // it is well into the song: the place saved for it must not pull it back
+        if (first) S.localAt = -1e9;                      // nobody pressed anything yet: what the player says is right
         applySnap(S, snap, true);
+        if (first) {                                     // a page that just started: the player gets this page's settings
+          call(function () { return Player.setLoop({ loop: S.loop }); });
+          call(function () { return Player.setVolume({ volume: S.muted ? 0 : S.vol }); });
+          call(function () { return Player.setRate({ rate: S.rate, preservePitch: S.preservePitch, pitch: S.pitch }); });
+          pushFx(true); syncViz(); scheduleRect();
+          if (S.kind === 'video') { lastFilterJson = ''; pushFilter(S.raw.style.filter || '', true); }
+        }
         return;
       }
       S.adopting = false; S.advancedUri = null;
@@ -586,8 +616,12 @@
       if (N.hooks.command) N.hooks.command(c.name, c);
     });
     Player.addListener('fft', function (e) {
-      fftF = dec(e.f); fftT = e.t ? dec(e.t) : null; if (e.sr > 0) fftRate = e.sr;
+      var at = e.at > 0 ? now() + (e.at - Date.now()) : now();       // when this sound is heard, on the page's clock
+      while (fftQ.length && fftQ[fftQ.length - 1].at >= at) fftQ.pop();   // a seek: what was waiting is not going to be heard
+      fftQ.push({ f: e.f, t: e.t, at: at }); if (fftQ.length > 60) fftQ.shift();
+      if (e.sr > 0) fftRate = e.sr;
     });
+    Player.addListener('phone', function (d) { if (N.hooks.phone) N.hooks.phone(d); });
     Player.addListener('memc', function (m) { N.memcStatus = m; if (N.hooks.memcStatus) N.hooks.memcStatus(m); });
     Player.addListener('pip', function (e) {
       document.documentElement.classList.toggle('pp-pip', !!e.on);
@@ -664,15 +698,27 @@
   N.setFxProvider = function (fn) { fxFn = fn; syncFxTimer(); fxClose(); };
 
   // ---------- visualizer ----------
-  // The native player sends the spectrum of the sound that is audible right now (see VizClockSink), taken a little
-  // ahead to cover the time the picture needs to reach the screen. vizTrim is the listener's own correction on top.
-  var fftF = null, fftT = null, fftRate = 0, smooth = null, vizOn = false, VIZ_LEAD_MS = 45, vizTrim = 0;
+  // The native player sends each spectrum ahead of time (VIZ_AHEAD), with the moment its sound is heard (VizClockSink).
+  // It waits in fftQ and is drawn when that moment comes. VIZ_AIM: a frame drawn now is seen about 25 ms later, less the
+  // 10 ms a hit shows early in the spectrum (it looks at 23 ms of sound around its moment). It used to be a fixed 45 ms
+  // head start for everything, more than a fast screen needs, so the bars ran early.
+  // vizTrim is the listener's own correction, and N.vizLateFn the Latency setting (sound that arrives late).
+  var fftQ = [], fftF = null, fftT = null, fftRate = 0, smooth = null, vizOn = false, VIZ_AHEAD = 120, VIZ_AIM = 15, vizTrim = 0, leadSent = VIZ_AHEAD;
   try { vizTrim = Math.max(-300, Math.min(300, parseInt(localStorage.getItem('ppVizTrim'), 10) || 0)); } catch(e){globalThis.ppCaught&&ppCaught(e);}
+  function vizLate() { var l = 0; try { l = N.vizLateFn ? +N.vizLateFn() || 0 : 0; } catch(e){globalThis.ppCaught&&ppCaught(e);} return vizTrim + Math.max(0, l); }
+  function sendViz() { leadSent = VIZ_AHEAD - vizLate(); call(function () { return Player.setViz({ on: vizOn, wave: waveOn, leadMs: leadSent }); }); }
+  /** How far from the playback position the picture drawn now should be, in ms (for levels read by position: stems). */
+  N.vizAim = function () { return cur && cur.active ? VIZ_AIM - vizLate() : 0; };
+  function fftDue() {                                      // moves on to the newest spectrum whose moment has come
+    var due = now() + VIZ_AIM - vizLate(), e = null;
+    while (fftQ.length && fftQ[0].at <= due) e = fftQ.shift();
+    if (e) { fftF = dec(e.f); fftT = e.t ? dec(e.t) : null; }
+  }
   /** Later (+) or earlier (-) bars, in ms. For speakers and headphones that do not report their own delay. */
   N.setVizTrim = function (ms) {
     vizTrim = Math.max(-300, Math.min(300, +ms || 0));
     try { localStorage.setItem('ppVizTrim', String(vizTrim)); } catch(e){globalThis.ppCaught&&ppCaught(e);}
-    call(function () { return Player.setViz({ on: vizOn, wave: waveOn, leadMs: VIZ_LEAD_MS - vizTrim }); });
+    sendViz();
   };
   N.vizTrim = function () { return vizTrim; };
   /** Sample rate of the spectrum being fed to the analyser (0 while the analyser reads the page's own audio). */
@@ -688,15 +734,15 @@
     var t = now(), wid = (window.__ppVizWant || 0) > t - 1500;
     var want = !!(cur && cur.active && (cur.kind === 'audio' || wid) && cur.playing && !document.hidden && readAt > t - 1500);
     var wave = want && waveAt > t - 1500;
-    if (want === vizOn && wave === waveOn) return; vizOn = want; waveOn = wave;
-    if (!want) fftF = fftT = null;                         // old levels must not show when it starts again
-    call(function () { return Player.setViz({ on: want, wave: wave, leadMs: VIZ_LEAD_MS - vizTrim }); });
+    if (want === vizOn && wave === waveOn && (!want || leadSent === VIZ_AHEAD - vizLate())) return; vizOn = want; waveOn = wave;
+    if (!want) { fftF = fftT = null; fftQ = []; }          // old levels must not show when it starts again
+    sendViz();
   }
   setInterval(syncViz, 1000);   // a Visualizer widget can appear or go away over a playing video
   N.decorateAnalyser = function (an) {
     var of = an.getByteFrequencyData.bind(an), ot = an.getByteTimeDomainData.bind(an);
     an.getByteFrequencyData = function (arr) {
-      readAt = now(); if (!vizOn) syncViz();
+      readAt = now(); if (!vizOn) syncViz(); fftDue();
       if (!(cur && cur.active && cur.playing && fftF)) return of(arr);
       var sm = an.smoothingTimeConstant == null ? 0.8 : an.smoothingTimeConstant;
       if (!smooth || smooth.length !== fftF.length) smooth = new Float32Array(fftF.length);
@@ -707,7 +753,7 @@
       }
     };
     an.getByteTimeDomainData = function (arr) {
-      readAt = waveAt = now(); if (!vizOn || !waveOn) syncViz();
+      readAt = waveAt = now(); if (!vizOn || !waveOn) syncViz(); fftDue();
       if (!(cur && cur.active && cur.playing && fftT)) return ot(arr);
       for (var i = 0; i < arr.length; i++) arr[i] = fftT[Math.min(fftT.length - 1, Math.floor(i * fftT.length / arr.length))];
     };
@@ -799,7 +845,13 @@
       try { window.dispatchEvent(new CustomEvent('pp-native-video', { detail: { on: show } })); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     }
     var r = { x: 0, y: 0, w: 0, h: 0, visible: false };
-    if (show) {
+    // Pod mode covers the page and shows a small copy of the picture: the video draws in a corner behind it, only as large
+    // as the copy needs, whether the player's page is open or not, and not at all while no video is on its screen.
+    var pod = window.PPPod && PPPod.on && PPPod.on();
+    if (show && pod) {
+      var pw = PPPod.film(), pa = S.vw > 0 && S.vh > 0 ? S.vw / S.vh : 16 / 9;
+      if (pw) r = { x: 0, y: 0, w: pw, h: Math.max(2, Math.round(pw / pa)), visible: true, fit: 'contain', sx: 1, sy: 1, tx: 0, ty: 0 };
+    } else if (show) {
       // The box is the video's container: <video> itself carries the zoom/pan/ratio transform, so its own rect moves
       // and grows when you zoom. The native renderer applies that transform inside the box instead.
       var wrapBox = S.raw.parentElement || S.raw, b = wrapBox.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -826,9 +878,9 @@
     // The page is only made see-through while the video box is actually on screen. With the player closed (a video
     // still loaded), the home screen, the custom background and everything else look exactly as normal.
     // My player's editor keeps the page solid and shows a copy of the picture (cvStill in pp-widgets-canvas.js): the
-    // video stays where it was, out of sight, until the editor closes.
-    var hold = show && r.visible && !!document.body && document.body.classList.contains('pc-edit');
-    markHole(show && r.visible && !hold ? S.raw : null);
+    // video stays where it was, out of sight, until the editor closes. (Pod mode is solid too, with the small box above.)
+    var hold = show && r.visible && !pod && !!document.body && document.body.classList.contains('pc-edit');
+    markHole(show && r.visible && !hold && !pod ? S.raw : null);
     var was = hold && lastRect ? JSON.parse(lastRect) : null;      // (sent again only when its shape is another one: a video that was still opening)
     if (was && was.visible && Math.abs(was.w / was.h - r.w / r.h) < 0.02) { if (!rectTimer) rectTimer = setInterval(scheduleRect, 300); lastBoxKey = ''; return; }
     var j = JSON.stringify(r), moved = j !== lastRect;
@@ -844,7 +896,7 @@
     // box. A look taken then hides nothing, so it also keeps looking for a while after the box last moved (and after any
     // animation on the page ends): the last look, on the settled page, is the one that counts.
     var t = now();
-    if (show && r.visible && !hold) {
+    if (show && r.visible && !hold && !pod) {
       if (boxMoved) settleUntil = t + 1500;
       if (boxMoved || !moved) {                                       // a zoom/pan step alone: the look under the box is still right
         var deep = boxMoved || hideAgain > 0 || t < settleUntil;     // the full-screen check is cheap and runs on every poll
@@ -887,6 +939,9 @@
   document.addEventListener('animationend', scheduleRect, true);
   document.addEventListener('scroll', scheduleRect, true);
   N.scheduleRect = scheduleRect;
+  // Under Pod mode the page needs the time once a second, as with the screen off, and half as many spectrums.
+  function podPace() { if (enabled && Player && Player.setQuiet) call(function () { return Player.setQuiet({ on: !!(window.PPPod && PPPod.on()) }); }); }
+  window.addEventListener('pppodcover', podPace);
 
   // ---------- video filters: the page's whole CSS filter chain -> one GPU shader ----------
   // The app composes `videoEl.style.filter` from presets (saturate/contrast/brightness/sepia/grayscale/hue-rotate/invert),

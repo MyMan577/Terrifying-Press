@@ -120,6 +120,7 @@
     function did(what){ window.ppBack.last = what; return true; }
     window.ppBack = function(){
       try {
+        if (window.PPPod){ var pod = window.PPPod.back(); if (pod !== null){ did('pod'); return pod; } }   // Pod mode covers the app: one screen back, then out
         // (The on-screen keyboard takes the first Back itself, before it ever reaches the app, so there is no step for it here.)
         var a = document.activeElement;
         if (a && a !== body && a.blur) try { a.blur(); } catch(e){}
@@ -154,9 +155,12 @@
         var qb = window.__ppQueueBoard;
         if (qb && qb.flipped && qb.flipped()){ qb.flip(false); return did('up next'); }
         var tabs = document.getElementById('pl-tabbar');
-        if (tabs && shown(tabs)){
+        // (Home counts even when the row of tabs has it scrolled out of sight, or the whole bar is hidden: a page of your own
+        // must never be a place with no way out.)
+        if (tabs && !body.hasAttribute('data-pl-player') && (shown(tabs) || body.getAttribute('data-tb') === 'hidden')){
           var on = tabs.querySelector('button.active'), home = tabs.querySelector('[data-pl-view="home"]');
-          if (on && home && on !== home && shown(home)){ home.click(); return did('home tab'); }
+          if (!home || getComputedStyle(home).display === 'none') home = [].find.call(tabs.querySelectorAll('button'), function(b){ return getComputedStyle(b).display !== 'none' && !b.hasAttribute('data-pw-tab'); });
+          if (home && on !== home){ home.click(); return did('home tab'); }
         }
       } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }
       return did('') && false;

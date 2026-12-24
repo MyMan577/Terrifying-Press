@@ -79,13 +79,13 @@
     font-size:10px; color:var(--text-dim);
     margin-top:5px;
   }
-  #latency-dropdown button.full-row{
+  #latency-dropdown button.full-row, #viz-trim-test{
     display:block; width:100%; text-align:center;
     margin-top:9px; padding:7px 8px;
     background:none; border:1px solid var(--line); color:var(--text);
     font-size:11px; border-radius:calc(6px*var(--ui-round,1)); cursor:pointer;
   }
-  #latency-dropdown button.full-row:hover{ border-color:var(--accent-dim); color:var(--accent); background:var(--g-1d1e23,#1d1e23); }
+  #latency-dropdown button.full-row:hover, #viz-trim-test:hover{ border-color:var(--accent-dim); color:var(--accent); background:var(--g-1d1e23,#1d1e23); }
   .latency-preset-row{
     display:flex; align-items:center; gap:6px;
     margin-top:9px;

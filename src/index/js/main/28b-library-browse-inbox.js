@@ -111,14 +111,14 @@
       x.classList.toggle('active', on); x.setAttribute('aria-selected', on ? 'true' : 'false');
     });
   }
+  function ppShownGroups(all){   // the groups the search box leaves
+    if (!trackSearchQuery) return all;
+    const ws = trackSearchQuery.split(/\s+/);
+    return all.filter(g => { const hay = (g.name + ' ' + g.sub).toLowerCase(); return ws.every(w => hay.includes(w)); });
+  }
   function ppRenderGroups(indices, mode){
     const words = { albums: 'album', artists: 'artist', genres: 'genre', folders: 'folder' }[mode];
-    let groups = ppBuildGroups(indices, mode);
-    const total = groups.length;
-    if (trackSearchQuery){
-      const ws = trackSearchQuery.split(/\s+/);
-      groups = groups.filter(g => { const hay = (g.name + ' ' + g.sub).toLowerCase(); return ws.every(w => hay.includes(w)); });
-    }
+    const all = ppBuildGroups(indices, mode), total = all.length, groups = ppShownGroups(all);
     trackCount.textContent = (trackSearchQuery ? groups.length + ' of ' : '') + total + ' ' + words + (total === 1 ? '' : 's');
     if (!groups.length){
       const empty = document.createElement('div');

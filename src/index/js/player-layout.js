@@ -79,7 +79,7 @@
     return Math.max(0, Math.min(1, v / max));
   }
   function syncProgress(){
-    if (body.hasAttribute('data-pl-player') && on) return;       // covered by the player page
+    if ((body.hasAttribute('data-pl-player') || ppPodOn()) && on) return;       // covered by the player page, or by Pod mode
     const p = progNow();
     if (Math.abs(p - progAt) < 0.00005) return;
     // scaleX instead of width: no layout of the page
@@ -91,12 +91,14 @@
   // the next step comes when the line has moved by one dot of the screen (at most 10 times a second, at least twice)
   function progLoop(){
     clearTimeout(progT);
-    if (!on) return;
+    if (!on || ppPodOn()) return;                                // (goes on when Pod mode is left)
     syncProgress();
     const moving = !document.hidden && !body.hasAttribute('data-pl-player') && playBtn.getAttribute('aria-label') === 'Pause';
     const dots = (mini.clientWidth || 360) * (window.devicePixelRatio || 1), secs = parseFloat(seek.max) || 100;
     progT = setTimeout(progLoop, moving ? Math.max(100, Math.min(500, secs / dots * 1000)) : 500);
   }
+
+  window.addEventListener('pppodcover', progLoop);
 
   // ----- Browse screens (Library / Settings) -----
   function setView(v){
@@ -182,9 +184,49 @@
     const A = window.__ppApi;
     return on && !body.hasAttribute('data-pl-player') && !(A && A.sel && A.sel.active()) && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   };
-  // One slide: the pane slides out, apply() switches what it shows, the pane slides in from the other side.
+  // One slide: the page you leave and the page you go to move together, side by side, like one strip. The browser keeps
+  // a picture of the old page (a view transition), so it stays on screen while apply() builds the new one, and both are
+  // then moved by the graphics chip. (The old page used to leave first, over an empty screen, and the new one was nearly
+  // in place by its third frame: it read as a snap.) The look is in pp-refined.css, "sliding between pages".
   // dir: 1 = going forward (new page comes from the right), -1 = going back.
+  let slideVT = null;                                          // the slide on screen: { vt, applied }
   function slideRun(dir, outEl, apply, inElFn){
+    window.__ppSliding = performance.now();                    // pp-refined.js: no second entrance on top of the slide
+    if (!document.startViewTransition) return slideTurns(dir, outEl, apply, inElFn);
+    const root = document.documentElement, me = { vt: null, applied: false }, named = [];
+    const name = (el, n) => { el.style.viewTransitionName = n; named.push(el); };
+    if (slideVT){ const o = slideVT; o.vt.skipTransition(); o.clean(); }     // a new tap or swipe takes over at once
+    slideVT = me; slideBusy = true;
+    me.clean = () => { named.forEach(el => { el.style.viewTransitionName = ''; }); named.length = 0; };
+    // what sits over the pages (tab bar, mini-player, messages) stays put and on top
+    document.querySelectorAll('body > *, #app > *').forEach((el, i) => {
+      if (el === outEl || el.id === 'main' || el.id === 'app' || !el.offsetWidth || /^(sidebar|pl-home|pw-page)$/.test(el.id)) return;
+      const cs = getComputedStyle(el);
+      if (cs.position === 'fixed' && cs.visibility === 'visible' && +cs.zIndex > 30) name(el, 'pp-over-' + i);
+    });
+    name(outEl, 'pp-page');
+    root.classList.add('pp-slide'); root.style.setProperty('--slide', dir);
+    me.vt = document.startViewTransition(() => {
+      outEl.style.viewTransitionName = '';
+      me.applied = true;
+      try { apply(); }
+      finally {
+        const inEl = inElFn(); if (inEl && slideVT === me) name(inEl, 'pp-page');
+        if (slidePending){ const f = slidePending; slidePending = null; setTimeout(f, 0); }
+      }
+    });
+    const quiet = () => {};                                    // cut short by the next slide, or the app left the screen
+    me.vt.ready.catch(quiet);
+    me.vt.updateCallbackDone.catch(e => { if (typeof ppCaught === "function") ppCaught(e); });
+    const done = () => {
+      if (slideVT !== me) return;
+      me.clean(); slideVT = null; slideBusy = false;
+      root.classList.remove('pp-slide');
+    };
+    me.vt.finished.then(done, done);
+  }
+  // Without view transitions (an old WebView): out, then in.
+  function slideTurns(dir, outEl, apply, inElFn){
     slideBusy = true;
     const prevOverflow = body.style.overflowX; body.style.overflowX = 'hidden';
     const done = () => {
@@ -193,14 +235,14 @@
     };
     const out = outEl.animate(
       [{ transform: 'translateX(0)', opacity: 1 }, { transform: 'translateX(' + (-dir * 100) + '%)', opacity: 0 }],
-      { duration: 150, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+      { duration: 180, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
     out.onfinish = () => {
       apply();
       const inEl = inElFn();
       if (!inEl || !inEl.animate){ out.cancel(); done(); return; }
       const inn = inEl.animate(
         [{ transform: 'translateX(' + (dir * 100) + '%)', opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }],
-        { duration: 230, easing: 'cubic-bezier(.2,.8,.2,1)' });
+        { duration: 340, easing: 'cubic-bezier(.25,.5,.2,1)' });
       out.cancel();
       inn.onfinish = inn.oncancel = done;
     };
@@ -208,7 +250,7 @@
   function slideTo(v){
     if (v === view){ setView(v); return; }
     const outEl = tabPane(view);
-    if (slideBusy){ slidePending = () => { if (v !== view) slideTo(v); }; return; }
+    if (slideBusy && !(slideVT && slideVT.applied)){ slidePending = () => { if (v !== view) slideTo(v); }; return; }
     if (!canSlide() || !outEl || !outEl.animate){ setView(v); return; }
     slideRun(TAB_ORDER.indexOf(v) > TAB_ORDER.indexOf(view) ? 1 : -1, outEl, () => setView(v), () => tabPane(v));
   }
@@ -258,7 +300,7 @@
     const nx = list[cur + step];
     if (!nx) return true;
     const outEl = pg ? W.pageEl : tabPane(view);
-    const anim = canSlide() && !slideBusy && outEl && outEl.animate;
+    const anim = canSlide() && (!slideBusy || (slideVT && slideVT.applied)) && outEl && outEl.animate;
     if (nx.view){
       const go = () => { W.closePage(); if (nx.view === 'playlists'){ openPlId = null; plSelIds = null; } setView(nx.view); };
       if (!pg){ goTab(nx.view); return true; }
@@ -282,7 +324,7 @@
     document.addEventListener('touchstart', e => {
       ok = false;
       if (e.ppNoTabSwipe) return;                               // a fidget took this touch (pp-widgets-fidgets.js)
-      if (e.touches.length !== 1 || !canSlide() || slideBusy) return;
+      if (e.touches.length !== 1 || !canSlide() || (slideBusy && !(slideVT && slideVT.applied))) return;
       if (blocked(e.target)) return;
       ok = true; tx = e.touches[0].clientX; ty = e.touches[0].clientY; tt = performance.now();
     }, { passive: true });
@@ -1272,6 +1314,7 @@
       '<button type="button" class="phs-act" data-act="remove-pl">' + SVG('<path d="M5 12h14"/><circle cx="12" cy="12" r="9"/>') + 'Remove</button>' +
       '<button type="button" class="phs-act" data-act="rename">' + SVG('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>') + 'Rename</button>' +
       '<button type="button" class="phs-act" data-act="rename-artist">' + SVG('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>') + 'Artist</button>' +
+      '<button type="button" class="phs-act" data-act="look">' + SVG('<path d="M12 3a9 9 0 100 18c1 0 1.5-.7 1.5-1.5 0-.9-.8-1.200-.8-2 0-.8.6-1.5 1.5-1.5H17a4 4 0 004-4c0-5-4-9-9-9z"/><circle cx="7.5" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/>') + 'Look</button>' +
       '<button type="button" class="phs-act" data-act="convert">' + SVG('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>') + 'To MP3</button>' +
       '<button type="button" class="phs-act" data-act="cover">' + SVG('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>') + 'Cover</button>' +
       '<button type="button" class="phs-act" data-act="top">' + SVG('<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>') + 'Top</button>' +
@@ -1344,6 +1387,7 @@
     q('playlist').hidden = lib ? libBtn('playlist').hidden : !A.playlists().some(p => p.id !== selContextPl());
     q('move-pl').hidden = lib ? libBtn('move-pl').hidden : !inPl;
     q('remove-pl').hidden = lib ? libBtn('remove-pl').hidden : !inPl;
+    q('look').hidden = A.sel.count() !== 1 || !window.PPLooks;
     q('convert').hidden = !A.sel.hasVideo();
     LIB_ONLY.forEach(a => { q(a).hidden = !lib || libBtn(a).hidden; });
     syncBubblePlay();
@@ -1362,6 +1406,7 @@
     if (btn.dataset.bb === 'more'){ setMore(!selBar.classList.contains('more')); return; }
     if (btn.dataset.bb === 'play'){ playBtn.click(); return; }
     const act = btn.dataset.act;
+    if (act === 'look'){ const t = A.tracks().find(x => A.sel.has(x)); A.sel.exit(); if (t) window.PPLooks.make(t); return; }
     if (view === 'library' && (act === 'all' || LIB_ONLY.includes(act))) libBtn(act).click();
     else if (act === 'all') A.sel.all(homeScopeIdxs());
     else A.sel.act(act, btn);
@@ -1619,6 +1664,9 @@
     const e = es[es.length - 1], b = e.borderBoxSize && e.borderBoxSize[0];
     const h = Math.ceil(b ? b.blockSize : e.contentRect.height);
     if (h !== last){ last = h; document.body.style.setProperty('--cv-ctl-h', h + 'px'); }
+    // sideways the controls are a column beside the cover in most layouts: widgets then go in it, not above it
+    const w = b ? b.inlineSize : e.contentRect.width;
+    document.body.classList.toggle('cv-ctl-side', w > 0 && innerWidth > innerHeight && w < innerWidth * .7);
   }).observe(col);
 })();
 

@@ -25,6 +25,38 @@
     c.toggle('pp-x-noclicker', st.clicker === false);
     for (var k in st) c.toggle('pp-off-' + k, st[k] === false);
   }
+  // Pod mode covers the whole app (pp-pod.js): nothing under it is seen, so what only draws waits until it is left. The
+  // window event 'pppodcover' says when that changes.
+  window.ppPodOn = function(){ return document.documentElement.classList.contains('pp-pod'); };
+  // Under Pod mode the app's slow checks (every setInterval of 250 ms or more) run together, four times a second, or twice
+  // with the screen off, each still at its own pace. One by one they woke the phone some seventy times a second. At all
+  // other times they are ordinary intervals.
+  (function(){
+    var SI = window.setInterval, CI = window.clearInterval, CT = window.clearTimeout, jobs = new Map(), n = 1e9, beat = 0, on = false;
+    function alone(j){ j.id = SI.call(window, j.run, j.ms); }
+    function tick(){
+      var t = performance.now();
+      jobs.forEach(function(j){
+        if (j.gone || t < j.due - 20) return;
+        j.due += j.ms; if (j.due < t) j.due = t + j.ms;
+        try { j.run(); } catch(e){ setTimeout(function(){ throw e; }, 0); }
+      });
+    }
+    function together(){
+      var now = window.ppPodOn(), t = performance.now(); CI.call(window, beat); beat = 0;
+      if (now !== on){ on = now; jobs.forEach(function(j){ if (on){ CI.call(window, j.id); j.id = 0; j.due = t + j.ms; } else alone(j); }); }
+      if (on) beat = SI.call(window, tick, document.hidden ? 500 : 250);
+    }
+    window.setInterval = function(fn, ms){
+      if (typeof fn !== 'function' || !(ms >= 250)) return SI.apply(window, arguments);
+      var a = [].slice.call(arguments, 2), j = { ms:+ms, run:function(){ fn.apply(window, a); } };
+      if (on) j.due = performance.now() + j.ms; else alone(j);
+      jobs.set(++n, j); return n;
+    };
+    function stop(own){ return function(k){ var j = jobs.get(k); if (!j) return own.call(window, k); j.gone = true; jobs.delete(k); if (j.id) CI.call(window, j.id); }; }
+    window.clearInterval = stop(CI); window.clearTimeout = stop(CT);
+    window.addEventListener('pppodcover', together); document.addEventListener('visibilitychange', function(){ if (on) together(); });
+  })();
   window.ppExtra = function(n){ return st[n] !== false; };
   window.ppExtraSet = function(n, v){
     st[n] = !!v;

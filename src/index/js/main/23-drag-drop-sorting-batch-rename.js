@@ -49,8 +49,10 @@
       : tracks.map((_, i) => i).filter(i => !tracks[i].stem);
   }
   function sortCompareFor(mode){
-    if (mode === 'title') return (a,b) => a.title.localeCompare(b.title, undefined, {sensitivity:'base'});
-    if (mode === 'artist') return (a,b) => a.artist.localeCompare(b.artist, undefined, {sensitivity:'base'});
+    // One collator for the whole sort: the same order as localeCompare, many times quicker on a long library
+    const word = new Intl.Collator(undefined, {sensitivity:'base'}).compare;
+    if (mode === 'title') return (a,b) => word(a.title, b.title);
+    if (mode === 'artist') return (a,b) => word(a.artist, b.artist);
     return (a,b) => (a.duration||0) - (b.duration||0);
   }
 

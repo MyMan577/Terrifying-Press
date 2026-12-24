@@ -414,7 +414,7 @@
           // While a song plays with the highlight on, the words are redrawn every frame so the fill moves smoothly.
           let stRaf = 0;
           const stFrame = () => {
-            stRaf = 0; if (!ST.hl || aud.paused) return;
+            stRaf = 0; if (!ST.hl || aud.paused || ppPodOn()) return;
             const now = aud.currentTime - stSync, lc = lyEl && lyEl.classList.contains('show') ? lyEl.querySelector('.ly-cur') : null;
             if (!shown && !lc) return;
             if (shown) stMark(sp, now - off);
@@ -488,9 +488,8 @@
           // 60 ms keeps the words in step while a song plays. Paused, nothing moves, so it checks only every ~0.5 s,
           // and with the screen off (music playing in the background) there is nothing to draw at all.
           // The same slow look with the player page closed (the words are on it), or when the song has no words at all.
-          let tickN = 0;
-          const stFar = () => { const b = document.body; return (b.classList.contains('player-layout') && !b.hasAttribute('data-pl-player')) || (!preview && !cues.length && !(lyEl && lyEl.classList.contains('show'))); };
-          setInterval(() => { if (document.hidden) return; if (((aud.paused && !preview) || stFar()) && (++tickN % 8)) return; tick(); }, 60);
+          const stFar = () => { const b = document.body; return ppPodOn() || (b.classList.contains('player-layout') && !b.hasAttribute('data-pl-player')) || (!preview && !cues.length && !(lyEl && lyEl.classList.contains('show'))); };
+          (function again(){ setTimeout(() => { again(); if (!document.hidden && !ppPodOn()) tick(); }, document.hidden || (aud.paused && !preview) || stFar() ? 480 : 60); })();
           window.addEventListener('resize', () => { stKey = ''; });
           // ----- the controls -----
           const ui = panel.querySelector('#ppv-stui');
