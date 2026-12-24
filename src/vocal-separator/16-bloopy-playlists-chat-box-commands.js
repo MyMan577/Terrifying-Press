@@ -21,8 +21,8 @@
         R.set(i, r + (Math.random() - .5) * .06);
       });
       let list = cand;
-      if (sp.kind === 'discover') { list = cand.filter(i => !nPlay(i)); if (list.length < 5) throw new Error('You have already played almost everything, so there is not much new to find.'); }
-      if (sp.kind === 'redisc') { const old = d => cand.filter(i => nPlay(i) >= 2 && (!taste.last.get(i) || Date.now() - taste.last.get(i) > d * 864e5)); list = old(30); if (list.length < 8) list = old(14); if (list.length < 5) throw new Error('I do not see enough songs you have drifted away from yet.'); }
+      if (sp.kind === 'discover') { list = cand.filter(i => !nPlay(i)); if (list.length < 5) throw Object.assign(new Error('You have already played almost everything, so there is not much new to find.'), { ppSay: 1 }); }
+      if (sp.kind === 'redisc') { const old = d => cand.filter(i => nPlay(i) >= 2 && (!taste.last.get(i) || Date.now() - taste.last.get(i) > d * 864e5)); list = old(30); if (list.length < 8) list = old(14); if (list.length < 5) throw Object.assign(new Error('I do not see enough songs you have drifted away from yet.'), { ppSay: 1 }); }
       const need = Math.max(0, size - forced.length), lam = { foryou: .62, discover: .65, redisc: .7, similar: .8, custom: .6 }[sp.kind];
       const cap = sp.noCap ? 1e9 : sp.kind === 'foryou' || sp.kind === 'discover' ? Math.max(1, Math.round(size / 10)) : Math.max(2, Math.ceil(size / (sp.kind === 'similar' ? 5 : 6)));
       const pick = (arr, k, al) => sMMR(arr, i => R.get(i) || 0, F, k, lam, cap, tr, al), usedHistory = taste.anchors.length > 0;
