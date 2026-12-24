@@ -103,7 +103,7 @@
         status(e && e.limited ? 'Could not check: GitHub is limiting checks from this network right now. Try again in an hour.'
                               : 'Could not check: ' + ((e && e.message) || 'no connection') + '.');
       })
-      .then(function(){ busy = false; });
+      .then(function(){ busy = false; try { window.dispatchEvent(new Event('ppupdate')); } catch(e){} });
   }
 
   var tg = $('update-check-toggle');
@@ -119,4 +119,6 @@
   status('');
   if (enabled() && Date.now() - (+get('ppUpdateAt') || 0) > 24 * 3600 * 1000) setTimeout(function(){ check(false); }, 9000);
   window.__ppCheckUpdate = check;
+  // For PressPod's Updates screen: what is known now, and the same two buttons
+  window.PPUpdate = { state:function(){ return { now:build ? name(build) : '', found:found ? name(found.n, found.v) : '', busy:busy, msg:lastMsg || '' }; }, check:function(){ check(true); }, get:download };
 })();

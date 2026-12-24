@@ -231,7 +231,7 @@
 
   // ---------- the lists ----------
   var LISTS = {
-    main:function(){ return [go('Home', 'home'), libraryRow(), go('Music', 'music'), go('Videos', 'videos'), go('Search', 'letters'), go('Sound', 'sound')].concat(EXT.rows ? EXT.rows() : [], [go('Add music', 'add'), go('Settings', 'settings'),
+    main:function(){ return [updateRow(), go('Home', 'home'), libraryRow(), go('Music', 'music'), go('Videos', 'videos'), go('Search', 'letters'), go('Sound', 'sound')].concat(EXT.rows ? EXT.rows() : [], [go('Add music', 'add'), go('Settings', 'settings'),
       { name:'Shuffle songs', side:'', act:function(){ var q = all('audio').slice(); if (!q.length) return say('No songs yet'); for (var i = q.length - 1; i > 0; i--){ var r = Math.floor(Math.random() * (i + 1)), x = q[i]; q[i] = q[r]; q[r] = x; } start(q[0], q); } }], song() ? [go('Now playing', 'now')] : []); },
     home:function(){ return (song() ? [{ name:'Continue', side:clock(time().t), act:function(){ push(song().kind === 'video' ? 'video' : 'now'); } }] : []).concat([go('Recently played', 'recent'), go('Recently added', 'newest'), go('Most played', 'most'), go('Liked songs', 'pl', likedId() || '-')]); },
     recent:function(){ var at = {}; T().forEach(function(t, i){ at[t.dbId] = i; }); return songs((H.history ? H.history() : []).map(function(h){ return at[h.id]; }).filter(function(i){ return i != null; })); },
@@ -290,10 +290,23 @@
     library:function(){ return [{ name:'Songs', side:String(all('audio').length), act:function(){ push('songs', null, 'Songs'); } }, { name:'Videos', side:String(all('video').length), act:function(){ push('videos', null, 'Videos'); } }, sw('Look for files', 'auto-scan-toggle'), sw('Sharper covers', 'art-sharp-toggle'), go('Add music', 'add')]; },
     privacy:function(){ return [sw('Offline mode', 'privacy-offline'), sw('Lyrics lookup', 'privacy-lyrics'), sw('Song lookup', 'privacy-songinfo'), sw('Online games', 'privacy-play'), sw('Update checks', 'privacy-update')]; },
     features:function(){ var M = window.PPModules; return M ? M.list.filter(function(m){ return m.id !== 'pod' && m.id !== 'podai'; }).map(function(m){ return onoff(m.name, M.isOn(m.id), function(v){ M.set(m.id, v); }); }) : []; },
-    about:function(){ return [{ name:'Check for updates', side:'', act:function(){ if (!click('update-check-btn')) return; say('Checking'); var n = 0, was = ''; var iv = setInterval(function(){ var s = text('update-status') || text('update-check-status'); if (s && s !== was && n > 1){ was = s; say(s); } if (++n > 12) clearInterval(iv); }, 500); } },
+    // The app's own updater: it knows which file is for this phone, and Android's browser downloads it
+    updates:function(){
+      var U = window.PPUpdate, u = U && U.state(); if (!u) return [];
+      return [u.found ? { name:'Download', side:u.found, act:function(){ U.get(); say('Your browser downloads it. Open the file to install'); } } : null,
+        { name:u.busy ? 'Checking' : 'Check now', side:u.busy ? '...' : '', act:function(){ if (u.busy) return; asks = true; U.check(); if (!U.state().busy) heard(); } },
+        { name:'This version', side:u.now || 'Local', act:function(){ say(u.now ? 'Press Play ' + u.now : 'A local build'); } }, sw('Check by itself', 'update-check-toggle')];
+    },
+    about:function(){ return [window.PPUpdate ? go('Updates', 'updates', null, PPUpdate.state().found ? 'New' : '>') : null,
       { name:'Credits', side:'>', act:function(){ push('text', [], 'Credits'); var at = top(); fetch('CREDITS.txt').then(function(r){ return r.text(); }).then(function(s){ at.arg = wrap(s); render(); }).catch(function(){ back(); say('Could not open the credits'); }); } }]; }
   };
   function text(id){ var e = $(id); return e ? e.textContent.trim() : ''; }
+  var asks = false;
+  function updateRow(){ var U = window.PPUpdate, f = U && U.state().found; return f ? { name:'New version', side:f, act:function(){ push('updates', null, 'Updates'); } } : null; }
+  function heard(){ if (asks && P.on && window.PPUpdate) say(PPUpdate.state().msg); asks = false; }
+  // (the row comes first on the main menu: what was picked there stays picked)
+  var newWas = false;
+  window.addEventListener('ppupdate', function(){ var n = !!updateRow(); if (n !== newWas && stack[0].id === 'main') stack[0].sel = Math.max(0, stack[0].sel + (n ? 1 : -1)); newWas = n; heard(); render(); });
   function shuffleRow(){ var on = !!(window.__ppQueue && window.__ppQueue.state(1).shuffle); return onoff('Shuffle', on, function(){ click('shuffle-btn'); }); }
   function repeatRow(){ var r = window.__ppQueue ? window.__ppQueue.state(1).repeat : 0, s = ['Off', 'All', 'One', 'Play once'][r] || 'Off'; return { name:'Repeat', side:s, act:function(){ click('repeat-btn'); } }; }
   function wrap(s, n){ n = n || 38; var o = []; s.split(/\r?\n/).forEach(function(l){ l = l.replace(/([=#*-])\1{5,}/g, ''); while (l.length > n){ var c = l.lastIndexOf(' ', n); if (c < 12) c = n; o.push(l.slice(0, c)); l = l.slice(c).trim(); } if (l || o[o.length - 1]) o.push(l); }); return o; }
@@ -807,7 +820,7 @@
   function covers(on){ ROOT.classList.toggle('pp-pod', on); try { window.dispatchEvent(new Event('pppodcover')); } catch(e){} }
   function begin(){
     if (!el) build();
-    P.on = true; covers(true); el.hidden = false; stack = [{ id:'main', sel:2 }]; mode = 'time'; msg = '';   // (on Music)
+    P.on = true; covers(true); el.hidden = false; newWas = !!updateRow(); stack = [{ id:'main', sel:newWas ? 0 : 2 }]; mode = 'time'; msg = '';   // (on Music, or on a new version)
     if (song() && playing()) stack.push({ id:'now', sel:0 });
     if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect();
     dress(); place();
