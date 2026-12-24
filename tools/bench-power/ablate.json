@@ -1,7 +1,5 @@
 {
-"blur (blurred)": "body.player-layout.player-layout.player-layout.player-layout[data-pl-player] #controls-col::after{-webkit-backdrop-filter:blur(26px) saturate(1.5)!important;backdrop-filter:blur(26px) saturate(1.5)!important}",
-"blur (colour lift only)": "body.player-layout.player-layout.player-layout.player-layout[data-pl-player] #controls-col::after{-webkit-backdrop-filter:saturate(1.5)!important;backdrop-filter:saturate(1.5)!important}",
-"blur or lift": "body.player-layout.player-layout.player-layout.player-layout[data-pl-player] #controls-col::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}",
+"frosted as before": "body.player-layout.player-layout.player-layout.player-layout[data-pl-player] #controls-col::after{-webkit-backdrop-filter:blur(26px) saturate(1.5)!important;backdrop-filter:blur(26px) saturate(1.5)!important}",
 "shadows": "*,*::before,*::after{box-shadow:none!important}",
 "visualizer": "#pl-viz,#viz{display:none!important}"
 }
