@@ -1,0 +1,11 @@
+{
+"record groove and shine": ".tt-rec::after,.tt-rec::before{display:none!important}",
+"record all": ".tt-rec{display:none!important}",
+"tonearm": ".tt-arm{display:none!important}",
+"visualizer": "#pl-viz{display:none!important}",
+"label cover": "#art-ring{display:none!important}",
+"masks": "*,*::before,*::after{-webkit-mask-image:none!important;mask-image:none!important}",
+"shadows": "*,*::before,*::after{box-shadow:none!important}",
+"filters": "*,*::before,*::after{filter:none!important}",
+"spinning": "*,*::before,*::after{animation-play-state:paused!important}"
+}

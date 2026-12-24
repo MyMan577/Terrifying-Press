@@ -1,0 +1,36 @@
+{
+"jobs": [
+{
+"name": "web",
+"run": "rm -rf /tmp/web; git clone -q --depth 1 -b claude/pressed-draw-1798082579 https://github.com/myman577/press-play-media /tmp/web && node tools/bench-power/web.js /tmp/web"
+},
+{
+"name": "st-next",
+"run": "CHIP=1 TAG=new WHO=0 STEPS=styles-next node tools/bench-power/power.js www /tmp/covers /tmp/shots; CHIP=1 TAG=new STEPS=glass-next node tools/bench-power/power.js www /tmp/covers /tmp/shots && python3 tools/bench-power/glass.py /tmp/shots"
+},
+{
+"name": "works",
+"run": "TAG=new STEPS=works WHO=0 node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
+"name": "deckparts",
+"run": "ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 ONLY=playing STEPS=p-deck node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
+"name": "slow-home",
+"run": "CPU=4 bash tools/bench-power/tri.sh home 'playing|paused'"
+},
+{
+"name": "slow-p-classic",
+"run": "CPU=4 bash tools/bench-power/tri.sh p-classic 'playing|paused'"
+},
+{
+"name": "slow-p-art",
+"run": "CPU=4 bash tools/bench-power/tri.sh p-art 'playing|paused'"
+},
+{
+"name": "slow-p-deck",
+"run": "CPU=4 bash tools/bench-power/tri.sh p-deck 'playing|paused'"
+}
+]
+}

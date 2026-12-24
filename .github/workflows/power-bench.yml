@@ -1,0 +1,36 @@
+name: Power bench (test only)
+on:
+  push:
+    branches: [claude/pressed-light-7hp8pi]
+    paths: ['tools/bench-power/run.json']
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { m: '${{ steps.m.outputs.m }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - id: m
+        run: echo "m=$(jq -c .jobs tools/bench-power/run.json)" >> "$GITHUB_OUTPUT"
+  bench:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { job: '${{ fromJson(needs.plan.outputs.m) }}' } }
+    name: ${{ matrix.job.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and prepare
+        run: |
+          git fetch -q --depth 1 origin e9738875a18db8d360287ce4ab469bdf205ba2f3 && git worktree add -q /tmp/old FETCH_HEAD
+          (cd /tmp/old && python3 tools/assemble.py && cp android-overrides/native-bridge.js www/) >/dev/null && cp -r /tmp/old/www www-old
+          python3 tools/assemble.py >/dev/null && cp android-overrides/native-bridge.js www/native-bridge.js
+          pip install -q pillow numpy
+          python3 tools/bench-power/covers.py /tmp/covers 60
+          which ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null)
+          ffmpeg -v error -f lavfi -i testsrc2=s=1920x1080:r=30:d=60 -f lavfi -i sine=440:d=60 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -movflags +faststart /tmp/clip.mp4
+          mkdir /tmp/b && cd /tmp/b && npm init -y >/dev/null && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i -s playwright-core
+      - name: Measure
+        run: ${{ matrix.job.run }}
+        env: { NODE_PATH: /tmp/b/node_modules }
