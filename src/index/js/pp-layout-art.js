@@ -90,7 +90,7 @@
     }
     return null;
   }
-  function lift(c, s){       // the same sums as the CSS filter saturate(s)
+  function richer(c, s){       // the same sums as the CSS filter saturate(s)
     var l = 0.213 * c[0] + 0.715 * c[1] + 0.072 * c[2];
     return c.map(function(v){ return Math.max(0, Math.min(255, l + (v - l) * s)); });
   }
@@ -101,10 +101,10 @@
     var r = cc.getBoundingClientRect();
     if (['viz-wrap', 'viz', 'pl-next', 'video-wrap', 'dc-widget'].some(function(id){ var e = document.getElementById(id); return e && getComputedStyle(e).visibility !== 'hidden' && hit(e.getBoundingClientRect(), r); })) return null;
     var c = plainBehind(); if (!c) return null;
-    if (!art){ c = lift(c, 1.4); return 'rgb(' + c.map(function(v){ return Math.round(v + (255 - v) * 0.07); }).join(',') + ')'; }
+    if (!art){ c = richer(c, 1.4); return 'rgb(' + c.map(function(v){ return Math.round(v + (255 - v) * 0.07); }).join(',') + ')'; }
     // Artwork's panel is see-through, and the cover's glow shows a little at its top edge: its own colour is moved by what
     // the frosting would have added, so that it can stay see-through
-    var up = lift(c, 1.5), P = [12, 13, 17].map(function(v, i){ return v + (up[i] - c[i]) * 0.66 / 0.34; });
+    var up = richer(c, 1.5), P = [12, 13, 17].map(function(v, i){ return v + (up[i] - c[i]) * 0.66 / 0.34; });
     return P.every(function(v){ return v > -1 && v < 256; }) ? 'rgba(' + P.map(function(v){ return Math.max(0, Math.round(v)); }).join(',') + ',.34)' : null;
   }
   function glass(){
