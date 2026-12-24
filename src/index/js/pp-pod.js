@@ -208,7 +208,7 @@
     var L = lyr(), r = L.rows, at, cut = function(x){ return '<div class="pod-cut">' + (x ? esc(x.s) : '&nbsp;') + '</div>'; };
     if (!L.timed) return '<div class="pod-ly" data-tap="words"><div>' + r.slice(at = wordsAt(), at + 4).map(function(x){ return '<div>' + esc(x.s) + '</div>'; }).join('') + '</div></div>';
     at = line(); var on = time().t + 0.15 >= r[0].t, n = long(r[at].s);
-    return '<div class="pod-ly">' + cut(r[at - 1]) + '<div class="pod-sung' + (on ? ' pod-on' : '') + '"><span' + (n > 78 ? ' class="s"' : n > 34 ? ' class="m"' : '') + '>' + esc(r[at].s) + '</span></div>' + cut(r[at + 1]) + '</div>';
+    return '<div class="pod-ly">' + cut(r[at - 1]) + '<div class="pod-sung' + (on ? ' pod-on' : '') + '"><span' + (n > 78 ? ' class="s"' : n > (wide ? 44 : 26) ? ' class="m"' : '') + '>' + esc(r[at].s) + '</span></div>' + cut(r[at + 1]) + '</div>';
   }
   function line(){ var L = lyr(), s = time().t + 0.15, i = 0; if (!L.timed) return lim(top().sel, 0, L.rows.length - 1); while (i + 1 < L.rows.length && L.rows[i + 1].t <= s) i++; return i; }
 
@@ -387,7 +387,7 @@
       left = left > 0 ? left + ' more in the queue' : left ? '' : 'Last in the queue';
       o += '<div class="pod-col" style="padding:10px 12px 12px">' + (less ? '' : '<div class="pod-2" style="font-size:22px;line-height:1"><span>' + left + '</span><span>' + film + '</span></div>') +
         '<div style="display:flex;gap:14px;align-items:center"><canvas class="pod-cov' + (P.full ? '' : ' pod-px') + '" style="width:' + S + 'px;height:' + S + 'px" data-tap="cover" data-pic="cover" width="' + cw + '" height="' + cw + '" role="img" aria-label="Album cover"></canvas>' +
-        '<div style="display:flex;flex-direction:column;gap:' + (less ? '1px;font-size:21px;line-height:1' : '4px;font-size:23px;line-height:1.1') + ';overflow:hidden"><span style="font-size:' + (less ? 27 : 29) + 'px;line-height:1.05;display:-webkit-box;-webkit-line-clamp:' + (less ? 1 : 2) + ';-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere">' + esc(t ? t.title : 'Nothing playing') + '</span><span class="pod-cut">' + esc(t ? t.artist : '') + '</span><span class="pod-cut">' + esc(t ? t.album : '') + '</span></div></div>' + (ly ? words() : '') +
+        '<div style="display:flex;flex-direction:column;gap:' + (less ? '1px;font-size:21px;line-height:1' : '4px;font-size:23px;line-height:1.1') + ';overflow:hidden"><span ' + (less ? 'class="pod-cut" style="font-size:27px"' : 'style="font-size:29px;line-height:1.05;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere"') + '>' + esc(t ? t.title : 'Nothing playing') + '</span><span class="pod-cut">' + esc(t ? t.artist : '') + '</span><span class="pod-cut">' + esc(t ? t.album : '') + '</span></div></div>' + (ly ? words() : '') +
         '<div data-tap="bar">' + bar(pct) + '<div class="pod-2" style="margin-top:4px;font-size:24px;line-height:1"><span>' + (vol ? 'Volume' : clock(m.t)) + '</span><span' + (seek || !less ? '' : ' style="font-size:20px;line-height:24px"') + '>' + (seek ? 'Seek' : less && !vol ? film || left : '') + '</span><span>' + (vol ? A.tune.vol() : '-' + clock(d - m.t)) + '</span></div></div></div>';
     } else if (picture){
       var big = v === 'video' && P.full, W = wide ? 192 : 160, k = big ? pics() : v === 'video' ? P.px / 160 : 1, show = v === 'viz' ? mode !== 'time' : osd, sub = v === 'video' && P.subs ? subs() : '';
