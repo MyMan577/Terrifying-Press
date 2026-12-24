@@ -3,14 +3,6 @@
 {
 "name": "glass",
 "run": "CHIP=1 TAG=new STEPS=glass node tools/bench-power/power.js www /tmp/covers /tmp/shots && python3 tools/bench-power/glass.py /tmp/shots"
-},
-{
-"name": "p-art",
-"run": "ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 ONLY=playing STEPS=p-art node tools/bench-power/power.js www /tmp/covers /tmp/shots"
-},
-{
-"name": "p-next",
-"run": "ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=1 ONLY=playing STEPS=p-next node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 }
 ]
 }
