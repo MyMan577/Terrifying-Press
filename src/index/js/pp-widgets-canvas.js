@@ -50,8 +50,9 @@
   cvPart('back', 'Close the player', 'chevl', '#pl-back', [42, 42], { ar:true, btn:true, fix:true, fields:[CV_ICON] });
   cvPart('menu', 'Menu', 'library', '#menu-btn', [42, 42], { ar:true, btn:true, fix:true, fields:[CV_ICON] });
   cvPart('full', 'Fullscreen', 'expand', '#immersive-btn', [42, 42], { ar:true, btn:true, fix:true, fields:[CV_ICON] });
-  cvPart('cc', 'Captions, back to video', 'chat', '#pl-tb-own', [84, 42], { fix:true, note:'The captions button, and Back to video when a video plays as sound only.' });
+  cvPart('cc', 'CC button', 'chat', '#pl-tb-own', [84, 42], { fix:true, note:'The CC button for songs, and Back to video when a video plays as sound only. The captions on a video belong to the video itself: drag them there while it plays.' });
   cvPart('tool', 'Tool', 'sliders', '', [46, 46], { ar:true, btn:true, fields:[CV_ICON, ['lbl', 'Show its name', 'toggle', false]] });
+  cvPart('bar', 'Quick bar', 'sliders', '', [340, 42], { fields:[CV_ICON, ['lbl', 'Show their names', 'toggle', false]], note:'The buttons ticked under Quick bar in the player’s menu. A tool you add on its own stands where you put it instead.' });
   cvPart('shape', 'Shape', 'shape', '', [160, 100], { builtin:false, o0:{ bx:'card', rad:'m' } });
   // tools that only make sense one by one here (frame step and fit & zoom are the video page's)
   var CV_TOOLS_NOT = { framestep:1, viewmode:1 };
@@ -65,7 +66,7 @@
   var CV = null, cvUndoS = [], cvRedoS = [], cvDraft = null;
   function cvLoad(){
     if (CV) return CV;
-    try { var x = JSON.parse(localStorage.getItem(CV_KEY)); if (x && x.v === 1 && Array.isArray(x.designs)){ x.designs = x.designs.map(cvClean).filter(Boolean); CV = x; } } catch(e){}
+    try { var x = JSON.parse(localStorage.getItem(CV_KEY)); if (x && x.v === 1 && Array.isArray(x.designs)){ x.designs = x.designs.map(function(d){ var c = cvClean(d); if (c && !d.qb) delete c.qb; return c; }).filter(Boolean); CV = x; } } catch(e){}
     if (!CV) CV = { v:1, cur:null, designs:[] };
     return CV;
   }
@@ -100,8 +101,11 @@
     ['x', 'y'].forEach(function(k){ out[k] = cvNum(it[k], -4000, 4000, 0); });
     ['w', 'h'].forEach(function(k){ out[k] = cvNum(it[k], 8, 4000, 60); });
     if (it.r) out.r = cvNum(it.r, -360, 360, 0);
+    if (it.type === 'p-bar') out.rows = Math.round(cvNum(it.rows, 1, 8, 1));
     ['lock', 'hide'].forEach(function(k){ if (it[k]) out[k] = true; });
     if (it.group) out.group = String(it.group).replace(/\W/g, '').slice(0, 20);
+    // (before 2.12.1228 pulling the corner of these made only their box taller, sometimes taller than the screen)
+    if (/^p-(cc|vtools)$/.test(it.type) && out.h > out.w * .6){ var h1 = Math.min(42, out.w / 2); out.y += (out.h - h1) / 2; out.h = h1; }
     if (it.type === 'p-tool' && !/^[a-z]+$/.test(out.o.t || '')) return null;
     if (it.type === 'stack') out.kids = (Array.isArray(it.kids) ? it.kids : []).filter(function(k){ return k && stackable(k.type); }).map(function(k){ return { id:String(k.id || uid()).replace(/[^\w-]/g, '').slice(0, 20) || uid(), type:k.type, o:cvCleanO(k.o, k.type) }; });
     return out;
@@ -125,7 +129,7 @@
   function cvClean(d){
     if (!d || typeof d !== 'object') return null;
     var up = cvCleanArr(d.up); if (!up) return null;
-    return { id:String(d.id || uid()).replace(/\W/g, '').slice(0, 20) || uid(), name:String(d.name || 'My player').slice(0, 30), bg:cvCleanO(d.bg), up:up, side:cvCleanArr(d.side) };
+    return { id:String(d.id || uid()).replace(/\W/g, '').slice(0, 20) || uid(), name:String(d.name || 'My player').slice(0, 30), qb:1, bg:cvCleanO(d.bg), up:up, side:cvCleanArr(d.side) };
   }
   // the player has one of each of its own controls, and one of each tool
   function cvOnce(it){ return it.type === 'p-tool' ? 'tool:' + it.o.t : T[it.type].cv && it.type !== 'p-shape' ? it.type : ''; }
@@ -186,6 +190,58 @@
     return { rw:sw, rh:sh, items:up.items.map(function(it){ return Object.assign({}, it, out[it.id]); }) };
   }
   function cvSide(){ return CV_LAND.matches; }
+
+  // ---------- the quick bar on a design (p-bar) ----------
+  // It holds the quick bar's own buttons, whatever is ticked in the player's menu, less the ones this arrangement has
+  // standing on their own. Each is placed like a tool (cvRules), in lines that are all the same height.
+  function cvQB(){ var Q = window.__ppQuickBar; return Q && Q.picked ? Q : null; }
+  function cvBarList(a){
+    var Q = cvQB(), own = {}; if (!Q) return [];
+    a.items.forEach(function(i){ if (i.type === 'p-tool' && !i.hide) own[i.o.t] = 1; });
+    return Q.picked().filter(function(t){ return !own[t]; });
+  }
+  function cvBarLines(list, per){   // the buttons in lines of at most per places
+    var Q = cvQB(), out = [], n = 1e9; list.forEach(function(t){ var w = Q.weight(t); if (n + w > per){ out.push([]); n = 0; } out[out.length - 1].push(t); n += w; }); return out;
+  }
+  function cvBarFit(it, a){   // as many lines as its buttons need to stay big enough to tap; the lines keep their height
+    var list = cvBarList(a), need = list.length ? Math.max(1, cvBarLines(list, Math.max(3, Math.floor(it.w / 34))).length) : 1, was = it.rows || 1;
+    if (need === was) return false;
+    var h = it.h / was * need, low = it.y + it.h / 2 > a.rh / 2;   // low on the screen it grows upwards
+    if (low) it.y = Math.max(0, it.y + it.h - h);
+    it.h = h; it.rows = need; return true;
+  }
+  function cvBarItems(it, a){   // the bar as single tools
+    var list = cvBarList(a), rows = it.rows || 1, Q = cvQB(), per = 3, L; if (!list.length) return [];
+    while ((L = cvBarLines(list, per)).length > rows) per++;
+    var used = L.map(function(l){ return l.reduce(function(n, t){ return n + Q.weight(t); }, 0); }), cols = Math.max.apply(null, used), cw = it.w / cols, ch = it.h / L.length, out = [], cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+    L.forEach(function(l, j){
+      var x = it.x + (it.w - used[j] * cw) / 2;
+      l.forEach(function(t){
+        var w = cw * Q.weight(t), m = cvRot(x + w / 2 - cx, it.y + (j + .5) * ch - cy, it.r || 0), o = { t:t }; x += w;
+        ['isz', 'lbl', 'fgm', 'fg', 'op', 'when', 'bl'].forEach(function(k){ if (it.o[k] != null) o[k] = it.o[k]; });
+        out.push({ id:it.id, type:'p-tool', o:o, x:cx + m[0] - w / 2, y:cy + m[1] - ch / 2, w:w, h:ch, r:it.r });
+      });
+    });
+    return out;
+  }
+  // Designs made before there was a quick bar on them had a row of tools of their own instead, and every button ticked
+  // later was put wherever there was room (or on top of the last one). Once, that row becomes the quick bar, and what
+  // was on it is ticked there.
+  function cvBarUpgrade(d){
+    var Q = cvQB(); if (!Q || d.qb) return; d.qb = 1;
+    [d.up, d.side].forEach(function(a){
+      if (!a || a.items.some(function(i){ return i.type === 'p-bar'; })) return;
+      var plain = a.items.filter(function(i){ return i.type === 'p-tool' && !i.hide && !i.lock && !i.group && !i.r && Object.keys(i.o).length === 1; }), row = [];
+      plain.forEach(function(i){ var l = plain.filter(function(q){ return Math.abs(q.y - i.y) < 3 && Math.abs(q.h - i.h) < 1; }); if (l.length > row.length) row = l; });
+      if (row.length < 3) return;
+      var x0 = Math.min.apply(null, row.map(function(i){ return i.x; })), x1 = Math.max.apply(null, row.map(function(i){ return i.x + i.w; }));
+      var put = plain.filter(function(i){ return row.indexOf(i) >= 0 || (Math.abs(i.w - 44) < .6 && Math.abs(i.h - 44) < .6 && (Math.abs((i.x - 14) / 24 - Math.round((i.x - 14) / 24)) < .03 || Math.abs(i.x - a.rw + 60) < 1)); });
+      a.items.splice(a.items.indexOf(row[0]), 0, { id:uid(), type:'p-bar', o:{}, x:x0, y:row[0].y, w:x1 - x0, h:row[0].h, rows:1 });
+      a.items = a.items.filter(function(i){ return put.indexOf(i) < 0; });
+      Q.pick(put.map(function(i){ return i.o.t; }), true);
+    });
+    cvStore();
+  }
   // the arrangement on screen now
   function cvArr(){
     if (cvDraft) return cvDraft;
@@ -225,14 +281,20 @@
   function cvPlace(it, a, A){
     var b = cvBox(it, a, A.w, A.h), k = cvEd ? cvEd.k : 1, d = T[it.type];
     b.x += A.l; b.y += A.t;
-    if (d.fix && cvEd){ b.fx = cvEd.ox + b.x * k; b.fy = cvEd.oy + b.y * k; b.k = k; }
+    if (d.fix && cvEd){ b.fx = cvEd.ox + (b.x + b.w / 2) * k - b.w / 2; b.fy = cvEd.oy + (b.y + b.h / 2) * k - b.h / 2; b.k = k; }   // made smaller, and turned, round its own middle
     return b;
   }
   var CV_SHAPE = { square:'0', circle:'50%', squircle:'30%', leaf:'42% 8% 42% 8%', arch:'50% 50% 8% 8% / 38% 38% 8% 8%', hexagon:'0' };
-  function cvPos(b, fix){ return 'left:' + cvPx(b.fx != null ? b.fx : b.x) + ';top:' + cvPx(b.fy != null ? b.fy : b.y) + ';width:' + cvPx(b.w) + ';height:' + cvPx(b.h) + ';' + (b.k ? 'scale:' + b.k + ';transform-origin:0 0;' : ''); }
+  function cvPos(b, fix){ return 'left:' + cvPx(b.fx != null ? b.fx : b.x) + ';top:' + cvPx(b.fy != null ? b.fy : b.y) + ';width:' + cvPx(b.w) + ';height:' + cvPx(b.h) + ';' + (b.k ? 'scale:' + b.k + ';transform-origin:50% 50%;' : ''); }
   function cvWhen(it){
     if (cvEd || CV_KEEP[it.type]) return '';
     return { playing:':not(.tt-on)', paused:'.tt-on', music:'.pl-vlay', video:':not(.pl-vlay)' }[it.o.when] || '';
+  }
+  // rows of the app's own buttons (CC, the video buttons) grow with their box, as far as there is room across
+  function cvRowZoom(key, b){
+    var z = b.h / 42, n = key === 'cc' ? 2 : [].filter.call(document.querySelectorAll('#video-tools .video-tool-btn'), function(x){ return x.getClientRects().length; }).length || 8;
+    if (z > 1) z = Math.max(1, Math.min(z, b.w / (n * 42)));
+    return Math.round(Math.max(.6, z) * 100) / 100;
   }
   function cvRules(it, i, a, A){
     var d = T[it.type], o = it.o, b = cvPlace(it, a, A), z = i + 2, css = [], imp = function(s){ return s.split(';').filter(Boolean).map(function(x){ return x + '!important'; }).join(';'); };
@@ -274,6 +336,8 @@
       css.push(S + '{' + imp('display:block;padding:0;zoom:1;overflow:hidden;white-space:nowrap;text-align:' + al + ';font-size:' + cvPx(fs) + ';line-height:' + cvPx(b.h) + ';' + pos + rot + fx + font) + '}');
     } else {
       css.push(S + '{' + imp('display:flex;align-items:center;padding:0;' + pos + rot + fx + (key === 'vtools' ? 'justify-content:center;gap:2px;opacity:1;background:none;border:none;' : key === 'cc' ? 'justify-content:flex-end;gap:4px;' : '') + (ink ? '--accent:' + ink + ';color:' + ink + ';' : '')) + '}');
+      if (key === 'cc' || key === 'vtools') css.push(S + (key === 'cc' ? ' > *' : ' .video-tool-btn') + '{zoom:' + cvRowZoom(key, b) + '!important}');
+      if ((key === 'seek' || key === 'vol') && b.h > 34) css.push(S + ' > :is(input, svg){zoom:' + Math.min(4, Math.round(b.h / .34) / 100) + '!important}');   // a taller slider is a thicker one
     }
     if (hid) css.push(S.replace(CV_B, CV_B + hid) + '{display:none!important}');
     return css;
@@ -282,10 +346,12 @@
   function cvRender(){
     var on = cvOn() && !!cvMain;
     if (!on){ if (cvLayer && cvLayer.firstChild){ cvLayer.innerHTML = ''; cvHTMLKey = {}; } if (cvCSS && cvCSS.textContent) cvCSS.textContent = ''; ['data-lsa-wave', 'data-lsa-seek'].forEach(function(n){ if (body.dataset.pcOwn) body.removeAttribute(n); }); delete body.dataset.pcOwn; return; }
-    cvInit();
+    cvInit(); if (!cvEd) cvBarUpgrade(cvCur());
     var d = cvCur(), a = cvArr(), A = cvArea(), css = [], used = {}, seek = null, kids = [];
+    if (!cvG && a.items.filter(function(i){ return i.type === 'p-bar' && !i.hide && cvBarFit(i, a); }).length && !cvDraft) cvStore();
     a.items.forEach(function(it, i){
       if (!T[it.type]) return;
+      if (it.type === 'p-bar' && !it.hide) cvBarItems(it, a).forEach(function(q){ css = css.concat(cvRules(q, i, a, A)); });
       if (it.type === 'p-seek' && !it.hide) seek = it;
       css = css.concat(cvRules(it, i, a, A));
       if (it.hide) return;
@@ -360,7 +426,10 @@
 
   // ---------- the quick bar's buttons are this design's tools ----------
   var cvToolsKey = '';
-  function cvToolIds(){ var d = cvCur(), out = [], add = function(a){ if (a) a.items.forEach(function(it){ if (it.type === 'p-tool' && !it.hide && out.indexOf(it.o.t) < 0) out.push(it.o.t); }); }; add(d.up); add(d.side); add(cvDraft); return out; }
+  function cvToolIds(){ var d = cvCur(), out = [], add = function(a){ if (a) a.items.forEach(function(it){ if (it.type === 'p-tool' && !it.hide && out.indexOf(it.o.t) < 0) out.push(it.o.t); }); };
+    add(d.up); add(d.side); add(cvDraft);
+    if ([d.up, d.side, cvDraft].some(function(a){ return a && a.items.some(function(i){ return i.type === 'p-bar' && !i.hide; }); }) && cvQB()) cvQB().picked().forEach(function(t){ if (out.indexOf(t) < 0) out.push(t); });
+    return out; }
   function cvTools(){ var k = cvOn() ? cvToolIds().join() : '-'; if (k === cvToolsKey) return; cvToolsKey = k; var Q = window.__ppQuickBar; if (Q && Q.refresh) Q.refresh(); }
 
   // ---------- a tap or a hold of your own on a control ----------
@@ -410,15 +479,31 @@
     editing = 'canvas'; edZone = 'canvas'; body.classList.add('pw-editing', 'pc-edit'); edBar.hidden = true;
     cvEd = Object.assign({ sel:[], multi:false }, cvStage()); cvOpenDraft();
     if (!cvUIEl) cvBuildUI();
-    cvUIEl.hidden = false; cvRender();
+    cvUIEl.hidden = false; cvRender(); window.dispatchEvent(new Event('pcedit')); cvStill();
+  }
+  // On the phone a video is drawn by Android under the page, and shows through a hole in it. A hole that is moved about
+  // is always a moment behind its video: the picture was black, and flashed. So while you edit the page stays solid, and
+  // the video in it is a copy of what the phone is showing, taken a few times a second (not while a finger moves things).
+  function cvStill(){
+    var N = window.PPNative, wrap = document.getElementById('video-wrap'), c = document.getElementById('pc-still');
+    if (!cvEd || !wrap || c) return;
+    c = document.createElement('canvas'); c.id = 'pc-still'; wrap.insertBefore(c, wrap.firstChild);
+    var again = function(ms){ setTimeout(next, ms); };
+    var next = function(){
+      if (!cvEd){ setTimeout(function(){ if (cvEd) next(); else c.remove(); }, 700); return; }   // it covers the hole until the video is back in its place
+      if (!(N && N.videoActive && N.videoActive() && N.snapshot)){ c.width = 0; again(500); return; }
+      if (cvG || document.hidden){ again(150); return; }
+      N.snapshot({ w:640 }).then(createImageBitmap).then(function(b){ if (c.width !== b.width || c.height !== b.height){ c.width = b.width; c.height = b.height; } c.getContext('2d').drawImage(b, 0, 0); b.close(); again(200); }, function(){ again(600); });
+    };
+    next();
   }
   // What is edited: this way up, in this screen's own pixels. It goes into the design with the first change.
   function cvOpenDraft(){ cvDraft = null; var A = cvArea(); cvDraft = cvRebase({ rw:cvArr().rw, rh:cvArr().rh, items:clone(cvArr().items) }, A.w, A.h); }
   function cvLeave(){
     if (!cvEd) return; closeSheet(); cvEd = null; cvDraft = null; cvG = null; cvPts = {};
     editing = null; edZone = null; body.classList.remove('pw-editing', 'pc-edit'); if (cvUIEl) cvUIEl.hidden = true;
-    [].forEach.call(cvLayer ? cvLayer.children : [], function(b){ b._pcFit = ''; });
-    cvRender();
+    cvSeenC = {}; [].forEach.call(cvLayer ? cvLayer.children : [], function(b){ b._pcFit = ''; });
+    cvRender(); window.dispatchEvent(new Event('pcedit'));
   }
   function cvStop(){ var n = cvUndoS.length; cvLeave(); if (n) toast('“' + cvCur().name + '” saved.'); window.dispatchEvent(new CustomEvent('ppcanvas')); }
   window.addEventListener('resize', function(){
@@ -497,7 +582,32 @@
     l.forEach(function(i){ var cx = i.x + i.w / 2, cy = i.y + i.h / 2; [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(function(q){ var p = cvRot(q[0] * i.w / 2, q[1] * i.h / 2, i.r || 0); x0 = Math.min(x0, cx + p[0]); x1 = Math.max(x1, cx + p[0]); y0 = Math.min(y0, cy + p[1]); y1 = Math.max(y1, cy + p[1]); }); });
     return { x:x0, y:y0, w:x1 - x0, h:y1 - y0, r:0 };
   }
-  function cvSelBox(){ var l = cvPicked(); return !l.length ? null : l.length === 1 ? { x:l[0].x, y:l[0].y, w:l[0].w, h:l[0].h, r:l[0].r || 0 } : cvBounds(l); }
+  // What you see of an item, which can be smaller than the room it has: a video inside a square cover, the icon of a
+  // button, a short title. The outline goes round that. An item with a look of its own (a card, an edge) fills its room.
+  function cvRaw(it){ return { x:it.x, y:it.y, w:it.w, h:it.h, r:it.r || 0 }; }
+  function cvHug(it){   // 'v' the video, 'b' a button or a row of them, 't' a line of text, '' the whole room
+    var d = T[it.type], o = it.o; if (it.type === 'p-cover') return body.classList.contains('pl-vlay') && window.PPVideoFit && PPVideoFit.picAny() ? 'v' : '';
+    return o.bx || o.bd || o.sh ? '' : d.btn || /^p-(vtools|cc)$/.test(it.type) ? 'b' : d.txt ? 't' : '';
+  }
+  var cvSeenC = {};
+  function cvSeen(it){
+    var h = cvHug(it), R = cvRaw(it); if (!h) return R;
+    if (h === 'v'){ var p = PPVideoFit.picAny(), A = cvArea(); return { x:p.x - A.l, y:p.y - A.t, w:p.w, h:p.h, r:0 }; }
+    var e = document.querySelector((T[it.type].fix ? '' : '#main ') + cvSel(it) + (it.type === 'p-tool' ? '.pill-btn, #main ' + cvSel(it) + ' > .pill-btn' : '')); if (!e || !e.getClientRects().length) return R;
+    var key = [it.w, it.h, JSON.stringify(it.o), e.textContent, cvEd.k].join('|'), c = cvSeenC[it.id];
+    if (!c || c.key !== key){
+      if (it.r) e.style.setProperty('rotate', 'none', 'important');   // measured straight, turned again at once
+      var b = e.getBoundingClientRect(), x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, add = function(q){ if (q.width < 1 || q.height < 1) return; x0 = Math.min(x0, q.left); y0 = Math.min(y0, q.top); x1 = Math.max(x1, q.right); y1 = Math.max(y1, q.bottom); };
+      e.querySelectorAll(it.type === 'p-cc' ? 'button' : 'svg').forEach(function(v){ add(v.getBoundingClientRect()); });
+      if (it.type !== 'p-vtools'){ var tw = document.createTreeWalker(e, 4), n, rg = document.createRange(); while ((n = tw.nextNode())) if (n.data.trim()){ rg.selectNodeContents(n); [].forEach.call(rg.getClientRects(), add); } }
+      if (it.r) e.style.removeProperty('rotate');
+      x0 = Math.max(x0, b.left); y0 = Math.max(y0, b.top); x1 = Math.min(x1, b.right); y1 = Math.min(y1, b.bottom);
+      c = cvSeenC[it.id] = { key:key, f:x1 > x0 && y1 > y0 ? [(x0 - b.left) / b.width, (y0 - b.top) / b.height, (x1 - x0) / b.width, (y1 - y0) / b.height] : [0, 0, 1, 1] };
+    }
+    var f = c.f, w = f[2] * it.w, hh = f[3] * it.h, m = cvRot((f[0] + f[2] / 2 - .5) * it.w, (f[1] + f[3] / 2 - .5) * it.h, it.r || 0);
+    return { x:it.x + it.w / 2 + m[0] - w / 2, y:it.y + it.h / 2 + m[1] - hh / 2, w:w, h:hh, r:it.r || 0 };
+  }
+  function cvSelBox(){ var l = cvPicked(); return !l.length ? null : l.length === 1 ? cvSeen(l[0]) : cvBounds(l.map(cvSeen)); }
   function cvTo(e){ var A = cvArea(); return { x:(e.clientX - cvEd.ox) / cvEd.k - A.l, y:(e.clientY - cvEd.oy) / cvEd.k - A.t }; }
   function cvHit(p, all){   // what is under the finger, front first; small things get some room round them
     var out = [], a = cvDraft.items;
@@ -544,12 +654,15 @@
     // controls that are not showing right now (no artist, no file details, video buttons on a song) still get a name to grab
     cvDraft.items.forEach(function(i){ var d = T[i.type]; if (!d || i.hide) return; var s = cvSel(i), e = s && document.querySelector((d.fix ? '' : '#main ') + s);
       var gone = s && (!e || !e.getClientRects().length || (/^p-(title|artist|format)$/.test(i.type) && !e.textContent.replace(/[-\s]/g, '')) || (i.type === 'p-cc' && ![].some.call(e.children, function(c){ return c.getClientRects().length; })));
-      if (gone || (i.type === 'p-shape' && !i.o.bx && !i.o.bd && !i.o.sh)) h += '<i class="pc-ghost" style="' + at(i) + '"><span>' + esc(cvName(i)) + '</span></i>'; });
-    if (l.length > 1) l.forEach(function(i){ h += '<i class="pc-one" style="' + at(i) + '"></i>'; });
+      if (gone || (i.type === 'p-bar' && !cvBarList(cvDraft).length) || (i.type === 'p-shape' && !i.o.bx && !i.o.bd && !i.o.sh)) h += '<i class="pc-ghost" style="' + at(i) + '"><span>' + esc(cvName(i)) + '</span></i>'; });
+    if (l.length > 1) l.forEach(function(i){ h += '<i class="pc-one" style="' + at(cvSeen(i)) + '"></i>'; });
+    var hug = l.length === 1 ? cvHug(l[0]) : '';
+    // a line of text also shows the room it has (a long title scrolls in it), with the handles that change that room
+    if (hug === 't') h += '<div class="pc-room" style="' + at(cvRaw(l[0]), 3) + '">' + (l[0].lock ? '' : '<b class="pc-sx" data-h="1,0"></b><b class="pc-sx" data-h="-1,0"></b>') + '</div>';
     if (B){
       var small = B.w * k < 54 || B.h * k < 54, free = !l.some(function(i){ return i.lock; });
       h += '<div class="pc-sel' + (free ? '' : ' pc-locked') + '" style="' + at(B, 3) + '">' + (free ? '<b class="pc-rot">' + svg('redo') + '</b>' + (small ? '<b data-h="1,1"></b>' : ['-1,-1', '1,-1', '-1,1', '1,1'].map(function(x){ return '<b data-h="' + x + '"></b>'; }).join('')) +
-        (l.length === 1 ? (B.h * k > 26 || small ? '<b class="pc-sx" data-h="1,0"></b>' + (small ? '' : '<b class="pc-sx" data-h="-1,0"></b>') : '<b class="pc-sx" data-h="1,0"></b><b class="pc-sx" data-h="-1,0"></b>') + (small ? '' : '<b class="pc-sy" data-h="0,1"></b><b class="pc-sy" data-h="0,-1"></b>') : '') : '') + '</div>';
+        (l.length === 1 && !hug ? (B.h * k > 26 || small ? '<b class="pc-sx" data-h="1,0"></b>' + (small ? '' : '<b class="pc-sx" data-h="-1,0"></b>') : '<b class="pc-sx" data-h="1,0"></b><b class="pc-sx" data-h="-1,0"></b>') + (small ? '' : '<b class="pc-sy" data-h="0,1"></b><b class="pc-sy" data-h="0,-1"></b>') : '') : '') + '</div>';
     }
     cvGuides.forEach(function(g){ h += g[0] === 'x' ? '<u style="left:' + (cvEd.ox + (g[1] + A.l) * k) + 'px;top:' + cvEd.oy + 'px;height:' + innerHeight * k + 'px;width:1px"></u>' : '<u style="top:' + (cvEd.oy + (g[1] + A.t) * k) + 'px;left:' + cvEd.ox + 'px;width:' + innerWidth * k + 'px;height:1px"></u>'; });
     if (cvG && cvG.say) h += '<em style="left:' + (cvEd.ox + innerWidth * k / 2) + 'px;top:' + (cvEd.oy + 8) + 'px">' + cvG.say + '</em>';
@@ -559,7 +672,7 @@
   // ---------- fingers: move, resize, turn, pinch ----------
   function cvHandleAt(e){   // a handle near the finger: turning first, then corners, then sides
     var best = null, bd = 22; if (!cvEd.sel.length) return null;
-    cvUIEl.querySelectorAll('.pc-sel > b').forEach(function(b){ var r = b.getBoundingClientRect(), q = Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) + (b.classList.contains('pc-sx') || b.classList.contains('pc-sy') ? 5 : 0); if (q < bd){ bd = q; best = b; } });
+    cvUIEl.querySelectorAll('.pc-sel > b, .pc-room > b').forEach(function(b){ var r = b.getBoundingClientRect(), q = Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) + (b.classList.contains('pc-sx') || b.classList.contains('pc-sy') ? 5 : 0); if (q < bd){ bd = q; best = b; } });
     if (!best) return null;
     // a small item is all handles: its middle still moves it
     var s = cvUIEl.querySelector('.pc-sel').getBoundingClientRect(); if (Math.hypot(e.clientX - s.left - s.width / 2, e.clientY - s.top - s.height / 2) < Math.min(14, Math.min(s.width, s.height) / 2.4)) return null;
@@ -569,6 +682,7 @@
     cvG = { mode:mode, x0:e.clientX, y0:e.clientY, was:cvSnap(), box:cvSelBox(), items:cvPicked().filter(function(i){ return !i.lock; }).map(function(i){ return { it:i, x:i.x, y:i.y, w:i.w, h:i.h, r:i.r || 0 }; }), moved:false };
     if (mode === 'pinch') cvG.fing = cvFing();
     cvG.lines = cvLines();
+    var one = cvG.items.length === 1 && cvPicked().length === 1 && cvG.items[0].it; cvG.hug = one ? cvHug(one) : '';
   }
   function cvFing(){ var p = Object.keys(cvPts).map(function(k){ return cvPts[k]; }), dx = p[1].x - p[0].x, dy = p[1].y - p[0].y; return { d:Math.hypot(dx, dy) || 1, a:Math.atan2(dy, dx) * 180 / Math.PI, x:(p[0].x + p[1].x) / 2, y:(p[0].y + p[1].y) / 2 }; }
   function cvDown(e){
@@ -578,7 +692,9 @@
     if (n === 2 && cvEd.sel.length){ if (cvG && cvG.moved) cvEnd(); cvStart('pinch', e); return; }
     if (n > 1) return;
     var h = cvHandleAt(e);
-    if (h){ cvStart(h === 'rot' ? 'rot' : 'size', e); cvG.h = h.split(',').map(Number); return; }
+    if (h){ cvStart(h === 'rot' ? 'rot' : 'size', e); cvG.h = h.split(',').map(Number);
+      if (cvG.hug && /0/.test(h)){ cvG.hug = ''; cvG.box = cvRaw(cvG.items[0].it); }   // a side handle changes the room, not what is in it
+      return; }
     var p = cvTo(e), under = cvHit(p, true), mine = under.find(function(i){ return cvEd.sel.indexOf(i.id) >= 0; });
     // what is picked keeps moving even under something else; a tap (no move) picks the front one, or steps down the pile
     if (mine && !cvEd.multi){ cvStart('move', e); cvG.tap = under.length > 1 ? under[(under.indexOf(mine) + 1) % under.length] : mine; cvG.same = cvG.tap === mine; return; }
@@ -587,7 +703,7 @@
   }
   function cvLines(){   // where things can snap to: the screen's edges, margins and middle, and every other item
     var me = cvEd.sel, xs = [0, 16, cvDraft.rw / 2, cvDraft.rw - 16, cvDraft.rw], ys = [0, 16, cvDraft.rh / 2, cvDraft.rh - 16, cvDraft.rh];
-    cvDraft.items.forEach(function(i){ if (me.indexOf(i.id) >= 0 || i.hide || i.r) return; xs.push(i.x, i.x + i.w / 2, i.x + i.w); ys.push(i.y, i.y + i.h / 2, i.y + i.h); });
+    cvDraft.items.forEach(function(i){ if (me.indexOf(i.id) >= 0 || i.hide || i.r || !T[i.type]) return; i = cvSeen(i); xs.push(i.x, i.x + i.w / 2, i.x + i.w); ys.push(i.y, i.y + i.h / 2, i.y + i.h); });
     return { x:xs, y:ys };
   }
   function cvSnapTo(pts, lines){   // the smallest nudge that puts one of pts on a line
@@ -623,25 +739,27 @@
       var f = cvFing(), a = f.a - g.fing.a; a = ((a % 360) + 540) % 360 - 180; if (Math.abs(a) < 5) a = 0; if (cvPref.snap && Math.abs(B.r + a - Math.round((B.r + a) / 15) * 15) < 4) a = Math.round((B.r + a) / 15) * 15 - B.r;
       turn(Math.max(.15, Math.min(8, f.d / g.fing.d)), a, (f.x - g.fing.x) / k, (f.y - g.fing.y) / k); g.say = Math.round(g.items[0].it.w) + ' × ' + Math.round(g.items[0].it.h);
     } else if (g.mode === 'size'){
-      var hx = g.h[0], hy = g.h[1], q0 = g.items[0], many = g.items.length > 1, v = cvRot(dx, dy, -B.r), w = B.w + hx * v[0], h = B.h + hy * v[1];
+      var hx = g.h[0], hy = g.h[1], q0 = g.items[0], many = g.items.length > 1 || !!g.hug, v = cvRot(dx, dy, -B.r), w = B.w + hx * v[0], h = B.h + hy * v[1];
       if (!B.r){   // the edge being pulled snaps too
         var s1 = hx && cvSnapTo([hx > 0 ? B.x + w : B.x + B.w - w], g.lines.x), s2 = hy && cvSnapTo([hy > 0 ? B.y + h : B.y + B.h - h], g.lines.y);
         if (s1){ w += hx * s1.d; cvGuides.push(['x', s1.at]); } else if (hx) w = cvGrid(w); if (s2){ h += hy * s2.d; cvGuides.push(['y', s2.at]); } else if (hy) h = cvGrid(h);
       }
       w = Math.max(16, w); h = Math.max(12, h);
-      if (hx && hy && (many || T[q0.it.type].ar)){ var sc = Math.max(w / B.w, h / B.h); if (many) sc = Math.max(sc, .1); w = B.w * sc; h = B.h * sc; cvGuides = cvGuides.filter(function(z){ return z[0] === (Math.abs(sc - w / B.w) < 1e-6 ? 'x' : 'y'); }); }
+      if (hx && hy && (many || T[q0.it.type].ar)){ var sc = Math.max(w / B.w, h / B.h); if (many) sc = Math.max(sc, .1, g.hug ? 12 / Math.min(q0.w, q0.h) : 0); w = B.w * sc; h = B.h * sc; cvGuides = cvGuides.filter(function(z){ return z[0] === (Math.abs(sc - w / B.w) < 1e-6 ? 'x' : 'y'); }); }
       var sh = cvRot(hx * (w - B.w) / 2, hy * (h - B.h) / 2, B.r), nc = { x:c.x + sh[0], y:c.y + sh[1] };
-      if (many){ var s = w / B.w; g.items.forEach(function(q){ q.it.w = q.w * s; q.it.h = q.h * s; q.it.x = nc.x + (q.x + q.w / 2 - c.x) * s - q.it.w / 2; q.it.y = nc.y + (q.y + q.h / 2 - c.y) * s - q.it.h / 2; }); }
+      // text gets bigger or smaller with its corner; the room it has across stays as it is
+      if (g.hug === 't'){ var th = q0.h * w / B.w; q0.it.h = th; q0.it.y = hy > 0 ? q0.y : q0.y + q0.h - th; }
+      else if (many){ var s = w / B.w; g.items.forEach(function(q){ q.it.w = q.w * s; q.it.h = q.h * s; q.it.x = nc.x + (q.x + q.w / 2 - c.x) * s - q.it.w / 2; q.it.y = nc.y + (q.y + q.h / 2 - c.y) * s - q.it.h / 2; }); }
       else { q0.it.w = w; q0.it.h = h; q0.it.x = nc.x - w / 2; q0.it.y = nc.y - h / 2; }
       g.say = Math.round(w) + ' × ' + Math.round(h);
     }
-    cvLive(g); cvMarks();
+    cvLive(g); if (window.PPVideoFit && PPVideoFit.now && body.classList.contains('pl-vlay')) PPVideoFit.now(); cvMarks();
   }
   function cvSetR(it, r){ r = ((r % 360) + 540) % 360 - 180; if (Math.abs(r) < .05) delete it.r; else it.r = Math.round(r * 10) / 10; }
   // while a finger moves things only they are touched (placed by hand); the rules are written again when it lifts. A
   // changed size also changes text and icons, so that goes through the rules.
   function cvLive(g){
-    if (g.mode !== 'move'){ cvRender(); return; }
+    if (g.mode !== 'move' || g.items.some(function(q){ return q.it.type === 'p-bar'; })){ cvRender(); return; }
     var A = cvArea();
     g.items.forEach(function(q){
       if (!q.els){ var s = cvSel(q.it); q.els = [].slice.call(cvLayer.querySelectorAll('.pc-w[data-wid="' + q.it.id + '"]')); if (s){ var r = document.querySelector((T[q.it.type].fix ? '' : '#main ') + s); if (r) q.els.push(r); if (q.it.type === 'p-cover' && body.classList.contains('pl-vlay')) q.vid = true; } }
@@ -705,7 +823,7 @@
   }
 
   // ---------- adding ----------
-  var CV_PARTS = ['cover','title','artist','format','seek','cur','dur','play','prev','next','shuffle','repeat','vol','back','full','cc','vtools'];
+  var CV_PARTS = ['cover','title','artist','format','seek','cur','dur','play','prev','next','shuffle','repeat','vol','bar','back','full','cc','vtools'];
   function cvAddSheet(){
     var has = {}; cvDraft.items.forEach(function(i){ var k = cvOnce(i); if (k) has[k] = 1; });
     var tile = function(v, ic, name, desc){ return '<button type="button" class="pw-add-tile" data-add="' + v + '">' + ic + '<span><b>' + esc(name) + '</b>' + (desc ? '<small>' + esc(desc) + '</small>' : '') + '</span></button>'; };
@@ -763,7 +881,7 @@
       if (part) f += fieldHTML(['bold', 'Bold', 'toggle', false], o);
       f += fieldHTML(['caps', 'All capitals', 'toggle', false], o) + fieldHTML(['tsh', 'Text shadow (easier to read on pictures)', 'toggle', false], o);
     }
-    if (key !== 'seek' && key !== 'vol' && key !== 'vtools' && key !== 'cc'){
+    if (key !== 'seek' && key !== 'vol' && key !== 'vtools' && key !== 'cc' && key !== 'bar'){
       f += '<div class="pw-sh-h">Tap and hold</div>' + (part ? '' : '<p class="pw-note">On the widget itself. Its own buttons and rows keep doing what they do.</p>');
       if (!CV_KEEP[it.type]){ f += fieldHTML(['tap', part && !shape ? 'Instead of its own tap' : 'Tap it to', 'tapact', ''], o); if (o.tap === 'page') f += fieldHTML(['tpage', 'Page to open', 'page', ''], o); }
       f += fieldHTML(['hold', 'Long press to', 'tapact', ''], o); if (o.hold === 'page') f += fieldHTML(['hpage', 'Page to open', 'page', ''], o);
@@ -808,29 +926,29 @@
       name = 'Classic'; c = Math.min(W1 - 96, H1 * .4); y = 58 + (H1 - 330 - c - 58) / 2;
       add('p-cover', (W1 - c) / 2, y, c, c, { shape:'circle', viz:true, sh:'soft' }); add('p-vtools', m, y + c - 20, W1 - 2 * m, 42);
       y = H1 - 316; add('p-title', m, y, W1 - 2 * m, 36, { bold:true }); add('p-artist', m, y + 38, W1 - 2 * m, 22, { fgm:'own', fg:'#9a9ca6' }); seek(y + 74, m, W1 - m); main(y + 134, m, W1 - m, 72, full);
-      row([['tool:speed', 42], ['tool:marks', 42], ['tool:eq', 42], ['tool:abloop', 42], ['tool:sleep', 42]], y + 224, m, W1 - m); add('p-vol', m + 30, y + 274, W1 - 2 * m - 60, 28);
+      add('p-bar', m, y + 224, W1 - 2 * m, 42); add('p-vol', m + 30, y + 274, W1 - 2 * m - 60, 28);
     } else if (kind === 'big'){
       name = 'Big art'; bg = { t:'cover', dim:50, acc:'cover' }; c = Math.min(W1, H1 - 300);
       add('p-cover', (W1 - W1) / 2, 0, W1, Math.max(c, H1 * .56), { shape:'square', fade:true }); top(); y = H1 * .56; add('p-vtools', m, y - 52, W1 - 2 * m, 42);
       add('p-title', m, y, W1 - 2 * m, 48, { al:'left', bold:true, tsh:true }); add('p-artist', m, y + 50, W1 - 2 * m, 26, { al:'left', fgm:'cover', tsh:true }); seek(y + 92, m, W1 - m); main(y + 156, m, W1 - m, 78, full);
-      row([['tool:speed', 42], ['tool:marks', 42], ['tool:eq', 42], ['tool:sleep', 42]], H1 - 58, m + 20, W1 - m - 20);
+      add('p-bar', m, H1 - 58, W1 - 2 * m, 42);
     } else if (kind === 'thumb'){
       name = 'One-handed'; c = Math.min(W1 * .62, H1 * .32);
       add('p-cover', (W1 - c) / 2, 62, c, c, { rad:'l', sh:'deep' }); add('p-vtools', m, 66 + c, W1 - 2 * m, 42); y = 62 + c + 22 + (H1 - 62 - c - 22 - 392) / 2; y = Math.max(y, 62 + c + 14);
       add('p-title', m, y, W1 - 2 * m, 34, { bold:true }); add('p-artist', m, y + 35, W1 - 2 * m, 22);
       y = H1 - 318; add('p-shape', 10, y, W1 - 20, 310, { bx:'card', rad:'xl' }); seek(y + 18, m + 8, W1 - m - 8); row([['p-prev', 70, { isz:50, bx:'glass' }], ['p-play', 104, { bx:'accent', isz:50 }], ['p-next', 70, { isz:50, bx:'glass' }]], y + 78, m + 22, W1 - m - 22);
-      row([['p-shuffle', 50], ['tool:speed', 50], ['tool:marks', 50], ['tool:eq', 50], ['tool:sleep', 50], ['p-repeat', 50]], y + 194, m, W1 - m); add('p-vol', m + 30, y + 262, W1 - 2 * m - 60, 28);
+      add('p-bar', m, y + 194, W1 - 2 * m, 46); add('p-shuffle', m, y + 250, 50, 50); add('p-vol', m + 58, y + 261, W1 - 2 * m - 116, 28); add('p-repeat', W1 - m - 50, y + 250, 50, 50);
     } else if (kind === 'dash'){
       name = 'Dashboard'; bg = { t:'tint', dim:45 }; add('p-shape', 10, 54, W1 - 20, 118, { bx:'glass', rad:'l' }); add('p-cover', 20, 64, 98, 98, { rad:'m' }); add('p-vtools', m, 176, W1 - 2 * m, 38, { when:'video' });
       add('p-title', 130, 68, W1 - 154, 30, { al:'left', bold:true }); add('p-artist', 130, 98, W1 - 154, 20, { al:'left', fgm:'cover' }); add('p-format', 130, 122, W1 - 154, 15, { al:'left', op:60 }); add('p-cur', 130, 140, 50, 16, { fgm:'accent' }); add('p-dur', W1 - 80, 140, 56, 16);
       var bot = H1 - 164, mid = bot - 184, a1 = mid * .32; add('viz', 10, 184, W1 - 20, a1, { bx:'glass', rad:'l', look:'mirror', n:32, h:140, zf:'off' }); add('lyrics', 10, 194 + a1, W1 - 20, mid * .27, { bx:'glass', rad:'l', card:false }); add('queue', 10, 204 + a1 + mid * .27, W1 - 20, mid * .41 - 30, { bx:'glass', rad:'l', card:false, zf:'off' });
-      add('p-seek', m, bot, W1 - 2 * m, 28); main(bot + 32, m, W1 - m, 66, full); row([['tool:speed', 40], ['tool:eq', 40], ['tool:marks', 40], ['tool:abloop', 40], ['tool:sleep', 40]], bot + 112, m, W1 - m);
+      add('p-seek', m, bot, W1 - 2 * m, 28); main(bot + 32, m, W1 - m, 66, full); add('p-bar', m, bot + 112, W1 - 2 * m, 40);
     } else if (kind === 'mini'){
       name = 'Minimal'; bg = { t:'tint', dim:25, acc:'cover' }; y = H1 * .3; add('p-title', m, y, W1 - 2 * m, 52, { bold:true }); add('p-artist', m, y + 60, W1 - 2 * m, 26, { op:70 }); add('p-play', (W1 - 128) / 2, y + 150, 128, 128, { bd:'thin', isz:45 });
       add('p-prev', W1 / 2 - 130, y + 188, 52, 52, { op:70 }); add('p-next', W1 / 2 + 78, y + 188, 52, 52, { op:70 }); add('p-seek', m + 20, H1 - 80, W1 - 2 * m - 40, 28, { thick:'thin' });
     } else { name = 'Blank'; add('p-play', W1 / 2 - 38, H1 - 130, 76, 76, full); }
     if (kind !== 'big' && kind !== 'blank') top(); else if (kind === 'blank'){ add('p-back', 6, 4, 42, 42); add('p-menu', W1 - 48, 4, 42, 42); }
-    return { id:uid(), name:name, bg:bg, up:{ rw:W1, rh:H1, items:its }, side:null };
+    return { id:uid(), name:name, qb:1, bg:bg, up:{ rw:W1, rh:H1, items:its }, side:null };
   }
   var CV_START = [['classic', 'Classic'], ['big', 'Big art'], ['thumb', 'One-handed'], ['dash', 'Dashboard'], ['mini', 'Minimal'], ['blank', 'Blank']];
 
@@ -854,6 +972,7 @@
       else if (key === 'play') Q.tri(Pd, cx + m * .04, cy, m * .3, on, 'btn', 1);
       else if (key === 'prev' || key === 'next') Q.skip(Pd, cx, cy, m * .24, key === 'next' ? 1 : -1, 'btn', on);
       else if (key === 'shape' || key === 'vtools' || key === 'cc') return;
+      else if (key === 'bar') for (var bi = 0; bi < 5; bi++) Pd.c(x + w * (bi + .5) / 5, cy, Math.min(1.7, h * .2), on, 'tools', .75 * op);
       else if (key) Pd.c(cx, cy, m * .2, on, 'tools', .75 * op);
       else {   // a widget: its place, with a hint of what it holds
         if (!bxc) Pd.r(x, y, w, h, 2, ink, 'widget', .1 * op, turn);
@@ -897,7 +1016,8 @@
   }
   function cvDesignField(e, again){
     var t = e.target;
-    if (t.dataset && t.dataset.cvname){ cvCur().name = t.value.trim().slice(0, 30) || 'My player'; cvStore(); cvUI(); if (e.type === 'change'){ again(); window.dispatchEvent(new CustomEvent('ppcanvas')); } return true; }
+    if (t.dataset && t.dataset.cvname){ cvCur().name = t.value.trim().slice(0, 30) || 'My player'; cvStore(); cvUI(); if (e.type === 'change') setTimeout(function(){ again(); window.dispatchEvent(new CustomEvent('ppcanvas')); }, 300);   // after the tap that left the field: redrawing under the finger would lose it
+      return true; }
     if (t.dataset && t.dataset.cvfile && e.type === 'change' && t.files[0]){
       var r = new FileReader(); r.onload = function(){ var d = null; try { var j = JSON.parse(r.result); if (j && j.kind === 'press-play-player') d = cvClean(j.design); } catch(x){}
         if (!d){ toast('That file is not a Press Play player design.'); return; } d.id = uid(); cvPutIn(d); again(); toast('“' + d.name + '” opened.'); };
@@ -916,16 +1036,21 @@
     on: cvOn, edit: cvEdit, render: cvRender,
     // the quick bar's buttons while My player is on (null: the quick bar's own list)
     tools: function(){ return cvOn() ? cvToolIds() : null; },
-    // the quick bar's tick boxes in the player's menu add a tool to this design, or take it off
+    // a button was ticked or unticked in the player's menu (it is on the quick bar's list already): see that it shows here
     toggleTool: function(id, on){
-      if (cvEd) return; cvOpenDraft(); var i = cvDraft.items.findIndex(function(x){ return x.type === 'p-tool' && x.o.t === id; });
-      if (!on) cvDraft.items = cvDraft.items.filter(function(x){ return !(x.type === 'p-tool' && x.o.t === id); });
-      else if (i < 0){ // the first free place in the lower half, or over it all
-        var p = null, a = cvDraft; for (var y = a.rh - 54; y > a.rh * .3 && !p; y -= 24) for (var x = 14; x < a.rw - 58 && !p; x += 24) if (!a.items.some(function(q){ return !q.hide && q.x < x + 46 && q.x + q.w > x && q.y < y + 46 && q.y + q.h > y; })) p = [x, y];
-        p = p || [a.rw - 60, a.rh * .5]; a.items.push({ id:uid(), type:'p-tool', o:{ t:id }, x:p[0], y:p[1], w:44, h:44 });
-      } else delete cvDraft.items[i].hide;
-      cvCommit(); if (!on){ var d = cvCur(), o = cvSide() ? d.up : d.side; if (o) o.items = o.items.filter(function(x){ return !(x.type === 'p-tool' && x.o.t === id); }); cvStore(); }
-      cvDraft = null; cvRender(); window.dispatchEvent(new CustomEvent('ppcanvas'));
+      if (cvEd) return; var is = function(x){ return x.type === 'p-tool' && x.o.t === id; }, d = cvCur();
+      if (!on) [d.up, d.side].forEach(function(a){ if (a) a.items = a.items.filter(function(x){ return !is(x); }); });
+      else {
+        cvOpenDraft(); var a = cvDraft, own = a.items.find(is), bar = a.items.find(function(x){ return x.type === 'p-bar'; });
+        if (own) delete own.hide; else if (bar) delete bar.hide;
+        else {   // no quick bar on this design yet: in the first free strip, from the bottom up
+          var w = Math.min(a.rw - 32, 380), x = (a.rw - w) / 2, y = a.rh - 54;
+          while (y > a.rh * .3 && a.items.some(function(q){ return !q.hide && q.type !== 'p-shape' && q.x < x + w && q.x + q.w > x && q.y < y + 42 && q.y + q.h > y; })) y -= 12;
+          a.items.push({ id:uid(), type:'p-bar', o:{}, x:x, y:y > a.rh * .3 ? y : a.rh - 54, w:w, h:42, rows:1 });
+        }
+        cvCommit(); cvDraft = null;
+      }
+      cvStore(); cvRender(); window.dispatchEvent(new CustomEvent('ppcanvas'));
     },
     paint: function(Pd, Q){ return cvPaint(cvCur(), Pd, Q); },
     panel: { html:cvDesignsHTML, tap:cvDesignTap, field:cvDesignField }

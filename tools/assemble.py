@@ -6,7 +6,8 @@
   www/alarm.html          <- src/alarm.html, the same way (the small page an alarm opens on Android: the ringing
                              screen and its widgets only; it shares parts with index.html and has its own in src/alarm/)
 
-The parts are plain cuts of the full files: joined back together they are the full file, byte for byte.
+The parts are plain cuts of the full files. Joined back together they are the full file, with one thing added: every
+catch block also reports what it caught to the error log (report_catches), so no error is swallowed without a trace.
 Most parts are pieces of one long script, so a part is not a complete program by itself. Check the built files, not the parts.
 
 usage: python3 tools/assemble.py            build both files into www/
@@ -18,6 +19,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src')
 WWW = os.path.join(ROOT, 'www')
 INCLUDE = re.compile(r'^@@include (\S+)@@\n', re.M)
+CATCH = re.compile(r'(\}\s*catch)\s*(?:\(\s*([A-Za-z_$][\w$]*)\s*\))?\s*\{(?!globalThis\.ppCaught)')
+NO_REPORT = ('index/js/pp-errlog.js',)   # the error log itself: reporting its own failures to itself would never end
+
+
+def report_catches(text):
+    """Settings > Error log sees what every catch block catches. globalThis: some of this code runs in workers, which have no ppCaught."""
+    def add(m):
+        name = m.group(2) or 'ppE'
+        return '%s(%s){globalThis.ppCaught&&ppCaught(%s);' % (m.group(1), name, name)
+    return CATCH.sub(add, text)
 
 
 def die(msg):
@@ -43,7 +54,8 @@ def build_page(name):
         if rel in used:
             die(rel + ' is included twice in src/' + name)
         used.add(rel)
-        return read(os.path.join(SRC, rel))
+        text = read(os.path.join(SRC, rel))
+        return text if rel in NO_REPORT or not rel.endswith('.js') else report_catches(text)
 
     page = INCLUDE.sub(fill, shell)
     if '@@include' in page:
@@ -67,7 +79,7 @@ def build_separator():
     parts = sorted(glob.glob(os.path.join(SRC, 'vocal-separator', '*.js')))
     if not parts:
         die('no parts in src/vocal-separator/')
-    return ''.join(read(p) for p in parts)
+    return report_catches(''.join(read(p) for p in parts))
 
 
 def build_alarm():

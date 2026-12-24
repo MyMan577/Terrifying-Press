@@ -90,7 +90,14 @@
   function schedule(){ if (!pending) pending = requestAnimationFrame(function(){ pending = 0; place(); }); }
 
   // ---------------- helpers ----------------
-  function rect(el){ if (!el) return null; var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? r : null; }
+  // My player's editor shows the whole player smaller (#main is scaled and moved). Everything here works in the player's
+  // own pixels, as if it filled the screen: that is also what the places set inside #main are measured in.
+  function own(r){
+    if (!body.classList.contains('pc-edit')) return r;
+    var m = $('main'), q = m.getBoundingClientRect(), k = q.width / m.offsetWidth || 1, x = (r.left - q.left) / k, y = (r.top - q.top) / k, w = r.width / k, h = r.height / k;
+    return { left:x, top:y, width:w, height:h, right:x + w, bottom:y + h, x:x, y:y };
+  }
+  function rect(el){ if (!el) return null; var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? own(r) : null; }
   function shown(el){ if (!el) return false; var s = getComputedStyle(el); return s.display !== 'none' && s.visibility !== 'hidden' && el.getClientRects().length > 0; }
   // the biggest box of shape a inside w x h
   function fitIn(w, h, a){ return w / h > a ? { w: h * a, h: h } : { w: w, h: w / a }; }
@@ -118,7 +125,8 @@
     // leave a hole there, or it would cover the picture
     var X1 = px(p.x), Y1 = px(p.y), X2 = px(p.x + p.w), Y2 = px(p.y + p.h);
     v['--vl-hole'] = 'polygon(evenodd, -50vw -50vh, 150vw -50vh, 150vw 150vh, -50vw 150vh, -50vw -50vh, ' + X1 + ' ' + Y1 + ', ' + X2 + ' ' + Y1 + ', ' + X2 + ' ' + Y2 + ', ' + X1 + ' ' + Y2 + ', ' + X1 + ' ' + Y1 + ')';
-    var vr = viz.getBoundingClientRect();
+    if (body.classList.contains('pc-edit')) v['--vl-hole'] = 'none';   // no hole in the editor: it shows a copy of the picture (cvStill)
+    var vr = own(viz.getBoundingClientRect());
     if (vr.width > 0 && body.getAttribute('data-lsa-mode') !== 'deck'){
       var a1 = px(p.x - vr.left), b1 = px(p.y - vr.top), a2 = px(p.x + p.w - vr.left), b2 = px(p.y + p.h - vr.top);
       v['--vl-hole-v'] = 'polygon(evenodd, -200% -200%, 300% -200%, 300% 300%, -200% 300%, -200% -200%, ' + a1 + ' ' + b1 + ', ' + a2 + ' ' + b1 + ', ' + a2 + ' ' + b2 + ', ' + a1 + ' ' + b2 + ', ' + a1 + ' ' + b1 + ')';
@@ -427,7 +435,7 @@
     artistLine();
   }
   // pic(): where the picture is on screen in a music layout (viewport px), or null
-  window.PPVideoFit = { aspect:aspect, box:box, place:schedule, pic:function(){ return body.classList.contains('pl-vlay') && body.getAttribute('data-lsa-mode') !== 'deck' ? lastPic : null; },
+  window.PPVideoFit = { aspect:aspect, box:box, place:schedule, now:place, pic:function(){ return body.classList.contains('pl-vlay') && body.getAttribute('data-lsa-mode') !== 'deck' ? lastPic : null; },
     picAny:function(){ return body.classList.contains('pl-vlay') ? lastPic : null; } };
   // Subtitles grow with the picture: sized for a picture about 250px tall (a 16:9 video across a phone held upright), and
   // up to half as big again on a bigger one (the same video filling the screen sideways).

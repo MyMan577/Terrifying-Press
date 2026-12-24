@@ -277,7 +277,7 @@
   // ---------- chapters: start, end, restore ----------
   function avail(ch){ if (!ch.avail) return ''; try { return ch.avail(T) || ''; } catch(e){ return ''; } }
   function snapshot(){ var o = {}; for (var i = 0; i < localStorage.length; i++){ var k = localStorage.key(i); o[k] = localStorage.getItem(k); } return o; }
-  var VOLATILE = /^(ppTut|playerPlaylistMeta$|ppPlayLog|ppErrLog|pp-?errlog|ppHeartbeat|ppLastSeen|ppSession|playerState|ppCtx|ppPos|lastPosition|ppxp|ppvLog)/i;
+  var VOLATILE = /^(ppTut|playerPlaylistMeta$|ppPlayLog|ppErrLog|ppErrorLog|pp-?errlog|ppHeartbeat|ppLastSeen|ppSession|playerState|ppCtx|ppPos|lastPosition|ppxp|ppvLog)/i;
   function changedKeys(snap){
     var out = [], seen = {};
     for (var i = 0; i < localStorage.length; i++){ var k = localStorage.key(i); seen[k] = 1; if (!VOLATILE.test(k) && snap[k] !== localStorage.getItem(k)) out.push(k); }

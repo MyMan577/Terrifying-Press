@@ -214,7 +214,9 @@
         part.opts.push({ k:o.k, label:o.label, c:o.c, when:{ mode:l.id } });
       });
     });
-    // a Classic option a layout replaces counts only while that layout is not on
+    // a Classic option a layout replaces counts only while that layout is not on. The video player lists some of the
+    // same option objects (SEEK, BTN ...) and has no 'mode', so the music player gets copies of its own to change.
+    aud.parts.forEach(function(p){ p.opts = p.opts.map(function(o){ return Object.assign({}, o); }); });
     aud.parts.forEach(function(p){ p.opts.forEach(function(o){
       var by = LAYS.filter(function(l){ return (l.replaces || []).indexOf(o.k) >= 0; }).map(function(l){ return l.id; });
       if (!by.length) return;
@@ -272,7 +274,7 @@
   // Classic): it stays saved but sets nothing on the page, so switching back brings it back as it was.
   function shown(s, o){
     if (!o.when) return true;
-    if (typeof o.when === 'function') return !!o.when(function(k){ return val(s, k); });
+    if (typeof o.when === 'function') return !!o.when(function(k){ return s.opt[k] ? val(s, k) : null; });   // an option this screen lacks must not stop the rest
     return Object.keys(o.when).every(function(k){ var w = o.when[k], v = val(s, k); return Array.isArray(w) ? w.indexOf(v) >= 0 : v === w; });
   }
   function presetOf(s){

@@ -1,20 +1,137 @@
 package com.pressplay.media;
 
+import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.StatFs;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.zip.ZipFile;
 
 /** Real device storage numbers (the WebView's navigator.storage.estimate() only reports its own small quota). */
 @CapacitorPlugin(name = "PPStorage")
 public class StoragePlugin extends Plugin {
+
+    // ---- for Settings > Error log (pp-errlog.js): why the app closed by itself ----
+    private static final String CRASH = "pp_crash";
+    private static boolean watching = false;
+
+    /** Keeps the text of a crash for the next start, then lets Android handle it as always. */
+    @Override
+    public void load() {
+        if (watching) return;
+        watching = true;
+        final Context app = getContext().getApplicationContext();
+        final Thread.UncaughtExceptionHandler before = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, e) -> {
+            try {
+                StringWriter w = new StringWriter();
+                e.printStackTrace(new PrintWriter(w));
+                String s = "Thread " + thread.getName() + "\n" + w;
+                app.getSharedPreferences(CRASH, Context.MODE_PRIVATE).edit()
+                    .putLong("t", System.currentTimeMillis())
+                    .putString("text", s.length() > 1300 ? s.substring(0, 1300) : s).commit();   // commit: the app is about to be gone
+            } catch (Throwable ignored) { }
+            if (before != null) before.uncaughtException(thread, e);
+        });
+    }
+
+    /**
+     * The times Android ended the app since `since` (ms) for a reason that is a fault: {list:[{t, why, more}]}, newest
+     * first. Closing it yourself, an update and the like are left out, and so is being removed from memory while the
+     * app was neither on screen nor playing: that is how Android normally works.
+     */
+    @PluginMethod
+    public void exits(final PluginCall call) {
+        final long since = call.getData().optLong("since", 0);
+        new Thread(() -> {
+            JSArray list = new JSArray();
+            try {
+                SharedPreferences p = getContext().getSharedPreferences(CRASH, Context.MODE_PRIVATE);
+                long crashAt = p.getLong("t", 0);
+                String crash = p.getString("text", "");
+                boolean told = crashAt <= since;
+                if (Build.VERSION.SDK_INT >= 30) {
+                    ActivityManager am = (ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
+                    for (ApplicationExitInfo x : am.getHistoricalProcessExitReasons(null, 0, 16)) {
+                        if (x.getTimestamp() <= since) continue;
+                        boolean inUse = x.getImportance() <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE;
+                        String why = exitReason(x.getReason(), inUse);
+                        if (why == null) continue;
+                        StringBuilder more = new StringBuilder();
+                        if (x.getDescription() != null) more.append(x.getDescription());
+                        if (x.getReason() == ApplicationExitInfo.REASON_CRASH && !told && Math.abs(x.getTimestamp() - crashAt) < 15000) {
+                            more.append('\n').append(crash);
+                            told = true;
+                        }
+                        if (x.getReason() == ApplicationExitInfo.REASON_ANR) more.append('\n').append(mainThread(x));
+                        if (x.getReason() == ApplicationExitInfo.REASON_LOW_MEMORY || !inUse) more.append("\nMemory in use: ").append(x.getPss() / 1024).append(" MB");
+                        list.put(exit(x.getTimestamp(), why, more.toString()));
+                    }
+                }
+                if (!told) list.put(exit(crashAt, "The app crashed", crash));   // Android 10 and older keep no list
+            } catch (Throwable e) {
+                call.reject("exit reasons: " + e);
+                return;
+            }
+            JSObject o = new JSObject();
+            o.put("list", list);
+            call.resolve(o);
+        }).start();
+    }
+
+    private static JSObject exit(long t, String why, String more) {
+        JSObject o = new JSObject();
+        o.put("t", t);
+        o.put("why", why);
+        o.put("more", more.trim());
+        return o;
+    }
+
+    /** null: not a fault. */
+    static String exitReason(int reason, boolean inUse) {
+        switch (reason) {
+            case ApplicationExitInfo.REASON_CRASH: return "The app crashed";
+            case ApplicationExitInfo.REASON_CRASH_NATIVE: return "The app crashed in native code (the player, the AI models or the web page's own engine)";
+            case ApplicationExitInfo.REASON_ANR: return "The app stopped answering and was closed";
+            case ApplicationExitInfo.REASON_INITIALIZATION_FAILURE: return "The app could not start";
+            case ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE: return "Android closed the app for using too much";
+            case ApplicationExitInfo.REASON_LOW_MEMORY: return inUse ? "The phone ran out of memory and closed the app while it was in use" : null;
+            case ApplicationExitInfo.REASON_SIGNALED: return inUse ? "Android closed the app while it was in use" : null;
+            default: return null;
+        }
+    }
+
+    /** What the main thread was doing when the app stopped answering: its part of the report Android kept. */
+    private static String mainThread(ApplicationExitInfo x) {
+        if (Build.VERSION.SDK_INT < 30) return "";
+        StringBuilder out = new StringBuilder();
+        try (InputStream in = x.getTraceInputStream()) {
+            if (in == null) return "";
+            BufferedReader r = new BufferedReader(new InputStreamReader(in));
+            boolean on = false;
+            for (String s; (s = r.readLine()) != null && out.length() < 1000; ) {
+                if (s.startsWith("\"main\"")) on = true;
+                else if (on && s.trim().isEmpty()) break;
+                else if (on && s.trim().startsWith("at ") || on && s.trim().startsWith("native:")) out.append(s.trim()).append('\n');
+            }
+        } catch (Exception e) { return ""; }
+        return out.toString();
+    }
 
     private static long dirSize(File f) {
         if (f == null || !f.exists()) return 0;

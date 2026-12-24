@@ -13,6 +13,9 @@
   body.player-layout.player-layout.player-layout[data-pl-player][data-lsa-mode="mine"]:not(.pl-video):not(.immersive) :is(#main, #controls-col, #now-playing, #transport, #extra-transport, #seek-row, #controls-footer):is(::before, ::after){ display:none !important; }
   body.player-layout.player-layout.player-layout[data-pl-player][data-lsa-mode="mine"]:not(.pl-video):not(.immersive) :is(#viz-wrap, #art-backdrop, #vl-amb, #pl-next, #pw-player-top, .ls-spots){ display:none !important; }
   body.player-layout.player-layout[data-pl-player][data-lsa-mode="mine"]:not(.pl-video):not(.immersive) :is(#pl-back, #immersive-btn, #pl-tb-own){ display:none !important; }
+  /* a tool made of several buttons: side by side, without the list that goes with them in the menu */
+  body.player-layout.player-layout.player-layout[data-pl-player][data-lsa-mode="mine"]:not(.pl-video):not(.immersive) #extra-transport > [data-item-wrapper]{ gap:0 !important; flex-wrap:nowrap !important; }
+  body.player-layout.player-layout.player-layout[data-pl-player][data-lsa-mode="mine"]:not(.pl-video):not(.immersive) #extra-transport#extra-transport > [data-item-wrapper] > select.pill-btn{ display:none !important; }
   /* immersive: the cover alone, as in the other layouts */
   body.player-layout[data-lsa-mode="mine"].immersive[data-pl-player]:not(.pl-video) #main #art-ring{ inset:0; border-radius:calc(18px*var(--ui-round,1)); }
   body.player-layout[data-lsa-mode="mine"].immersive[data-pl-player]:not(.pl-video) #main{ display:flex; align-items:center; justify-content:center; }
@@ -48,7 +51,10 @@
   /* ---------------- the editor ---------------- */
   body.pc-edit::after{ content:''; position:fixed; inset:0; z-index:69; background:var(--bg, #0c0d10); pointer-events:none; }
   body.pc-edit.pc-edit #main{ box-shadow:0 0 0 2px var(--line), 0 30px 80px -20px #000; background-color:var(--bg, #0c0d10); }
-  body.pc-edit :is(#pl-tabbar, #pl-mini, #dc-widget, #dc-tab, #vl-tb, #bb-open){ visibility:hidden !important; }
+  body.pc-edit :is(#pl-tabbar, #pl-mini, #dc-widget, #dc-tab, #vl-tb, #bb-open, #fps-counter){ visibility:hidden !important; }
+  /* what is moved goes with the finger, not after it */
+  body.pc-edit.pc-edit #main, body.pc-edit.pc-edit #main *{ transition:none !important; }
+  #pc-still{ position:absolute; inset:0; width:100%; height:100%; z-index:1; pointer-events:none; }
   body.pc-edit .pc-w *{ animation-play-state:running; }
   #pc-ui{ position:fixed; inset:0; z-index:110; color:var(--text); user-select:none; -webkit-user-select:none; }
   #pc-ov{ position:absolute; inset:0; touch-action:none; }
@@ -57,10 +63,11 @@
   .pc-sel{ border:1.5px solid var(--accent); border-radius:4px; }
   .pc-sel.pc-locked{ border-style:dashed; }
   .pc-one{ border:1px dashed var(--accent); opacity:.7; }
-  .pc-sel > b{ position:absolute; width:13px; height:13px; margin:-6.5px; border-radius:50%; background:#fff; border:2px solid var(--accent); box-sizing:border-box; box-shadow:0 1px 5px rgba(0,0,0,.6); }
-  .pc-sel > b[data-h^="-1"]{ left:0; } .pc-sel > b[data-h^="1"]{ left:100%; } .pc-sel > b[data-h^="0"]{ left:50%; }
-  .pc-sel > b[data-h$=",-1"]{ top:0; } .pc-sel > b[data-h$=",1"]{ top:100%; } .pc-sel > b[data-h$=",0"]{ top:50%; }
-  .pc-sel > b.pc-sx{ width:7px; height:20px; margin:-10px -3.5px; border-radius:4px; } .pc-sel > b.pc-sy{ width:20px; height:7px; margin:-3.5px -10px; border-radius:4px; }
+  .pc-room{ border:1px dashed color-mix(in srgb, var(--accent) 55%, transparent); border-radius:4px; }
+  .pc-sel > b, .pc-room > b{ position:absolute; width:13px; height:13px; margin:-6.5px; border-radius:50%; background:#fff; border:2px solid var(--accent); box-sizing:border-box; box-shadow:0 1px 5px rgba(0,0,0,.6); }
+  :is(.pc-sel, .pc-room) > b[data-h^="-1"]{ left:0; } :is(.pc-sel, .pc-room) > b[data-h^="1"]{ left:100%; } .pc-sel > b[data-h^="0"]{ left:50%; }
+  .pc-sel > b[data-h$=",-1"]{ top:0; } .pc-sel > b[data-h$=",1"]{ top:100%; } :is(.pc-sel, .pc-room) > b[data-h$=",0"]{ top:50%; }
+  :is(.pc-sel, .pc-room) > b.pc-sx{ width:7px; height:20px; margin:-10px -3.5px; border-radius:4px; } .pc-sel > b.pc-sy{ width:20px; height:7px; margin:-3.5px -10px; border-radius:4px; }
   .pc-sel > b.pc-rot{ left:50%; top:-24px; width:24px; height:24px; margin:-12px; display:flex; align-items:center; justify-content:center; background:var(--accent); color:var(--on-accent, #08110f); border:none; }
   .pc-rot svg{ width:14px; height:14px; }
   .pc-ghost{ border:1px dashed color-mix(in srgb, var(--text) 45%, transparent); border-radius:6px; display:flex !important; align-items:center; justify-content:center; overflow:hidden; background:rgba(0,0,0,.25); }
