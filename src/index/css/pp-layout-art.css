@@ -86,7 +86,7 @@
     body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:not([data-lsa-art-room]) #main{ justify-content:flex-end; padding-bottom:calc(var(--art-ctl) + var(--art-slack) / 2); }
     body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:not([data-lsa-art-room]) #controls-col{ bottom:calc(var(--cv-b) + var(--art-slack) / 2); }
   }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-motion="breathe"] #viz-wrap{ --art-motion-on:1; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-motion="breathe"] #viz-wrap{ --art-motion-on:1; will-change:transform, scale; }   /* will-change: the cover is only made bigger on the beat, not drawn again */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #viz-wrap :is(#viz, #viz-gl, #viz-front){ display:none !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #viz-wrap .gesture-layer{ border-radius:var(--art-r); }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #viz-wrap #art-ring{

@@ -1,20 +1,12 @@
 {
 "jobs": [
 {
-"name": "disc3d",
-"run": "node tools/bench-power/disc3d.js"
-},
-{
-"name": "z-disc3d",
-"run": "bash tools/bench-power/tri.sh z-disc3d playing"
-},
-{
-"name": "gl",
-"run": "node tools/bench-power/gl.js"
-},
-{
 "name": "v-alive",
 "run": "ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=2 ONLY=playing STEPS=v-alive node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+},
+{
+"name": "alive2",
+"run": "bash tools/bench-power/tri.sh v-alive playing"
 }
 ]
 }
