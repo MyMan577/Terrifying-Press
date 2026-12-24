@@ -301,23 +301,29 @@
   // null whenever an ancestor is display:none.
   // The player-style layout keeps the closed player page drawn but invisible (visibility:hidden), so offsetParent
   // alone said "visible" and the ring was drawn every frame behind Home and the Library, slowing their animations.
+  let vizBoxAt = -1e9, vizBoxOn = false;
   function vizIsVisible(){
     if (window.ppLite) return false;   // Lite has no visualizer: nothing is drawn
     if (vizStyle === 'off' || ppPodOn()) return false;
     const b = document.body;
     if (b.classList.contains('player-layout') && !b.hasAttribute('data-pl-player')) return false;
     if (window.PPLayoutViz && PPLayoutViz.owns()) return false;   // Artwork, Big cover, Up next, Turntable draw their own (pp-layout-viz.js)
-    return !document.hidden && vizWrap.offsetParent !== null && vizWrap.style.display !== 'none';
+    if (document.hidden || vizWrap.style.display === 'none') return false;
+    // Whether anything round it is switched off is asked five times a second, not on every frame: the question makes the
+    // page work out all its styles on the spot.
+    const now = performance.now();
+    if (now - vizBoxAt > 200){ vizBoxAt = now; vizBoxOn = vizWrap.offsetParent !== null; }
+    return vizBoxOn;
   }
   // The levels the ring draws (32 bands, 0..1) and the kick, for the Visualizer widget and the layouts' own visualizer
   // (pp-layout-viz.js), with the chosen style, Spin, and when the last beat landed (a rAF time). Read only, never changed.
   window.__ppVizLevels = () => ({ bands: vizLevel, pulse: Math.min(1, vizPulse * vizSensitivity), style: vizStyle, video: vizVideo, spin: vizSpinOn, beatAt: vizBeatAt });
-  // Where a style is drawn: bars, blocks and pulse on the graphics chip (pp-gl2d.js) when it can be used, the rest (and
+  // Where a style is drawn: bars, blocks, pulse, wave and scope on the graphics chip (pp-gl2d.js) when it can be used, the rest (and
   // everything, without WebGL) on the plain canvas. Each has a canvas of its own; the one in use is #viz, the other is hidden.
   let vizC = ctx, vizGC = null, vizGCTried = false;
   function vizTarget(st){
     let to = ctx;
-    if (st === 'bars' || st === 'blocks' || st === 'pulse'){
+    if (st === 'bars' || st === 'blocks' || st === 'pulse' || ((st === 'wave' || st === 'scope') && window.PPGL2D && PPGL2D.lines())){
       if (!vizGCTried){
         vizGCTried = true;
         const c = document.createElement('canvas'); c.id = 'viz-spare'; c.setAttribute('aria-hidden', 'true'); canvas.after(c);

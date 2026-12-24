@@ -183,10 +183,10 @@
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport .pill-btn > span{ display:none !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport #speed-btn > span{ display:inline !important; }
   /* Big cover's background (app's own unless chosen): a deep shade of the cover's color, or nearly black */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) #art-backdrop{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) :is(#art-backdrop, .art-behind){
     display:block; position:fixed; inset:0; z-index:0; pointer-events:none; background:color-mix(in srgb, var(--art-c1, #3a1b20) 30%, #08080a); }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"][data-lsa-big-shade="dark"] #art-backdrop{ background:color-mix(in srgb, var(--art-c1, #3a1b20) 12%, #060607); }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) #art-backdrop > i{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"][data-lsa-big-shade="dark"] :is(#art-backdrop, .art-behind){ background:color-mix(in srgb, var(--art-c1, #3a1b20) 12%, #060607); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) :is(#art-backdrop, .art-behind) > i{ display:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) #dc-widget{ z-index:71; }
   /* Up next: round the cover is the app's background unless the blurred cover is chosen */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"]:not([data-lsa-next-card="blur"]) #viz-wrap #art-ring::before{ display:none !important; }
