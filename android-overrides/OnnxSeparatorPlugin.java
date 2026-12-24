@@ -48,6 +48,7 @@ public class OnnxSeparatorPlugin extends Plugin {
     @Override
     public void load() {
         Accel.init(getContext());
+        Mem.init(getContext());
         // Kept (warm) stem models give their memory back as soon as the phone asks for it
         getContext().getApplicationContext().registerComponentCallbacks(new android.content.ComponentCallbacks2() {
             @Override public void onTrimMemory(int level) {
@@ -248,7 +249,12 @@ public class OnnxSeparatorPlugin extends Plugin {
                 d.rewind();
                 long[] dims = new long[dimsJ.length()];
                 for (int i = 0; i < dims.length; i++) dims[i] = dimsJ.getLong(i);
-                WhisperNative.Out o = whisper.run(env(), encId + "|" + decId + (ff != null ? "|gpu" : ""), ef, df, ff, d.asFloatBuffer(), dims, c);
+                whisperMem.begin();
+                WhisperNative.Out o;
+                try {
+                if (!whisperMem.wasLoaded()) Mem.room(whisperMem, ef.length() + df.length());
+                o = whisper.run(env(), encId + "|" + decId + (ff != null ? "|gpu" : ""), ef, df, ff, d.asFloatBuffer(), dims, c);
+                } finally { whisperMem.end(); }
                 JSONArray t = new JSONArray();
                 for (int v : o.tokens) t.put(v);
                 JSObject r = new JSObject();
@@ -265,6 +271,7 @@ public class OnnxSeparatorPlugin extends Plugin {
     @PluginMethod
     public void whisperUnload(PluginCall call) {
         whisper.close();
+        whisperMem.gone();
         call.resolve();
     }
 
@@ -291,7 +298,12 @@ public class OnnxSeparatorPlugin extends Plugin {
                 ByteBuffer d = ByteBuffer.allocateDirect(raw.length).order(ByteOrder.nativeOrder());
                 d.put(raw);
                 d.rewind();
-                ParakeetNative.Out o = parakeet.run(env(), k, pf, ef, df, d.asFloatBuffer(), Math.min(n, raw.length / 4), vocab, blank, npu, eager);
+                parakeetMem.begin();
+                ParakeetNative.Out o;
+                try {
+                    if (!parakeetMem.wasLoaded()) Mem.room(parakeetMem, ef.length());
+                    o = parakeet.run(env(), k, pf, ef, df, d.asFloatBuffer(), Math.min(n, raw.length / 4), vocab, blank, npu, eager);
+                } finally { parakeetMem.end(); }
                 JSONArray t = new JSONArray(), f = new JSONArray(), u = new JSONArray();
                 for (int i = 0; i < o.tokens.length; i++) { t.put(o.tokens[i]); f.put(o.frames[i]); u.put(o.durs[i]); }
                 JSObject r = new JSObject();
@@ -311,6 +323,7 @@ public class OnnxSeparatorPlugin extends Plugin {
     @PluginMethod
     public void parakeetUnload(PluginCall call) {
         parakeet.close();
+        parakeetMem.gone();
         call.resolve();
     }
 
@@ -329,7 +342,11 @@ public class OnnxSeparatorPlugin extends Plugin {
                 ByteBuffer d = ByteBuffer.allocateDirect(raw.length).order(ByteOrder.nativeOrder());
                 d.put(raw); d.rewind();
                 JSObject r = new JSObject();
-                r.put("text", qwen.run(env(), new File(modelFile("qw/x").getParent()), d.asFloatBuffer(), 3000, len));
+                qwenMem.begin();
+                try {
+                    if (!qwenMem.wasLoaded()) Mem.room(qwenMem, 1_500_000_000L);
+                    r.put("text", qwen.run(env(), new File(modelFile("qw/x").getParent()), d.asFloatBuffer(), 3000, len));
+                } finally { qwenMem.end(); }
                 call.resolve(r);
             } catch (Throwable e) {
                 qwen.close();
@@ -340,11 +357,12 @@ public class OnnxSeparatorPlugin extends Plugin {
 
     @PluginMethod
     public void qwenUnload(PluginCall call) {
-        new Thread(() -> { qwen.close(); call.resolve(); }).start();
+        new Thread(() -> { qwen.close(); qwenMem.gone(); call.resolve(); }).start();
     }
 
     // ---------- Chat model (LlmNative): tokenizing stays in JS, only token ids cross the bridge ----------
     private final LlmNative llm = new LlmNative();
+    private volatile File llmFile = null;      // the chat model that is meant to be loaded: opened again if Mem closed it
 
     /** Loads a decoder-only ONNX chat model with past_key_values inputs (e.g. SmolLM2 int8). File: <id>.onnx in the models folder. */
     @PluginMethod
@@ -355,8 +373,10 @@ public class OnnxSeparatorPlugin extends Plugin {
         final File f = modelFile(id);
         if (!f.exists()) { call.reject("Chat model not downloaded: " + id); return; }
         new Thread(() -> {
-            try { llm.load(env(), f); call.resolve(); }
-            catch (Throwable e) { llm.close(); call.reject("Chat model: " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
+            chatMem.begin();
+            try { Mem.room(chatMem, f.length()); llm.load(env(), f); llmFile = f; call.resolve(); }
+            catch (Throwable e) { llm.close(); llmFile = null; call.reject("Chat model: " + (e.getMessage() != null ? e.getMessage() : e.toString())); }
+            finally { chatMem.end(); }
         }).start();
     }
 
@@ -365,7 +385,7 @@ public class OnnxSeparatorPlugin extends Plugin {
     public void llmGenerate(PluginCall call) {
         final JSONArray promptJ = call.getArray("prompt"), eosJ = call.getArray("eos");
         if (promptJ == null || promptJ.length() == 0) { call.reject("prompt is required"); return; }
-        if (!llm.loaded()) { call.reject("Chat model not loaded"); return; }
+        if (!llm.loaded() && llmFile == null) { call.reject("Chat model not loaded"); return; }
         final int maxNew = call.getInt("maxNew", 60);
         final Boolean sampleArg = call.getBoolean("sample", true);
         final Double tempArg = call.getDouble("temp", 0.5), topPArg = call.getDouble("topP", 0.9), repArg = call.getDouble("rep", 1.1);
@@ -375,7 +395,10 @@ public class OnnxSeparatorPlugin extends Plugin {
         final boolean reuse = reuseArg != null && reuseArg;           // Speedworks: keep the chat's memory between messages
         new Thread(() -> {
             try { Process.setThreadPriority(5); } catch (Throwable ignored) { }
+            chatMem.begin();
             try {
+                final File lf = llmFile;
+                if (!llm.loaded() && lf != null) { Mem.room(chatMem, lf.length()); llm.load(env(), lf); }   // closed while idle: open it again
                 int[] out = llm.generate(env(), ints(promptJ), maxNew, ints(eosJ), sample, temp, topP, rep, id -> {
                     JSObject e = new JSObject();
                     e.put("id", id);
@@ -388,7 +411,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                 call.resolve(r);
             } catch (Throwable e) {
                 call.reject("Chat model: " + (e.getMessage() != null ? e.getMessage() : e.toString()));
-            }
+            } finally { chatMem.end(); }
         }).start();
     }
 
@@ -401,11 +424,19 @@ public class OnnxSeparatorPlugin extends Plugin {
     @PluginMethod
     public void llmUnload(PluginCall call) {
         llm.cancel();
-        new Thread(() -> { llm.close(); call.resolve(); }).start();   // close() waits for a running generate() to stop
+        llmFile = null;
+        new Thread(() -> { llm.close(); chatMem.gone(); call.resolve(); }).start();   // close() waits for a running generate() to stop
     }
 
     // ---------- Chat model through LiteRT-LM (.litertlm): plain text in, text out, no tokenizer in JS ----------
     private final LiteRtLlm lite = new LiteRtLlm();
+    private volatile java.util.concurrent.Callable<String> lmAgain = null;   // loads it as it was loaded last: used if Mem closed it
+
+    // Every big model kept between calls (Mem): how long it may sit unused, and how to close it. The page lets go of the chat
+    // model by itself after a while; its time here is only for when the page could not.
+    private final Mem.Holder whisperMem = new Mem.Holder("Whisper", 120_000L, whisper::close), parakeetMem = new Mem.Holder("Parakeet", 120_000L, parakeet::close),
+            qwenMem = new Mem.Holder("Qwen speech", 120_000L, qwen::close), chatMem = new Mem.Holder("Bloopy's chat", 20 * 60_000L, () -> { lite.close(); llm.close(); }),
+            splitMem = new Mem.Holder("stem split", 0, null);
 
     /** Loads <id>.litertlm (id starts with "lm_"). gpu=true tries the GPU first and falls back to the CPU. Resolves {backend}. */
     @PluginMethod
@@ -418,17 +449,20 @@ public class OnnxSeparatorPlugin extends Plugin {
         final boolean gpu = g != null && g;
         final int threads = call.getInt("threads", 0);
         new Thread(() -> {
+            chatMem.begin();
             try {
                 File cache = new File(getContext().getCacheDir(), "litertlm");
                 cache.mkdirs();
+                Mem.room(chatMem, f.length());
                 String b = lite.load(f, cache, gpu, threads);
+                lmAgain = () -> { Mem.room(chatMem, f.length()); return lite.load(f, cache, gpu, threads); };
                 JSObject r = new JSObject();
                 r.put("backend", b);
                 call.resolve(r);
             } catch (Throwable e) {
-                lite.close();
+                lite.close(); lmAgain = null;
                 call.reject("Chat model: " + (e.getMessage() != null ? e.getMessage() : e.toString()));
-            }
+            } finally { chatMem.end(); }
         }).start();
     }
 
@@ -437,7 +471,7 @@ public class OnnxSeparatorPlugin extends Plugin {
     public void lmChat(PluginCall call) {
         final String user = call.getString("user");
         if (user == null || user.isEmpty()) { call.reject("user is required"); return; }
-        if (!lite.loaded()) { call.reject("Chat model not loaded"); return; }
+        if (!lite.loaded() && lmAgain == null) { call.reject("Chat model not loaded"); return; }
         final String system = call.getString("system", "");
         final JSONArray hj = call.getArray("history");
         final int maxNew = call.getInt("maxNew", 60);
@@ -447,7 +481,10 @@ public class OnnxSeparatorPlugin extends Plugin {
         final boolean reuse = reuseArg != null && reuseArg;           // Speedworks: keep the chat's memory between messages
         new Thread(() -> {
             try { Process.setThreadPriority(5); } catch (Throwable ignored) { }
+            chatMem.begin();
             try {
+                final java.util.concurrent.Callable<String> again = lmAgain;
+                if (!lite.loaded() && again != null) again.call();   // closed while idle: open it again
                 List<String[]> hist = new ArrayList<>();
                 if (hj != null) for (int i = 0; i < hj.length(); i++) {
                     org.json.JSONObject o = hj.getJSONObject(i);
@@ -463,7 +500,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                 call.resolve(res);
             } catch (Throwable e) {
                 call.reject("Chat model: " + (e.getMessage() != null ? e.getMessage() : e.toString()));
-            }
+            } finally { chatMem.end(); }
         }).start();
     }
 
@@ -475,12 +512,15 @@ public class OnnxSeparatorPlugin extends Plugin {
 
     @PluginMethod
     public void lmUnload(PluginCall call) {
-        new Thread(() -> { lite.close(); call.resolve(); }).start();
+        lmAgain = null;
+        new Thread(() -> { lite.close(); chatMem.gone(); call.resolve(); }).start();
     }
 
     // ---------- Translator (Hy-MT3 / Hy-MT2 in .litertlm files): its own engine, so Bloopy's chat model is never swapped out under it ----------
     private final LiteRtLlm liteTr = new LiteRtLlm();
-    private String trLoadedId = null;
+    private volatile String trLoadedId = null;
+    private volatile java.util.concurrent.Callable<String> trAgain = null;
+    private final Mem.Holder trMem = new Mem.Holder("translator", 300_000L, liteTr::close);
 
     /** Loads <id>.litertlm for translating (id starts with "lm_"). Already loaded: resolves at once. Resolves {backend}. */
     @PluginMethod
@@ -492,13 +532,15 @@ public class OnnxSeparatorPlugin extends Plugin {
         final Boolean g = call.getBoolean("gpu", true);
         final boolean gpu = g == null || g;
         new Thread(() -> {
+            trMem.begin();
             try {
                 synchronized (liteTr) {
                     if (!id.equals(trLoadedId) || !liteTr.loaded()) {
                         trLoadedId = null;
                         File cache = new File(getContext().getCacheDir(), "litertlm");
                         cache.mkdirs();
-                        liteTr.load(f, cache, gpu, 0);
+                        trAgain = () -> { Mem.room(trMem, f.length()); return liteTr.load(f, cache, gpu, 0); };
+                        trAgain.call();
                         trLoadedId = id;
                     }
                 }
@@ -506,9 +548,9 @@ public class OnnxSeparatorPlugin extends Plugin {
                 r.put("backend", liteTr.backend());
                 call.resolve(r);
             } catch (Throwable e) {
-                liteTr.close(); trLoadedId = null;
+                liteTr.close(); trLoadedId = null; trAgain = null;
                 call.reject("Translator: " + (e.getMessage() != null ? e.getMessage() : e.toString()));
-            }
+            } finally { trMem.end(); }
         }).start();
     }
 
@@ -517,19 +559,21 @@ public class OnnxSeparatorPlugin extends Plugin {
     public void trRun(PluginCall call) {
         final String prompt = call.getString("prompt");
         if (prompt == null || prompt.isEmpty()) { call.reject("prompt is required"); return; }
-        if (!liteTr.loaded()) { call.reject("Translator not loaded"); return; }
+        if (!liteTr.loaded() && trAgain == null) { call.reject("Translator not loaded"); return; }
         final int maxNew = call.getInt("maxNew", 512);
         final Double rep = call.getDouble("rep", 1.05);
         new Thread(() -> {
             try { Process.setThreadPriority(5); } catch (Throwable ignored) { }
+            trMem.begin();
             try {
+                synchronized (liteTr) { if (!liteTr.loaded() && trAgain != null) trAgain.call(); }   // closed while idle: open it again
                 String out = liteTr.chat(null, new ArrayList<>(), prompt, maxNew, 0.0, 1.0, 1, rep == null ? 1.05 : rep, null);
                 JSObject res = new JSObject();
                 res.put("text", out);
                 call.resolve(res);
             } catch (Throwable e) {
                 call.reject("Translator: " + (e.getMessage() != null ? e.getMessage() : e.toString()));
-            }
+            } finally { trMem.end(); }
         }).start();
     }
 
@@ -541,7 +585,7 @@ public class OnnxSeparatorPlugin extends Plugin {
 
     @PluginMethod
     public void trUnload(PluginCall call) {
-        new Thread(() -> { liteTr.close(); trLoadedId = null; call.resolve(); }).start();
+        new Thread(() -> { trAgain = null; liteTr.close(); trLoadedId = null; trMem.gone(); call.resolve(); }).start();
     }
 
     private Throttle thermalProbe;
@@ -744,6 +788,8 @@ public class OnnxSeparatorPlugin extends Plugin {
             Accel.lastRunAccel = null;
             Accel.resetTimes();
             boolean okSplit = false;
+            splitMem.begin();
+            Mem.room(splitMem, 2_000_000_000L);   // idle speech, chat and translation models make way
             SoundHear.splitStarts();   // Sound Search lets go of its model first (and stays quiet until the finally below)
             long t0 = System.currentTimeMillis(), tDec = 0;
             StemTap tap = null;   // tapStems: these stems' samples go to the page while the split runs (it encodes them meanwhile)
@@ -1157,6 +1203,7 @@ public class OnnxSeparatorPlugin extends Plugin {
                 // a finished split keeps its models loaded for the next one (Accel.park; freed after a few minutes, on low memory
                 // or when another model loads); after a failure they are closed
                 SoundHear.splitEnds();
+                splitMem.end();
                 for (Accel.Sess s : open) { if (okSplit) Accel.park(s); else Accel.close(s); }
                 Accel.clearCustom();
                 Accel.runPerf = null;

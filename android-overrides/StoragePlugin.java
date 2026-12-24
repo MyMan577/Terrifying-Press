@@ -80,6 +80,8 @@ public class StoragePlugin extends Plugin {
                         }
                         if (x.getReason() == ApplicationExitInfo.REASON_ANR) more.append('\n').append(mainThread(x));
                         if (x.getReason() == ApplicationExitInfo.REASON_LOW_MEMORY || !inUse) more.append("\nMemory in use: ").append(x.getPss() / 1024).append(" MB");
+                        byte[] ai = x.getProcessStateSummary();   // the AI models that were loaded (Mem)
+                        if (ai != null && ai.length > 0) more.append("\nAI models loaded: ").append(new String(ai, "UTF-8"));
                         list.put(exit(x.getTimestamp(), why, more.toString()));
                     }
                 }
