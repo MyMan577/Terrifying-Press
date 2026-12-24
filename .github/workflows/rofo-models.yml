@@ -59,7 +59,7 @@ jobs:
             # DrumSep 5 parts (jarredou, MDX23C): its PyTorch checkpoint is no longer online, so the weights are read from Intel's
             # OpenVINO copy of it (CC BY-NC-SA 4.0) by tools/npu/ov_import.py, which checks the result against OpenVINO itself
             drumsep5) url=-; size=-; out=drumsep5_mdx23c.onnx ;;
-            clap2|clap2check|drumsep6check|drumsep5check) url=-; size=-; out=- ;;   # Sound Search: tools/npu/clap2_export.py fetches LAION's files itself
+            clap2|clap2check|drumsep6check|drumsep5check|chordcheck[0-9]*) url=-; size=-; out=- ;;   # Sound Search: tools/npu/clap2_export.py fetches LAION's files itself
             *) echo "unknown model ${{ matrix.model }}"; exit 2 ;;
           esac
           if [ "${{ matrix.model }}" = clap2check ]; then   # prints numbers only: no file is made or published
@@ -68,6 +68,17 @@ jobs:
             curl -fsSL --retry 4 https://huggingface.co/datasets/marsyas/gtzan/resolve/main/data/genres.tar.gz | tar xz -C /tmp
             python tools/npu/clap2_overlap.py clap2m_audio.onnx clap2m_text.onnx /tmp/genres tools/npu/clap2_queries.json; exit 0
           fi
+          case "${{ matrix.model }}" in chordcheck[0-9]*)   # Chords: the chord finder on whole songs against SW's pitched stems (tools/npu/chord_check.py); nothing published
+            pip install -q musdb==0.4.2 soundfile==0.12.1 pyarrow==17.0.0 scipy==1.13.1 mir_eval==0.7; which ffmpeg || { sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg >/dev/null; }
+            curl -fsSL --retry 4 -O https://github.com/$GITHUB_REPOSITORY/releases/download/npu-prebuilt-5/bsrofo_sw.onnx
+            G=https://huggingface.co/datasets/jhartquist/guitarset/resolve/main/data/train; P=
+            for i in 0 1 2 3 4 5; do curl -fsSL --retry 4 -o gs$i.parquet $G/000$i.parquet && P=$P${P:+,}gs$i.parquet || rm -f gs$i.parquet; done
+            curl -fsSL --retry 4 -o ann.zip "https://zenodo.org/records/3371780/files/annotation.zip?download=1" && unzip -q ann.zip -d ann
+            A=$(dirname "$(find ann -name '*_comp.jams' | head -1)"); echo "parquet: $P  annotations: $A ($(ls "$A" | wc -l) files)"
+            K=${{ matrix.model }}; K=${K#chordcheck}
+            N=6 SKIP=$((K * 6)) OUT=chords.json python -u tools/npu/chord_check.py models/btc_chords.onnx bsrofo_sw.onnx "$A" "$P"
+            exit 0 ;;
+          esac
           if [ "${{ matrix.model }}" = drumsep6check ]; then   # prints numbers only: no file is made or published
             sudo apt-get -qq update && sudo apt-get -qq install -y fluidsynth fluid-soundfont-gm timgm6mb-soundfont >/dev/null
             pip install -q mido==1.3.2 soundfile==0.12.1
@@ -137,7 +148,7 @@ jobs:
 
   publish:
     needs: export
-    if: ${{ !cancelled() && !contains(inputs.models, 'clap2check') && !contains(inputs.models, 'drumsep6check') && !contains(inputs.models, 'drumsep5check') }}   # publish whichever models exported
+    if: ${{ !cancelled() && !contains(inputs.models, 'clap2check') && !contains(inputs.models, 'drumsep6check') && !contains(inputs.models, 'drumsep5check') && !contains(inputs.models, 'chordcheck') }}   # publish whichever models exported
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
