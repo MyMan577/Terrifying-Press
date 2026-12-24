@@ -188,7 +188,7 @@
   function glow(v){
     var vw = document.getElementById('viz-wrap'), on = vw && body.getAttribute('data-lsa-art-glow') === 'beat' && shown(), now = performance.now();
     if (!on){ if (gcv && gcv.isConnected){ gcv.remove(); body.removeAttribute('data-glow'); gLast = ''; gb = null; under(false); glassSoon(); } return; }
-    if (!canvas()) return;
+    if (!glowCanvas()) return;
     if (vw.firstChild !== gcv){ vw.insertBefore(gcv, vw.firstChild); gb = null; }
     if (!gb || now - gAt > 500){
       gAt = now; var g = glowBox(vw); if (!g) return;
@@ -211,14 +211,14 @@
     // like the CSS shadow, nothing under the box itself (its edge is hidden by the cover)
     gx.shadowColor = 'transparent'; gx.globalCompositeOperation = 'destination-out'; gx.beginPath(); gx.roundRect(gb.l * gk + 1, gb.t * gk + 1, gb.w * gk - 2, gb.h * gk - 2, Math.max(0, gb.r * gk - 1)); gx.fill(); gx.globalCompositeOperation = 'source-over';
   }
-  function canvas(){
+  function glowCanvas(){
     if (!gcv){ gcv = document.createElement('canvas'); gcv.id = 'art-glow-cv'; gcv.setAttribute('aria-hidden', 'true'); gx = gcv.getContext('2d'); if (!gx || !gx.roundRect) gcv = null; }
     return gcv;
   }
   // The soft glow stands still, so the panel's copy gets its share of it only when glass() looks again
   function softGlow(){
     if (body.getAttribute('data-lsa-art-glow') === 'beat') return;
-    var vw = document.getElementById('viz-wrap'), cs = vw && getComputedStyle(vw, '::before'), m = cs && cs.display !== 'none' && /^(.+\)) 0px 0px ([\d.]+)px ([\d.]+)px$/.exec(cs.boxShadow), g = m && canvas() && glowBox(vw);
+    var vw = document.getElementById('viz-wrap'), cs = vw && getComputedStyle(vw, '::before'), m = cs && cs.display !== 'none' && /^(.+\)) 0px 0px ([\d.]+)px ([\d.]+)px$/.exec(cs.boxShadow), g = m && glowCanvas() && glowBox(vw);
     if (!g){ under(false); return; }
     gb = g; gcv.width = g.cw; gcv.height = g.ch; paint(+m[2], +m[3], m[1]); lvl = 0; pr = null; under(true);
   }
