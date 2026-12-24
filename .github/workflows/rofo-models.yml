@@ -61,7 +61,7 @@ jobs:
             # DrumSep 5 parts (jarredou, MDX23C): its PyTorch checkpoint is no longer online, so the weights are read from Intel's
             # OpenVINO copy of it (CC BY-NC-SA 4.0) by tools/npu/ov_import.py, which checks the result against OpenVINO itself
             drumsep5) url=-; size=-; out=drumsep5_mdx23c.onnx ;;
-            clap2|clap2check|drumsep6check|drumsep5check|guitarcheck[0-9]*) url=-; size=-; out=- ;;   # Sound Search: tools/npu/clap2_export.py fetches LAION's files itself
+            clap2|clap2check|drumsep6check|drumsep5check|guitarcheck[0-9]*|melref) url=-; size=-; out=- ;;   # Sound Search: tools/npu/clap2_export.py fetches LAION's files itself
             *) echo "unknown model ${{ matrix.model }}"; exit 2 ;;
           esac
           if [ "${{ matrix.model }}" = clap2check ]; then   # prints numbers only: no file is made or published
@@ -69,6 +69,17 @@ jobs:
             for f in clap2m_audio clap2m_text; do curl -fsSL --retry 4 -O "https://github.com/$GITHUB_REPOSITORY/releases/download/clap2-1/$f.onnx"; done
             curl -fsSL --retry 4 https://huggingface.co/datasets/marsyas/gtzan/resolve/main/data/genres.tar.gz | tar xz -C /tmp
             python tools/npu/clap2_overlap.py clap2m_audio.onnx clap2m_text.onnx /tmp/genres tools/npu/clap2_queries.json; exit 0
+          fi
+          if [ "${{ matrix.model }}" = melref ]; then   # the Mel-Band RoFormer rewrite against the authors' code, stage by stage (guitar, Kim); nothing published
+            pip install -q einops==0.8.0 beartype==0.18.5 rotary-embedding-torch==0.6.5 librosa==0.10.2.post1 pyyaml
+            git clone -q https://github.com/ZFTurbo/Music-Source-Separation-Training /tmp/msst
+            curl -fsSL --retry 4 -o g.ckpt https://huggingface.co/becruily/mel-band-roformer-guitar/resolve/main/becruily_guitar.ckpt
+            curl -fsSL --retry 4 -o g.yaml https://huggingface.co/becruily/mel-band-roformer-guitar/resolve/main/config_guitar_becruily.yaml
+            echo '== guitar'; python -u tools/npu/mel_ref.py g.ckpt g.yaml melguitar /tmp/msst || true
+            curl -fsSL --retry 4 -o k.ckpt https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt
+            K=$(find /tmp/msst/configs -iname '*mel_band_roformer_kj*.yaml' | head -1); echo "Kim config: $K"
+            echo '== Kim'; python -u tools/npu/mel_ref.py k.ckpt "$K" melvoc /tmp/msst || true
+            exit 0
           fi
           case "${{ matrix.model }}" in guitarcheck[0-9]*)   # becruily's guitar model against SW's and Mega's guitars, on songs with a real guitar laid in; nothing published
             pip install -q musdb==0.4.2 soundfile==0.12.1 pyarrow==17.0.0 scipy==1.13.1; which ffmpeg || { sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg >/dev/null; }
@@ -159,7 +170,7 @@ jobs:
 
   publish:
     needs: export
-    if: ${{ !cancelled() && !contains(inputs.models, 'clap2check') && !contains(inputs.models, 'drumsep6check') && !contains(inputs.models, 'drumsep5check') && !contains(inputs.models, 'guitarcheck') }}   # publish whichever models exported
+    if: ${{ !cancelled() && !contains(inputs.models, 'clap2check') && !contains(inputs.models, 'drumsep6check') && !contains(inputs.models, 'drumsep5check') && !contains(inputs.models, 'guitarcheck') && !contains(inputs.models, 'melref') }}   # publish whichever models exported
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

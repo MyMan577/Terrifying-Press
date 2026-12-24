@@ -110,7 +110,7 @@
     // Guitar (becruily, Mel-Band RoFormer, dim 256, depth 4; no license stated, used non-commercially like SW): one stem, the guitars, so
     // Guitar (engine: Vocals) = the guitars and No guitar (engine: Instrumental) = the song without them. A small model made for guitar only;
     // compared with SW's and Mega's guitars by tools/npu/guitar_check.py. NPU file on rofo-cpu-1 (build.sh rofo_guitar).
-    rofo_guitar:{ label: 'Guitar, cleanest · Mel-Band RoFormer by becruily (~@@MB@@ MB, app only)', out: { Instrumental: 'No guitar', Vocals: 'Guitar' }, kind: 'rofo', nativeOnly: true, hop: 441, sources: ['guitar'], file: RF + 'melrofo_guitar_becruily.onnx' },
+    rofo_guitar:{ label: 'Guitar, cleanest · Mel-Band RoFormer by becruily (~51 MB, app only)', out: { Instrumental: 'No guitar', Vocals: 'Guitar' }, kind: 'rofo', nativeOnly: true, hop: 441, sources: ['guitar'], file: RF + 'melrofo_guitar_becruily.onnx' },
     // BandIt v2 (Watcharasupat, Wu and Orife, Netflix; code Apache-2.0, weights CC BY-SA 4.0, zenodo.org/records/12701995, the multilingual
     // checkpoint): splits a film's or video's sound into speech, music and effects (Java finds each stem by its lower-case name in sources,
     // in the model's order). A 48 kHz mono model: sr has Java resample the song to 48 kHz and each stem back, and left and right go through
