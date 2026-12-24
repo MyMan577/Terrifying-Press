@@ -82,7 +82,8 @@
   // color too, so it is worked out here once and the frosting is left out (body[data-glass="flat"] with --glass-c, see
   // pp-layout-art.css). With the player's own backdrop behind it (the
   // blurred cover, its colors) or the glow that beats, the panel shows a copy that was frosted once and kept
-  // (body[data-glass="copy"], #art-glass). With anything else behind it (a theme's picture or gradient) it stays.
+  // (body[data-glass="copy"], #art-glass). With anything else behind it (a picture of
+  // your own, a gradient that moves) it stays.
   var glassT = 0, glassT2 = 0;
   function hit(a, b){ return a.width > 1 && b.width > 1 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }
   // the one color behind the panel, or null
@@ -127,7 +128,8 @@
     var c = plainBehind(); if (c) gls.classList.remove('own-bg');
     return c ? 'rgb(' + richer(c, 1.5).map(Math.round).join(',') + ')' : ownBg() ? 'none' : null;
   }
-  // A gradient or picture of your own behind the panel, standing still: its look is copied onto the two .art-own boxes
+  // A gradient of your own behind the panel, standing still: its look is copied onto the two .art-own boxes. Not a picture:
+  // its details would show at the screen's edge, where the kept frosting fades out.
   var LOOK = ['backgroundImage', 'backgroundColor', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat', 'backgroundOrigin', 'backgroundClip'];
   function ownBg(){
     var plain = /^(none|normal)$/, e = document.getElementById('main'), c;
@@ -137,7 +139,7 @@
       if (c.backgroundImage !== 'none') break;
       if (!/, 0\)$/.test(c.backgroundColor)) return false;
     }
-    if (!e || c.animationName !== 'none' || c.transitionDuration !== '0s' && e.classList.contains('ppxp-anim-bg') || /fixed|local/.test(c.backgroundAttachment) || c.filter !== 'none' || +c.opacity !== 1) return false;
+    if (!e || /url\(/.test(c.backgroundImage) || c.animationName !== 'none' || c.transitionDuration !== '0s' && e.classList.contains('ppxp-anim-bg') || /fixed|local/.test(c.backgroundAttachment) || c.filter !== 'none' || +c.opacity !== 1) return false;
     var r = (e === body ? document.documentElement : e).getBoundingClientRect(), m = gls.parentNode ? 1 : 0;
     ows.forEach(function(o){
       LOOK.forEach(function(k){ if (o['_' + k] !== c[k]) o.style[k] = o['_' + k] = c[k]; });

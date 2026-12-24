@@ -171,7 +171,7 @@
   body #art-glass#art-glass > .art-behind{ filter:saturate(1.5); }
   #art-glass#art-glass:not(.back) > .art-behind{ display:none !important; }
   body #art-glass#art-glass > .art-behind.ab-frost{ filter:blur(26px) saturate(1.5); }
-  /* a background of your own (a gradient or a picture): the same, with its look copied over */
+  /* a gradient of your own as background: the same, with its look copied over */
   body #art-glass#art-glass > .art-own{ display:none; position:fixed; pointer-events:none; filter:saturate(1.5); }
   body #art-glass#art-glass > .art-own.ab-frost{ filter:blur(26px) saturate(1.5); }
   #art-glass.own-bg > .art-own.art-own{ display:block !important; }
