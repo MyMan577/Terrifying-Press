@@ -292,6 +292,10 @@
   ['audio', 'video-el'].forEach(function(id){ var m = document.getElementById(id); if (m) m.addEventListener('play', function(){ if (MIX.on && Date.now() - MIX.own > 600) mixStop(false); }); });
   var MIX_PRESETS = [['all','Everything',{ vocals:1, drums:1, bass:1, other:1 }],['karaoke','Karaoke',{ vocals:0, drums:1, bass:1, other:1 }],
                      ['acap','Just vocals',{ vocals:1, drums:0, bass:0, other:0 }],['drums','Just drums',{ vocals:0, drums:1, bass:0, other:0 }],['nodrums','No drums',{ vocals:1, drums:0, bass:1, other:1 }]];
+  // For Pod mode (pp-pod-ai.js): the same mixer without the widget
+  window.PPStemMix = { presets:MIX_PRESETS, roles:ROLES, start:mixStart, stop:mixStop, on:function(){ return MIX.on; }, forId:function(){ return MIX.forId; }, level:function(k){ return MIX.lv[k]; },
+    has:function(t){ var h = {}; stemsOf(t).forEach(function(s){ h[stemRole(s)] = 1; }); return ROLES.filter(function(r){ return h[r[0]]; }).map(function(r){ return r[0]; }); },
+    set:function(k, v){ MIX.lv[k] = v; mixApply(); liveSoon(); } };
   T.stems = { name:'Stem mixer', icon:'sliders', kind:'box', zones:['home','page','player','video'], w:'full', desc:'Turn the vocals, drums, bass and music of a split song up or down. Karaoke in one tap',
     fields:[['pre','Show quick mixes','toggle',true],['card','On a card','toggle',true]],
     render:function(o){
