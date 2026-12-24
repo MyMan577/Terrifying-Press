@@ -318,5 +318,5 @@
   function libLook(){ var d = document.body.dataset, s = (d.lslThumb || '') + '|' + (d.lslView || ''); if (libSig !== null && s !== libSig) forget('#playlist .track-thumb'); libSig = s; }
   document.addEventListener('DOMContentLoaded', libLook); window.addEventListener('ppstudio', libLook);   // this file runs before the page's body is there
   window.PPThumbs = { forget: forget, refresh: function(){ scan(document.body); },
-    settled: function(){ return new Promise(function(r){ setTimeout(function(){ if (looking || looks.length) idleFns.push(function(){ setTimeout(r, 50); }); else r(); }, 60); }); }, trim: function(img){ return img && img.naturalWidth > 0 ? trimOf(img) : null; } };
+    settled: function(){ return new Promise(function(r){ setTimeout(function(){ if (looking || looks.length) idleFns.push(function(){ setTimeout(r, 50); }); else r(); }, 60); }); }, trim: function(img){ return img && img.naturalWidth > 0 ? trimOf(img) : null; }, bars: findBars };
 })();
