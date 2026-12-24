@@ -49,6 +49,7 @@ function bridge(){
   const c = {};
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', convertFileSrc: u => location.origin + '/_cap' + String(u).replace(/^file:\/\//, '').replace(/^content:\/\//, '/'), isPluginAvailable: () => true,
     Plugins: new Proxy({}, { get: (o, k) => typeof k === 'symbol' || k === 'then' ? undefined : (c[k] = c[k] || plug(k, k === 'PPPlayer' ? player : null)) }) };
+  window.__ios = 0; const IO0 = window.IntersectionObserver; window.IntersectionObserver = class extends IO0 { constructor(f, o){ super(f, o); window.__ios++; if (o && (o.trackVisibility || o.delay)) console.log('IO', o); } };
   window.__anims = []; const an0 = Element.prototype.animate; Element.prototype.animate = function (){ const a = an0.apply(this, arguments); window.__anims.push(new WeakRef(a)); return a; };
   // ---- who asks for frames and timers, and what writes to the page ----
   const W = window.__who = { on:false, n:{} }, lab = new WeakMap(), nm = (kind, fn) => { let l = lab.get(fn); if (!l){ l = (fn.name || '') + ' ' + String(fn).replace(/\s+/g, ' ').slice(0, 90); lab.set(fn, l); } return kind + ' ' + l; };
@@ -253,6 +254,15 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
     await key(pg, 'b'); await pg.waitForTimeout(6000); const r0 = await px(); await pg.waitForTimeout(600); ck('Pod visualizer settles', (await px())[0] === r0[0]); await key(pg, 'b'); await pg.waitForTimeout(700); const q0 = await px(); await pg.waitForTimeout(400); ck('and starts again', (await px())[0] !== q0[0]);
     await key(pg, 't'); await pg.waitForTimeout(200);
   } };
+  const quick = async (pg, cdp, n, secs = 2.5) => { const ev = [], on = x => ev.push(...x.value); const h0 = await threads(), m0 = await perf(cdp), t0 = Date.now(); cdp.on('Tracing.dataCollected', on); await cdp.send('Tracing.start', { transferMode:'ReportEvents', traceConfig:{ includedCategories:['devtools.timeline', 'cc'] } }); await pg.waitForTimeout(secs * 1000); const h1 = await threads(), m1 = await perf(cdp), s = (Date.now() - t0) / 1000; const done = new Promise(r => cdp.once('Tracing.tracingComplete', r)); await cdp.send('Tracing.end'); await done; cdp.off('Tracing.dataCollected', on);
+    const N = k => +(ev.filter(e => e.name === k).length / s).toFixed(1); console.log('QUICK', n.padEnd(34), 'main frames/s', N('ProxyMain::BeginMainFrame'), 'timers/s', N('TimerFire'), 'page', Math.round((m1.TaskDuration - m0.TaskDuration) / s * 1000), 'chip', Math.round((h1.chip - h0.chip) / s), 'gcpu', Math.round((h1.cpu - h0.cpu) / s)); };
+  S['pod-why'] = { run: async (pg, go, cdp) => { await play(pg, 1); await tab(pg, 'home'); await pod(pg); await pause(pg); await pg.waitForTimeout(2000);
+    const css = t => pg.evaluate(t => { let s = document.getElementById('__w'); if (!s){ s = document.createElement('style'); s.id = '__w'; document.head.appendChild(s); } s.textContent = t; }, t), V = '{content-visibility:visible!important}';
+    for (const [n, t] of [['as it is', ''], ['nothing skipped', 'html.pp-pod body > *' + V], ['app laid out', 'html.pp-pod body > #app' + V], ['home laid out', 'html.pp-pod body > #pl-home' + V], ['tabbar laid out', 'html.pp-pod body > #pl-tabbar' + V], ['mini laid out', 'html.pp-pod body > #pl-mini' + V], ['display none', 'html.pp-pod body > :is(#app,#pl-home,#pl-tabbar,#pl-mini){display:none!important}'], ['visibility', 'html.pp-pod body > *' + V + 'html.pp-pod body > :is(#app,#pl-home,#pl-tabbar,#pl-mini){visibility:hidden!important}'], ['as it is again', '']]){ await css(t); await pg.waitForTimeout(900); await quick(pg, cdp, n); }
+    console.log('OBS', await pg.evaluate(() => window.__ios)); } };
+  S['pod-half'] = { run: async (pg, go, cdp) => { await play(pg, 4); await pod(pg); if (await pg.evaluate(() => window.PPPod._.stack().slice(-1)[0].id) !== 'video'){ await key(pg, 'c'); await key(pg, 'c'); } await at(pg, 'video'); await pg.waitForTimeout(4000);
+    for (let i = 0; i < 2; i++) for (const h of [0, 1]){ await pg.evaluate(h => { window.__podHalf = h; }, h); await pg.waitForTimeout(500); await quick(pg, cdp, h ? 'half size first' : 'whole size', 4); }
+    await pg.evaluate(() => { WebGLRenderingContext.prototype.texImage2D = function(){}; }); await quick(pg, cdp, 'no copy at all', 3); await pg.evaluate(() => { WebGLRenderingContext.prototype.drawArrays = function(){}; }); await quick(pg, cdp, 'no copy, no drawing', 3); } };
   // the same paused frame, drawn by the chip and the plain way, in every kind of screen
   S['pod-shades'] = { run: async (pg) => {
     const ev = (f, a) => pg.evaluate(f, a); await play(pg, 4); await pod(pg); if (await ev(() => window.PPPod._.stack().slice(-1)[0].id) !== 'video'){ await key(pg, 'c'); await key(pg, 'c'); } await at(pg, 'video'); await pg.waitForTimeout(1500); await pause(pg); await ev(() => { document.getElementById('video-el').currentTime = 7.5; }); await pg.waitForTimeout(4500);
@@ -282,7 +292,7 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
   for (const w of (process.env.STEPS || Object.keys(S).join()).split(',')){
     if (!S[w]){ console.log('FAIL no step', w); continue; }
     const f = await fresh(S[w].save); 
-    try { await S[w].run(f.pg, async n => { await measure(n, f.pg, f.cdp); await profile(n, f.pg, f.cdp); await ablate(n, f.pg, f.cdp); }); } catch (e){ console.log('FAIL', w, String(e).slice(0, 500)); }
+    try { await S[w].run(f.pg, async n => { await measure(n, f.pg, f.cdp); await profile(n, f.pg, f.cdp); await ablate(n, f.pg, f.cdp); }, f.cdp); } catch (e){ console.log('FAIL', w, String(e).slice(0, 500)); }
     console.log('STATE', w, w === 'blank' ? '' : await f.pg.evaluate(() => document.body.className.slice(0, 200) + ' | mode ' + document.body.getAttribute('data-lsa-mode') + ' | playing ' + document.getElementById('play-btn').getAttribute('aria-label')).catch(e => String(e)));
     if (f.errs.length) console.log('ERRORS', JSON.stringify(f.errs.slice(0, 6)));
     await f.ctx.close();

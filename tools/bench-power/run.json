@@ -1,20 +1,20 @@
 {
 "jobs": [
 {
-"name": "prof-now",
-"run": "CHIP=1 TAG=new SECS=5 PROF=playing EVENTS=1 STEPS=pod-now node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "why",
+"run": "CHIP=1 TAG=new SECS=5 STEPS=pod-why node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "prof-menu",
-"run": "CHIP=1 TAG=new SECS=5 PROF=playing EVENTS=1 STEPS=pod-menu node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "half",
+"run": "CHIP=1 TAG=new SECS=5 STEPS=pod-half node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "prof-video",
-"run": "CHIP=1 TAG=new SECS=5 PROF=playing EVENTS=1 STEPS=pod-video node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "back",
+"run": "CHIP=1 TAG=new SECS=5 STEPS=pod-back node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "home",
-"run": "CHIP=1 TAG=new SECS=5 PROF=playing STEPS=home node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "works",
+"run": "CHIP=1 TAG=new SECS=5 STEPS=pod-works node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 }
 ]
 }
