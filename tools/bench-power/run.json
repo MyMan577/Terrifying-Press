@@ -1,44 +1,20 @@
 {
 "jobs": [
 {
-"name": "st-art",
-"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-art node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-art node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots art"
+"name": "st-classic",
+"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-classic node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-classic node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots classic"
 },
 {
-"name": "st-next",
-"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-next node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-next node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots next"
+"name": "st-mine",
+"run": "(CHIP=1 TAG=old WHO=0 STEPS=styles-mine node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=styles-mine node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/styles.py /tmp/shots mine"
 },
 {
 "name": "glass-art",
 "run": "CHIP=1 TAG=new STEPS=glass-art node tools/bench-power/power.js www /tmp/covers /tmp/shots && python3 tools/bench-power/glass.py /tmp/shots"
 },
 {
-"name": "glass-next",
-"run": "CHIP=1 TAG=new STEPS=glass-next node tools/bench-power/power.js www /tmp/covers /tmp/shots && python3 tools/bench-power/glass.py /tmp/shots"
-},
-{
-"name": "p-classic",
-"run": "SHOW=playing bash tools/bench-power/tri.sh p-classic playing"
-},
-{
-"name": "p-deck",
-"run": "SHOW=playing bash tools/bench-power/tri.sh p-deck playing"
-},
-{
-"name": "p-art",
-"run": "SHOW=playing bash tools/bench-power/tri.sh p-art playing"
-},
-{
-"name": "p-big",
-"run": "SHOW=playing bash tools/bench-power/tri.sh p-big playing"
-},
-{
-"name": "p-next",
-"run": "SHOW=playing bash tools/bench-power/tri.sh p-next playing"
-},
-{
-"name": "p-mine",
-"run": "SHOW=playing bash tools/bench-power/tri.sh p-mine playing"
+"name": "works",
+"run": "TAG=new STEPS=works WHO=0 node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 }
 ]
 }
