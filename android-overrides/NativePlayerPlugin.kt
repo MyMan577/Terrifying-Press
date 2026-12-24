@@ -82,12 +82,87 @@ class NativePlayerPlugin : Plugin() {
     @Volatile private var probedDurMs = -1L
 
     override fun load() { instance = this }
+
+    // ---------- what the sound goes to, and the battery (Customize > Automatic) ----------
+    // The page is told ("phone") when headphones, a speaker, a car or a TV connects or goes, and when the charger is
+    // plugged in or the battery's level changes. Nothing is watched until the page asks once (phone()).
+    private var devCb: android.media.AudioDeviceCallback? = null
+    private var battRx: android.content.BroadcastReceiver? = null
+    private var phoneLast = ""
+
+    private fun phoneNow(): JSObject {
+        val o = JSObject()
+        val outs = com.getcapacitor.JSArray()
+        val seen = HashSet<String>()
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            for (d in am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) {
+                val type = when (d.type) {
+                    android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, 26 /* BLE headset */, 27 /* BLE speaker */, 23 /* hearing aid */ -> "bt"
+                    android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                    android.media.AudioDeviceInfo.TYPE_LINE_ANALOG, android.media.AudioDeviceInfo.TYPE_AUX_LINE -> "wire"
+                    android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_DEVICE -> "usb"
+                    android.media.AudioDeviceInfo.TYPE_HDMI, android.media.AudioDeviceInfo.TYPE_DOCK -> "tv"
+                    else -> continue
+                }
+                val name = d.productName?.toString()?.trim() ?: ""
+                if (!seen.add("$type|$name")) continue
+                outs.put(JSObject().put("type", type).put("name", name))
+            }
+        } catch (_: Exception) {}
+        o.put("outs", outs)
+        try {
+            val b = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+            if (b != null) {
+                val lv = b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1); val sc = b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+                if (lv >= 0 && sc > 0) o.put("batt", lv * 100 / sc)
+                o.put("charging", b.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0)
+            }
+        } catch (_: Exception) {}
+        return o
+    }
+
+    private fun phoneChanged() {
+        val o = phoneNow(); val s = o.toString()
+        if (s == phoneLast) return
+        phoneLast = s; notifyListeners("phone", o)
+    }
+
+    @PluginMethod
+    fun phone(call: PluginCall) {
+        main.post {
+            if (devCb == null) try {
+                val cb = object : android.media.AudioDeviceCallback() {
+                    override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) = phoneChanged()
+                    override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) = phoneChanged()
+                }
+                (context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).registerAudioDeviceCallback(cb, main)
+                devCb = cb
+            } catch (_: Exception) {}
+            if (battRx == null) try {
+                val rx = object : android.content.BroadcastReceiver() {
+                    override fun onReceive(c: Context?, i: android.content.Intent?) = phoneChanged()
+                }
+                context.registerReceiver(rx, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+                battRx = rx
+            } catch (_: Exception) {}
+            val o = phoneNow(); phoneLast = o.toString()
+            call.resolve(o)
+        }
+    }
+
+    private fun phoneStop() {
+        devCb?.let { try { (context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).unregisterAudioDeviceCallback(it) } catch (_: Exception) {} }
+        battRx?.let { try { context.unregisterReceiver(it) } catch (_: Exception) {} }
+        devCb = null; battRx = null
+    }
     fun emitPip(on: Boolean) { notifyListeners("pip", JSObject().put("on", on)) }
     // The pool is NOT shut down here: the playback service (and its player) outlives this plugin, and a callback that was
     // already on its way (a track change, a load finishing) would then hit a dead pool ("Task ... rejected from
     // ThreadPoolExecutor[Terminated]"). A cached pool's idle threads end by themselves after a minute.
     // What must stop is this plugin hearing the player: a newer page/activity attaches its own plugin instead.
     override fun handleOnDestroy() {
+        phoneStop()
         PlaybackService.instance?.clearMirror(); main.removeCallbacksAndMessages(null)
         abTicking = false; abGapping = false
         svc?.let { s ->
@@ -809,6 +884,39 @@ class NativePlayerPlugin : Plugin() {
         withSvc(call) { it.player.repeatMode = if (on) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF; call.resolve() }
     }
     @PluginMethod fun getState(call: PluginCall) = withSvc(call) { call.resolve(snapshot("get")) }
+
+    /**
+     * A page that has just started asks what is already loaded: the playback service outlives the page (the app was swiped
+     * away, Android closed it, or the page was reloaded). This plugin takes the song as if it had loaded it itself. Resolves
+     * the state plus kind, id and the sleep timer's time left, or {} when nothing is loaded. Never starts the service.
+     */
+    @PluginMethod
+    fun adopt(call: PluginCall) {
+        main.post {
+            val s = PlaybackService.instance
+            val item = try { s?.player?.currentMediaItem } catch (_: Exception) { null }
+            if (s == null || item == null || AlarmRing.owns || s.player.playbackState == Player.STATE_IDLE || s.player.playbackState == Player.STATE_ENDED) {
+                call.resolve(JSObject()); return@post
+            }
+            try {
+                attach(s)
+                val ex = item.mediaMetadata.extras
+                currentItem = item
+                nextUri = null
+                navInvalidate()
+                kind = ex?.getString("kind")?.takeIf { it.isNotEmpty() }
+                    ?: if (item.mediaMetadata.mediaType == MediaMetadata.MEDIA_TYPE_VIDEO) "video" else "audio"
+                if (srcOrig != origOf(item) || s.player.duration == C.TIME_UNSET) { srcOrig = origOf(item); probeAsync(srcOrig, item.localConfiguration?.uri?.toString()) }
+                applyVideoTrack(s.player)
+                MainActivity.instance?.showVideoLayer(kind == "video" && MainActivity.nativeVideo)
+                updateTicker()
+                val o = snapshot("adopt")
+                o.put("kind", kind); o.put("id", item.mediaId); o.put("sleepMs", s.sleepLeftMs)
+                if (ex?.getBoolean("companion", false) == true) o.put("companion", true)
+                call.resolve(o)
+            } catch (e: Exception) { call.reject(e.message ?: "adopt failed") }
+        }
+    }
 
     /**
      * Settings > Transitions, Crossfade: fade from this song into the queued next one over [ms], ending with the song.

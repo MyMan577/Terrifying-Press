@@ -1,6 +1,7 @@
   // ---------- General settings persistence (everything except PiP state,
   // which is a live OS/browser window mode, not a preference to restore) ----------
   function saveSettings(){
+    if (window.__ppSkipUnloadSave) return;   // new settings were just put in place and the page is about to start again with them
     const settings = {
       shuffleOn,
       repeatMode,
