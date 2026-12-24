@@ -1,9 +1,9 @@
 {
-"viz canvas": "#viz{display:none!important}",
-"front canvas": "#viz-front{display:none!important}",
-"spare": "#viz-spare{visibility:hidden!important}",
-"ring filter": "*,*::before,*::after{filter:none!important}",
-"shadows": "*,*::before,*::after{box-shadow:none!important}",
-"cover": "#art-ring{display:none!important}",
-"blend": "*{mix-blend-mode:normal!important}"
+"frosted panel": "#controls-col::after{backdrop-filter:none!important}",
+"glow": "#art-glow-cv{display:none!important}",
+"cover growing": "#viz-wrap{scale:none!important}",
+"viz": "#pl-viz,#viz{display:none!important}",
+"panel and glow": "#controls-col::after{backdrop-filter:none!important}#art-glow-cv{display:none!important}",
+"panel glow scale": "#controls-col::after{backdrop-filter:none!important}#art-glow-cv{display:none!important}#viz-wrap{scale:none!important}",
+"backdrop": "#art-backdrop{display:none!important}"
 }

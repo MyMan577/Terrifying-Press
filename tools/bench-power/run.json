@@ -1,24 +1,20 @@
 {
 "jobs": [
 {
-"name": "d-as-is",
-"run": "true; git diff --stat | tail -1; CHIP=1 TAG=new WHO=0 ONLY=playing STEPS=z-disc3d node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "disc3d",
+"run": "node tools/bench-power/disc3d.js"
 },
 {
-"name": "d-noaa",
-"run": "sed -i 's/alpha: true, antialias: true, premultipliedAlpha: true, depth: true/alpha: true, antialias: false, premultipliedAlpha: true, depth: true/' www/index.html; git diff --stat | tail -1; CHIP=1 TAG=new WHO=0 ONLY=playing STEPS=z-disc3d node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "z-disc3d",
+"run": "bash tools/bench-power/tri.sh z-disc3d playing"
 },
 {
-"name": "d-nofx",
-"run": "sed -i 's/gl.uniform2fv(P.fx.u.uW, wv);/if (0)/' www/index.html; git diff --stat | tail -1; CHIP=1 TAG=new WHO=0 ONLY=playing STEPS=z-disc3d node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "gl",
+"run": "node tools/bench-power/gl.js"
 },
 {
-"name": "d-nodraw",
-"run": "sed -i 's/if (vizStyle === .disc3d. \\&\\& vizDraw3D(ts, dt, pal, pulse, stems, !!raw)) return;/if (vizStyle === \"disc3d\") return;/' www/index.html; git diff --stat | tail -1; CHIP=1 TAG=new WHO=0 ONLY=playing STEPS=z-disc3d node tools/bench-power/power.js www /tmp/covers /tmp/shots"
-},
-{
-"name": "glow",
-"run": "(CHIP=1 TAG=old WHO=0 STEPS=glow-alive,glow-circleglow node tools/bench-power/power.js www-old /tmp/covers /tmp/shots & CHIP=1 TAG=new WHO=0 STEPS=glow-alive,glow-circleglow node tools/bench-power/power.js www /tmp/covers /tmp/shots; wait); python3 tools/bench-power/glow.py /tmp/shots; python3 tools/bench-power/sheet.py glow /tmp/shots/*glow*.png"
+"name": "v-alive",
+"run": "ABLATE=1 CHIP=1 TAG=new WHO=0 SECS=2 ONLY=playing STEPS=v-alive node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 }
 ]
 }
