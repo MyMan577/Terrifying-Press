@@ -3,7 +3,7 @@
 # freq * 2 stereo * 2 re/im), complex masks out; pieces of T frames every half piece, linear fades over a tenth; DC bin zeroed.
 #   Vocals SDR:        the model's vocals against the song's own vocals.
 #   Instrumental SDR:  the song minus those vocals against the song's accompaniment (what the app gives as Instrumental).
-# Usage: vocal_check.py <name>=<model.onnx>[:<hop>[:<stem index>]] ...   (hop 441 by default; stem index: which of the model's
+# Usage: vocal_check.py <name>=<model.onnx>[:<hop>[:<stem index>[:<pieces over each spot>[:<tta 0|1>]]]] ...   (hop 441 by default; stem index: which of the model's
 #        masks is the vocals, 0 by default, 3 for BS-RoFormer SW)   env: N (songs, default 12), SKIP (songs with singing to pass over first)
 # Prints one line per song, then a summary; with OUT=<file.json> also writes every number there.
 import os, sys, time, json, gc, numpy as np, onnxruntime as ort
@@ -30,10 +30,13 @@ def istft(X, length, hop):
     return y[:, N_FFT // 2:N_FFT // 2 + length].astype(np.float32)
 
 
-def separate(sess, x, hop, stem):
-    """x [2, n] float32 -> the model's stem [2, n] (its mask times the song), as the app makes it"""
+def separate(sess, x, hop, stem, ov=2, tta=0):
+    """x [2, n] float32 -> the model's stem [2, n] (its mask times the song), as the app makes it. ov: pieces over each spot
+    (the app: 2, a new piece every half piece); tta: also run the song with left and right swapped and upside down, and average."""
+    if tta:
+        return (separate(sess, x, hop, stem, ov) + separate(sess, x[::-1].copy(), hop, stem, ov)[::-1] - separate(sess, -x, hop, stem, ov)) / 3
     T = sess.get_inputs()[0].shape[1]
-    L = (T - 1) * hop; step = L // 2; fade = L // 10
+    L = (T - 1) * hop; step = L // ov; fade = L // 10
     n = x.shape[1]
     pad = L
     xp = np.pad(x, ((0, 0), (pad, pad + L)), mode='reflect' if n > pad + L else 'constant')
@@ -59,7 +62,7 @@ def main():
     models = []
     for a in sys.argv[1:]:
         k, spec = a.split('=', 1); p = spec.split(':')
-        models.append((k, p[0], int(p[1]) if len(p) > 1 else 441, int(p[2]) if len(p) > 2 else 0))
+        models.append((k, p[0], int(p[1]) if len(p) > 1 else 441, int(p[2]) if len(p) > 2 else 0, int(p[3]) if len(p) > 3 else 2, int(p[4]) if len(p) > 4 else 0))
     db = musdb.DB(download=True, subsets='test')
     want, skip = int(os.environ.get('N', 12)), int(os.environ.get('SKIP', 0))
     songs = []
@@ -71,11 +74,11 @@ def main():
         if len(songs) >= want: break
     so = ort.SessionOptions(); so.enable_cpu_mem_arena = False
     res = {s[0]: {} for s in songs}; secs = {}
-    for k, f, hop, stem in models:   # one model in memory at a time
+    for k, f, hop, stem, ov, tta in models:   # one model in memory at a time
         sess = ort.InferenceSession(f, so, providers=['CPUExecutionProvider'])
         t0 = time.time()
         for name, voc, acc in songs:
-            v = separate(sess, voc + acc, hop, stem)
+            v = separate(sess, voc + acc, hop, stem, ov, tta)
             res[name][k] = (sdr(voc, v), sdr(acc, voc + acc - v))
             print(f'{name[:30]:30s} {k:10s} vocals {res[name][k][0]:6.2f}  instrumental {res[name][k][1]:6.2f}', flush=True)
         secs[k] = time.time() - t0

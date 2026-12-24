@@ -67,7 +67,7 @@ jobs:
             voc-unwaft2bl) url=https://huggingface.co/pcunwa/Kim-Mel-Band-Roformer-FT/resolve/main/kimmel_unwa_ft2_bleedless.ckpt; size=913101368; out=melrofo_vocals_unwaft2bl.onnx ;;   # no licence stated
             voc-gaboxfv6) url=https://huggingface.co/GaboxR67/MelBandRoformers/resolve/main/melbandroformers/vocals/voc_fv6.ckpt; size=913031195; out=melrofo_vocals_gaboxfv6.onnx ;;   # no licence stated
             voc-becruily) url=https://huggingface.co/becruily/mel-band-roformer-vocals/resolve/main/mel_band_roformer_vocals_becruily.ckpt; size=913107578; out=melrofo_vocals_becruily.onnx ;;   # no licence stated
-            clap2|clap2check|drumsep6check|drumsep5check|voccheck[0-9]*) url=-; size=-; out=- ;;   # Sound Search: tools/npu/clap2_export.py fetches LAION's files itself
+            clap2|clap2check|drumsep6check|drumsep5check|voccheck[0-9]*|vocvar[0-9]*) url=-; size=-; out=- ;;   # Sound Search: tools/npu/clap2_export.py fetches LAION's files itself
             *) echo "unknown model ${{ matrix.model }}"; exit 2 ;;
           esac
           if [ "${{ matrix.model }}" = clap2check ]; then   # prints numbers only: no file is made or published
@@ -86,6 +86,12 @@ jobs:
               curl -fsSL --retry 4 -O $R/rofo-cpu-1/melrofo_vocals_$v.onnx && set -- "$@" "$v=melrofo_vocals_$v.onnx" || echo "no file for $v"
             done
             K=${{ matrix.model }}; N=2 SKIP=${K#voccheck} OUT=voc.json python -u tools/npu/vocal_check.py "$@"; exit 0 ;;
+            vocvar[0-9]*)   # how the app runs Kim and SW: pieces over each spot (2 now, 4), left/right and upside-down tries, SW's 256-frame NPU length
+            pip install -q musdb==0.4.2; which ffmpeg || { sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg >/dev/null; }
+            R=https://github.com/$GITHUB_REPOSITORY/releases/download
+            curl -fsSL --retry 4 -O $R/rofo-cpu-1/melrofo_vocals_kim.onnx; curl -fsSL --retry 4 -O $R/npu-prebuilt-5/bsrofo_sw.onnx; curl -fsSL --retry 4 -O $R/speedworks-1/bsrofo_sw_rs.onnx
+            K=${{ matrix.model }}; N=2 SKIP=${K#vocvar} python -u tools/npu/vocal_check.py kim=melrofo_vocals_kim.onnx kim_o4=melrofo_vocals_kim.onnx:441:0:4 kim_tta=melrofo_vocals_kim.onnx:441:0:2:1 \
+              sw=bsrofo_sw.onnx:512:3 sw_o4=bsrofo_sw.onnx:512:3:4 sw_tta=bsrofo_sw.onnx:512:3:2:1 sw256=bsrofo_sw_rs.onnx:512:3; exit 0 ;;
           esac
           if [ "${{ matrix.model }}" = drumsep6check ]; then   # prints numbers only: no file is made or published
             sudo apt-get -qq update && sudo apt-get -qq install -y fluidsynth fluid-soundfont-gm timgm6mb-soundfont >/dev/null
@@ -157,7 +163,7 @@ jobs:
 
   publish:
     needs: export
-    if: ${{ !cancelled() && !contains(inputs.models, 'clap2check') && !contains(inputs.models, 'drumsep6check') && !contains(inputs.models, 'drumsep5check') && !contains(inputs.models, 'voccheck') }}   # publish whichever models exported
+    if: ${{ !cancelled() && !contains(inputs.models, 'clap2check') && !contains(inputs.models, 'drumsep6check') && !contains(inputs.models, 'drumsep5check') && !contains(inputs.models, 'voccheck') && !contains(inputs.models, 'vocvar') }}   # publish whichever models exported
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
