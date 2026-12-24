@@ -1,0 +1,5 @@
+{"jobs":[
+{"name":"browse","run":"STEPS=home,tabs,hidden node tools/bench-power/power.js www /tmp/covers /tmp/shots"},
+{"name":"players-a","run":"STEPS=p-classic,p-deck,p-art PROF=playing node tools/bench-power/power.js www /tmp/covers /tmp/shots"},
+{"name":"players-b","run":"STEPS=p-big,p-next,p-mine,video PROF=playing node tools/bench-power/power.js www /tmp/covers /tmp/shots"}
+]}

@@ -1,0 +1,136 @@
+// Test only (never shipped): opens the built app with a faked phone (a native player that plays, reports its position and
+// sends the sound's spectrum), puts it in one state after another and measures what each costs per second.
+const { chromium } = require('playwright-core'), http = require('http'), fs = require('fs'), path = require('path');
+const [,, WWW, COVERS, OUT] = process.argv, N = +(process.env.N || 300), CPU = +(process.env.CPU || 1), TAG = process.env.TAG || 'run', SECS = +(process.env.SECS || 5);
+const MODES = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.jpg':'image/jpeg', '.png':'image/png', '.svg':'image/svg+xml', '.json':'application/json', '.woff2':'font/woff2', '.wasm':'application/wasm', '.mp4':'video/mp4' };
+const covers = fs.readdirSync(COVERS).length;
+const srv = http.createServer((q, r) => {
+  const u = decodeURIComponent(q.url.split('?')[0]);
+  if (u.startsWith('/_cap/media/')){                                   // every video is the same test clip
+    const b = fs.readFileSync('/tmp/clip.mp4'), m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ''), a = m ? +m[1] : 0, e = m && m[2] ? +m[2] : b.length - 1;
+    r.writeHead(m ? 206 : 200, { 'content-type':'video/mp4', 'accept-ranges':'bytes', 'content-length':e - a + 1, 'content-range':`bytes ${a}-${e}/${b.length}` }); return r.end(b.subarray(a, e + 1));
+  }
+  const f = u.startsWith('/_cap/art/') ? path.join(COVERS, (parseInt(u.slice(10)) % covers) + '.jpg') : path.join(WWW, u === '/' ? 'index.html' : u);
+  fs.readFile(f, (e, b) => { if (e){ r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': MODES[path.extname(f)] || 'application/octet-stream', 'cache-control':'no-cache' }); r.end(b); });
+});
+function seed({ N, extra }){
+  if (localStorage.getItem('__seed')) return; localStorage.setItem('__seed', '1');
+  const words = 'Night River Glass Signal Paper Summer Ghost Velvet Echo Harbor Static Bloom Neon Winter Atlas Mirror'.split(' '), meta = [], order = [];
+  for (let i = 0; i < N; i++){
+    const vid = i % 10 === 4, id = 't' + i; order.push(id);
+    meta.push({ dbId:id, artDbId:null, kind: vid ? 'video' : 'audio', ext: vid ? 'mp4' : 'mp3', title: words[i % 16] + ' ' + words[(i * 7 + 3) % 16] + (i % 5 ? '' : ' (Extended Remastered Anniversary Edition, Live at the Harbor)') + ' ' + i,
+      artist: vid ? 'Video' : 'The ' + words[(i * 3) % 16] + 's', duration: 150 + i, size: 9e6 + i * 1000, width: vid ? 1920 : null, height: vid ? 1080 : null, playlistIds: ['pl_a'], fileName: 'f' + i + (vid ? '.mp4' : '.mp3'), nativeUri: 'content://media/' + i, nativeArt: '/art/' + i + '.jpg', album: 'Album ' + (i % 20), genre: 'Pop', year: 2020 });
+  }
+  localStorage.setItem('playerPlaylistMeta', JSON.stringify(meta));
+  localStorage.setItem('playerPlaylistsV1', JSON.stringify([{ id:'pl_a', name:'My playlist', order }]));
+  localStorage.setItem('playerHistoryV1', JSON.stringify(order.slice(0, 40).map((id, k) => ({ id, at: 1.7e12 - k * 1e6 }))));
+  for (const k in extra) localStorage.setItem(k, typeof extra[k] === 'string' ? extra[k] : JSON.stringify(extra[k]));
+}
+function bridge(){
+  const dflt = () => ({ entries:[], items:[], missing:[], folders:[], uris:[], want:false, granted:true, value:null });
+  const calls = window.__calls = {};
+  const plug = (n, own) => new Proxy({}, { get: (o, k) => k === 'then' || typeof k === 'symbol' ? undefined : own && own[k] ? (...a) => { calls[n + '.' + k] = (calls[n + '.' + k] || 0) + 1; return own[k](...a); }
+    : k === 'addListener' ? () => Promise.resolve({ remove(){} }) : () => { calls[n + '.' + k] = (calls[n + '.' + k] || 0) + 1; return new Promise(r => setTimeout(() => r(dflt()), 3)); } });
+  // ---- the phone's player ----
+  const L = {}, st = { uri:null, playing:false, base:0, at:0, dur:200000, viz:false }, pos = () => st.base + (st.playing ? performance.now() - st.at : 0);
+  const fire = (n, d) => (L[n] || []).forEach(f => f(d)), snap = why => ({ uri:st.uri, playWhenReady:st.playing, playing:st.playing, state:st.uri ? 'ready' : 'idle', posMs:pos(), durMs:st.dur, rate:1, why });
+  const later = v => new Promise(r => setTimeout(() => r(v), 2)), say = why => setTimeout(() => fire('state', snap(why)), 4);
+  const b64 = a => btoa(String.fromCharCode.apply(null, a)), f = new Uint8Array(512), t = new Uint8Array(512);
+  const setT = window.setTimeout.bind(window), setI = window.setInterval.bind(window);
+  setI(() => { if (st.playing) fire('time', { posMs:pos(), durMs:st.dur }); }, 250);
+  setI(() => { if (!st.playing || !st.viz) return; const s = pos() / 1000, k = Math.exp(-((s * 2) % 1) * 5), h = Math.exp(-((s * 4) % 1) * 9);   // 120 a minute: a kick, hats and moving notes
+    for (let i = 0; i < 512; i++){ const note = 40 * Math.max(0, Math.sin(i * 0.37 + s * 3)) * Math.max(0, Math.sin(s * 1.7 + i * 0.05)); f[i] = Math.min(255, 205 * Math.exp(-i / 190) * (i < 6 ? 0.45 + 0.8 * k : i > 200 ? 0.5 + 0.8 * h : 0.75) + note); t[i] = 128 + 90 * Math.sin(i * 0.05 + s * 40) * (0.4 + 0.6 * k); }
+    fire('fft', JSON.parse(JSON.stringify({ f:b64(f), t:b64(t), sr:44100 }))); }, 16);
+  const player = { addListener: (n, cb) => { (L[n] = L[n] || []).push(cb); return Promise.resolve({ remove(){} }); },
+    loadMedia: m => { st.uri = m.uri; st.base = 0; st.at = performance.now(); st.playing = false; say('load'); return later({}); },
+    play: () => { if (!st.playing){ st.at = performance.now(); st.playing = true; } say('play'); return later({}); }, pause: () => { st.base = pos(); st.playing = false; say('pause'); return later({}); },
+    stop: () => { st.playing = false; st.uri = null; return later({}); }, seek: o => { st.base = o.ms; st.at = performance.now(); say('seeked'); return later({}); }, getState: () => later(snap('ask')), setViz: o => { st.viz = !!o.on; return later({}); } };
+  const c = {};
+  window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', convertFileSrc: u => location.origin + '/_cap' + String(u).replace(/^file:\/\//, '').replace(/^content:\/\//, '/'), isPluginAvailable: () => true,
+    Plugins: new Proxy({}, { get: (o, k) => typeof k === 'symbol' || k === 'then' ? undefined : (c[k] = c[k] || plug(k, k === 'PPPlayer' ? player : null)) }) };
+  // ---- who asks for frames and timers, and what writes to the page ----
+  const W = window.__who = { on:false, n:{} }, lab = new WeakMap(), nm = (kind, fn) => { let l = lab.get(fn); if (!l){ l = (fn.name || '') + ' ' + String(fn).replace(/\s+/g, ' ').slice(0, 90); lab.set(fn, l); } return kind + ' ' + l; };
+  const run = (kind, fn, self, a) => { if (!W.on) return fn.apply(self, a); const k = nm(kind, fn), t0 = performance.now(); try { return fn.apply(self, a); } finally { const e = W.n[k] = W.n[k] || [0, 0]; e[0]++; e[1] += performance.now() - t0; } };
+  const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = fn => raf(ts => { if (!window.__hidden) run('raf', fn, window, [ts]); else window.requestAnimationFrame(fn); });
+  window.setInterval = (fn, ms, ...a) => setI(typeof fn === 'function' ? () => run('int' + ms, fn, window, a) : fn, ms); window.setTimeout = (fn, ms, ...a) => setT(typeof fn === 'function' ? () => run('to' + (ms | 0), fn, window, a) : fn, ms);
+  window.__writes = secs => new Promise(res => { const m = {}, o = new MutationObserver(l => l.forEach(r => { const e = r.target, n = e.nodeType === 1 ? e : e.parentElement; if (!n) return; const k = r.type + ':' + (r.attributeName || '') + ' ' + n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.split(' ')[0] : ''); m[k] = (m[k] || 0) + 1; }));
+    o.observe(document, { subtree:true, attributes:true, childList:true, characterData:true }); setT(() => { o.disconnect(); res(m); }, secs * 1000); });
+}
+const EXTRA = JSON.parse(process.env.EXTRA || '{}');
+const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
+(async () => {
+  await new Promise(r => srv.listen(0, r)); const URL0 = 'http://localhost:' + srv.address().port + '/';
+  fs.mkdirSync(OUT, { recursive:true });
+  const br = await chromium.launch({ channel:'chrome', headless:true, args:['--autoplay-policy=no-user-gesture-required', '--mute-audio'] }), bcdp = await br.newBrowserCDPSession();
+  async function fresh(extra){
+    const ctx = await br.newContext({ viewport:{ width:412, height:891 }, deviceScaleFactor:+(process.env.DSF || 2), isMobile:true, hasTouch:true });
+    const pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+    await pg.addInitScript(bridge); await pg.addInitScript(seed, { N, extra: Object.assign({}, EXTRA, extra) });
+    const cdp = await ctx.newCDPSession(pg); await cdp.send('Performance.enable');
+    await pg.goto(URL0, { waitUntil:'domcontentloaded' });
+    await pg.waitForFunction(() => window.__ppLoading === false, null, { timeout:120000 }).catch(() => errs.push('loader never left'));
+    await pg.waitForTimeout(4000);
+    return { ctx, pg, cdp, errs };
+  }
+  const perf = async cdp => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m => [m.name, m.value]));
+  const procs = async () => { const o = {}; (await bcdp.send('SystemInfo.getProcessInfo')).processInfo.forEach(p => o[p.type + ':' + p.id] = p.cpuTime); return o; };
+  const by = (a, b, t) => Object.keys(b).filter(k => k.startsWith(t)).reduce((s, k) => s + b[k] - (a[k] || 0), 0);
+  async function measure(name, pg, cdp){
+    if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return;
+    if (CPU > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate:CPU });
+    await pg.waitForTimeout(1500);
+    // 1: the plain cost
+    const m0 = await perf(cdp), p0 = await procs(), c0 = await pg.evaluate(() => Object.assign({}, window.__calls)); await pg.waitForTimeout(SECS * 1000);
+    const m1 = await perf(cdp), p1 = await procs(), c1 = await pg.evaluate(() => Object.assign({}, window.__calls)), s = m1.Timestamp - m0.Timestamp, d = k => (m1[k] - m0[k]) / s;
+    // 2: frames, paint and raster from a trace
+    const ev = [], on = x => ev.push(...x.value); cdp.on('Tracing.dataCollected', on);
+    await cdp.send('Tracing.start', { transferMode:'ReportEvents', traceConfig:{ includedCategories:['devtools.timeline', 'disabled-by-default-devtools.timeline', 'cc', 'viz', '__metadata'] } });
+    await pg.waitForTimeout(3000); const done = new Promise(r => cdp.once('Tracing.tracingComplete', r)); await cdp.send('Tracing.end'); await done; cdp.off('Tracing.dataCollected', on);
+    const T = {}; ev.forEach(e => { if (e.ph !== 'X' && e.ph !== 'I' && e.ph !== 'i') return; const x = T[e.name] = T[e.name] || [0, 0]; x[0]++; x[1] += (e.dur || 0) / 1000; });
+    const per = n => T[n] ? +(T[n][0] / 3).toFixed(1) : 0, ms = n => T[n] ? +(T[n][1] / 3).toFixed(1) : 0;
+    const row = { main:+(d('TaskDuration') * 1000).toFixed(1), script:+(d('ScriptDuration') * 1000).toFixed(1), style:+(d('RecalcStyleDuration') * 1000).toFixed(1), layout:+(d('LayoutDuration') * 1000).toFixed(1), styles:+d('RecalcStyleCount').toFixed(1), layouts:+d('LayoutCount').toFixed(1),
+      renderer:Math.round(by(p0, p1, 'renderer') / s * 1000), gpu:Math.round(by(p0, p1, 'GPU') / s * 1000), mainFrames:per('Commit') || per('PrePaint'), paint:ms('Paint') , paints:per('Paint'), rasterMs:ms('RasterTask'), rasters:per('RasterTask'), drawn:per('DrawFrame'), prepaint:ms('PrePaint'), layerize:ms('Layerize'), commit:ms('Commit') };
+    console.log('ROW', TAG, name.padEnd(26), JSON.stringify(row));
+    // 3: who
+    if (process.env.WHO !== '0'){
+      const who = await pg.evaluate(async secs => { window.__who.n = {}; window.__who.on = true; const w = await window.__writes(secs); window.__who.on = false; return { w, n:window.__who.n }; }, 3);
+      Object.entries(who.n).sort((a, b) => b[1][1] - a[1][1]).filter(x => x[1][0] > 2 || x[1][1] > 3).slice(0, +(process.env.TOP || 14)).forEach(x => console.log('    RUN', (x[1][0] / 3).toFixed(1).padStart(6) + '/s', (x[1][1] / 3).toFixed(2).padStart(7) + ' ms/s ', x[0].slice(0, 130)));
+      Object.entries(who.w).sort((a, b) => b[1] - a[1]).filter(x => x[1] > 5).slice(0, 12).forEach(x => console.log('    WRITE', (x[1] / 3).toFixed(1).padStart(6) + '/s ', x[0]));
+      const an = await pg.evaluate(() => { const m = {}; document.getAnimations().filter(a => a.playState === 'running').forEach(a => { const t = a.effect && a.effect.target, vis = t && t.checkVisibility && t.checkVisibility({ checkOpacity:true, checkVisibilityCSS:true }), r = t && t.getBoundingClientRect(); const k = (a.animationName || a.transitionProperty || 'script') + ' on ' + (t ? t.tagName.toLowerCase() + (t.id ? '#' + t.id : '') + '.' + String(t.className && t.className.baseVal !== undefined ? t.className.baseVal : t.className).split(' ')[0] + (a.effect.pseudoElement || '') : '?') + ' [' + [...new Set(a.effect.getKeyframes().flatMap(k => Object.keys(k)))].filter(k => !/offset|easing|composite/i.test(k)).join() + '] iter ' + a.effect.getTiming().iterations + (vis ? '' : ' NOT VISIBLE') + (r && (r.bottom < 0 || r.top > innerHeight) ? ' OFF SCREEN' : ''); m[k] = (m[k] || 0) + 1; }); return m; });
+      Object.entries(an).slice(0, 14).forEach(x => console.log('    ANIM', 'x' + x[1], x[0]));
+      Object.keys(c1).filter(k => c1[k] - (c0[k] || 0) > 2).forEach(k => console.log('    BRIDGE', ((c1[k] - (c0[k] || 0)) / s).toFixed(1) + '/s', k));
+      // layers
+      await cdp.send('DOM.enable'); const got = new Promise(r => { let last = null; cdp.on('LayerTree.layerTreeDidChange', e => { if (e.layers) last = e.layers; }); setTimeout(() => r(last || []), 700); }); await cdp.send('LayerTree.enable'); const ls = (await got).filter(l => l.drawsContent); await cdp.send('LayerTree.disable').catch(() => {});
+      console.log('    LAYERS', ls.length, 'about', Math.round(ls.reduce((a, l) => a + l.width * l.height, 0) / (412 * 891) * 10) / 10, 'screens');
+    }
+    if (CPU > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate:1 });
+    await pg.screenshot({ path: path.join(OUT, TAG + '-' + name + '.png'), scale:'css' });
+  }
+  async function profile(name, pg, cdp){
+    if (!process.env.PROF || !new RegExp(process.env.PROF).test(name)) return;
+    await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval:200 }); await cdp.send('Profiler.start'); await pg.waitForTimeout(4000); const { profile:p } = await cdp.send('Profiler.stop');
+    const self = {}, id = {}; p.nodes.forEach(n => id[n.id] = n); p.samples.forEach((s, i) => { const f = id[s].callFrame, k = f.functionName + ' ' + f.url.split('/').pop() + ':' + (f.lineNumber + 1) + ':' + f.columnNumber; self[k] = (self[k] || 0) + (p.timeDeltas[i] || 0) / 1000; });
+    Object.entries(self).sort((a, b) => b[1] - a[1]).filter(x => !/^\((idle|program)/.test(x[0])).slice(0, 25).forEach(x => console.log('    PROF', (x[1] / 4).toFixed(2).padStart(7) + ' ms/s ', x[0]));
+  }
+  const S = { // each: what to save first, then the steps
+    home: { run: async (pg, go) => { await go('home-nothing-loaded'); await tab(pg, 'home'); await play(pg, 1); await tab(pg, 'home'); await go('home-playing'); await pause(pg); await go('home-paused'); } },
+    tabs: { run: async (pg, go) => { await play(pg, 1); await tab(pg, 'library'); await go('library-playing'); await tab(pg, 'playlists'); await go('playlists-playing'); await tab(pg, 'settings'); await go('settings-playing'); await pause(pg); await go('settings-paused'); await tab(pg, 'library'); await go('library-paused'); } },
+    hidden: { run: async (pg, go) => { await play(pg, 1); await tab(pg, 'home'); await hide(pg, true); await go('hidden-playing'); await pause(pg); await go('hidden-paused'); } },
+    video: { run: async (pg, go) => { await play(pg, 4); await pg.waitForTimeout(1500); await open(pg); await go('video-playing'); await pause(pg); await go('video-paused'); } }
+  };
+  for (const m of ['classic', 'deck', 'art', 'big', 'next', 'mine']) S['p-' + m] = { save: studio(m), run: async (pg, go) => { await play(pg, 1); await open(pg); await go('player-' + m + '-playing'); await pause(pg); await go('player-' + m + '-paused'); } };
+  const tab = async (pg, v) => { await pg.evaluate(v => document.querySelector('#pl-tabbar [data-pl-view="' + v + '"]').click(), v); await pg.waitForTimeout(1500); };
+  const play = async (pg, i) => { await tab(pg, 'library'); await pg.evaluate(i => document.querySelector('#playlist .track[data-drag-idx="' + i + '"] .track-info').click(), i); await pg.waitForTimeout(1500); const ok = await pg.evaluate(() => document.getElementById('play-btn').getAttribute('aria-label') === 'Pause'); if (!ok){ await pg.evaluate(() => document.getElementById('play-btn').click()); await pg.waitForTimeout(800); } };
+  const pause = async pg => { await pg.evaluate(() => { const b = document.getElementById('play-btn'); if (b.getAttribute('aria-label') === 'Pause') b.click(); }); await pg.waitForTimeout(2500); };
+  const open = async pg => { await pg.evaluate(() => { if (!document.body.hasAttribute('data-pl-player')) document.getElementById('pl-mini').click(); }); await pg.waitForTimeout(2500); };
+  const hide = async (pg, on) => { await pg.evaluate(on => { window.__hidden = on; Object.defineProperty(document, 'hidden', { get:() => on, configurable:true }); Object.defineProperty(document, 'visibilityState', { get:() => on ? 'hidden' : 'visible', configurable:true }); document.dispatchEvent(new Event('visibilitychange')); }, on); await pg.waitForTimeout(1500); };
+  for (const w of (process.env.STEPS || Object.keys(S).join()).split(',')){
+    if (!S[w]){ console.log('FAIL no step', w); continue; }
+    const f = await fresh(S[w].save);
+    try { await S[w].run(f.pg, async n => { await measure(n, f.pg, f.cdp); await profile(n, f.pg, f.cdp); }); } catch (e){ console.log('FAIL', w, String(e).slice(0, 500)); }
+    console.log('STATE', w, await f.pg.evaluate(() => document.body.className.slice(0, 200) + ' | mode ' + document.body.getAttribute('data-lsa-mode') + ' | playing ' + document.getElementById('play-btn').getAttribute('aria-label')).catch(e => String(e)));
+    if (f.errs.length) console.log('ERRORS', JSON.stringify(f.errs.slice(0, 6)));
+    await f.ctx.close();
+  }
+  await br.close(); srv.close();
+})().catch(e => { console.error(e); process.exit(1); });
