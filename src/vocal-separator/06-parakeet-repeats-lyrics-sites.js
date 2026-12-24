@@ -1148,7 +1148,7 @@
     lyRunning = false;
     if (lyAgain) setTimeout(() => lyPrefetch(enabled), 1000);             // a title changed while this run was busy
   }
-  // "Find online" (Lyrics, and Pod mode): looks up what is playing now, a song or a video. Asked for by hand, so a clear title is
+  // "Find online" (Lyrics, and PressPod): looks up what is playing now, a song or a video. Asked for by hand, so a clear title is
   // enough. Answers with what to tell the person; .ok is set when lyrics were saved.
   window.ppLyFind = async () => {
     const A = window.__ppApi, lyr = window.__ppLyrics, t = A && A.tracks()[A.currentIndex()], say = (msg, ok) => ({ msg, ok: !!ok });
@@ -1177,7 +1177,7 @@
     }
     return say(reached ? 'No lyrics found for this title.' : 'The lyrics sites did not answer. Try again later.');
   };
-  // Pod mode: puts a song's lyrics into another language, keeping their times. The original is kept (ppLyBeforeTr) so it can
+  // PressPod: puts a song's lyrics into another language, keeping their times. The original is kept (ppLyBeforeTr) so it can
   // come back, and a second translation is made from it. o: { to, eng: 'nat' | a key of HYMT, status }
   const lyWas = () => { try { return JSON.parse(localStorage.getItem('ppLyBeforeTr')) || {}; } catch (e) { return {}; } };
   const lyWasPut = m => localStorage.setItem('ppLyBeforeTr', JSON.stringify(m));

@@ -586,7 +586,7 @@
     tracks: () => tracks,
     // Home's Folders and New widgets: where each file sits, and what waits in New on this phone
     trackFolder: t => ppTrackFolder(t),
-    // The Library as it is set right now, for Pod mode. key null: its list, or its groups when it is browsed by album, artist...;
+    // The Library as it is set right now, for PressPod. key null: its list, or its groups when it is browsed by album, artist...;
     // a group's key: that group's tracks. queue is what a tap plays on through, as in the Library itself.
     library: key => {
       const l = ppLibraryNow(key);

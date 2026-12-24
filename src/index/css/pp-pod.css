@@ -1,4 +1,4 @@
-/* Pod mode (pp-pod.js): a small screen and a wheel over the whole app. Sizes are the design's own; pp-pod.js scales it to the phone. */
+/* PressPod (pp-pod.js): a small screen and a wheel over the whole app. Sizes are the design's own; pp-pod.js scales it to the phone. */
 @font-face{ font-family:'Jersey 15'; font-style:normal; font-weight:400; font-display:swap; src:url('fonts/jersey-15-latin-400.woff2') format('woff2'); }
 @font-face{ font-family:'Jersey 15'; font-style:normal; font-weight:400; font-display:swap; src:url('fonts/jersey-15-latin-ext-400.woff2') format('woff2'); unicode-range:U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
 #pp-pod{ position:fixed; inset:0; z-index:99970; overflow:hidden; background:var(--pb); color:var(--pi); font-family:'Jersey 15', monospace; font-weight:400; line-height:normal; letter-spacing:normal; text-align:left; user-select:none; -webkit-user-select:none; touch-action:none; }
@@ -8,7 +8,7 @@ body:has(> #pp-ringscreen:not([hidden])) #pp-pod{ display:none; }
 /* pp-pod-ai.js works these from the small screen: they stay out of sight */
   html.pp-pod body :is(#ppv-chat, #ppv-cfab, #ppm, #pp-sound-panel){ visibility:hidden !important; pointer-events:none !important; }
 html.pp-pod #toast-stack{ visibility:hidden; }
-/* The app under it is not drawn until Pod mode is left. (content-visibility:hidden would also leave out its layout, but then
+/* The app under it is not drawn until PressPod is left. (content-visibility:hidden would also leave out its layout, but then
    any change in it while a song plays makes Chrome ask for a new, empty frame of the page at the full rate of the screen.) */
 html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-own){ visibility:hidden !important; }
 #pp-pod *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; }

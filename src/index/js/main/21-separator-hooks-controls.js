@@ -9,7 +9,7 @@
         if (v != null){ v = Math.max(0, Math.min(1, +v || 0)); if (k === 'bass') bassBoost = v; else reverbMix = v; refreshFxUI(); applyFxAll(); saveSettings(); }
         return k === 'bass' ? bassBoost : reverbMix;
       },
-      // every DJ effect, 0 to 1 (filter -1 to 1), for Pod mode
+      // every DJ effect, 0 to 1 (filter -1 to 1), for PressPod
       effect: (k, v) => {
         if (v != null){
           v = Math.max(k === 'filter' ? -1 : 0, Math.min(1, +v || 0));
