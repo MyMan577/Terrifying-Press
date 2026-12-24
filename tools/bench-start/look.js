@@ -62,7 +62,10 @@ const h = s => crypto.createHash('sha1').update(s).digest('hex').slice(0, 10);
     await pg.evaluate(() => document.querySelector('#pl-tabbar [data-pl-view="playlists"]').click()); await pg.waitForTimeout(1500);
     rep.playlists = h(await dom('#pl-home')); await pg.screenshot({ path: OUT + '/' + lab + '-playlists.png' });
     await pg.evaluate(() => document.querySelector('#pl-tabbar [data-pl-view="library"]').click()); await pg.waitForTimeout(1500);
-    rep.library = h(await dom('#playlist')); await pg.screenshot({ path: OUT + '/' + lab + '-library.png' });
+    rep.library = h(await dom('#playlist'));
+    const flip = () => pg.evaluate(() => { const c = document.getElementById('detailed-mode-toggle'); c.checked = !c.checked; c.dispatchEvent(new Event('change', { bubbles: true })); });
+    await flip(); await pg.waitForTimeout(1500); const l2 = await dom('#playlist'); rep.libraryPlain = h(l2); rep.plainRows = (l2.match(/class="track /g) || []).length; fs.writeFileSync(OUT + '/' + lab + '-lib2.html', l2);
+    await flip(); await pg.waitForTimeout(1500); const l1 = await dom('#playlist'); rep.libraryAgain = h(l1); fs.writeFileSync(OUT + '/' + lab + '-lib1.html', l1); await pg.screenshot({ path: OUT + '/' + lab + '-library.png' });
     await pg.evaluate(() => document.querySelector('#pl-tabbar [data-pl-view="settings"]').click()); await pg.waitForTimeout(1500);
     await pg.screenshot({ path: OUT + '/' + lab + '-settings.png' });
     // the Layout group's card opens the player's layouts

@@ -9,7 +9,6 @@ jobs:
   bench:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    if: false
     strategy: { fail-fast: false, matrix: { n: [103, 2000] } }
     steps:
       - uses: actions/checkout@v7
@@ -25,9 +24,8 @@ jobs:
           google-chrome --version
       - name: Measure
         run: bash tools/bench-start/run.sh ${{ matrix.n }}
-        env: { NODE_PATH: /tmp/b/node_modules, RUNS: 5 }
+        env: { NODE_PATH: /tmp/b/node_modules, RUNS: 5, PROF: 0 }
   look:
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -45,6 +43,7 @@ jobs:
         run: node tools/bench-start/look.js old=www-old,new=www /tmp/small /tmp/shots && python3 tools/bench-start/diff.py /tmp/shots
         env: { NODE_PATH: /tmp/b/node_modules }
   web:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

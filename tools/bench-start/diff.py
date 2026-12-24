@@ -11,3 +11,7 @@ import difflib, re
 a = re.sub(r'>\s*<', '>\n<', open(f'{d}/old-home.html').read()).split('\n'); b = re.sub(r'>\s*<', '>\n<', open(f'{d}/new-home.html').read()).split('\n')
 dl = [l for l in difflib.unified_diff(a, b, lineterm='', n=0) if not l.startswith('@@')]
 print('HOMEDOM', len(a), len(b), 'lines;', len(dl), 'diff lines'); print('\n'.join(x[:300] for x in dl[:40]))
+for nm in ['lib1', 'lib2']:
+    a = re.sub(r'>\s*<', '>\n<', open(f'{d}/old-{nm}.html').read()).split('\n'); b = re.sub(r'>\s*<', '>\n<', open(f'{d}/new-{nm}.html').read()).split('\n')
+    dl = [l for l in difflib.unified_diff(a, b, lineterm='', n=0) if not l.startswith('@@')]
+    print('LIBDOM', nm, len(a), len(b), 'lines;', len(dl), 'diff lines'); print('\n'.join(x[:300] for x in dl[:20]))
