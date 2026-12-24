@@ -566,7 +566,14 @@ async function ppMp4Chapters(blob){
     ppHighlightLyric();
   }
   ppEl('ly-load').addEventListener('click', () => ppEl('lrc-input').click());
-  ppEl('ly-look').addEventListener('click', () => { const b = document.getElementById('ppv-acc'); if (!b || b.style.display === 'none'){ ppToast('Play a song first.'); return; } ppTogglePanel(false); b.click(); });
+  ppEl('ly-find').addEventListener('click', async () => {
+    const b = ppEl('ly-find'); if (!window.ppLyFind){ ppToast('Still starting. Try again in a moment.'); return; }
+    b.disabled = true; b.textContent = 'Looking…'; let r = null;
+    try { r = await window.ppLyFind(); } catch(e){}
+    b.disabled = false; b.textContent = 'Find online'; ppToast(r ? r.msg : 'That did not work. Try again later.');
+  });
+  ppEl('ly-look').addEventListener('click', () => { const v = tracks[currentIndex]; if (v && v.kind === 'video'){ ppTogglePanel(false); ppEl('subtitle-btn').click(); return; }   // a video's words are its subtitles
+    const b = document.getElementById('ppv-acc'); if (!b || b.style.display === 'none'){ ppToast('Play a song first.'); return; } ppTogglePanel(false); b.click(); });
   ppEl('lrc-input').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = ''; const t = tracks[currentIndex];
     if (!f || !t) return;

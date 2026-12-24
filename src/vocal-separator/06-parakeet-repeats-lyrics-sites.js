@@ -1148,6 +1148,35 @@
     lyRunning = false;
     if (lyAgain) setTimeout(() => lyPrefetch(enabled), 1000);             // a title changed while this run was busy
   }
+  // "Find online" (Lyrics, and Pod mode): looks up what is playing now, a song or a video. Asked for by hand, so a clear title is
+  // enough. Answers with what to tell the person; .ok is set when lyrics were saved.
+  window.ppLyFind = async () => {
+    const A = window.__ppApi, lyr = window.__ppLyrics, t = A && A.tracks()[A.currentIndex()], say = (msg, ok) => ({ msg, ok: !!ok });
+    if (!t) return say('Play something first.');
+    if (window.ppNet && !ppNet.ok('lyrics')) return say('Lyrics lookup is off in Settings, Privacy.');
+    if (!navigator.onLine) return say('No internet right now.');
+    const q0 = lySong(t), qs = [q0], qc = lyStrip(q0), keys = Object.keys(LY_SRC).filter(k => LY_SRC[k].auto), dur = t.duration || 0;
+    if (lyNorm(qc.title) && lyNorm(qc.title) + lyNorm(qc.artist) !== lyNorm(q0.title) + lyNorm(q0.artist)) qs.push(qc);
+    const durOk = it => !dur || !it.duration || Math.abs(it.duration - dur) <= 4, sq = s => lyNorm(s).replace(/ /g, '');
+    let reached = false;
+    for (const q of qs) {
+      const { items, failed } = await lySearch(lyQuery(q), keys); if (failed.length < keys.length) reached = true;
+      const tt = lyNorm(q.title), tt2 = lyArtistInTitle(q) ? lyTitleNoArtist(q) : '', art = lyArtistOk(q.artist) ? sq(q.artist) : '', whole = sq(q.title);
+      const ok = items.filter(it => { const n = lyNorm(it.trackName), a = sq(it.artistName);
+        return !!n && (n === tt || (tt2 && n === tt2) || (!!a && whole.includes(a) && whole.includes(sq(n)))) && (!art || !a || a.includes(art) || art.includes(a) || whole.includes(a)); });
+      const rank = it => (it.syncedLyrics && durOk(it) ? 2 : 0) + (durOk(it) ? 1 : 0); ok.sort((a, b) => rank(b) - rank(a));
+      for (const it of ok) {
+        try { await lyEnsure(it); } catch (e) { continue; }
+        if (lyLines(it.syncedLyrics || it.plainLyrics || '').length < 4) continue;
+        const sync = it.syncedLyrics && durOk(it);                       // another length (a video's intro): words without times
+        lyr.set(t.dbId, sync ? it.syncedLyrics : it.plainLyrics || lyLines(it.syncedLyrics).join('\n'));
+        if (sync) { const cues = lyParseLrc(it.syncedLyrics); if (cues.length) A.setSubtitles(t.dbId, cues, 'Online.lrc'); }
+        const m = lyAutoGet(); m[t.dbId] = lyKey(t); lyAutoPut(m);
+        return say('Lyrics found.', true);
+      }
+    }
+    return say(reached ? 'No lyrics found for this title.' : 'The lyrics sites did not answer. Try again later.');
+  };
   // Every library save: if a title changed, remember what the old lyrics were downloaded for, then look the track up again.
   let lySeen = null;
   function lyTitlesChanged(enabled) {

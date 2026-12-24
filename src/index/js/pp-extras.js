@@ -7,7 +7,8 @@
 //   id, name, group, line (one short line), more (its page), where (the places it shows up)
 //   hide      what disappears while it is off (CSS selectors); tool:1 adds its button in the player menu and quick bar
 //   off, on   put its effect back to normal / as it was. off() may return a text: the reason it cannot go off now
-//   get, set  for a feature with a switch of its own somewhere else (Tilt, Bloopy)
+//   own       the id of its own switch somewhere else (Tilt, Bloopy)
+//   get, set  a mode the app goes into: on is being in it (Pod mode)
 //   open      [label, function]: the button on its page
 (function(){
   if (!window.ppExtra) return;
@@ -53,7 +54,7 @@
     cast:function(){ return svg('cast', 36); },
     pendulum:function(){ return '<b class="fx-n">07:00</b>'; },
     levels:function(){ var l = 1, p = 0; try { var i = window.PPXpApi.levelInfo ? window.PPXpApi.levelInfo() : null; l = window.PPXpApi.getLevel(); if (i && i.xpForNext) p = Math.round(i.xpIntoLevel / i.xpForNext * 100); } catch(e){} return '<div class="fx-lv"><b>' + l + '</b><div>' + line('Level ' + l, p) + '</div></div>'; },
-    games:function(){ var G = window.__ppGames, h = ''; try { G.list.slice(0, 3).forEach(function(g){ h += '<span>' + G.art(g) + '</span>'; }); } catch(e){ h = ''; } return h ? '<div class="fx-gm">' + h + '</div>' : ''; },
+    games:function(){ var G = window.__ppGames, h = ''; if (!G) return h; try { G.list.slice(0, 3).forEach(function(g){ h += '<span>' + G.art(g) + '</span>'; }); } catch(e){ h = ''; } return h ? '<div class="fx-gm">' + h + '</div>' : ''; },
     clicker:function(){ return '<div class="fx-disc"></div>'; },
     pod:function(){ return svg('pod', 38); },
     tilt:function(){ return '<div class="fx-tl"><i></i><i></i></div>'; }
@@ -84,7 +85,7 @@
       hide:['.pp-games-btn', '[data-pp-games]', '#ppx-toast', '#pgr-fab', '.pw-t-game', '.pw-t-games', '.pw-t-playground', '.pw-add-tile[data-type="game"]', '.pw-add-tile[data-type="games"]', '.pw-add-tile[data-type="playground"]'], more:'Your game saves and Points are kept while it is off.' },
     { id:'clicker', name:'Disc clicker', group:'Fun', tool:1, line:'Tap the disc, build an empire', where:[MENU, BAR, 'A button widget', 'A tab at the side, if you want it (Progress & games)'], open:['Play', function(){ if (window.PPClicker) window.PPClicker.show(); }],
       hide:['#dc-widget', '#dc-sheet', '.settings-section:has(#dc-sidebar-toggle)', '.settings-section:has(#dc-background-earn-toggle)'], more:'Your grooves and everything you own are kept while it is off.' },
-    { id:'pod', name:'Pod mode', group:'Fun', line:'The app as a small screen and a scroll wheel', where:['Customize'], hide:['.cz-row[data-cz="pod"]'], open:['Open Pod mode', function(){ window.PPPod.enter(); }], off:function(){ if (window.PPPod) window.PPPod.leave(); }, more:'Music and video on a tiny low-res screen, with a wheel you turn and press. Leave it from its own Settings.' },
+    { id:'pod', name:'Pod mode', group:'Fun', line:'The app as a small screen and a scroll wheel', where:['Customize'], get:function(){ return !!window.PPPod && window.PPPod.on(); }, set:function(v){ if (window.PPPod) window.PPPod[v ? 'enter' : 'leave'](); }, more:'Switch it on and the app becomes a tiny screen with music and video, and a wheel you turn and press. To come back: Settings, then Leave Pod mode.' },
     { id:'tilt', name:'Tilt', group:'Fun', line:'Depth when you move the phone', where:['The background and the cover', 'Videos, with their own switch'], own:'pp-plx-toggle', more:'' }
   ];
   var BY = {}; MODS.forEach(function(m){ BY[m.id] = m; });
@@ -98,9 +99,10 @@
   var st = document.createElement('style'); st.id = 'pp-extras-style'; st.textContent = css; document.head.appendChild(st);
 
   function own(m){ return m.own ? $(m.own) : null; }
-  function isOn(m){ return m.own ? !!(own(m) && own(m).checked) : window.ppExtra(m.id); }
+  function isOn(m){ return m.get ? m.get() : m.own ? !!(own(m) && own(m).checked) : window.ppExtra(m.id); }
   function set(m, v){
     if (isOn(m) === v) return true;
+    if (m.get){ m.set(v); return true; }
     if (m.own){ var c = own(m); if (!c) return false; c.checked = v; c.dispatchEvent(new Event('change', { bubbles:true })); return true; }
     try {
       if (!v && m.off){ var why = m.off(); if (typeof why === 'string'){ if (window.ppToast) window.ppToast(why); return false; } }
@@ -154,7 +156,7 @@
     sec.addEventListener('change', function(e){
       var c = e.target.closest('[data-pp-extra]'); if (!c) return; var m = BY[c.dataset.ppExtra], v = c.checked;
       if (!set(m, v)){ c.checked = isOn(m); return; }
-      if (window.ppToast) window.ppToast(m.name + (v ? ' on' : ' off'));
+      if (window.ppToast && !m.get) window.ppToast(m.name + (v ? ' on' : ' off'));
       if (cur) detail(cur); else { c.closest('.fx-card').classList.toggle('off', !v); grid.querySelector('.fx-cnt').textContent = MODS.filter(isOn).length + ' of ' + MODS.length + ' on. Switching one off never deletes anything.'; }
     });
     pane.appendChild(sec);
@@ -165,5 +167,6 @@
   document.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('.pp-sg[data-sg="feat"] .pp-sg-back') && up()){ e.preventDefault(); e.stopPropagation(); } }, true);
   // Settings groups (pp-settings-groups.js) picks the section up. Opening it again starts at the cards.
   window.addEventListener('ppsetgroup', function(e){ if (e.detail === 'feat') detail(''); });
+  window.addEventListener('pppod', function(){ if (cur) detail(cur); else draw(); });   // Pod mode was left: its switch is off again
   root.classList.add('pp-features');
 })();

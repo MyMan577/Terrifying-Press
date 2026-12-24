@@ -31,8 +31,10 @@ html.pp-pod #toast-stack{ visibility:hidden; }
 .pod-px{ image-rendering:pixelated; }
 .pod-osd{ position:absolute; left:8px; right:8px; bottom:8px; padding:7px 10px 6px; background:var(--pl); border:2px solid var(--pi); font-size:23px; line-height:1.1; }
 .pod-osd .pod-pb{ margin-top:5px; height:12px; }
-.pod-sub{ position:absolute; left:10px; right:10px; bottom:10px; text-align:center; font-size:25px; line-height:1.05; color:#fff; text-shadow:2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000; white-space:pre-line; }
-.pod-sub.up{ bottom:74px; }
+/* the words stay out of the picture: in the black under it, or the black over it while the title shows */
+.pod-sub{ position:absolute; left:4px; right:4px; bottom:3px; text-align:center; font-size:20px; line-height:17px; color:#fff; text-shadow:1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 1px 1px #000, -1px -1px #000; white-space:pre-line; text-wrap:balance; }
+.pod-sub.up{ bottom:auto; top:3px; }
+.pod-sub.long{ font-size:17px; line-height:14px; }
 .pod-say{ position:absolute; left:14px; right:14px; top:50%; transform:translateY(-50%); min-height:52px; padding:8px; display:flex; align-items:center; justify-content:center; text-align:center; background:var(--pl); border:3px solid var(--pi); font-size:26px; line-height:1.1; }
 .pod-eq{ position:relative; width:20px; height:138px; border:2px solid var(--pi); }
 .pod-eq i{ position:absolute; left:0; right:0; background:var(--pi); }

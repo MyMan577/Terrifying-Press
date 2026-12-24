@@ -89,6 +89,7 @@
     if (/^(user )?cancell?ed\b|\bcancell?ed by (the )?user/i.test(msg)) return true;
     if (navigator.onLine === false && /Failed to fetch|NetworkError|Load failed|Unable to resolve host/i.test(msg)) return true;   // no internet: nothing is broken
     if (kind !== 'handled') return false;
+    if (e && e.ppSay) return true;   // an answer for the person ("nothing new to find"), not a fault
     // caught on purpose: asking whether something exists or is supported, and reading a setting that was never saved
     if (name === 'NotSupportedError' || name === 'SecurityError') return true;
     if (name === 'SyntaxError' && /Unexpected end of JSON input|"undefined" is not valid JSON/.test(msg)) return true;
