@@ -6,7 +6,7 @@ const loopAt = code.indexOf("            + Array.from({ length: parts }, (_, i) 
 if (a < 0 || loopAt < 0) throw new Error('engine text not found');
 const flat = "            + Array.from({ length: parts * taps }, (_, q) => { const i = q / taps | 0, t = q % taps, at = q * J; return '  v = F(s' + i + ', p + ivec2(' + (t % k - r) + ', ' + ((t / k | 0) - r) + '));' + outs.map(j => ' a' + j + ' += w[' + (at + j) + '] * v;').join('') + '\\n'; }).join('')\n";
 const forms = { loops: code, flat: loopAt > 0 ? code.slice(0, loopAt) + flat + code.slice(loopEnd) : code };
-const srv = http.createServer((q, r) => { const u = q.url.split('?')[0]; if (u === '/'){ r.setHeader('content-type', 'text/html'); return r.end('<body></body>'); } r.end(fs.readFileSync(u.startsWith('/c/') ? '/tmp/small/' + u.slice(3) : u.startsWith('/old/') ? 'www-old' + u.slice(4) : 'www' + u)); });
+const srv = http.createServer((q, r) => { const u = q.url.split('?')[0]; if (u === '/'){ r.setHeader('content-type', 'text/html'); return r.end('<body></body>'); } let b; try { b = fs.readFileSync(u.startsWith('/c/') ? '/tmp/small/' + u.slice(3) : u.startsWith('/old/') ? 'www-old' + u.slice(4) : 'www' + u); } catch (e){ r.writeHead(404); } r.end(b); });
 (async () => {
   await new Promise(r => srv.listen(0, r)); const U = 'http://localhost:' + srv.address().port + '/';
   const br = await chromium.launch({ channel:'chrome', headless:true });
