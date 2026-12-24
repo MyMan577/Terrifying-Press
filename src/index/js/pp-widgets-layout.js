@@ -270,6 +270,8 @@
     openPageId = id; body.setAttribute('data-pw-page', id);
     renderPage(); pageEl.scrollTop = 0; syncTabs();
   }
+  // With the tab bar hidden, an arrow at the top leads out (CSS shows it only then)
+  pageEl.addEventListener('click', function(e){ if (e.target.closest('.pw-page-out') && window.ppBack) window.ppBack(); });
   function closePage(){
     if (!openPageId) return;
     openPageId = null; body.removeAttribute('data-pw-page'); pageEl.innerHTML = ''; pageEl.style.background = ''; syncTabs(); poWake();
@@ -279,7 +281,7 @@
     if (openPageId === POMO_ID){ pageBg(); pomoPage(pageEl); poWake(); return; }   // Press Play Pendulum (pp-widgets-pendulum.js)
     var top = pageEl.scrollTop;
     var editingThis = editing === 'page:' + openPageId, empty = !(L.zones['page:' + openPageId] || []).length;
-    pageEl.innerHTML = renderZone('page:' + openPageId, null) +
+    pageEl.innerHTML = (editingThis ? '' : '<button type="button" class="pw-page-out" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>') + renderZone('page:' + openPageId, null) +
       (empty && !editingThis ? '<div class="pw-page-empty">' + svg('page') + '<b>This page is empty</b><span>Long-press an empty spot here, or use Your pages in Customize, to add a clock, buttons, rows of videos and more.</span></div>' : '');
     pageEl.scrollTop = top; pageBg();
     if (kit()) kit().observe(pageEl);

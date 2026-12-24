@@ -274,9 +274,13 @@
     back2 = false; stack = page && page !== 'home' ? ['home', page] : ['home']; el.hidden = false; body.classList.add('cz-open'); draw();
   }
   function close(){ if (!el || el.hidden) return; giveBack(); el.hidden = true; body.classList.remove('cz-open'); main.innerHTML = ''; stack = []; q = ''; }
-  function back(){ if (!el || el.hidden) return false; if (q || !el.querySelector('.cz-q').hidden){ q = ''; draw(); } else if (stack.length > 1){ stack.pop(); draw(); } else close(); return true; }
+  function back(){ if (!el || el.hidden) return false; if (q || !el.querySelector('.cz-q').hidden){ q = ''; draw(); } else if (stack.length > 1){ stack.pop(); draw(); } else { close(); goWas(); } return true; }
   // The editor on a real screen closes this page by itself once it can start; when it is done, this comes back.
-  function edit(z){ var from = stack.slice(); W().edit(z); if (el.hidden) back2 = from; }
+  // Leaving Customize after that goes back to the screen (or the player) it was opened from, not to the one that was edited.
+  var was = null;
+  function whereWas(){ if (was) return; var t = document.querySelector('#pl-tabbar button.active'), k = K(); was = { tab:t && (t.dataset.pwTab ? '[data-pw-tab="' + t.dataset.pwTab + '"]' : t.dataset.plView ? '[data-pl-view="' + t.dataset.plView + '"]' : ''), player:!!(k && k.playerOpen && k.playerOpen()) }; }
+  function goWas(){ var w = was, k = K(); was = null; if (!w) return; var t = w.tab && document.querySelector('#pl-tabbar button' + w.tab); if (t && !t.classList.contains('active')) t.click(); if (w.player && k && k.openPlayer && !k.playerOpen()) k.openPlayer(); }
+  function edit(z){ var from = stack.slice(); whereWas(); W().edit(z); if (el.hidden) back2 = from; }
   window.addEventListener('ppeditend', function(){ var s = back2; back2 = false; if (!s) return; setTimeout(function(){ if (body.classList.contains('pw-editing')) return; open(); stack = s; draw(); }, 0); });
 
   function lib(k, v){ S().setOpt('lib', k, v); }
@@ -295,12 +299,12 @@
     if (k === 'go') go(v);
     else if (k === 'edit') edit(v);
     else if (k === 'bg'){ go('style'); var b = main.querySelector('.ppth-switch [data-p="bg"]'); if (b) b.click(); }
-    else if (k === 'newpage'){ var from = stack.slice(); W().newPage(function(){ if (el.hidden) back2 = from; }); }
+    else if (k === 'newpage'){ var from = stack.slice(); whereWas(); W().newPage(function(){ if (el.hidden) back2 = from; }); }
     else if (k === 'loading') window.PPLoaderStudio.open();
     else if (k === 'bubble') window.PPBeatBubble.open();
-    else if (k === 'set'){ close(); if (K() && K().playerOpen && K().playerOpen() && K().closePlayer) K().closePlayer(); W().run('settings'); setTimeout(function(){ if (window.__ppSettings) window.__ppSettings.open(v); }, 60); }
+    else if (k === 'set'){ was = null; close(); if (K() && K().playerOpen && K().playerOpen() && K().closePlayer) K().closePlayer(); W().run('settings'); setTimeout(function(){ if (window.__ppSettings) window.__ppSettings.open(v); }, 60); }
     else if (k === 'arr') W().arrangeSheet(v);
-    else if (k === 'openpage'){ close(); if (K() && K().closePlayer && K().playerOpen()) K().closePlayer(); W().openPage(v); }
+    else if (k === 'openpage'){ was = null; close(); if (K() && K().closePlayer && K().playerOpen()) K().closePlayer(); W().openPage(v); }
     else if (k === 'delpage'){ if (sure(t, a)){ W().deletePage(v); toast('Page deleted.'); back(); } }
     else if (k === 'export') W().exportFile();
     else if (k === 'import') main.querySelector('[data-czf]').click();
