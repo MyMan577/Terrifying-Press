@@ -114,6 +114,7 @@
   function glassUnder(){
     if (!body.hasAttribute('data-pl-player') || body.classList.contains('pl-video') || body.classList.contains('pl-vlay') || body.getAttribute('data-lsa-base') !== 'art' || body.getAttribute('data-lsa-art-dock') === 'none') return null;
     var cc = document.getElementById('controls-col'), own = getComputedStyle(bd).display !== 'none'; if (!cc) return null;
+    if (['perf-light', 'video-ui-lite', 'pp-lite'].some(function(k){ return body.classList.contains(k); })) return null;       // frosting is switched off there
     gls.classList.toggle('back', own);
     if (body.getAttribute('data-lsa-art-glow') === 'beat' && !body.hasAttribute('data-glow')) return null;
     var r = cc.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || covered(r)) return null;
