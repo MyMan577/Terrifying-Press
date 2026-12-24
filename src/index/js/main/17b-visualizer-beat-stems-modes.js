@@ -268,7 +268,8 @@
   })();
 
   // ---------- extra canvases ----------
-  const vizFront = document.getElementById('viz-front'), vizGl = document.getElementById('viz-gl');
+  let vizFront = document.getElementById('viz-front');
+  const vizGl = document.getElementById('viz-gl');
   let vizFctx = null, vizModeShown = '';
   function vizSyncCanvas(c){ if (c.width !== canvas.width || c.height !== canvas.height){ c.width = canvas.width; c.height = canvas.height; } }
   function vizSetMode(m){
@@ -331,6 +332,7 @@
 
   // ---------- 'wave': the waveform wrapped round the disc ----------
   // The right half runs top to bottom and the left half mirrors it, so the line has no seam.
+  const VIZ_WR = {};                                 // its fixed angles, worked out once
   function vizDrawWaveRing(ctx, cx, cy, baseR, maxLen, S, pal, pulse, st, lvAvg){
     vizWavHpPrev.set(vizWavHp);
     const pk = vizHighPass(vizWav, vizWavHp);
@@ -354,6 +356,27 @@
       ctx.strokeStyle = vizRgba(pal.acc, 0.42 * (1 - wv) * (1 - wv)); ctx.lineWidth = S * 0.01 * (1 - wv) + 1;
       ctx.beginPath(); ctx.arc(cx, cy, r0 + maxLen * 0.8 * wv, 0, Math.PI * 2); ctx.stroke();
     }
+    if (ctx.canLines){                               // the same three lines, by the graphics chip
+      const pts = (into, w, rr, a) => {
+        let k = 0;
+        for (let side = -1; side <= 1; side += 2) for (let i = 0; i <= P; i++){
+          const u = (side + 1) / 2 * (P + 1) + i, r = rr + Math.max(-1, Math.min(1, w[256 + Math.floor(i / P * 511)] * gain)) * VIZ_WR.t[u] * a;
+          into[k++] = cx + VIZ_WR.x[u] * r; into[k++] = cy + VIZ_WR.y[u] * r;
+        }
+        return into;
+      };
+      if (!VIZ_WR.a){
+        const n = 2 * (P + 1); VIZ_WR.a = new Float32Array(n * 2); VIZ_WR.b = new Float32Array(n * 2); VIZ_WR.x = new Float32Array(n); VIZ_WR.y = new Float32Array(n); VIZ_WR.t = new Float32Array(n);
+        for (let side = -1; side <= 1; side += 2) for (let i = 0; i <= P; i++){ const u = (side + 1) / 2 * (P + 1) + i, ang = -Math.PI / 2 + side * (i / P) * Math.PI; VIZ_WR.x[u] = Math.cos(ang); VIZ_WR.y[u] = Math.sin(ang); VIZ_WR.t[u] = 0.25 + 0.75 * Math.sin(Math.PI * i / P); }
+      }
+      const e = pts(VIZ_WR.b, vizWavHpPrev, r0 + S * 0.012, amp * 0.9), m = pts(VIZ_WR.a, vizWavHp, r0, amp), n = 2 * (P + 1), wh = 0.25 + pulse * 0.45, ec = st && st.has.vocals ? pal.voc : pal.acc;
+      ctx.lines([{ p: e, n, cut: P + 1, w: Math.max(1, S * 0.004), c: [ec[0], ec[1], ec[2], 0.22 + (st && st.has.vocals ? st.vocals * 0.4 : 0)] },
+        { p: m, n, cut: P + 1, w: S * 0.016, c: [pal.acc[0], pal.acc[1], pal.acc[2], 0.2 + pulse * 0.25] },
+        { p: m, n, cut: P + 1, w: Math.max(1.5, S * 0.005), c: [...pal.acc.map(v => Math.round(v + (255 - v) * wh)), 0.95] }]);
+      ctx.strokeStyle = [pal.acc[0], pal.acc[1], pal.acc[2], 0.1 + pulse * 0.5]; ctx.lineWidth = 1 + pulse * S * 0.004;
+      ctx.beginPath(); ctx.arc(cx, cy, baseR - S * 0.004, 0, Math.PI * 2); ctx.stroke();
+      return;
+    }
     path(vizWavHpPrev, r0 + S * 0.012, amp * 0.9);     // echo of the last frame, a little further out
     ctx.strokeStyle = vizRgba(st && st.has.vocals ? pal.voc : pal.acc, 0.22 + (st && st.has.vocals ? st.vocals * 0.4 : 0));
     ctx.lineWidth = Math.max(1, S * 0.004); ctx.stroke();
@@ -366,10 +389,37 @@
   }
 
   // ---------- 'scope': an oscilloscope line across the player, over the album art ----------
+  // by the graphics chip where it can be, else on a plain canvas (a canvas can only ever be one of the two)
+  let vizFrontGL = true, vizScP = null;
+  function vizScopeCtx(){
+    let g = null;
+    if (vizFrontGL && window.PPGL2D && !vizFctx && PPGL2D.lines && PPGL2D.lines()) g = window.PPGL2D(vizFront);
+    if (!g){
+      vizFrontGL = false;
+      if (vizFctx){ const n = vizFront.cloneNode(false); vizFront.replaceWith(n); vizFront = n; vizSyncCanvas(vizFront); }   // the chip went away and stayed away
+      g = vizFront.getContext('2d');
+    }
+    vizFctx = g;
+  }
+  function vizScopeLine(c, W, H, S, cy, pal, pulse, st){
+    if (!c.ok) return true;                          // the chip is away for a moment: nothing to draw on
+    let s0 = 0;
+    for (let i = 1; i < 512; i++) if (vizWav[i - 1] < -0.01 && vizWav[i] >= 0){ s0 = i; break; }
+    const N = 512, gain = vizWavGain(), amp = H * 0.2 * (st && st.has.bass ? 0.8 + st.bass * 0.5 : 1);
+    if (!vizScP){ vizScP = new Float32Array(N * 2); vizScP.e = new Float32Array(N); for (let i = 0; i < N; i++) vizScP.e[i] = Math.sin(Math.PI * i / (N - 1)); }
+    for (let i = 0; i < N; i++){ vizScP[i * 2] = W * i / (N - 1); vizScP[i * 2 + 1] = cy - Math.max(-1, Math.min(1, vizWav[s0 + i] * gain)) * amp * vizScP.e[i]; }
+    const a = pal.acc, hot = a.map(v => Math.round(v + (255 - v) * (0.3 + pulse * 0.5)));
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
+    c.lines([{ p: vizScP, n: N, w: S * (0.02 + pulse * 0.012), c: [a[0], a[1], a[2], 0.16 + pulse * 0.2] }, { p: vizScP, n: N, w: S * 0.008, c: [a[0], a[1], a[2], 0.4] },
+      { p: vizScP, n: N, w: Math.max(1.5, S * 0.0032), c: [hot[0], hot[1], hot[2], 1], fade: 1 }],
+      { keep: 0.58, band: st && st.has.vocals && st.vocals > 0.03 ? { y: cy, h: H * 0.2, c: [pal.voc[0], pal.voc[1], pal.voc[2], 0.16 * st.vocals] } : null });
+    return true;
+  }
   function vizDrawScope(ts, pal, pulse, st){
     vizSyncCanvas(vizFront);
-    if (!vizFctx) vizFctx = vizFront.getContext('2d');
+    if (!vizFctx || vizFctx.dead) vizScopeCtx();
     const c = vizFctx, W = vizFront.width, H = vizFront.height, S = Math.min(W, H), cy = H / 2;
+    const S0 = vizFctx.gl ? vizScopeLine(c, W, H, S, cy, pal, pulse, st) : false; if (S0) return;
     // phosphor: the old line fades over a few frames instead of vanishing
     c.globalCompositeOperation = 'destination-out'; c.fillStyle = 'rgba(0,0,0,0.42)'; c.fillRect(0, 0, W, H);
     c.globalCompositeOperation = 'source-over';
@@ -422,11 +472,11 @@
       const disc = v3Shader(gl,
         'attribute vec2 aP; uniform mat4 uM; uniform float uLift, uScale; varying vec2 vP;' +
         'void main(){ vP = aP; gl_Position = uM * vec4(aP.x * uScale, uLift, aP.y * uScale, 1.0); }',
-        'precision mediump float; varying vec2 vP; uniform sampler2D uT; uniform float uSpin, uBass, uView; uniform vec3 uRim;' +
+        'precision mediump float; varying vec2 vP; uniform sampler2D uT; uniform vec2 uSpin, uView; uniform float uBass; uniform vec3 uRim;' +
         'void main(){ float r = length(vP); if (r > 1.0) discard;' +
-        ' float c = cos(uSpin), s = sin(uSpin); vec2 q = vec2(c * vP.x - s * vP.y, s * vP.x + c * vP.y);' +
+        ' vec2 q = vec2(uSpin.x * vP.x - uSpin.y * vP.y, uSpin.y * vP.x + uSpin.x * vP.y);' +
         ' vec3 art = texture2D(uT, q * 0.5 + 0.5).rgb;' +
-        ' float th = atan(vP.y, vP.x); float sheen = pow(abs(cos(th - uView)), 18.0);' +
+        ' float k = dot(vP, uView) / max(r, 0.001), k2 = k * k, k4 = k2 * k2, k8 = k4 * k4, sheen = k8 * k8 * k2;' +   // the cosine of the angle to the light, to the 18th
         ' vec3 vinyl = vec3(0.05) + 0.025 * sin(r * 520.0) + sheen * 0.22 + uRim * uBass * smoothstep(0.96, 1.0, r) * 0.9;' +
         ' float edge = smoothstep(0.915, 0.93, r);' +
         ' vec3 col = mix(art * (0.92 + 0.12 * sheen), vinyl, edge) * (1.0 - 0.35 * smoothstep(0.9, 0.93, r) * (1.0 - edge));' +
@@ -442,17 +492,26 @@
       const fx = v3Shader(gl,
         'attribute vec2 aP; uniform mat4 uM; uniform float uY, uS; varying vec2 vP;' +
         'void main(){ vP = aP * uS; gl_Position = uM * vec4(vP.x, uY, vP.y, 1.0); }',
-        'precision mediump float; varying vec2 vP; uniform int uMode; uniform vec3 uC, uC2; uniform float uBass, uVoc, uR; uniform vec2 uW[4];' +
-        'void main(){ float r = length(vP); vec3 col = vec3(0.0);' +
-        ' if (uMode == 0){ if (r < 1.0) discard; float sh = 0.0;' +
-        '  for (int i = 0; i < 4; i++){ float d = (r - uW[i].x) / 0.04; sh += uW[i].y * exp(-d * d); }' +
-        '  col = (uC * (sh + uBass * 0.6 * exp(-(r - 1.0) * 3.0)) + uC2 * sh * 0.25) * smoothstep(2.8, 2.1, r);' +
-        ' } else { float d1 = (r - uR) / 0.022, d2 = (r - uR) / 0.14; col = uC * uVoc * (exp(-d1 * d1) * 0.95 + exp(-d2 * d2) * 0.35); }' +
-        ' gl_FragColor = vec4(col, 0.0); }');
+        'precision mediump float; varying vec2 vP; uniform sampler2D uT; uniform float uN;' +
+        'void main(){ gl_FragColor = vec4(texture2D(uT, vec2(length(vP) / uN, 0.5)).rgb, 0.0); }');
       v3.gl = gl; v3.P = { disc, bar, fx };
       const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
       v3.buf.quad = quad; v3.buf.bars = gl.createBuffer();
+      // The floor light and the halo are rings: only the part of the floor they light is drawn, and how bright each distance
+      // from the middle is gets worked out once a picture (v3Glow), not again for every dot
+      const F = 64, ring = (r0, r1) => {
+        const v = [], out = r1 / Math.cos(Math.PI / F), inn = r0 * Math.cos(Math.PI / F);
+        for (let i = 0; i <= F; i++){ const a = i / F * Math.PI * 2, x = Math.cos(a), z = Math.sin(a); v.push(x * inn, z * inn, x * out, z * out); }
+        const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); return b;
+      };
+      v3.buf.floor = ring(1, 2.8); v3.buf.halo = ring(0.3, 1.4); v3.ringN = (F + 1) * 2;
+      v3.glowT = [0, 1].map(() => {
+        const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+        for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+        for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+        return t;
+      });
       // the record's edge: a short dark band under the rim (bar format: pos, normal, color)
       const E = 96, ev = [];
       for (let i = 0; i < E; i++){
@@ -571,6 +630,20 @@
   }
   function v3Attr(gl, prog, name, size, stride, off){ const a = prog.a[name]; if (a == null || a < 0) return; gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, stride, off); }
   function v3Off(gl, prog){ for (const n in prog.a) if (prog.a[n] >= 0) gl.disableVertexAttribArray(prog.a[n]); }
+  // one ring of light: f(distance) gives its color there, from the middle out to `far`
+  const v3GlowPx = new Uint8Array(1024 * 4);
+  function v3Glow(gl, which, buf, far, f){
+    const c = [0, 0, 0];
+    for (let i = 0; i < 1024; i++){
+      f((i + 0.5) / 1024 * far, c);
+      for (let j = 0; j < 3; j++) v3GlowPx[i * 4 + j] = Math.max(0, Math.min(255, Math.round(c[j] * 255)));
+    }
+    gl.bindTexture(gl.TEXTURE_2D, v3.glowT[which]);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1024, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, v3GlowPx);
+    gl.uniform1f(v3.P.fx.u.uN, far); gl.uniform1i(v3.P.fx.u.uT, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf); v3Attr(gl, v3.P.fx, 'aP', 2, 8, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, v3.ringN);
+  }
   function vizDraw3D(ts, dt, pal, pulse, st, live){
     if (!v3Init()) return false;
     const gl = v3.gl;
@@ -593,8 +666,8 @@
     gl.useProgram(P.disc.p); gl.bindBuffer(gl.ARRAY_BUFFER, v3.buf.quad); v3Attr(gl, P.disc, 'aP', 2, 8, 0);
     gl.uniformMatrix4fv(P.disc.u.uM, false, M);
     gl.uniform1f(P.disc.u.uLift, v3.lift); gl.uniform1f(P.disc.u.uScale, 1 + (vizThump ? pulse * 0.025 : 0));
-    gl.uniform1f(P.disc.u.uSpin, v3.spin); gl.uniform1f(P.disc.u.uBass, Math.min(1, bassLv * 1.2 + pulse * 0.5));
-    gl.uniform1f(P.disc.u.uView, Math.PI / 2 + az * 2 + 0.6);
+    gl.uniform2f(P.disc.u.uSpin, Math.cos(v3.spin), Math.sin(v3.spin)); gl.uniform1f(P.disc.u.uBass, Math.min(1, bassLv * 1.2 + pulse * 0.5));
+    const vw = Math.PI / 2 + az * 2 + 0.6; gl.uniform2f(P.disc.u.uView, Math.cos(vw), Math.sin(vw));
     const rim = (st && st.has.bass ? pal.bass : pal.acc).map(v => v / 255); gl.uniform3fv(P.disc.u.uRim, rim);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, v3.tex); gl.uniform1i(P.disc.u.uT, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 6); v3Off(gl, P.disc);
@@ -615,19 +688,22 @@
     gl.drawArrays(gl.TRIANGLES, 0, nv); v3Off(gl, P.bar);
     // floor light (beat shockwaves, bass glow) and the vocal halo, both added on top
     for (let i = v3.waves.length - 1; i >= 0; i--){ v3.waves[i] += dt / 0.8; if (v3.waves[i] >= 1) v3.waves.splice(i, 1); }
-    const wv = new Float32Array(8);
-    v3.waves.forEach((w, i) => { wv[i * 2] = 1.1 + w * 1.5; wv[i * 2 + 1] = 0.9 * (1 - w) * (1 - w); });
-    gl.useProgram(P.fx.p); gl.bindBuffer(gl.ARRAY_BUFFER, v3.buf.quad); v3Attr(gl, P.fx, 'aP', 2, 8, 0);
-    gl.uniformMatrix4fv(P.fx.u.uM, false, M);
-    gl.uniform1i(P.fx.u.uMode, 0); gl.uniform1f(P.fx.u.uY, -0.002); gl.uniform1f(P.fx.u.uS, 2.8);
-    gl.uniform3fv(P.fx.u.uC, (st && st.has.drums ? pal.acc : pal.acc).map(v => v / 255)); gl.uniform3fv(P.fx.u.uC2, [1, 1, 1]);
-    gl.uniform1f(P.fx.u.uBass, Math.min(1, bassLv * 0.8 + pulse * 0.4)); gl.uniform2fv(P.fx.u.uW, wv);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    const waves = v3.waves.map(w => [1.1 + w * 1.5, 0.9 * (1 - w) * (1 - w)]), low = Math.min(1, bassLv * 0.8 + pulse * 0.4), C = pal.acc.map(v => v / 255);
+    gl.useProgram(P.fx.p); gl.uniformMatrix4fv(P.fx.u.uM, false, M);
+    gl.uniform1f(P.fx.u.uY, -0.002); gl.uniform1f(P.fx.u.uS, 1);
+    if (waves.length || low > 0.002) v3Glow(gl, 0, v3.buf.floor, 2.8, (r, c) => {
+      let sh = 0; if (r < 1){ c[0] = c[1] = c[2] = 0; return; }
+      for (const w of waves){ const d = (r - w[0]) / 0.04; if (d > -4 && d < 4) sh += w[1] * Math.exp(-d * d); }
+      const e = Math.max(0, Math.min(1, (2.8 - r) / 0.7)), k = e * e * (3 - 2 * e), b = sh + low * 0.6 * Math.exp(-(r - 1) * 3);
+      for (let i = 0; i < 3; i++) c[i] = (C[i] * b + sh * 0.25) * k;
+    });
     if (st && st.has.vocals && st.vocals > 0.01){
-      gl.uniform1i(P.fx.u.uMode, 1); gl.uniform1f(P.fx.u.uY, v3.lift + 0.3 + st.vocals * 0.16); gl.uniform1f(P.fx.u.uS, 1.4);
-      gl.uniform1f(P.fx.u.uR, 0.82 + st.vocals * 0.12); gl.uniform1f(P.fx.u.uVoc, Math.min(1, st.vocals * 1.3));
-      gl.uniform3fv(P.fx.u.uC, pal.voc.map(v => v / 255));
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.uniform1f(P.fx.u.uY, v3.lift + 0.3 + st.vocals * 0.16);
+      const at = 0.82 + st.vocals * 0.12, vo = Math.min(1, st.vocals * 1.3), V = pal.voc.map(v => v / 255);
+      v3Glow(gl, 1, v3.buf.halo, 1.4, (r, c) => {
+        const d1 = (r - at) / 0.022, d2 = (r - at) / 0.14, b = vo * (Math.exp(-d1 * d1) * 0.95 + Math.exp(-d2 * d2) * 0.35);
+        for (let i = 0; i < 3; i++) c[i] = V[i] * b;
+      });
     }
     v3Off(gl, P.fx);
     gl.depthMask(true); gl.disable(gl.BLEND);
