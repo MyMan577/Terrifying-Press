@@ -521,6 +521,7 @@
     }
     var v = $('video-el'); if (!v || v.paused || !wait()) frame(c);
     var done = false, t = 0, next = function(){ if (!done){ done = true; clearTimeout(t); loop(id); } };
+    if (window.__podPoll && v && !v.paused){ setTimeout(next, P.fps ? Math.max(4, due - performance.now()) : 16); return; }
     if (!v || !v.requestVideoFrameCallback || v.paused){ setTimeout(next, 100); return; }
     // asked for just before a frame is due, so a video with more frames than the setting does not wake the page for each
     setTimeout(function(){ if (live(c, id) && !v.paused){ v.requestVideoFrameCallback(next); t = setTimeout(next, 250); } else next(); }, P.fps ? Math.max(0, due - performance.now() - 14) : 0);
