@@ -1,0 +1,29 @@
+name: Playlist bench (test only)
+on:
+  push:
+    branches: [claude/saved-covers-17980752513460]
+    paths: ['tools/bench-playlist/**', '.github/workflows/playlist-bench.yml']
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { part: [old, new, works] } }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and prepare
+        run: |
+          git fetch -q --depth 1 origin main && git worktree add -q /tmp/old FETCH_HEAD
+          (cd /tmp/old && python3 tools/assemble.py && cp android-overrides/native-bridge.js www/) && cp -r /tmp/old/www www-old
+          python3 tools/assemble.py
+          cp android-overrides/native-bridge.js www/native-bridge.js
+          pip install -q pillow numpy
+          python3 tools/bench-playlist/covers.py /tmp/covers 103
+          python3 tools/bench-playlist/covers.py /tmp/small 103 small
+          mkdir -p /tmp/big; for n in 250 400 600; do python3 -c "import sys; from PIL import Image; n=int(sys.argv[1]); Image.open('/tmp/covers/3.jpg').resize((n,n),3).save(f'/tmp/big/{n}.jpg',quality=90)" $n; done
+          mkdir /tmp/b && cd /tmp/b && npm init -y >/dev/null && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i -s playwright-core
+          google-chrome --version
+      - name: Measure
+        run: bash tools/bench-playlist/run.sh ${{ matrix.part }}
+        env: { NODE_PATH: /tmp/b/node_modules }
