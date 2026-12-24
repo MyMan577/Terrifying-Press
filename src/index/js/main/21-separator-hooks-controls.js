@@ -9,6 +9,16 @@
         if (v != null){ v = Math.max(0, Math.min(1, +v || 0)); if (k === 'bass') bassBoost = v; else reverbMix = v; refreshFxUI(); applyFxAll(); saveSettings(); }
         return k === 'bass' ? bassBoost : reverbMix;
       },
+      // every DJ effect, 0 to 1 (filter -1 to 1), for Pod mode
+      effect: (k, v) => {
+        if (v != null){
+          v = Math.max(k === 'filter' ? -1 : 0, Math.min(1, +v || 0));
+          if (k === 'bass') bassBoost = v; else if (k === 'reverb') reverbMix = v; else if (k === 'filter') filterAmount = v; else if (k === 'distortion') distortionAmount = v;
+          else if (k === 'bitcrush') bitcrushAmount = v; else if (k === 'echo') echoMix = v; else if (k === 'tremolo') tremoloAmount = v;
+          refreshFxUI(); applyFxAll(); saveSettings();
+        }
+        return { bass: bassBoost, reverb: reverbMix, filter: filterAmount, distortion: distortionAmount, bitcrush: bitcrushAmount, echo: echoMix, tremolo: tremoloAmount }[k] || 0;
+      },
       // v: a preset's name, or { gains, enabled } as it was
       eq: v => {
         if (v != null){

@@ -73,7 +73,7 @@
       }
       return h + '<div class="cz-quick">' + [['go:style', 'style', 'Style'], ['set:gest', 'hand', 'Gestures'], ['set:feat', 'grid', 'Features']].map(function(x){ return '<button type="button" data-cz="' + x[0] + '">' + svg(x[1]) + '<b>' + x[2] + '</b></button>'; }).join('') + '</div>' +
         (window.PPButtons ? h4('Make your own') + '<div class="cz-list">' + row('go:buttons', 'Your buttons', 'One tap that does several things') + (modern() ? row('go:maker', 'Widget maker', 'Your own words, pictures and live info') : '') + row('go:looks', 'Looks', 'Colors and more for a song, album, artist or playlist') + row('go:motion', 'Motion', 'Things that move with the music') + '</div><div style="height:14px"></div>' : '') +
-        '<div class="cz-list">' + (window.PPSetups ? PPSetups.rows() : '') + row('go:files', 'Files and resets', 'Save your layout, open one, or put things back') + '</div>';
+        '<div class="cz-list">' + (window.PPSetups ? PPSetups.rows() : '') + (window.PPPod ? row('pod', 'Pod mode', 'A small screen and a scroll wheel') : '') + row('go:files', 'Files and resets', 'Save your layout, open one, or put things back') + '</div>';
     }, after:function(m){ var r = m.querySelector('[data-slot="retro"]'); if (r) borrow(retro(), r); } },
 
     player: { title:'Player', html:function(){
@@ -241,7 +241,7 @@
       ['Pendulum', 'alarm pomodoro clock', 'edit:pendulum'], ['Over the video', 'video buttons widgets', 'edit:video'], ['Settings page', 'sections order', 'edit:settings'], ['Loading screen', 'start scene', 'loading'], ['Add a page', 'new own screen', 'newpage'],
       ['Mini player', 'bubble slim line big card buttons heart sleep queue', 'go:mini'], ['Tab bar', 'floating side top hidden tabs icons names', 'go:tabs'], ['Song rows', 'artist length heart mood cover size compact tiles', 'go:rows'], ['Covers', 'thumbnails shape size art', 'go:covers'], ['Headers', 'title games button tagline mode name', 'go:headers'], ['Beat Bubble', 'hold card island info bubbles', 'bubble'],
       ['Queue', 'up next board list covers side card', 'go:sf/queue'], ['Player menu', 'left right bottom hide order items', 'go:sf/menu'], ['Pop-ups', 'sheets middle top dim corners glass', 'go:sf/pop'], ['Messages', 'toast top middle size', 'go:sf/msg'],
-      ['Colors and themes', 'theme accent preset dark light', 'go:style'], ['Font', 'text size headings', 'go:style'], ['Corners and shadows', 'round shape', 'go:style'], ['Backgrounds', 'picture gradient oled black image', 'bg'], ['Gestures', 'tap hold swipe wheel', 'set:gest'], ['Features', 'turn off modules', 'set:feat'],
+      ['Colors and themes', 'theme accent preset dark light', 'go:style'], ['Font', 'text size headings', 'go:style'], ['Corners and shadows', 'round shape', 'go:style'], ['Backgrounds', 'picture gradient oled black image', 'bg'], ['Pod mode', 'ipod retro old wheel small screen pixels low res classic', 'pod'], ['Gestures', 'tap hold swipe wheel', 'set:gest'], ['Features', 'turn off modules', 'set:feat'],
       ['Main buttons', 'shuffle repeat previous next order', 'arr:transport'], ['Tools row', 'speed bookmarks sleep', 'arr:tools'], ['Video buttons', 'subtitles rotate fullscreen', 'arr:video'], ['Your buttons', 'own button steps shortcut several bedtime party macro', 'go:buttons'], ['Widget maker', 'own widget text picture live info make', 'go:maker'], ['Looks', 'song album artist playlist cover colors dynamic', 'go:looks'], ['Motion', 'beat bass pulse bounce glow sway calm lively concert', 'go:motion'], ['Setups', 'whole app save switch profile bedtime car share file', 'go:setups'], ['Automatic', 'headphones connect bluetooth earbuds latency time night battery charging car by itself', 'go:auto'], ['Save or open a layout file', 'export import share', 'go:files'], ['Put things back to normal', 'reset default', 'go:files']]
       .concat((W() ? W().pages() : []).map(function(p){ return [p.name, 'page', 'go:page/' + p.id]; }));
     var ws = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -301,6 +301,7 @@
     else if (k === 'edit') edit(v);
     else if (k === 'bg'){ go('style'); var b = main.querySelector('.ppth-switch [data-p="bg"]'); if (b) b.click(); }
     else if (k === 'newpage'){ var from = stack.slice(); whereWas(); W().newPage(function(){ if (el.hidden) back2 = from; }); }
+    else if (k === 'pod'){ was = null; close(); window.PPPod.enter(); }
     else if (k === 'loading') window.PPLoaderStudio.open();
     else if (k === 'bubble') window.PPBeatBubble.open();
     else if (k === 'set'){ was = null; close(); if (K() && K().playerOpen && K().playerOpen() && K().closePlayer) K().closePlayer(); W().run('settings'); setTimeout(function(){ if (window.__ppSettings) window.__ppSettings.open(v); }, 60); }
