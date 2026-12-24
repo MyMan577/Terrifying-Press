@@ -24,4 +24,4 @@ jobs:
           google-chrome --version
       - name: Measure
         run: bash tools/bench-start/run.sh ${{ matrix.n }}
-        env: { NODE_PATH: /tmp/b/node_modules, LABELS: old, RUNS: 2 }
+        env: { NODE_PATH: /tmp/b/node_modules, LABELS: old, RUNS: 2, SELSTATS: 1 }

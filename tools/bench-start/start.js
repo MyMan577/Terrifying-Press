@@ -55,7 +55,7 @@ const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length 
     const prof = PROF && run === 1;
     if (prof){ await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start'); }
     let trace = []; const traceDone = new Promise(r => { cdp.on('Tracing.dataCollected', d => trace.push(...d.value)); cdp.on('Tracing.tracingComplete', r); });
-    if (prof) await cdp.send('Tracing.start', { categories: 'devtools.timeline,v8,v8.execute,blink,disabled-by-default-devtools.timeline', transferMode: 'ReportEvents' });
+    if (prof) await cdp.send('Tracing.start', { categories: 'devtools.timeline,v8,v8.execute,blink,disabled-by-default-devtools.timeline' + (process.env.SELSTATS ? ',disabled-by-default-blink.debug' : ''), transferMode: 'ReportEvents' });
     await pg.goto(URL0, { waitUntil:'domcontentloaded', timeout:120000 });
     await pg.waitForFunction(() => window.__ppLoading === false, null, { timeout:120000, polling:50 });
     const gone = await pg.evaluate(() => performance.now()); await pg.waitForTimeout(4000);
@@ -110,6 +110,11 @@ function summarizeTrace(ev, tag){
     const ev2 = mine.filter(e => e.name === nm).sort((a, b) => b.dur - a.dur);
     console.log('TRACE-' + nm, tag, 'count', ev2.length, 'total', Math.round(ev2.reduce((a, e) => a + e.dur, 0) / 1000) + 'ms', '\n  ' + ev2.slice(0, 25).map(e => '@' + Math.round((e.ts - t0) / 1000) + ' ' + Math.round(e.dur / 1000) + 'ms ' + JSON.stringify((e.args && e.args.elementCount) || (e.args && e.args.beginData && e.args.beginData.dirtyObjects) || '') + ' ' + stk(e)).join('\n  '));
   }
+  const ss = {}; let nss = 0;
+  ev.filter(e => e.name === 'SelectorStats').forEach(e => { nss++; const st = e.args && e.args.selector_stats; const list = (st && st.selector_timings) || []; list.forEach(x => { const k = x.selector + (x.style_sheet_id ? '' : ''); const o = ss[k] || (ss[k] = [0, 0, 0, 0]); o[0] += x['elapsed (us)'] || 0; o[1] += x.match_attempts || 0; o[2] += x.match_count || 0; o[3] += x.fast_reject_count || 0; }); });
+  if (nss){ const all = Object.entries(ss), T = all.reduce((a, x) => a + x[1][0], 0);
+    console.log('SELSTATS', tag, 'events', nss, 'selectors', all.length, 'total', Math.round(T / 1000) + 'ms', '\n  ' + all.sort((a, b) => b[1][0] - a[1][0]).slice(0, 120).map(([k, v]) => Math.round(v[0] / 1000) + 'ms tries ' + v[1] + ' match ' + v[2] + ' rej ' + v[3] + '  ' + k.slice(0, 200)).join('\n  '));
+    const keys = ev.filter(e => e.name === 'SelectorStats').slice(0, 1).map(e => JSON.stringify(e.args).slice(0, 600)); console.log('SELSTATS-SAMPLE', keys.join(' ')); }
   console.log('TRACE-LONG', tag, '\n  ' + tasks.map(t => {
     const inner = mine.filter(e => e.ts >= t.ts && e.ts + e.dur <= t.ts + t.dur && e !== t && e.dur > 20000).sort((a, b) => b.dur - a.dur).slice(0, 6)
       .map(e => Math.round(e.dur / 1000) + ' ' + e.name + (e.args && e.args.data ? ' ' + (e.args.data.url || '').split('/').pop().slice(0, 30) + (e.args.data.lineNumber ? '@' + e.args.data.lineNumber : '') + (e.args.data.functionName ? ' ' + e.args.data.functionName : '') + (e.args.data.type ? ' ' + e.args.data.type : '') : ''));
