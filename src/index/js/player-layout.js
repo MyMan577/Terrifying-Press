@@ -182,9 +182,49 @@
     const A = window.__ppApi;
     return on && !body.hasAttribute('data-pl-player') && !(A && A.sel && A.sel.active()) && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   };
-  // One slide: the pane slides out, apply() switches what it shows, the pane slides in from the other side.
+  // One slide: the page you leave and the page you go to move together, side by side, like one strip. The browser keeps
+  // a picture of the old page (a view transition), so it stays on screen while apply() builds the new one, and both are
+  // then moved by the graphics chip. (The old page used to leave first, over an empty screen, and the new one was nearly
+  // in place by its third frame: it read as a snap.) The look is in pp-refined.css, "sliding between pages".
   // dir: 1 = going forward (new page comes from the right), -1 = going back.
+  let slideVT = null;                                          // the slide on screen: { vt, applied }
   function slideRun(dir, outEl, apply, inElFn){
+    window.__ppSliding = performance.now();                    // pp-refined.js: no second entrance on top of the slide
+    if (!document.startViewTransition) return slideTurns(dir, outEl, apply, inElFn);
+    const root = document.documentElement, me = { vt: null, applied: false }, named = [];
+    const name = (el, n) => { el.style.viewTransitionName = n; named.push(el); };
+    if (slideVT){ const o = slideVT; o.vt.skipTransition(); o.clean(); }     // a new tap or swipe takes over at once
+    slideVT = me; slideBusy = true;
+    me.clean = () => { named.forEach(el => { el.style.viewTransitionName = ''; }); named.length = 0; };
+    // what sits over the pages (tab bar, mini-player, messages) stays put and on top
+    document.querySelectorAll('body > *, #app > *').forEach((el, i) => {
+      if (el === outEl || el.id === 'main' || el.id === 'app' || !el.offsetWidth || /^(sidebar|pl-home|pw-page)$/.test(el.id)) return;
+      const cs = getComputedStyle(el);
+      if (cs.position === 'fixed' && cs.visibility === 'visible' && +cs.zIndex > 30) name(el, 'pp-over-' + i);
+    });
+    name(outEl, 'pp-page');
+    root.classList.add('pp-slide'); root.style.setProperty('--slide', dir);
+    me.vt = document.startViewTransition(() => {
+      outEl.style.viewTransitionName = '';
+      me.applied = true;
+      try { apply(); }
+      finally {
+        const inEl = inElFn(); if (inEl && slideVT === me) name(inEl, 'pp-page');
+        if (slidePending){ const f = slidePending; slidePending = null; setTimeout(f, 0); }
+      }
+    });
+    const quiet = () => {};                                    // cut short by the next slide, or the app left the screen
+    me.vt.ready.catch(quiet);
+    me.vt.updateCallbackDone.catch(e => { if (typeof ppCaught === "function") ppCaught(e); });
+    const done = () => {
+      if (slideVT !== me) return;
+      me.clean(); slideVT = null; slideBusy = false;
+      root.classList.remove('pp-slide');
+    };
+    me.vt.finished.then(done, done);
+  }
+  // Without view transitions (an old WebView): out, then in.
+  function slideTurns(dir, outEl, apply, inElFn){
     slideBusy = true;
     const prevOverflow = body.style.overflowX; body.style.overflowX = 'hidden';
     const done = () => {
@@ -193,14 +233,14 @@
     };
     const out = outEl.animate(
       [{ transform: 'translateX(0)', opacity: 1 }, { transform: 'translateX(' + (-dir * 100) + '%)', opacity: 0 }],
-      { duration: 150, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+      { duration: 180, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
     out.onfinish = () => {
       apply();
       const inEl = inElFn();
       if (!inEl || !inEl.animate){ out.cancel(); done(); return; }
       const inn = inEl.animate(
         [{ transform: 'translateX(' + (dir * 100) + '%)', opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }],
-        { duration: 230, easing: 'cubic-bezier(.2,.8,.2,1)' });
+        { duration: 340, easing: 'cubic-bezier(.25,.5,.2,1)' });
       out.cancel();
       inn.onfinish = inn.oncancel = done;
     };
@@ -208,7 +248,7 @@
   function slideTo(v){
     if (v === view){ setView(v); return; }
     const outEl = tabPane(view);
-    if (slideBusy){ slidePending = () => { if (v !== view) slideTo(v); }; return; }
+    if (slideBusy && !(slideVT && slideVT.applied)){ slidePending = () => { if (v !== view) slideTo(v); }; return; }
     if (!canSlide() || !outEl || !outEl.animate){ setView(v); return; }
     slideRun(TAB_ORDER.indexOf(v) > TAB_ORDER.indexOf(view) ? 1 : -1, outEl, () => setView(v), () => tabPane(v));
   }
@@ -258,7 +298,7 @@
     const nx = list[cur + step];
     if (!nx) return true;
     const outEl = pg ? W.pageEl : tabPane(view);
-    const anim = canSlide() && !slideBusy && outEl && outEl.animate;
+    const anim = canSlide() && (!slideBusy || (slideVT && slideVT.applied)) && outEl && outEl.animate;
     if (nx.view){
       const go = () => { W.closePage(); if (nx.view === 'playlists'){ openPlId = null; plSelIds = null; } setView(nx.view); };
       if (!pg){ goTab(nx.view); return true; }
@@ -282,7 +322,7 @@
     document.addEventListener('touchstart', e => {
       ok = false;
       if (e.ppNoTabSwipe) return;                               // a fidget took this touch (pp-widgets-fidgets.js)
-      if (e.touches.length !== 1 || !canSlide() || slideBusy) return;
+      if (e.touches.length !== 1 || !canSlide() || (slideBusy && !(slideVT && slideVT.applied))) return;
       if (blocked(e.target)) return;
       ok = true; tx = e.touches[0].clientX; ty = e.touches[0].clientY; tt = performance.now();
     }, { passive: true });

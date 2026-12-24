@@ -26,13 +26,13 @@
   // The little entrance motions, run with the Web Animations API. Restarting a CSS class needed a forced re-layout
   // for every element (a long stall before a list could start moving); these start without one, and only touch
   // opacity and movement, so the phone's GPU runs them even while the page script is busy.
-  var OUT = 'cubic-bezier(.2,.8,.2,1)';
+  var OUT = 'cubic-bezier(.25,.5,.2,1)';   // starts gently: (.2,.8,.2,1) was half done after two frames, which read as a snap
   var FX = {
     'pp-r-in':   [[{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 0' }], 380],
     'pp-r-stag': [[{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 0' }], 420],
     'pp-r-rise': [[{ opacity: 0, translate: '0 24px', scale: '.96' }, { opacity: 1, translate: '0 -3px', scale: '1.01', offset: .7 }, { opacity: 1, translate: '0 0', scale: '1' }], 550],
-    'pp-r-fwd':  [[{ opacity: 0, translate: '30px 0' }, { opacity: 1, translate: '0 0' }], 340],
-    'pp-r-back': [[{ opacity: 0, translate: '-30px 0' }, { opacity: 1, translate: '0 0' }], 340],
+    'pp-r-fwd':  [[{ opacity: 0, translate: '30% 0' }, { opacity: 1, translate: '0 0' }], 400],
+    'pp-r-back': [[{ opacity: 0, translate: '-30% 0' }, { opacity: 1, translate: '0 0' }], 400],
     'pp-r-pop':  [[{ scale: '.55', opacity: .2, rotate: '-25deg' }, { scale: '1.14', opacity: 1, rotate: '0deg', offset: .6 }, { scale: '1', opacity: 1, rotate: '0deg' }], 380],
     'pp-r-swap': [[{ opacity: 0, translate: '0 7px' }, { opacity: 1, translate: '0 0' }], 320],
     'pp-r-zin':  [[{ scale: '.8', opacity: .5 }, { scale: '1', opacity: 1 }], 500],
@@ -65,6 +65,7 @@
   }
   function onView(){
     if (!body.classList.contains('pp-refined') || !body.classList.contains('player-layout')) return;
+    if (performance.now() - (window.__ppSliding || -1e4) < 900) return;   // the page is sliding in already
     var v = body.dataset.plView;
     requestAnimationFrame(function(){ requestAnimationFrame(function(){   // after the screen has rendered
       if (v === 'home' || v === 'playlists'){
@@ -237,7 +238,7 @@
       if (el.__ppA) el.__ppA.cancel();
       var small = { opacity: 0, transform: 'scale(.55)' }, full = { opacity: 1, transform: 'none' };
       el.__ppA = open
-        ? el.animate([small, { opacity: 1, offset: .45 }, full], { duration: 460, easing: OUT })
+        ? el.animate([small, { opacity: 1, offset: .45 }, full], { duration: 500, easing: OUT })
         : el.animate([full, { opacity: 1, offset: .3 }, small], { duration: 320, easing: 'cubic-bezier(.4,0,.8,.4)', fill: 'forwards' });
       if (!open) el.__ppA.onfinish = function(){ this.cancel(); };
     };
@@ -288,7 +289,7 @@
     st.transformOrigin = t[0] + 'px ' + t[1] + 'px'; st.visibility = 'visible';
     if (body.classList.contains('pl-video')) st.backgroundColor = '#000';
     var a = mAnim = opening
-      ? mainEl.animate([small, { opacity: 1, offset: .4 }, full], { duration: 480, easing: OUT })
+      ? mainEl.animate([small, { opacity: 1, offset: .4 }, full], { duration: 520, easing: OUT })
       : mainEl.animate([full, { opacity: 1, offset: .35 }, small], { duration: 360, easing: 'cubic-bezier(.4,0,.8,.4)' });
     a.onfinish = a.oncancel = function(){
       if (mAnim !== a) return;
