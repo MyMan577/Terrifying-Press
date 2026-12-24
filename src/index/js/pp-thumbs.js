@@ -77,6 +77,29 @@
   function nextLook(){
     while (looking < 2 && looks.length){ looking++; look.apply(null, looks.shift()).then(function(){ looking--; nextLook(); }); }
     if (!looking && !looks.length) idleFns.splice(0).forEach(function(f){ f(); });
+    if (shownWait) shownCheck();
+  }
+  // The loading screen waits only for the pictures on the first screen (settled(true)), and those are looked at first.
+  // It used to wait for every picture asked for, some fifty with Home's rows, which kept it up about a second longer on
+  // a slow phone, for boxes nobody could see yet; those are shaped a moment later, still out of sight.
+  var shownWait = null;
+  function onScreen(src){
+    var b = looked.get(src); if (!b) return false;
+    var vw = innerWidth, vh = innerHeight, hit = false;
+    b.forEach(function(box){ if (hit || !box.isConnected) return; var r = box.getBoundingClientRect(); hit = r.width > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw; });
+    return hit;
+  }
+  function shownCheck(){
+    if (!shownWait) return;
+    if (shownWait.srcs.some(function(src){ return looked.has(src); })) return;   // a picture on the first screen is still being looked at
+    var f = shownWait.done; shownWait = null; f();
+  }
+  function settleShown(done){
+    var srcs = [], first = [], rest = [];
+    looks.forEach(function(l){ if (onScreen(l[0])){ srcs.push(l[0]); first.push(l); } else rest.push(l); });
+    looked.forEach(function(b, src){ if (srcs.indexOf(src) < 0 && !looks.some(function(l){ return l[0] === src; }) && onScreen(src)) srcs.push(src); });   // already being looked at
+    looks = first.concat(rest);
+    shownWait = { srcs: srcs, done: done }; shownCheck();
   }
   async function look(src, img){
     if (!trims.has(src)) try {
@@ -304,7 +327,7 @@
   }
   function boot(){ apply(); start(); wire(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-  // settled(): resolves once every picture asked for so far has been looked at and its box shaped (the loading screen waits for it)
+  // settled(): resolves once every picture asked for so far has been looked at and its box shaped; settled(true): only those on screen (the loading screen waits for that)
   // A list was given another cover size: the boxes are measured again as if new.
   function forget(sel){
     document.querySelectorAll(sel).forEach(function(b){
@@ -318,5 +341,7 @@
   function libLook(){ var d = document.body.dataset, s = (d.lslThumb || '') + '|' + (d.lslView || ''); if (libSig !== null && s !== libSig) forget('#playlist .track-thumb'); libSig = s; }
   document.addEventListener('DOMContentLoaded', libLook); window.addEventListener('ppstudio', libLook);   // this file runs before the page's body is there
   window.PPThumbs = { forget: forget, refresh: function(){ scan(document.body); },
-    settled: function(){ return new Promise(function(r){ setTimeout(function(){ if (looking || looks.length) idleFns.push(function(){ setTimeout(r, 50); }); else r(); }, 60); }); }, trim: function(img){ return img && img.naturalWidth > 0 ? trimOf(img) : null; }, bars: findBars };
+    settled: function(shown){ return new Promise(function(r){ setTimeout(function(){
+      if (shown === true) settleShown(function(){ setTimeout(r, 50); });   // only what is on the first screen
+      else if (looking || looks.length) idleFns.push(function(){ setTimeout(r, 50); }); else r(); }, 60); }); }, trim: function(img){ return img && img.naturalWidth > 0 ? trimOf(img) : null; }, bars: findBars };
 })();
