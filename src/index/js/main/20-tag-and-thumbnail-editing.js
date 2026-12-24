@@ -588,6 +588,7 @@
     trackFolder: t => ppTrackFolder(t),
     found: () => ppFoundList(),
     openFound: () => ppFoundShow(),
+    takeFound: entries => ppFoundTake(entries, true),   // add these to the library
     playlists: () => playlists,
     pickPlaylistThumb: id => pickPlaylistThumb(id),
     clearPlaylistThumb: id => clearPlaylistThumb(id),
