@@ -50,7 +50,7 @@
     this.beginPath(); this.setup();
     var me = this;
     this.done = function(){ me.due = false; me.flush(); };
-    cv.addEventListener('webglcontextlost', function(e){ e.preventDefault(); me.ok = false; });
+    cv.addEventListener('webglcontextlost', function(e){ e.preventDefault(); me.ok = false; setTimeout(function(){ if (!me.ok && !document.hidden){ me.dead = true; able = false; } }, 5000); });   // the chip's memory can be taken away; it normally comes back at once
     cv.addEventListener('webglcontextrestored', function(){ try { me.setup(); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); } });
   }
   Ctx.prototype = {
@@ -169,7 +169,7 @@
   };
   var T = new Float32Array(8), U = new Float32Array(8);
 
-  var OPT = { alpha:true, premultipliedAlpha:true, antialias:false, depth:false, stencil:false, preserveDrawingBuffer:false, powerPreference:'low-power' }, able;
+  var able, OPT = { alpha:true, premultipliedAlpha:true, antialias:false, depth:false, stencil:false, preserveDrawingBuffer:false, powerPreference:'low-power' };
   // tried once on a canvas of its own: one that has been asked for WebGL can never be drawn on the plain way again
   function can(){
     if (able !== undefined) return able;

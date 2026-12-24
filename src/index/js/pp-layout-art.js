@@ -88,7 +88,7 @@
     if (smooth) smooth = !['viz-wrap', 'pl-next', 'video-wrap', 'dc-widget'].some(function(id){ var e = document.getElementById(id); return e && getComputedStyle(e).visibility !== 'hidden' && hit(e.getBoundingClientRect(), r); });
     if (smooth) body.setAttribute('data-glass', 'flat'); else body.removeAttribute('data-glass');
   }
-  function glassSoon(){ if (!glassT) glassT = setTimeout(glass, 250); }
+  function glassSoon(){ if (!glassT) glassT = setTimeout(function(){ glass(); setTimeout(glass, 1200); }, 250); }   // again once the page has finished sliding in
   new MutationObserver(glassSoon).observe(body, { attributes:true, attributeFilter:['data-pl-player', 'data-lsa-mode', 'data-lsa-panel', 'data-lsa-art-bg', 'data-lsa-art-room', 'data-lsa-art-dock', 'data-lsa-art-size', 'style', 'class'] });
   img.addEventListener('load', glassSoon);
   window.addEventListener('resize', glassSoon);

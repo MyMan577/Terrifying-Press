@@ -25,6 +25,7 @@
   var cv = null, ctx = null, P = null, key = '', dpr = 1;
   function wrap(){
     var vw = $('viz-wrap'); if (!vw) return null;
+    if (cv && ctx.dead){ cv.remove(); cv = null; key = ''; }   // the graphics chip went away and stayed away: a plain canvas from here
     if (!cv){ cv = document.createElement('canvas'); cv.id = 'pl-viz'; cv.setAttribute('aria-hidden', 'true'); ctx = (window.PPGL2D && PPGL2D(cv)) || cv.getContext('2d'); }   // drawn by the graphics chip where it can be
     if (cv.parentNode !== vw) vw.insertBefore(cv, vw.firstChild);
     return vw;

@@ -1,14 +1,13 @@
 {
-"glass behind the controls": "#controls-col::after{backdrop-filter:none !important}",
-"visualizer canvases": "#pl-viz,#viz{display:none !important}",
-"cover thump": "#art-ring{scale:none !important}",
-"cover glow": "#viz-wrap::before{display:none !important}",
-"blurred backdrop": "#art-backdrop{display:none !important}",
-"blurred cover in the card": "#art-ring::before{display:none !important}",
-"app background": "body,html{background-image:none !important}body::before,body::after{display:none !important}",
-"library under the player": "#sidebar,#pl-home{visibility:hidden !important;content-visibility:hidden !important}",
-"record groove and shine": ".tt-rec::after,.tt-rec::before,.tt-rec{display:none !important}",
-"tonearm": ".tt-arm{display:none !important}",
-"masks": "*{mask-image:none !important;-webkit-mask-image:none !important}",
-"all shadows": "*,*::before,*::after{box-shadow:none !important;filter:none !important}"
+"panel's backdrop": "body.player-layout.player-layout.player-layout.player-layout[data-pl-player] #controls-col::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}",
+"panel": "body.player-layout.player-layout.player-layout.player-layout[data-pl-player] #controls-col::after{display:none!important}",
+"visualizer": "#pl-viz,#viz{display:none!important}",
+"cover glow": "#art-glow,#pl-art-glow,.art-glow{display:none!important}",
+"cover": "#art-ring{display:none!important}",
+"any filter": "*,*::before,*::after{filter:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}",
+"any mask": "*,*::before,*::after{-webkit-mask:none!important;mask:none!important}",
+"any blend": "*,*::before,*::after{mix-blend-mode:normal!important}",
+"any shadow": "*,*::before,*::after{box-shadow:none!important}",
+"library under it": "#main>.tab-page,#library,#side,#sidebar,#lib-col{visibility:hidden!important}",
+"controls": "#controls-col{visibility:hidden!important}"
 }

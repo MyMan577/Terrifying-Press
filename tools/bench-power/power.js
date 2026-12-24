@@ -123,11 +123,11 @@ const studio = m => ({ ppStudioV1: { aud:{ mode:m } } });
   }
   // what each part of a screen costs: the same screen with that part switched off
   async function ablate(name, pg, cdp){
-    if (!process.env.ABLATE || !/playing/.test(name)) return;
+    if (!process.env.ABLATE || !/playing/.test(name)) return; await pg.evaluate(() => { window.__fr = 0; const t = () => { window.__fr++; requestAnimationFrame(t); }; t(); });
     const parts = Object.assign({ nothing:'' }, JSON.parse(fs.readFileSync(__dirname + '/ablate.json', 'utf8')), { 'nothing again':'' });
     for (const k in parts){
       await pg.evaluate(c => { let s = document.getElementById('__ab'); if (!s){ s = document.createElement('style'); s.id = '__ab'; document.head.appendChild(s); } s.textContent = c; }, parts[k]); await pg.waitForTimeout(700);
-      const m0 = await perf(cdp), p0 = await procs(); await pg.waitForTimeout(2500); const m1 = await perf(cdp), p1 = await procs(), s = m1.Timestamp - m0.Timestamp;
+      const fr = () => pg.evaluate(() => window.__fr), f0 = await fr(), t0 = await threads(), m0 = await perf(cdp), p0 = await procs(); await pg.waitForTimeout(2500); const m1 = await perf(cdp), p1 = await procs(), t1 = await threads(), f1 = await fr(), s = m1.Timestamp - m0.Timestamp; if (process.env.CHIP) console.log('FRAME', name.padEnd(24), ('without ' + k).padEnd(44), 'frames/s', String(Math.round((f1 - f0) / s)).padStart(3), 'chip ms a frame', ((t1.chip - t0.chip) / (f1 - f0)).toFixed(1).padStart(6), 'graphics cpu', ((t1.cpu - t0.cpu) / (f1 - f0)).toFixed(1).padStart(5));
       console.log('PART', name.padEnd(24), ('without ' + k).padEnd(44), 'page', String(Math.round((m1.TaskDuration - m0.TaskDuration) / s * 1000)).padStart(4), 'process', String(Math.round(by(p0, p1, 'renderer') / s * 1000)).padStart(4), 'drawing', String(Math.round(by(p0, p1, 'GPU') / s * 1000)).padStart(4));
     }
     await pg.evaluate(() => { document.getElementById('__ab').textContent = ''; });
