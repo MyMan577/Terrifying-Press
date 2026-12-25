@@ -1,8 +1,0 @@
-{
-"jobs": [
-{
-"name": "web",
-"run": "git clone -q --depth 1 -b claude/pressed-queue-1798186636 https://github.com/MyMan577/Press-Play-Media /tmp/web && node tools/bench-power/web.js /tmp/web"
-}
-]
-}
