@@ -6,15 +6,7 @@
 },
 {
 "name": "queue2",
-"run": "CHIP=1 TAG=new WHO=0 LONG=1 ABLATE=1 ABFILE=ab-queue2.json STEPS=st-queue,st-queueplayer node tools/bench-power/power.js www /tmp/covers /tmp/shots"
-},
-{
-"name": "menu",
-"run": "CHIP=1 TAG=new WHO=0 LONG=1 ABLATE=1 ABFILE=ab-menu.json STEPS=st-menu node tools/bench-power/power.js www /tmp/covers /tmp/shots"
-},
-{
-"name": "bg",
-"run": "CHIP=1 TAG=new WHO=0 LONG=1 ABLATE=1 ABFILE=ab-bg.json STEPS=st-homebg node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"run": "CHIP=1 TAG=new WHO=0 LONG=1 ABLATE=1 ABFILE=ab-queue2.json STEPS=st-queue node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 }
 ]
 }
