@@ -416,7 +416,7 @@
     // the bar and both times step together, once a second (a short song's bar a few times more, so it does not jump)
     var d = m.d || (t && t.duration) || 0, at = seek ? m.t : Math.floor(m.t * steps(d)) / steps(d), left2 = Math.max(0, Math.round(d) - Math.floor(m.t)), pct = vol ? A.tune.vol() : d ? at / d * 100 : 0;
     if (!picture){
-      var b = Math.ceil(batt.level * 3), title = e.id === 'lyrics' && t ? t.title : e.name || NAMES[e.id] || '';
+      var b = Math.ceil(batt.level * 3), title = e.id === 'lyrics' && t ? t.title : e.name || NAMES[e.id] || ''; if (EXT.title) title = EXT.title(title);
       o += '<div class="pod-bar" data-tap="top"><svg width="18" height="18" viewBox="0 0 9 9" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="' + (playing() ? 'M1 0h2v1h2v1h2v1h1v3H7v1H5v1H3v1H1z' : 'M1 0h3v9H1zM5 0h3v9H5z') + '"></path></svg><span>' + esc(title) + '</span>' + (EXT.tag ? EXT.tag() : '') +
         '<svg width="28" height="16" viewBox="0 0 14 8" fill="currentColor" role="img" aria-label="Battery ' + Math.round(batt.level * 100) + '%" shape-rendering="crispEdges"><path d="M0 0h12v8H0zM1 1v6h10V1zM12 2h2v4h-2z" fill-rule="evenodd"></path><path d="' + ['', 'M2 2h2v4H2z', 'M2 2h2v4H2zM5 2h2v4H5z', 'M2 2h2v4H2zM5 2h2v4H5zM8 2h2v4H8z'][b] + '"></path></svg></div>';
     }
@@ -507,6 +507,7 @@
   var lastHtml = '', tpl = document.createElement('template');
   function render(){
     if (!P.on || !el || document.hidden) return;
+    if (apart !== !!(EXT.below && EXT.below())) return place();   // (a game with its center under the wheel opened or closed)
     pace();
     var h = html(); if (h !== lastHtml){ lastHtml = h; tpl.innerHTML = h; patch(lcd, tpl.content); }
     var c = lcd.querySelector('canvas'), k = c ? c.dataset.pic : '';
@@ -720,6 +721,7 @@
   var tp = null, tapT = 0, hit = null;   // hit: the finger a game took as it came down
   function touch(e){
     if (!P.touch || tp) return;
+    if (XV[view()] && XV[view()].at && XV[view()].at(e)) return;
     if (XV[view()] && XV[view()].down && XV[view()].down()) return void (hit = e.pointerId);
     var n = e.target.closest ? e.target.closest('[data-tap]') : null, t = n ? n.dataset.tap.split(':') : [''];
     tp = { p:e.pointerId, x:e.clientX, y:e.clientY, what:t[0], i:+t[1], bar:t[0] === 'bar' ? n.getBoundingClientRect() : null, done:0, moved:false, at:top(), off:view() === 'list' ? first(rows().length) : 0 };
@@ -770,34 +772,50 @@
     if (how !== 'near') whl.querySelector('.pod-follow').classList.remove('follow');
   }
   // In a game (XV.spin, down, up) every degree counts, and the center works as the finger comes down, also with a second finger.
+  // There the thumb may also point (stick: where on the wheel it is), Play can be held (play), and the center can be a button of its own under the wheel (apart).
+  var second = null, holding = null, steered = 0, apart = false;
+  function unhold(){ holding = null; var V = XV[view()]; if (V && V.play) V.play(false); }
   function down(e){
     var r = whl.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5, far = Math.hypot(x, y), deg = Math.atan2(x, -y) * 180 / Math.PI, near = Math.round(deg / 90);
-    var V = XV[view()];
-    if (W){ if (far < 0.17 && V && V.down && V.down()) V.up && V.up(); return; }
-    if (far > 0.52) return;
-    W = { p:e.pointerId, r:r, last:angle(e, r), sum:0, drag:false, held:false, since:Date.now(), aim:far < 0.17 ? 'c' : Math.abs(deg - near * 90) <= 30 ? KEYS[(near + 4) % 4] : '' };
+    var V = XV[view()], mid = apart ? !!(e.target.closest && e.target.closest('.pod-c')) : far < 0.17, spot = Math.abs(deg - near * 90) <= 30 ? KEYS[(near + 4) % 4] : '', live = !!(V && V.live && V.live());
+    if (far > 0.52 && !mid) return;
+    if (W && !(V && V.spin)) return;
     try { whl.setPointerCapture(e.pointerId); } catch(x2){}
-    clearTimeout(easeT); clearTimeout(sinkT); shade('', '');
+    if (W && mid){   // the other thumb on the center
+      if (second !== null) return; var c = whl.querySelector('.pod-c'); c.classList.add('on');
+      if (V.down && V.down()) second = e.pointerId; else { buzz(); press(); setTimeout(function(){ if (second === null) c.classList.remove('on'); }, 170); } return;
+    }
+    var isPlay = live && !mid && far > 0.17 && spot === 'b';
+    if (W && !W.hit){ if (isPlay && holding === null && V.play && V.play(true)){ holding = e.pointerId; shade('b', 'on'); } return; }
+    if (W && W.hit) second = W.p;
+    W = { p:e.pointerId, r:r, last:angle(e, r), sum:0, drag:false, held:false, since:Date.now(), aim:mid ? 'c' : far < 0.17 ? '' : spot };
+    clearTimeout(easeT); clearTimeout(sinkT); if (second === null) shade('', '');
     var w = W; sinkT = setTimeout(function(){ if (W === w && !w.drag) shade(w.aim, 'on'); }, 50);
+    if (live && !mid && V.stick && V.stick(w.last * Math.PI / 180)) w.stick = V;
+    if (isPlay && holding === null && V.play && V.play(true)) holding = e.pointerId;
     if (w.aim === 'c' && V && V.down && V.down()){ w.hit = V; buzz(6); }
-    else if (w.aim === 'c' || w.aim === 't') w.t = setTimeout(function(){ if (W === w && !w.drag && (w.aim === 't' ? toSong() : hold())){ w.held = true; buzz(14); shade('', ''); } }, 500);
+    else if ((w.aim === 'c' || w.aim === 't') && !w.stick) w.t = setTimeout(function(){ if (W === w && !w.drag && (w.aim === 't' ? toSong() : hold())){ w.held = true; buzz(14); shade('', ''); } }, 500);
   }
   function move(e){
     var w = W; if (!w || w.p !== e.pointerId || w.held || w.hit) return;
-    var a = angle(e, w.r), d = a - w.last; if (d > 180) d -= 360; if (d < -180) d += 360; w.last = a;
+    var a = angle(e, w.r), d = a - w.last; if (d > 180) d -= 360; if (d < -180) d += 360; w.last = a; if (w.stick) w.stick.stick(a * Math.PI / 180);
     var out = Math.hypot(e.clientX - w.r.left - w.r.width / 2, e.clientY - w.r.top - w.r.height / 2) / w.r.width;
     w.sum += d * Math.min(1, out / 0.34);
-    if (!w.drag && Math.abs(w.sum) > 9){ w.drag = true; clearTimeout(w.t); clearTimeout(sinkT); }
+    if (!w.drag && Math.abs(w.sum) > 9){ w.drag = true; if (holding === w.p) unhold(); clearTimeout(w.t); clearTimeout(sinkT); }
     if (!w.drag) return;
-    var at = a + 90, q = Math.round(at / 90); shade(Math.abs(at - q * 90) <= 30 ? KEYS[(q + 4) % 4] : '', 'near');
+    var at = a + 90, q = Math.round(at / 90); if (second === null) shade(Math.abs(at - q * 90) <= 30 ? KEYS[(q + 4) % 4] : '', 'near');
     var f = whl.querySelector('.pod-follow'); f.style.transform = 'rotate(' + Math.round(at) + 'deg)'; f.classList.add('follow');
     var V = XV[view()]; if (V && V.spin && V.spin(w.sum)){ w.sum = 0; return; }
     var s = STEP[P.speed] || 36; while (Math.abs(w.sum) >= s){ var g = Math.sign(w.sum); w.sum -= g * s; turn(g); }
   }
   function up(e){
+    if (e.pointerId === second){ second = null; var V = XV[view()]; if (V && V.up) V.up(); whl.querySelector('.pod-c').classList.remove('on'); return; }
+    if (e.pointerId === holding){ unhold(); if (!W || W.p !== e.pointerId) return shade('', ''); }
     var w = W; if (!w || w.p !== e.pointerId) return; W = null; clearTimeout(w.t); clearTimeout(sinkT);
+    // a thumb that points is not a press, unless it was a short one with no steering just before
+    if (w.stick){ w.stick.stick(null); if (Date.now() - w.since > 200 || w.since - steered < 1200) w.drag = true; if (w.drag) steered = Date.now(); }
     if (w.hit && w.hit.up) w.hit.up();
-    if (w.drag || w.held || e.type === 'pointercancel') return shade('', '');
+    if (w.drag || w.held || e.type === 'pointercancel') return second === null && shade('', '');
     shade(w.aim, 'on'); easeT = setTimeout(function(){ shade('', ''); }, Math.max(0, 170 - (Date.now() - w.since)));
     if (w.aim && !w.hit){ buzz(); key(w.aim); }
   }
@@ -835,8 +853,16 @@
     var S = wide ? [558, 372] : [364, 291], K = wide ? 276 : 320, s = scr.style, k = whl.style, x, y, kx, ky;
     if (wide){ var gap = (w - (S[0] + K) * zoom) / 3; gap = Math.min(gap, 60 * zoom); var x0 = (w - (S[0] + K) * zoom - gap) / 2; x = P.side === 'Left' ? x0 + K * zoom + gap : x0; kx = P.side === 'Left' ? x0 : x0 + S[0] * zoom + gap; y = (h - S[1] * zoom) / 2; ky = (h - K * zoom) / 2; }
     else { var free = h - 611 * zoom; x = (w - S[0] * zoom) / 2; kx = (w - K * zoom) / 2; y = Math.min(free * 0.16, 90 * zoom); ky = y + S[1] * zoom + (free - y) * 0.48; }
+    // the center as a button under the wheel (games, if chosen): the wheel gives up only as much as the button needs
+    var q = zoom, cs2 = whl.querySelector('.pod-c').style; apart = !!(EXT.below && EXT.below()); whl.classList.toggle('apart', apart);
+    if (apart){
+      var bh = (wide ? 54 : 62) * zoom, bw, gap2 = 10 * zoom, room, dd;
+      if (wide){ q = Math.min(zoom, (h - bh - gap2 - 14 * zoom) / K); kx += K * (zoom - q) / 2; ky = (h - K * q - gap2 - bh) / 2; bw = K * q; }
+      else { room = h - S[1] * zoom - bh - 10 * zoom; dd = Math.min(K * zoom, room - 24 * zoom); gap2 = Math.max(8 * zoom, Math.min(26 * zoom, (room - dd) / 3)); q = dd / K; y = Math.min(y, gap2); kx = (w - dd) / 2; ky = y + S[1] * zoom + Math.max(gap2, (h - y - S[1] * zoom - dd - gap2 - bh - 10 * zoom) * 0.6); bw = 330 * zoom; }
+      cs2.width = bw / q + 'px'; cs2.height = bh / q + 'px'; cs2.left = (K - bw / q) / 2 + 'px'; cs2.top = K + gap2 / q + 'px'; cs2.borderRadius = bh / q / 2 + 'px';
+    } else cs2.width = cs2.height = cs2.left = cs2.top = cs2.borderRadius = '';
     s.width = S[0] + 'px'; s.height = S[1] + 'px'; k.width = k.height = K + 'px';
-    s.left = l + x + 'px'; s.top = t + y + 'px'; k.left = l + kx + 'px'; k.top = t + ky + 'px'; s.transform = k.transform = 'scale(' + zoom + ')';
+    s.left = l + x + 'px'; s.top = t + y + 'px'; k.left = l + kx + 'px'; k.top = t + ky + 'px'; s.transform = 'scale(' + zoom + ')'; k.transform = 'scale(' + q + ')';
     render();
   }
   function probe(){ var p = $('pod-safe'); if (!p){ p = document.createElement('div'); p.id = 'pod-safe'; p.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)'; el.appendChild(p); } return p; }

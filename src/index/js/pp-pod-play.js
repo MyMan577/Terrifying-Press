@@ -1,7 +1,7 @@
 // PressPod's Pendulum and its games (menus on the small screen; pp-pod.js draws and runs them through PPPod.kit).
 // Pendulum: the app's own alarms and focus timer, changed only through window.ppPend, so both stay in step. While PressPod
 // is open an alarm rings on its screen (the view 'ring', event 'ppring') and not on the ringing screen.
-// Games: short, made for the wheel. GAMES has them; each draws 176 x 122 dots in the screen's own shades. Best scores are
+// Games: made for the wheel. GAMES has the short ones; the bigger ones (MORE) are in www/pp-pod-games.js, which is loaded when the first is opened. Each draws 176 x 122 dots in the screen's own shades. Best scores are
 // ppPodGamesV1. A round is the only thing in PressPod that draws all the time: 30 pictures a second from a timer (never
 // requestAnimationFrame, which would run the page at the full rate of the screen), and it stops when the round does, when
 // another screen is opened, and when the app is hidden.
@@ -15,7 +15,7 @@
   function pend(){ var N = window.ppPend; return N && !N.off ? N : null; }
 
   var rows0 = K.EXT.rows, tag0 = K.EXT.tag, tick0 = K.EXT.tick, play0 = K.EXT.play;
-  K.EXT.rows = function(){ return (rows0 ? rows0() : []).concat(pend() ? [go('Pendulum', 'pend')] : [], has('games') ? [go('Games', 'podgames')] : []); };
+  K.EXT.rows = function(){ return (rows0 ? rows0() : []).concat(pend() ? [go('Pendulum', 'pend')] : [], has('games') ? [row('Games', '>', function(){ push('podgames', undefined, 'Games'); top().sel = 2; K.render(); })] : []); };
 
   // ===================== Pendulum =====================
   function mmss(ms){ var s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + ':' + pad(m) + ':' + pad(s % 60) : m + ':' + pad(s % 60); }
@@ -109,43 +109,99 @@
   function turnOf(a, b){ return Math.atan2(Math.sin(a - b), Math.cos(a - b)); }
   var NOTE = ['..###', '..#.#', '..#..', '###..', '###..'], FUZZ = ['.#.##.', '######', '##.###', '#####.', '.##.#.'];
 
+  // The bigger ones: their name, and what a first round starts with
+  var MORE = { duck:['Puddle Cup', 'Raise a duck, train it, and win races. The wheel picks a button, the center presses it. In a race, hold the center to sprint.'], worm:['Long Worm', 'Point your thumb on the wheel where to go. Hold the center to sprint. Let the others bump into you.'],
+    blob:['Big Blob', 'Point your thumb where to go. Tap the center to split, hold it to spit. When coins show up in the corner, hold Play to cash out.'], land:['Land Grab', 'Point where to walk. Leave your land, draw a loop and come back. Nobody may cross your trail.'], guard:['Crumb Guard', 'The wheel picks a place, the center builds. Keep the ants away from the picnic.'],
+    tanks:['Tin Tanks', 'Point your thumb where to drive, lift it to stop. The gun aims itself, the center drops a bomb.'], raft:['Raft Riot', 'The wheel aims. Hold the center for power, let go to throw. On their turn, the wheel tilts your crew\u2019s heads.'], hen:['Far Hen', 'Dive for speed, then pull up to glide. The center fires the rocket.'], march:['Long March', 'The wheel picks, the center sends. Fighters in front, throwers behind.'],
+    onbeat:['On beat', 'Turn the cup to catch the marks. They follow the music you play; without any, a tune of its own plays.'], lander:['Lander', 'The wheel tilts the ship, holding the center fires the engine. Land upright and slowly, on a pad.'], safe:['Safe', 'Turn the way the arrow points until you feel a strong click, then turn back. On the third click, press the center.'], rings:['Rings', 'Turn the ring under the falling piece. Center turns the piece, holding it drops it. A full circle clears.'] };
+  // set: { below: the center as a button under the wheel, quiet: no game sounds, seen: { id: its first page was read } }
+  var SET = 'ppPodGameSet', set = {}; try { set = JSON.parse(localStorage.getItem(SET) || '{}') || {}; } catch(e){} set.seen = set.seen || {};
+  function keep(){ try { localStorage.setItem(SET, JSON.stringify(set)); } catch(e){} }
+  function buzz(ms){ if (window.PPPod._.P.vib) try { if (navigator.vibrate) navigator.vibrate(ms || 8); } catch(e){} }
+  function swap(){ set.below = !set.below; keep(); buzz(); K.render(); }
+  K.EXT.below = function(){ return !!set.below && top().id === 'podgame'; };
+  var big = null, busy = false;   // what pp-pod-games.js gave: ink, icon, sound, hush, wake
+  function load(){ if (busy || big) return; busy = true; var s = document.createElement('script'); s.src = './pp-pod-games.js?v=20261225a'; s.onload = function(){ busy = false; K.render(); }; s.onerror = function(){ busy = false; s.remove(); if (top().id === 'podgame'){ K.back(); say('The game could not be loaded'); } }; document.head.appendChild(s); }
+
   function Game(id){ this.id = id; this.def = GAMES[id]; this.st = 'ready'; this.score = 0; this.lives = 1; this.ms = 33; }
   Game.prototype = {
-    begin:function(){ this.score = 0; this.lives = this.def.lives || 1; this.won = false; this.def.init(this); if (this.st !== 'none') this.go(); },
-    go:function(){ this.st = 'play'; this.was = performance.now(); var g = this; clearTimeout(g.t0); g.t0 = setTimeout(function(){ g.frame(); }, g.ms); },
-    here:function(){ return G === this && window.PPPod.on() && !document.hidden && top().id === 'podgame'; },
+    begin:function(){ this.score = 0; this.lives = this.def.lives || 1; this.won = false; this.menu = null; this.st = 'new'; if (MORE[this.id] && !set.seen[this.id]){ set.seen[this.id] = 1; keep(); } this.def.init(this); if (this.st === 'new') this.go(); },
+    go:function(){ this.st = 'play'; this.was = performance.now(); if (big && MORE[this.id]) big.wake(this.id); var g = this; clearTimeout(g.t0); g.t0 = setTimeout(function(){ g.frame(); }, g.ms); },
+    // between rounds: a row of tiles, or a page with one thing to say
+    ask:function(m){ m.sel = m.at || 0; m.acc = 0; this.menu = m; this.st = 'menu'; }, close:function(){ this.menu = null; this.go(); },
+    note:function(a, b, next, icon){ this.page = { big:a, small:b, next:next, icon:icon }; this.st = 'note'; this.at = Date.now(); },
+    mark:function(){ if (this.score <= (best[this.id] || 0)) return false; best[this.id] = this.score; try { localStorage.setItem(BEST, JSON.stringify(best)); } catch(e){} return true; },
+    here:function(){ return G === this && window.PPPod.on() && !document.hidden && top().id === 'podgame' && top().arg === this.id; },
+    rest:function(){ if (this.st === 'play'){ this.st = 'pause'; if (this.def.let) this.def.let(this); if (this.def.stick) this.def.stick(this, null); } if (big) big.hush(); },
+    look:function(){ return this.score + '/' + this.lives + (this.def.tag ? this.def.tag(this) : ''); },
     frame:function(){
-      if (this.st !== 'play') return; if (!this.here()){ this.st = 'pause'; return; }
-      var g = this, n = performance.now(), dt = Math.min(0.05, (n - g.was) / 1000), s = g.score + '/' + g.lives; g.was = n;
+      if (this.st !== 'play') return; if (!this.here()) return this.rest();
+      var g = this, n = performance.now(), dt = Math.min(0.05, (n - g.was) / 1000), s = g.look(); g.was = n;
       if (g.ms > 50) dt = g.ms / 1000;
-      g.def.step(g, dt); if (g.st !== 'play') return K.render(); if (s !== g.score + '/' + g.lives) K.render(); this.paint();
+      g.def.step(g, dt); if (g.st !== 'play') return K.render(); if (s !== g.look()) K.render(); this.paint();
       g.t0 = setTimeout(function(){ g.frame(); }, Math.max(4, g.ms - (performance.now() - n)));
     },
-    over:function(){ this.st = 'over'; this.at = Date.now(); if (this.score > (best[this.id] || 0)){ this.won = true; best[this.id] = this.score; try { localStorage.setItem(BEST, JSON.stringify(best)); } catch(e){} } },
-    paint:function(){ var c = document.getElementById('pod-game'); if (!c || this.st !== 'play') return; C = K.ink(); this.def.draw(this, c.getContext('2d', { willReadFrequently:true }), c); }
+    over:function(){ this.st = 'over'; this.at = Date.now(); this.won = this.mark(); },
+    paint:function(){ var c = document.getElementById('pod-game'); if (!c || this.st !== 'play') return; C = K.ink(); if (big) big.ink(C); this.def.draw(this, c.getContext('2d', { willReadFrequently:true }), c); }
   };
+  document.addEventListener('visibilitychange', function(){ if (document.hidden && G && MORE[G.id]) G.rest(); else if (!document.hidden && G && G.st === 'pause' && window.PPPod.on()) K.render(); });
+  // A row of tiles: the picture, then its name, one line about it and what the center does, all centered
+  function img(n, on){ var p = K.ink().p; return '<img alt="" src="' + big.icon(n, p[on ? 3 : 0]) + '">'; }
+  function tiles(l, sel){
+    var n = Math.min(K.wide() ? 7 : 5, l.length), f = lim(sel - (n >> 1), 0, l.length - n), t = l[sel], v = '', i, k;
+    for (i = f; i < f + n; i++){ var r = l[i], b = ''; for (k = 0; k < (r.of || 0); k++) b += '<i' + (k < r.has ? ' class="f"' : '') + '></i>'; v += '<div class="pod-tile' + K.on(i === sel) + (r.dim ? ' dim' : '') + '" data-tap="x:' + i + '">' + img(r.icon, i === sel) + '<b>' + b + '</b></div>'; }
+    return '<div class="pod-ct"><div class="pod-tr"><s>' + (f > 0 ? '\u25c4' : '') + '</s>' + v + '<s>' + (f + n < l.length ? '\u25ba' : '') + '</s></div><div class="pod-nm">' + esc(t.name) + '</div><div class="pod-nt">' + esc(t.note || '') + '</div><div class="pod-nt sd">' + esc(t.side || '') + '</div><div class="pod-bt pod-on" data-tap="go">' + esc(t.say || 'Center: open') + '</div></div>';
+  }
+  function press(){
+    if (!G || !G.def) return; if (big && MORE[G.id]) big.sound();
+    if (G.st === 'note'){ if (Date.now() - G.at > 400) G.page.next(); } else if (G.st === 'menu') G.menu.items()[G.menu.sel].act();
+    else if (G.st === 'play'){ if (G.def.press) G.def.press(G); else if (G.def.fire){ G.def.fire(G); if (G.def.let) G.def.let(G); } } else if (G.st === 'pause') G.go(); else if (G.st !== 'over' || Date.now() - G.at > 500) G.begin();
+  }
+  // (V.live, stick, play, at: what the wheel and the screen in pp-pod.js ask a game)
   X.podgame = {
-    turn:function(d){ this.spin(d * 18); },
-    spin:function(deg){ if (!G || G.st !== 'play') return true; G.def.spin(G, deg); return true; },
-    down:function(){ if (!G || G.st !== 'play' || !G.def.fire) return false; G.def.fire(G); return true; },
-    up:function(){ if (G && G.def.let) G.def.let(G); },
-    press:function(){ if (!G) return; if (G.st === 'play'){ if (G.def.press) G.def.press(G); else if (G.def.fire){ G.def.fire(G); if (G.def.let) G.def.let(G); } } else if (G.st === 'pause') G.go(); else if (G.st !== 'over' || Date.now() - G.at > 500) G.begin(); },
-    tap:function(i){ if (G && G.def.tap) G.def.tap(G, i); },
+    turn:function(d){ this.spin(d * (G && G.st === 'menu' ? 36 : 18)); },
+    spin:function(deg){
+      if (!G) return true;
+      if (G.st === 'menu'){ var m = G.menu; m.acc += deg; while (Math.abs(m.acc) >= 36){ var s = Math.sign(m.acc), n = lim(m.sel + s, 0, m.items().length - 1); m.acc -= s * 36; if (n !== m.sel){ m.sel = n; buzz(3); } } K.render(); }
+      else if (G.st === 'pause'){ G.pt = (G.pt || 0) + deg; if (Math.abs(G.pt) >= 50){ G.pt = 0; swap(); } }
+      else if (G.st === 'play') G.def.spin(G, deg);
+      return true;
+    },
+    live:function(){ return !!G && G.st === 'play'; },
+    down:function(){ if (!G || G.st !== 'play' || !G.def.fire) return false; if (big && MORE[G.id]) big.sound(); G.def.fire(G); return true; },
+    up:function(){ if (G && G.st === 'play' && G.def.let) G.def.let(G); },
+    stick:function(a){ if (!G || !G.def || !G.def.stick || G.st !== 'play' && a !== null) return false; G.def.stick(G, a); return true; },
+    play:function(on){ return !!(G && G.st === 'play' && G.def.play) && G.def.play(G, on); },
+    at:function(e){ var c = document.getElementById('pod-game'); if (!c || !G || G.st !== 'play' || !MORE[G.id] || !G.def.tap) return false; var r = c.getBoundingClientRect(); if (!G.def.tap(G, (e.clientX - r.left) / r.width * 176, (e.clientY - r.top) / r.height * 122)) return false; K.render(); return true; },
+    back:function(){ if (!G || top().arg !== G.id) return false; if (G.st === 'play' && G.def.back && G.def.back(G) || G.st === 'menu' && G.menu.up && (G.menu.up(), true)){ K.render(); return true; } G.rest(); return false; },
+    press:press,
+    tap:function(i){ if (!G) return; if (G.st === 'menu'){ if (G.menu.sel === i) press(); else if (G.menu.items()[i]) G.menu.sel = i; } else if (!MORE[G.id] && G.def.tap) G.def.tap(G, i); },
     html:function(e){
-      if (!G || G.id !== e.arg) G = new Game(e.arg);
-      if (G.st === 'play' && !G.here()) G.st = 'pause';
+      if (!GAMES[e.arg]){ load(); return '<div class="pod-row"><span>Opening</span><span></span></div>'; }
+      if (!G || G.id !== e.arg){ if (G) G.rest(); G = new Game(e.arg); if (G.def.hub && set.seen[G.id]) G.begin(); }
+      if (G.st === 'play' && !G.here()) G.rest();
+      if (G.st === 'menu') return tiles(G.menu.items(), G.menu.sel);
+      if (G.st === 'note') return '<div class="pod-ct" style="padding-top:20px">' + img(G.page.icon || G.id).replace('<img', '<img class="b"') + '<div class="pod-nm">' + esc(G.page.big) + '</div><div class="pod-nt">' + esc(G.page.small) + '</div><div class="pod-bt pod-on" data-tap="go">Center: go on</div></div>';
       if (G.st === 'play') return G.def.html ? G.def.html(G) : '<div style="flex:1 1 0;display:flex;align-items:center;justify-content:center"><canvas id="pod-game" class="pod-px" width="176" height="122" style="flex:none;width:' + (K.wide() ? 457 : 352) + 'px;height:' + (K.wide() ? 317 : 244) + 'px" role="img" aria-label="' + esc(G.def.name) + '"></canvas></div>';
-      var o = G.st === 'over', b = best[G.id] || 0;
-      return '<div class="pod-col" style="padding:12px 14px;gap:6px"><div class="pod-2" style="font-size:34px;line-height:1"><span>' + (o ? G.won ? 'New best!' : 'Round over' : G.st === 'pause' ? 'Paused' : esc(G.def.name)) + '</span><span>' + (o || G.st === 'pause' ? G.score : '') + '</span></div>' +
-        '<div style="font-size:22px;line-height:1.15">' + (G.st === 'none' ? 'This one needs at least three songs with different covers.' : o && !G.won ? 'Best: ' + b : o ? 'Your best round so far.' : esc(G.def.how) + (b && G.st === 'ready' ? ' Best: ' + b : '')) + '</div><div data-tap="go" class="pod-on" style="padding:7px 10px;font-size:25px">Center: ' + (o ? 'play again' : G.st === 'pause' ? 'go on' : 'play') + '</div></div>';
+      var o = G.st === 'over', b = best[G.id] || 0, w = G.st === 'pause', how = MORE[G.id] ? MORE[G.id][1] : G.def.how;
+      return '<div class="pod-col" style="padding:12px 14px;gap:6px"><div class="pod-2" style="font-size:34px;line-height:1"><span>' + (o ? G.won ? 'New best!' : 'Round over' : w ? 'Paused' : esc(G.def.name)) + '</span><span>' + ((o || w) && !G.def.hub ? G.score : '') + '</span></div>' +
+        '<div style="font-size:22px;line-height:1.12">' + (G.st === 'none' ? 'This one needs at least three songs with different covers.' : o && !G.won ? 'Best: ' + b : o ? 'Your best round so far.' : esc(how) + (b && G.st === 'ready' && !G.def.hub ? ' Best: ' + b : '')) + '</div>' + (w ? '<div style="font-size:20px;line-height:1">Turn the wheel to move the center button</div>' : '') + '<div data-tap="go" class="pod-on" style="padding:7px 10px;font-size:25px">Center: ' + (o ? 'play again' : w ? 'go on' : 'play') + '</div></div>';
     } };
+  // The top bar: no name while a round is on, and what the game counts on the right
+  K.EXT.title = function(t){ return top().id !== 'podgame' || !G || G.id !== top().arg ? t : G.st === 'play' ? '' : G.st === 'menu' ? G.menu.title : t; };
+  function coins(t){ return esc(t).replace(/^(\d+) coins$/, '<i class="pod-coin"></i>$1'); }
   K.EXT.tag = function(){
-    if (top().id !== 'podgame' || !G || G.st !== 'play') return (tag0 ? tag0() : '') + clockTag();
-    var n = ''; if (G.def.lives) for (var i = 0; i < G.lives; i++) n += '\u25a0'; return '<span style="flex:none;margin-left:auto;font-size:24px">' + esc(G.def.tag ? G.def.tag(G) : G.score + (n ? ' ' + n : '')) + '</span>';
+    var on = top().id === 'podgame' && G && G.id === top().arg, tg = function(h){ return '<span style="flex:none;margin-left:auto;font-size:24px">' + h + '</span>'; };
+    if (on && G.st === 'menu') return tg(coins(G.menu.tag ? G.menu.tag() : '')).replace('margin-left:auto;', '');
+    if (!on || G.st !== 'play') return (tag0 ? tag0() : '') + clockTag();
+    var n = ''; if (G.def.lives) for (var i = 0; i < G.lives; i++) n += '\u25a0'; return tg(coins(G.def.tag ? G.def.tag(G) : G.score + (n ? ' ' + n : '')));
   };
   // A focus round that runs shows its time by the battery, on every screen but its own
   function clockTag(){ var id = top().id, N = id === 'focus' || id === 'ring' ? null : pend(), p = N && N.pomo(); return p && p.run ? '<span style="flex:none;font-size:20px">' + mmss(p.left) + '</span>' : ''; }
-  L.podgames = function(){ return Object.keys(GAMES).map(function(k){ return go(GAMES[k].name, 'podgame', k, best[k] ? String(best[k]) : '>'); }); };
+  L.podgames = function(){
+    return [row('Center button', set.below ? 'Below the wheel' : 'In the wheel', swap), row('Game sounds', set.quiet ? 'Off' : 'On', function(){ set.quiet = !set.quiet; keep(); })]
+      .concat(Object.keys(MORE).map(function(k){ return go(MORE[k][0], 'podgame', k, best[k] ? String(best[k]) : set.seen[k] ? '>' : 'New'); }), SHORT.map(function(k){ return go(GAMES[k].name, 'podgame', k, best[k] ? String(best[k]) : '>'); }));
+  };
 
   var GAMES = {
     // A record to break, and a catcher that goes round it with the thumb
@@ -303,6 +359,7 @@
         art(c, C.mark, NOTE, g.n[0] - 5, g.n[1] - 5, 2); dot(c, p[0], g.c[0][0] - 2, g.c[0][1] - 2, 4);
       } }
   };
+  var SHORT = Object.keys(GAMES);
   var DINO = ['...........*****....', '..........*######...', '.........*########..', '........**##.#####..', '........**########..', '.........#########..', '.........#####......', '#.......########....', '#......######.......', '##....########......', '###..#######.#......', '############........', '.###########........', '..#########.........', '...#######..........', '....#####...........', '....#####...........'];
   var LOW = ['................****....', '#.......####...*#####...', '##..########..**##.###..', '##############**######..', '.#####################..', '..###########.#######...', '...#########............', '....#######.............'];
   var LEGS = [['....##.##...', '....#..#....', '....##.##...'], ['....##.##...', '....#...##..', '....##......'], ['....##.##...', '.....##.#...', '........##..']];
@@ -310,6 +367,6 @@
 
   K.VIEWS.focus = K.VIEWS.today = K.VIEWS.time = K.VIEWS.ring = K.VIEWS.podgame = 1;
   K.NAMES.pend = 'Pendulum'; K.NAMES.podgames = 'Games';
-  window.PPPodPlay = { game:function(){ return G; }, games:GAMES };
+  window.PPPodPlay = { game:function(){ return G; }, games:GAMES, kit:K, buzz:buzz, sound:function(){ return !set.quiet; }, add:function(l, o){ big = o; Object.keys(l).forEach(function(k){ GAMES[k] = l[k]; }); } };
   if (window.PPPod.on()) K.render();
 })();
