@@ -58,7 +58,6 @@
     f.awake = true; var last = 0;
     function frame(ts){
       if (!el.isConnected || !fdVisible(el)){ f.awake = false; return; }
-      if (last && ts - last < (f.gap || 0)){ requestAnimationFrame(frame); return; }      // [gap]: 60 pictures a second are enough for this one, on a 120 Hz screen too
       var dt = last ? Math.min(0.05, (ts - last) / 1000) : 1 / 60; last = ts;
       if (f.cv) fdSize(f);
       if (f.step(dt, ts) === false){ f.awake = false; return; }
@@ -263,7 +262,7 @@
   function nebInit(el){
     // the cloud is only soft light (its sprites are 64 dots wide), so a quarter of the dots draws the same picture
     var f = fdSetup(el, step, fdOpts(el).look ? 2.5 : 1.25), o = f.o, look = o.look || '', parts = [], rings = [], ptr = null, pulse = 0, rainAt = 0, beatAt = 0;
-    f.scrollVertical = true; f.gap = 15;
+    f.scrollVertical = true;
     var N = look === 'fire' ? { low: 22, '': 40, high: 70 }[o.dens || ''] : { low: 70, '': 130, high: 220 }[o.dens || ''];
     var pal = o.pal === 'theme' ? null : NEB_PAL[o.pal || ''] || NEB_PAL[''], cols = [], sprites = [];
     var path = 0, swirled = false, lastUp = 0, lastTap = false, lastDownP = null, prevP = null, lastRingP = null;
