@@ -48,7 +48,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
 .pod-sub{ position:absolute; left:4px; right:4px; bottom:3px; text-align:center; font-size:20px; line-height:17px; color:#fff; text-shadow:1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 1px 1px #000, -1px -1px #000; white-space:pre-line; text-wrap:balance; }
 .pod-sub.up{ bottom:auto; top:3px; }
 .pod-sub.long{ font-size:17px; line-height:14px; }
-.pod-say{ position:absolute; left:14px; right:14px; top:50%; transform:translateY(-50%); min-height:52px; padding:8px; display:flex; align-items:center; justify-content:center; text-align:center; background:var(--pl); border:3px solid var(--pi); font-size:26px; line-height:1.1; }
+.pod-say{ pointer-events:none; position:absolute; left:14px; right:14px; top:50%; transform:translateY(-50%); min-height:52px; padding:8px; display:flex; align-items:center; justify-content:center; text-align:center; background:var(--pl); border:3px solid var(--pi); font-size:26px; line-height:1.1; }
 .pod-eq{ position:relative; width:20px; height:138px; border:2px solid var(--pi); }
 .pod-eq i{ position:absolute; left:0; right:0; background:var(--pi); }
 
