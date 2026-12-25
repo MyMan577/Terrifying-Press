@@ -1,28 +1,20 @@
 {
 "jobs": [
 {
-"name": "st0",
-"run": "CHIP=1 TAG=new WHO=0 STEPS=st-homebg,st-playerbg,st-lively,st-sideplayer,st-podvideo node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "bars",
+"run": "sed -i 's/  window.PPWidgets = {/  window.__PW = { L:function(){ return L; }, T:function(){ return T; }, refresh:refreshAll }; window.PPWidgets = {/' www/index.html; CHIP=1 TAG=new WHO=0 LONG=1 ABLATE=1 ABFILE=ab-bars.json STEPS=w-viz node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "st1",
-"run": "CHIP=1 TAG=new WHO=0 STEPS=st-setbg,st-player,st-homeconcert,st-eq,st-queueplayer node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "queue2",
+"run": "CHIP=1 TAG=new WHO=0 LONG=1 ABLATE=1 ABFILE=ab-queue2.json STEPS=st-queue,st-queueplayer node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "st2",
-"run": "CHIP=1 TAG=new WHO=0 STEPS=st-pausebg,st-concert,st-side,st-pod,st-menu node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "menu",
+"run": "CHIP=1 TAG=new WHO=0 LONG=1 ABLATE=1 ABFILE=ab-menu.json STEPS=st-menu node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 },
 {
-"name": "queue",
-"run": "CHIP=1 TAG=new LONG=1 ABLATE=1 ABFILE=ab-queue.json STEPS=st-queue node tools/bench-power/power.js www /tmp/covers /tmp/shots"
-},
-{
-"name": "homebase",
-"run": "sed -i 's/  window.PPWidgets = {/  window.__PW = { L:function(){ return L; }, T:function(){ return T; }, refresh:refreshAll }; window.PPWidgets = {/' www/index.html; CHIP=1 TAG=new ABLATE=1 ABFILE=ab-home.json STEPS=w-nowplaying node tools/bench-power/power.js www /tmp/covers /tmp/shots"
-},
-{
-"name": "wbig",
-"run": "sed -i 's/  window.PPWidgets = {/  window.__PW = { L:function(){ return L; }, T:function(){ return T; }, refresh:refreshAll }; window.PPWidgets = {/' www/index.html; CHIP=1 TAG=new TOP=8 ABLATE=1 ABFILE=ab-w.json STEPS=w-nebula,w-squishy,w-globe,w-pet node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "bg",
+"run": "CHIP=1 TAG=new WHO=0 LONG=1 ABLATE=1 ABFILE=ab-bg.json STEPS=st-homebg node tools/bench-power/power.js www /tmp/covers /tmp/shots"
 }
 ]
 }

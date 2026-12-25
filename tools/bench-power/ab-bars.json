@@ -1,0 +1,20 @@
+{
+"tab frost": "body.pp-refined.player-layout #pl-tabbar{backdrop-filter:none!important}",
+"mini frost": "body.pp-refined.player-layout #pl-mini{backdrop-filter:none!important}",
+"both frosts": "body.pp-refined.player-layout #pl-tabbar,body.pp-refined.player-layout #pl-mini{backdrop-filter:none!important}",
+"saturate": "body.pp-refined.player-layout #pl-tabbar,body.pp-refined.player-layout #pl-mini{backdrop-filter:blur(22px)!important}",
+"blur, only saturate": "body.pp-refined.player-layout #pl-tabbar,body.pp-refined.player-layout #pl-mini{backdrop-filter:saturate(1.4)!important}",
+"small blur 8px": "body.pp-refined.player-layout #pl-tabbar,body.pp-refined.player-layout #pl-mini{backdrop-filter:blur(8px)!important}",
+"mini shadow": "body.pp-refined.player-layout #pl-mini{box-shadow:none!important}",
+"tab shadow": "body.pp-refined.player-layout #pl-tabbar{box-shadow:none!important}",
+"both shadows": "body.pp-refined.player-layout #pl-tabbar,body.pp-refined.player-layout #pl-mini{box-shadow:none!important}",
+"mini round corners": "body.pp-refined.player-layout #pl-mini{border-radius:0!important}",
+"mini corners and shadow": "body.pp-refined.player-layout #pl-mini{border-radius:0!important;box-shadow:none!important}",
+"mini border": "body.pp-refined.player-layout #pl-mini{border:0!important}",
+"mini overflow": "body.pp-refined.player-layout #pl-mini{overflow:visible!important}",
+"two, one frost for both": "body.pp-refined.player-layout #pl-tabbar,body.pp-refined.player-layout #pl-mini{backdrop-filter:none!important}body.pp-refined.player-layout #pl-tabbar::before{content:'';position:absolute;inset:-70px 0 0;backdrop-filter:blur(22px) saturate(1.4);z-index:-1}",
+"home shadows": "#pl-home *{box-shadow:none!important}",
+"mini children": "body.pp-refined.player-layout #pl-mini>*{visibility:hidden!important}",
+"tab children": "body.pp-refined.player-layout #pl-tabbar>*{visibility:hidden!important}",
+"loader pop": ".pp-got,.pp-tip,[class*=got]{display:none!important}"
+}
