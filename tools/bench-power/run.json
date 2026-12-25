@@ -1,16 +1,28 @@
 {
 "jobs": [
 {
-"name": "now",
-"run": "sed -i 's/^  function bgPan(c1, c2){/  window.__bgPan = bgPan; function bgPan(c1, c2){/' www/index.html; grep -c 'window.__bgPan = ' www/index.html; sed -i 's/  window.PPWidgets = {/  window.__PW = { L:function(){ return L; }, T:function(){ return T; }, refresh:refreshAll }; window.PPWidgets = {/' www/index.html; CHIP=1 TAG=new WHO=0 SHOW='globe|squishy|nowpl|focus' LONG=1 ABLATE=1 ABFILE=ab-none.json STEPS=st-homebg,w-nowplaying,w-squishy,w-globe,w-focus,st-queue,st-queueplayer node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "same1",
+"run": "CHIP=1 TAG=new WHO=0 STEPS=ql-sheet,ql-half node tools/bench-power/power.js www /tmp/covers /tmp/shots; python3 tools/bench-power/cmp.py /tmp/shots"
 },
 {
-"name": "ql1",
-"run": "CHIP=1 TAG=new WHO=0 STEPS=ql-sheet,ql-half node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "same2",
+"run": "CHIP=1 TAG=new WHO=0 STEPS=ql-full node tools/bench-power/power.js www /tmp/covers /tmp/shots; python3 tools/bench-power/cmp.py /tmp/shots"
 },
 {
-"name": "ql2",
-"run": "CHIP=1 TAG=new WHO=0 STEPS=ql-full,ql-card,ql-side node tools/bench-power/power.js www /tmp/covers /tmp/shots"
+"name": "bg",
+"run": "sed -i 's/^  function bgPan(c1, c2){/  window.__bgPan = bgPan; function bgPan(c1, c2){/' www/index.html; CHIP=1 TAG=new WHO=0 STEPS=bgsame node tools/bench-power/power.js www /tmp/covers /tmp/shots; python3 tools/bench-power/cmp.py /tmp/shots"
+},
+{
+"name": "wnew",
+"run": "sed -i 's/  window.PPWidgets = {/  window.__PW = { L:function(){ return L; }, T:function(){ return T; }, refresh:refreshAll }; window.PPWidgets = {/' www/index.html; SHOW='nebula|globe|squishy' CHIP=1 TAG=new WHO=0 LONG=1 STEPS=w-nebula,w-globe,w-squishy,w-focus,w-pet,lines node tools/bench-power/power.js www /tmp/covers /tmp/shots; python3 tools/bench-power/cmp.py /tmp/shots"
+},
+{
+"name": "wold",
+"run": "sed -i 's/  window.PPWidgets = {/  window.__PW = { L:function(){ return L; }, T:function(){ return T; }, refresh:refreshAll }; window.PPWidgets = {/' www-old/index.html; SHOW='nebula|globe|squishy' CHIP=1 TAG=old WHO=0 LONG=1 STEPS=w-nebula,w-globe,w-squishy,w-focus,w-pet,st-homebg node tools/bench-power/power.js www-old /tmp/covers /tmp/shots; python3 tools/bench-power/cmp.py /tmp/shots"
+},
+{
+"name": "worksnew",
+"run": "CHIP=1 TAG=new STEPS=works node tools/bench-power/power.js www /tmp/covers /tmp/shots; python3 tools/bench-power/cmp.py /tmp/shots"
 }
 ]
 }

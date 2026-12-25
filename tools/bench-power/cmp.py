@@ -1,13 +1,9 @@
-import sys,re,json,glob
-from statistics import median
-d=sys.argv[1] if len(sys.argv)>1 else '/tmp/logs/last'
-R={}
-for f in glob.glob(d+'/*.txt'):
-    if f.endswith('who.txt'): continue
-    for l in open(f,errors='replace'):
-        m=re.match(r'^ROW (\S+)\s+(\S+)\s+(\{.*\})',l)
-        if m: R.setdefault(m[2],{}).setdefault(m[1],[]).append(json.loads(m[3]))
-K=['main','script','style','layout','renderer','gpu','mainFrames','rasterMs','rasters','commit','paints','styles']
-print('state'.ljust(24),*[k.rjust(12) for k in K])
-g=lambda s,t,k: ('%.0f'%median([r[k] for r in R[s][t]])) if t in R[s] else '-'
-for s in sorted(R): print(s.ljust(24),*[(g(s,'old',k)+'>'+g(s,'new',k)).rjust(12) for k in K])
+import sys,glob,base64,io
+from PIL import Image, ImageChops
+import numpy as np
+for a in sorted(glob.glob(sys.argv[1]+'/*-rest.png')):
+    b=a.replace('-rest.png','-all.png'); x=Image.open(a).convert('RGB'); y=Image.open(b).convert('RGB'); d=np.asarray(ImageChops.difference(x,y)).max(2)
+    ys,xs=np.where(d>3); print('CMP',a.split('/')[-1].ljust(34),'most',d.max(),'dots over 1:',int((d>1).sum()),'over 3:',int((d>3).sum()),'of',d.size,'where',(int(xs.min()),int(ys.min()),int(xs.max()),int(ys.max())) if len(xs) else '')
+    if d.max()>3 and 'ql' in a:
+        for t,i in (('rest',x),('all',y)):
+            o=io.BytesIO(); i.resize((i.width//2,i.height//2)).save(o,'JPEG',quality=60); print('SHOT',a.split('/')[-1][:-9]+t,base64.b64encode(o.getvalue()).decode())
