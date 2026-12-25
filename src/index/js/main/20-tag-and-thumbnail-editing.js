@@ -627,6 +627,8 @@
       else if (act === 'trk-conv') convertToMp3(i);
       else if (act === 'trk-rm'){ if (plId) removeTrackFromPlaylist(i, plId); }
     },
+    // the song that is on plays on; this list is what follows it (PressPod: the same song picked from another list)
+    playFrom: queue => { playQueue = queueCtxArr = queue; shuffleOrder = []; playingQueued = false; queueAnchorId = null; detectQueuePlaylist(); saveUserQueue(); },
     play: (i, queue) => { playQueue = queue; shuffleOrder = []; loadTrack(i, true); },
     pause: () => { if (isPlaying) togglePlay(); },   // the stem checker pauses the song while its clips are played
     // Edit layout (pp-widgets-layout.js): move a song in the Library list, as its drag handle does. False when the
