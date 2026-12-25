@@ -1,6 +1,0 @@
-{
-"bg moving": "*{animation-play-state:paused!important}",
-"both frosts": "body.pp-refined.player-layout #pl-tabbar,body.pp-refined.player-layout #pl-mini{backdrop-filter:none!important}",
-"bg": "body{background:#111!important}",
-"20 steps a second": "@keyframes ppxp-bg-pan{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}} .ppxp-anim-bg{animation-timing-function:steps(160)!important}"
-}

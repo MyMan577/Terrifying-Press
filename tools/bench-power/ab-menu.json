@@ -1,7 +1,0 @@
-{
-"overlay frost": "#menu-overlay{backdrop-filter:none!important}",
-"viz": "#viz,#viz-spare{display:none!important}",
-"overlay frost and viz": "#menu-overlay{backdrop-filter:none!important}#viz,#viz-spare{display:none!important}",
-"panel shadow": "#menu-panel{box-shadow:none!important}",
-"frost strip": "#menu-overlay{backdrop-filter:none!important}#menu-overlay::before{content:'';position:absolute;left:0;top:0;bottom:0;width:60px;backdrop-filter:blur(2px)}"
-}

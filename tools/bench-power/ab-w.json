@@ -1,8 +1,0 @@
-{
-"the canvas": "canvas{visibility:hidden!important}",
-"mini player": "#pl-mini{display:none!important}",
-"own layer": ".pw-pet-ball{will-change:transform}",
-"pet's inside moving": ".pw-pet-ball *{animation:none!important}",
-"pet's dance": ".pw-pet-ball{animation:none!important}",
-"filters": ".pw-pet *{filter:none!important}"
-}
