@@ -355,6 +355,29 @@
   }, { passive: true });
   chips.addEventListener('click', function(e){ var c = e.target.closest('.pq-chip'); if (c) setPage(+c.dataset.page); });
 
+  // ---------- At rest ----------
+  // Open and still, the board hides nearly all of what is under it. Only the strip above it then gets the blur (blurring
+  // the whole screen behind it for every picture was five sixths of the drawing), the bars it covers are not drawn, and
+  // the visualizer, glow and motion under it wait (ppUnder). A see-through panel, or one that leaves the sides open,
+  // keeps all of it.
+  var scrim = root.querySelector('.pq-scrim'), restT = 0;
+  function rest(on){
+    clearTimeout(restT);
+    var r = on && isOpen && !panel.style.transform ? panel.getBoundingClientRect() : null;
+    if (r){
+      var c = getComputedStyle(panel), bg = c.backgroundImage !== 'none' ? c.backgroundImage : c.backgroundColor;
+      if (r.left > 0 || r.right < innerWidth || r.bottom < innerHeight || /\/|rgba/.test(bg)) r = null;
+      else scrim.style.height = Math.ceil(r.top + (parseFloat(c.borderTopLeftRadius) || 0) + 12) + 'px';
+    }
+    var h = document.documentElement.classList, was = h.contains('pp-under');
+    root.classList.toggle('pq-rest', !!r); document.body.classList.toggle('pq-over', !!r);
+    h.toggle('pp-under', !!r && r.top < 100);
+    if (!r) scrim.style.height = '';
+    if (was !== h.contains('pp-under')) window.dispatchEvent(new Event('pppodcover'));
+  }
+  function restSoon(ms){ rest(false); if (isOpen) restT = setTimeout(function(){ rest(true); }, ms); }
+  window.addEventListener('resize', function(){ if (isOpen) restSoon(300); });
+
   // ---------- Open / close ----------
   function clipFrom(r, pr, round){ return 'inset(' + Math.max(0, r.top - pr.top) + 'px ' + Math.max(0, pr.right - r.right) + 'px ' + Math.max(0, pr.bottom - r.bottom) + 'px ' + Math.max(0, r.left - pr.left) + 'px round ' + round + 'px)'; }
   // opts.from: an element to grow out of (defaults to the mini player); opts.add: go straight to Add songs.
@@ -379,6 +402,7 @@
       }
       root.querySelector('.pq-scrim').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
     }
+    restSoon(480);
     if (opts.add) setTimeout(openAdd, 200);
     else setTimeout(function(){ try { root.querySelector('.pq-close').focus({ preventScroll: true }); } catch(e){} }, 50);
     buzz();
@@ -391,7 +415,7 @@
   }
   function close(){
     if (!isOpen) return;
-    isOpen = false; editing = null;
+    isOpen = false; editing = null; rest(false);
     closeAdd(true);
     var done = function(){ root.hidden = true; document.body.classList.remove('pq-open'); pager.innerHTML = ''; panel.style.transform = ''; };
     if (reduce() || !panel.animate){ done(); return; }
@@ -421,14 +445,14 @@
   // Drag the grab bar (or the header) down to close.
   (function(){
     var sy = 0, dy = 0, on = false, t0 = 0;
-    function start(e){ if (e.target.closest('button')) return; on = true; sy = e.clientY; dy = 0; t0 = performance.now(); panel.style.transition = 'none'; try { e.currentTarget.setPointerCapture(e.pointerId); } catch(err){} }
+    function start(e){ if (e.target.closest('button')) return; on = true; rest(false); sy = e.clientY; dy = 0; t0 = performance.now(); panel.style.transition = 'none'; try { e.currentTarget.setPointerCapture(e.pointerId); } catch(err){} }
     function move(e){ if (!on) return; dy = Math.max(0, e.clientY - sy); panel.style.transform = dy ? 'translateY(' + dy + 'px)' : ''; }
     function end(){
       if (!on) return; on = false;
       var v = dy / Math.max(1, performance.now() - t0);
       if (dy > 120 || (v > PPTouch.FLICK && dy > 30)){ requestClose(); return; }
       panel.style.transition = 'transform .3s cubic-bezier(.3,1.4,.5,1)'; panel.style.transform = '';
-      setTimeout(function(){ panel.style.transition = ''; }, 320);
+      setTimeout(function(){ panel.style.transition = ''; }, 320); restSoon(400);
     }
     [root.querySelector('.pq-grab'), root.querySelector('.pq-head')].forEach(function(el){
       el.style.touchAction = 'none';

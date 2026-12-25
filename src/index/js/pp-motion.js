@@ -39,7 +39,7 @@
   function playing(){ var A = window.__ppApi; return !!(A && A.playing && A.playing()); }
   function own(k){ return S.own[k]; }
   function wants(){ return (S.set !== 'off' || Object.keys(S.own).some(function(k){ return S.own[k].m !== 'none'; }) || !!document.querySelector('[data-mo]')); }
-  function still(){ return document.hidden || ppPodOn() || calmQ.matches || body.classList.contains('pw-editing') || body.classList.contains('cz-open') || body.classList.contains('pp-lite'); }
+  function still(){ return document.hidden || ppUnder() || calmQ.matches || body.classList.contains('pw-editing') || body.classList.contains('cz-open') || body.classList.contains('pp-lite'); }
   function seen(e){ var r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; }
   function hit(src){
     side = src === 'beat' ? !side : side; var open = body.hasAttribute('data-pl-player'), set = SETS[S.set] || {}, n = 0;

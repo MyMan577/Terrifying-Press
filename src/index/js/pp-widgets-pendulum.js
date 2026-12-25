@@ -224,7 +224,7 @@
     setText(el.querySelector('.ppp-t'), fmtClock(left));
     setText(el.querySelector('.ppp-ph'), PO_NAME[PO.ph] + (PO.ph === 'focus' ? ' · round ' + (PO.round % every + 1) + ' of ' + every : ''));
     setText(el.querySelector('.ppp-end'), PO.run ? 'until ' + new Date(PO.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : PO.left != null ? 'Paused' : 'Ready');
-    var pr = el.querySelector('.ppp-pr'); if (pr) pr.style.strokeDashoffset = (CIRC * (left / len)).toFixed(2);
+    var pr = el.querySelector('.ppp-pr'); if (pr) poRing(pr, CIRC * (left / len));
     var dots = ''; for (var k = 0; k < every; k++) dots += '<i' + (k < PO.round % every ? ' class="on"' : '') + '></i>';
     var dd = el.querySelector('.ppp-dots'); if (dd && dd._h !== dots){ dd._h = dots; dd.innerHTML = dots; }
     el.querySelectorAll('.ppp-phases button').forEach(function(b){ b.classList.toggle('on', b.dataset.v === PO.ph); b.disabled = !!PO.run && b.dataset.v !== PO.ph; });
@@ -267,6 +267,8 @@
   });
   document.addEventListener('input', function(e){ if (e.target.classList && e.target.classList.contains('ppp-task')){ PO.task = e.target.value.slice(0, 80); clearTimeout(e.target._t); e.target._t = setTimeout(poSave, 400); } });
 
+  function poRing(pr, to){ inDots(pr, to, (pr.ownerSVGElement.clientWidth || 200) / 100, 980, function(v){ pr.style.strokeDashoffset = v.toFixed(2); }, 'stroke .4s'); }
+
   // ---------- the widget: a small window onto the same timer ----------
   T.focus = { name:'Pomodoro', icon:'tomato', kind:'box', zones:['home','page','player','video'], w:'full', desc:'Focus and breaks, with your music. The full timer is in the Pendulum tab',
     fields:[['look','Look','seg',[['','Ring'],['bar','Slim']]],['card','On a card','toggle',true]],
@@ -281,8 +283,8 @@
       el.dataset.ph = PO.ph; el.classList.toggle('pw-po-run', !!PO.run);
       setText(el.querySelector('.pw-po-t'), fmtClock(left));
       setText(el.querySelector('.pw-po-p'), PO_NAME[PO.ph]);
-      var pr = el.querySelector('.ppp-pr'); if (pr) pr.style.strokeDashoffset = (CIRC * (left / len)).toFixed(2);
-      var bar = el.querySelector('.pw-lvl-bar i'); if (bar) bar.style.width = ((1 - left / len) * 100).toFixed(2) + '%';
+      var pr = el.querySelector('.ppp-pr'); if (pr) poRing(pr, CIRC * (left / len));
+      var bar = el.querySelector('.pw-lvl-bar i'); if (bar) inDots(bar, (1 - left / len) * 100, (bar.parentElement.clientWidth || 200) / 100, 480, function(v){ bar.style.width = v.toFixed(2) + '%'; });
       var go = el.querySelector('.pw-po-go'), gl = PO.run ? 'Pause' : PO.left != null ? 'Carry on' : 'Start';
       if (go._l !== gl){ go._l = gl; go.innerHTML = el.classList.contains('pw-po-bar') ? svg(PO.run ? 'pause' : 'play') : esc(gl); }
       go.classList.toggle('on', !!PO.run);

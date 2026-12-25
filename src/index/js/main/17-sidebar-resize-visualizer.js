@@ -304,7 +304,7 @@
   let vizBoxAt = -1e9, vizBoxOn = false;
   function vizIsVisible(){
     if (window.ppLite) return false;   // Lite has no visualizer: nothing is drawn
-    if (vizStyle === 'off' || ppPodOn()) return false;
+    if (vizStyle === 'off' || ppUnder()) return false;
     const b = document.body;
     if (b.classList.contains('player-layout') && !b.hasAttribute('data-pl-player')) return false;
     if (window.PPLayoutViz && PPLayoutViz.owns()) return false;   // Artwork, Big cover, Up next, Turntable draw their own (pp-layout-viz.js)
