@@ -1,0 +1,10 @@
+{
+"scrim frost": ".pq-scrim{backdrop-filter:none!important}",
+"scrim": ".pq-scrim{display:none!important}",
+"panel shadow": ".pq-panel{box-shadow:none!important}",
+"bars": ".pq-eq i{animation:none!important}",
+"bars, scaled instead": "@keyframes qq{from{transform:scaleY(.27)}to{transform:none}} #pq-root .pq-eq i{height:11px;transform-origin:bottom;animation-name:qq!important}",
+"frost and scaled": "@keyframes qq{from{transform:scaleY(.27)}to{transform:none}} #pq-root .pq-eq i{height:11px;transform-origin:bottom;animation-name:qq!important} .pq-scrim{backdrop-filter:none!important}",
+"page behind": "#main,#app>*:not(#pq-root),#pl-mini,#pl-tabbar{visibility:hidden!important}",
+"rounded panel": ".pq-panel{border-radius:0!important;overflow:visible!important}"
+}

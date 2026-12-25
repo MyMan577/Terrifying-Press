@@ -1,0 +1,13 @@
+{
+"line gliding": ".pw-np-bar i{transition:none!important}",
+"mini player": "#pl-mini{display:none!important}",
+"tab bar": "#pl-tabbar{display:none!important}",
+"both bars": "#pl-mini,#pl-tabbar{display:none!important}",
+"the whole Home": "#home-view,#pl-home{visibility:hidden!important}",
+"shadows": "*{box-shadow:none!important}",
+"filters": "*{filter:none!important;backdrop-filter:none!important}",
+"will-change": "*{will-change:auto!important}",
+"rounded clips": ".pw-np-bar{overflow:visible!important;border-radius:0!important}",
+"line own layer": ".pw-np-bar i{will-change:transform}",
+"widget contained": ".pw-np{contain:paint}"
+}
