@@ -436,6 +436,16 @@
     var d = el.dataset.date, fmt = d === 'short' ? { weekday:'short', day:'numeric', month:'short' } : d === 'day' ? { weekday:'long' } : { weekday:'long', day:'numeric', month:'long' };
     setText(el.querySelector('.pw-clock-d'), d === 'off' || d === '0' ? '' : now.toLocaleDateString(undefined, fmt));
   };
+  // Lines and rings that follow the song or a timer go there dot by dot: between two looks ([ms] apart) they move by a few
+  // dots of the screen at most, and gliding made the whole screen draw again at full rate for as long as they ran. [per]:
+  // dots of the screen to one of what [put] is given. A jump (a seek, another song, a reset) still glides, by the
+  // element's own transition; [keep]: what of that stays between jumps.
+  function inDots(e, to, per, ms, put, keep){
+    var from = e._at, dots = from == null ? 999 : Math.abs(to - from) * per * (window.devicePixelRatio || 1), far = dots > ms / 15, n = far ? 1 : Math.max(1, Math.min(Math.round(ms / 50), Math.round(dots))), k = 1;
+    if (from === to) return;
+    clearTimeout(e._t); e._at = to; e.style.transition = far ? '' : keep || 'none';
+    (function go(){ put(k === n ? to : from + (to - from) * k / n); if (k++ < n) e._t = setTimeout(go, ms / n); })();
+  }
   T.greeting.live = function(el, st){
     var hr = st.now.getHours(), g = hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
     var e = el.dataset.emoji === '1' ? (hr < 5 || hr >= 21 ? '\uD83C\uDF19 ' : hr < 18 ? '\u2600\uFE0F ' : '\uD83C\uDF07 ') : '';
@@ -453,7 +463,7 @@
       else { pp.dataset.pwAct = 'playpause'; var s2 = st.playing ? 'pause' : 'play'; if (pp.dataset.st !== s2){ pp.innerHTML = svg(s2); pp.dataset.st = s2; } }
     }
     var bar = el.querySelector('.pw-np-bar i'), seek = document.getElementById('seek');
-    if (bar && seek){ var mx = parseFloat(seek.max) || 100; bar.style.transform = 'scaleX(' + (has ? Math.max(0, Math.min(1, (parseFloat(seek.value) || 0) / mx)) : 0).toFixed(4) + ')'; }
+    if (bar && seek) inDots(bar, has ? Math.max(0, Math.min(1, (parseFloat(seek.value) || 0) / (parseFloat(seek.max) || 100))) : 0, bar.parentElement.clientWidth || 300, 480, function(v){ bar.style.transform = 'scaleX(' + v.toFixed(5) + ')'; });
     var up = el.querySelector('.pw-np-up');
     if (up){ var nx = has && st.W ? st.W.upNext(1)[0] : null, nt = nx != null ? st.A.tracks()[nx] : null; setText(up, nt ? 'Next: ' + nt.title : ''); }
     var img = el.querySelector('.pw-np-art img'), src = null; if (!img) return;

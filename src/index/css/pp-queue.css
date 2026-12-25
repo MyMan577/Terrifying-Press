@@ -22,6 +22,8 @@
   #pq-root[hidden]{ display:none; }
   body.pq-open{ overflow:hidden; }
   #pq-root .pq-scrim{ position:absolute; inset:0; background:rgba(0,0,0,.55); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); }
+  #pq-root.pq-rest .pq-scrim{ bottom:auto; }                         /* its height: rest() in pp-queue.js */
+  body.pq-over :is(#pl-mini, #pl-tabbar){ visibility:hidden !important; }
   #pq-root .pq-panel{ position:absolute; left:0; right:0; bottom:0; margin:0 auto; max-width:640px; height:calc(100% - 44px - env(safe-area-inset-top, 0px));
     display:flex; flex-direction:column; overflow:hidden; color:var(--text, #eee);
     background:linear-gradient(180deg, color-mix(in srgb, var(--accent, #4fd1c5) 9%, var(--bg-elev, #17181d)) 0, var(--bg-elev, #17181d) 160px);
@@ -59,9 +61,9 @@
   #pq-root .pq-now .pq-t{ font-size:16px; }
   #pq-root .pq-lbl{ display:flex; align-items:center; gap:6px; font-size:11px; font-weight:800; letter-spacing:.07em; text-transform:uppercase; color:var(--accent, #4fd1c5); margin-bottom:3px; }
   #pq-root .pq-eq{ display:inline-flex; align-items:flex-end; gap:2px; height:11px; }
-  #pq-root .pq-eq i{ width:3px; background:currentColor; border-radius:1px; animation:pq-eq .9s ease-in-out infinite alternate; }
+  #pq-root .pq-eq i{ width:3px; height:11px; transform-origin:50% 100%; background:currentColor; border-radius:1px; animation:pq-eq .9s ease-in-out infinite alternate; }
   #pq-root .pq-eq i:nth-child(2){ animation-delay:-.3s; } #pq-root .pq-eq i:nth-child(3){ animation-delay:-.6s; }
-  @keyframes pq-eq{ from{ height:3px; } to{ height:11px; } }
+  @keyframes pq-eq{ from{ transform:scaleY(.273); } to{ transform:none; } }
 
   #pq-root .pq-sec{ margin-top:6px; }
   #pq-root .pq-sec-h{ display:flex; align-items:baseline; gap:8px; padding:8px 8px 6px; }

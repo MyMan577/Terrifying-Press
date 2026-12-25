@@ -236,7 +236,7 @@
     }
     f.shake = function(mag){ stir(0, 0, (Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag); items.forEach(function(it){ it.vx += (Math.random() - 0.5) * mag * 0.5; it.vy += (Math.random() - 0.5) * mag * 0.5; }); };
     if (o.shake !== false) globeShakers.push(el);
-    var time = 0;
+    var time = 0, gone = 9, col = null, colAt = -9, drawn = '', back = null, front = null;
     function step(dt){
       time += dt;
       var moving = false;
@@ -250,36 +250,64 @@
         if (Math.abs(it.vx) + Math.abs(it.vy) > 0.02) moving = true;
       });
       snow.forEach(function(s2){ s2.vy += 0.05 * dt; var dmp = Math.exp(-1.1 * dt); s2.vx *= dmp; s2.vy *= dmp; s2.x += s2.vx * dt; s2.y += (s2.vy + 0.04) * dt; if (Math.hypot(s2.x, s2.y) > 0.94){ s2.y = -0.55 - Math.random() * 0.3; var wmax = Math.sqrt(0.9 * 0.9 - s2.y * s2.y); s2.x = (Math.random() * 2 - 1) * wmax; s2.vx = s2.vy = 0; } });
+      // a new picture once something has moved by about a dot of the screen since the last one (it mostly only drifts)
+      var R = Math.min(f.w, f.h) * 0.47, top = 0;
+      items.forEach(function(it){ top = Math.max(top, Math.hypot(it.vx, it.vy), Math.abs(it.vr) * it.r * 0.4); });
+      snow.forEach(function(s2){ top = Math.max(top, Math.hypot(s2.vx, s2.vy + 0.04)); });
+      gone += top * R * dt;
+      if (time - colAt > 1){ col = fdCol(el); colAt = time; }
+      var key = [f.w, f.h, col, f.cur, items.filter(function(it){ return it.img.complete && it.img.naturalWidth; }).length].join();
+      if (gone < 0.7 && key === drawn && !f.dirty) return true;
+      if (key !== drawn){ drawn = key; back = front = null; items.forEach(function(it){ it.pic = null; }); snow.forEach(function(s2){ s2.pic = null; }); }
+      gone = 0; f.dirty = false;
       draw();
       return true;   // a gentle drift all the time while on screen
     }
-    function draw(){
-      var g = f.g, w = f.w, h = f.h, R = Math.min(w, h) * 0.47, cx = w / 2, cy = h / 2;
-      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
-      var col = fdCol(el);
+    function sheet(w, h, f2){ var c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); f2(c.getContext('2d'), c); return c; }
+    // What does not change from one picture to the next is drawn once and kept: the globe, its glass, each cover (cut
+    // round, with its light and ring while it plays) and each flake.
+    function under(g, w, h, R, cx, cy){
       // the base under the globe
       g.fillStyle = mixC(col, BLACK, 0.55); g.beginPath(); g.ellipse(cx, cy + R * 0.92, R * 0.62, R * 0.16, 0, 0, Math.PI * 2); g.fill();
       // the water inside
       var bg = g.createRadialGradient(cx - R * 0.3, cy - R * 0.4, R * 0.1, cx, cy, R); bg.addColorStop(0, mixC(col, WHITE, 0.15, 0.35)); bg.addColorStop(1, mixC(col, BLACK, 0.6, 0.55));
-      g.save(); g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fillStyle = bg; g.fill(); g.clip();
-      items.forEach(function(it){
-        var x = cx + it.x * R, y = cy + it.y * R, r = it.r * R, playing = it.id === f.cur;
-        g.save(); g.translate(x, y); g.rotate(Math.sin(it.rot) * 0.4);
-        if (playing){ g.shadowColor = mixC(col, WHITE, 0.3); g.shadowBlur = r * 0.8; }
-        g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.closePath(); g.fillStyle = mixC(col, BLACK, 0.3); g.fill(); g.shadowBlur = 0;
-        g.clip();
-        if (it.img.complete && it.img.naturalWidth) g.drawImage(it.img, -r, -r, r * 2, r * 2);
-        g.restore();
-        if (playing){ g.strokeStyle = mixC(col, WHITE, 0.4); g.lineWidth = Math.max(2, r * 0.08); g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke(); }
-      });
-      g.fillStyle = 'rgba(255,255,255,.85)';
-      snow.forEach(function(s2){ g.beginPath(); g.arc(cx + s2.x * R, cy + s2.y * R, s2.r * R, 0, Math.PI * 2); g.fill(); });
-      g.restore();
+      g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fillStyle = bg; g.fill();
+    }
+    function glass(g, w, h, R, cx, cy){
       // the glass: a rim and a highlight
       g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = Math.max(2, R * 0.025); g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
       var hl = g.createLinearGradient(cx - R, cy - R, cx, cy); hl.addColorStop(0, 'rgba(255,255,255,.35)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = hl; g.beginPath(); g.ellipse(cx - R * 0.42, cy - R * 0.5, R * 0.28, R * 0.12, -0.7, 0, Math.PI * 2); g.fill();
       if (!items.length){ g.fillStyle = 'rgba(255,255,255,.7)'; g.font = Math.round(R * 0.09) + 'px sans-serif'; g.textAlign = 'center'; g.fillText('Songs with covers float here', cx, cy); }
+    }
+    function coverPic(it, r, playing){
+      var m = r + (playing ? r : 2);
+      return sheet(m * 2, m * 2, function(g, c){
+        g.translate(c.width / 2, c.height / 2); g.save();
+        if (playing){ g.shadowColor = mixC(col, WHITE, 0.3); g.shadowBlur = r * 0.8; }
+        g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.closePath(); g.fillStyle = mixC(col, BLACK, 0.3); g.fill(); g.shadowBlur = 0;
+        g.clip();
+        if (it.img.complete && it.img.naturalWidth) g.drawImage(it.img, -r, -r, r * 2, r * 2);
+        g.restore();
+        if (playing){ g.strokeStyle = mixC(col, WHITE, 0.4); g.lineWidth = Math.max(2, r * 0.08); g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke(); }
+      });
+    }
+    function draw(){
+      var g = f.g, w = f.w, h = f.h, R = Math.min(w, h) * 0.47, cx = w / 2, cy = h / 2;
+      if (!back){ back = sheet(w, h, function(x){ under(x, w, h, R, cx, cy); }); front = sheet(w, h, function(x){ glass(x, w, h, R, cx, cy); }); }
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
+      g.drawImage(back, 0, 0);
+      items.forEach(function(it){
+        var playing = it.id === f.cur, r = it.r * R, p = it.pic || (it.pic = coverPic(it, r, playing)), out = playing && Math.hypot(it.x, it.y) + it.r * 2 > 1;
+        g.save();
+        if (out){ g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip(); }       // its light ends at the glass
+        g.translate(cx + it.x * R, cy + it.y * R); g.rotate(Math.sin(it.rot) * 0.4); g.drawImage(p, -p.width / 2, -p.height / 2); g.restore();
+      });
+      snow.forEach(function(s2){
+        var r = s2.r * R, p = s2.pic || (s2.pic = sheet(r * 2 + 3, r * 2 + 3, function(x, c){ x.fillStyle = 'rgba(255,255,255,.85)'; x.beginPath(); x.arc(c.width / 2, c.height / 2, r, 0, Math.PI * 2); x.fill(); }));
+        g.drawImage(p, cx + s2.x * R - p.width / 2, cy + s2.y * R - p.height / 2);
+      });
+      g.drawImage(front, 0, 0);
     }
   }
   var globeShakers = [], lastShake = 0;

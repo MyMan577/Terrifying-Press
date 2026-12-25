@@ -288,7 +288,7 @@
   function wants(){
     var g = body.getAttribute('data-lsa-art-glow'), m = body.getAttribute('data-lsa-art-motion');
     // breathing is a thump: Visualizer > Cover thumps with the beat turned off (body.viz-no-thump) stills it
-    return shown() && !document.hidden && !ppPodOn() && (g === 'beat' || (m === 'breathe' && !body.classList.contains('viz-no-thump'))) && typeof window.__ppBassLevel === 'function';
+    return shown() && !document.hidden && !ppUnder() && (g === 'beat' || (m === 'breathe' && !body.classList.contains('viz-no-thump'))) && typeof window.__ppBassLevel === 'function';
   }
   function tick(){
     raf = 0;

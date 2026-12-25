@@ -275,6 +275,21 @@
     meta.dataset.ppOled = appOled ? '1' : '';
   }
 
+  // The moving background's easing: the same `ease`, in steps of less than one shade. The screen (all of it, frosted bars
+  // included) is then drawn again only when the gradient has changed by something that can be seen, about 20 times a second
+  // for ordinary colors in place of 60 or 120. Colors far apart keep the plain easing; so does a WebView without linear().
+  function bgPan(c1, c2){
+    const rgb = c => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c).trim()), n = m ? parseInt(m[1], 16) : NaN; return [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => m ? v : NaN); };
+    const a = rgb(c1), b = rgb(c2), far = Math.max(...a.map((v, i) => Math.abs(v - b[i]))), n = Math.max(24, Math.ceil(far * 2));   // half a sweep crosses 1.33 of the way between them
+    if (!(n <= 320)) return 'ease';
+    const at = (s, p, q) => 3 * (1 - s) * (1 - s) * s * p + 3 * (1 - s) * s * s * q + s * s * s, pts = ['0 0%']; let s = 0;
+    for (let k = 0; k < n; k++){
+      while (s < 1 && at(s, .1, 1) < (k + .5) / n) s += .0005;                   // when `ease`, cubic-bezier(.25, .1, .25, 1), is half way to the next step
+      const t = (at(s, .25, .25) * 100).toFixed(2) + '%';
+      pts.push((k / n).toFixed(4) + ' ' + t, ((k + 1) / n).toFixed(4) + ' ' + t);
+    }
+    return 'linear(' + pts.join(', ') + ', 1 100%)';
+  }
   function applyStyleTo(el, cfg){
     setOledVars(el, !!(cfg && cfg.type === 'oled' && cfg.panels !== false));
     if (el === document.body){
@@ -287,6 +302,7 @@
     const css = buildBackgroundCSS(cfg);
     el.classList.toggle('custom-bg-active', !!css);
     el.classList.toggle('ppxp-anim-bg', !!(cfg && cfg.type === 'animated'));
+    if (cfg && cfg.type === 'animated') el.style.setProperty('--bg-pan', bgPan(cfg.color1 || '#0c0d10', cfg.color2 || '#3a5f57')); else el.style.removeProperty('--bg-pan');
     if (!css) return;
     Object.keys(css).forEach(k => { el.style[k] = css[k]; });
     // Colors the 'flatten gradients while video plays' mode blends into a solid fill.

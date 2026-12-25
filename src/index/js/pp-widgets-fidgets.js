@@ -561,7 +561,7 @@
   function sqInit(el){
     var f = fdSetup(el, step, 2.5), o = f.o, K = 36, d = new Float32Array(K), v = new Float32Array(K), feel = SQ_FEEL[o.feel || ''] || SQ_FEEL[''];
     f.hit = fdRound(0.46);
-    var k = f.k = fdKeep(f.id, { n: 0 }), press = null, t = 0, blinkAt = 2 + Math.random() * 3, col = null, colAt = -9;
+    var k = f.k = fdKeep(f.id, { n: 0 }), press = null, t = 0, blinkAt = 2 + Math.random() * 3, col = null, colAt = -9, was = new Float32Array(K), wasK = '';
     fdPointer(f, {
       down: function(p){ press = { x: p.x, y: p.y, t0: t, fired: false }; k.n++; fdBuzz(o, 8); },
       move: function(p){ if (press){ press.x = p.x; press.y = p.y; } },
@@ -593,6 +593,13 @@
         d[i] += v[i] * h2;
       }
       if (t - colAt > 1){ col = fdCol(el); colAt = t; }
+      if (t > blinkAt + 0.14) blinkAt = t + 2.5 + Math.random() * 3.5;
+      // Left alone it only breathes, a tenth of a dot of the screen at a time: a new picture when its edge has moved by a
+      // third of one, or its face or color changed.
+      var key = [w, h, R0, held > 0.05, t > blinkAt, col].join(), far = 0;
+      for (i = 0; i < K; i++) far = Math.max(far, Math.abs(d[i] - was[i]));
+      if (far < 0.35 && key === wasK) return true;
+      wasK = key; was.set(d);
       draw(cx, cy, R0, held);
       return true;
     }
@@ -618,7 +625,6 @@
       // the cute face
       var squeeze = held > 0.05, fy = sy + R0 * 0.02, ink = 'rgba(25,22,35,.9)';
       g.fillStyle = ink; g.strokeStyle = ink; g.lineWidth = Math.max(2, R0 * 0.045); g.lineCap = 'round';
-      if (t > blinkAt + 0.14) blinkAt = t + 2.5 + Math.random() * 3.5;
       var bl = t > blinkAt ? 0.12 : 1;
       [-1, 1].forEach(function(sd){
         var ex = sx + sd * R0 * 0.3, ey = fy - R0 * 0.08;

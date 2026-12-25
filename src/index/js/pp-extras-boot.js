@@ -27,6 +27,8 @@
   }
   // PressPod covers the whole app (pp-pod.js): nothing under it is seen, so what only draws waits until it is left. The
   // window event 'pppodcover' says when that changes.
+  // The open queue does the same for the page and the player under it once it has come to rest (rest() in pp-queue.js).
+  window.ppUnder = function(){ return document.documentElement.classList.contains('pp-under') || window.ppPodOn(); };
   window.ppPodOn = function(){ return document.documentElement.classList.contains('pp-pod'); };
   // Under PressPod the app's slow checks (every setInterval of 250 ms or more) run together, four times a second, or twice
   // with the screen off, each still at its own pace. One by one they woke the phone some seventy times a second. At all

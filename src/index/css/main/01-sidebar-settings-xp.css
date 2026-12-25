@@ -235,7 +235,7 @@
     50%{ background-position:100% 50%; }
     100%{ background-position:0% 50%; }
   }
-  .ppxp-anim-bg{ background-size:300% 300% !important; animation:ppxp-bg-pan 16s ease infinite; }
+  .ppxp-anim-bg{ background-size:300% 300% !important; animation:ppxp-bg-pan 16s var(--bg-pan, ease) infinite; }   /* --bg-pan: bgPan() */
 
   #ppxp-badge-rank{
     font-size:10px; color:var(--text-dim); letter-spacing:.2px; margin-top:1px;

@@ -192,7 +192,7 @@
   var lv = new Float32Array(N), pulse = 0, beatAt = 0, waves = [], spinPh = 0, spinV = 0, lastT = 0, raf = 0;
   function playing(){ var b = $('play-btn'); return !!(b && b.classList.contains('is-playing')); }
   function wanted(){
-    if (!P || document.hidden || ppPodOn() || !window.__ppVizLevels) return false;
+    if (!P || document.hidden || ppUnder() || !window.__ppVizLevels) return false;
     var L = window.__ppVizLevels(); if (!L || L.style === 'off') return false;
     return !body.classList.contains('pl-vlay') || !!L.video;      // round a video only with Visualizer > Show round videos
   }
