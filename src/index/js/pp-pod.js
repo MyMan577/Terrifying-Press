@@ -415,7 +415,7 @@
     var v = view(), e = top(), t = song(), m = time(), o = '', picture = v === 'video' || v === 'viz', vol = mode === 'vol', seek = mode === 'seek';
     // the bar and both times step together, once a second (a short song's bar a few times more, so it does not jump)
     var d = m.d || (t && t.duration) || 0, at = seek ? m.t : Math.floor(m.t * steps(d)) / steps(d), left2 = Math.max(0, Math.round(d) - Math.floor(m.t)), pct = vol ? A.tune.vol() : d ? at / d * 100 : 0;
-    if (!picture){
+    if (!picture && !(EXT.bare && EXT.bare(wide))){
       var b = Math.ceil(batt.level * 3), title = e.id === 'lyrics' && t ? t.title : e.name || NAMES[e.id] || ''; if (EXT.title) title = EXT.title(title);
       o += '<div class="pod-bar" data-tap="top"><svg width="18" height="18" viewBox="0 0 9 9" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="' + (playing() ? 'M1 0h2v1h2v1h2v1h1v3H7v1H5v1H3v1H1z' : 'M1 0h3v9H1zM5 0h3v9H5z') + '"></path></svg><span>' + esc(title) + '</span>' + (EXT.tag ? EXT.tag() : '') +
         '<svg width="28" height="16" viewBox="0 0 14 8" fill="currentColor" role="img" aria-label="Battery ' + Math.round(batt.level * 100) + '%" shape-rendering="crispEdges"><path d="M0 0h12v8H0zM1 1v6h10V1zM12 2h2v4h-2z" fill-rule="evenodd"></path><path d="' + ['', 'M2 2h2v4H2z', 'M2 2h2v4H2zM5 2h2v4H5z', 'M2 2h2v4H2zM5 2h2v4H5zM8 2h2v4H8z'][b] + '"></path></svg></div>';
@@ -507,7 +507,8 @@
   var lastHtml = '', tpl = document.createElement('template');
   function render(){
     if (!P.on || !el || document.hidden) return;
-    if (apart !== !!(EXT.below && EXT.below())) return place();   // (a game with its center under the wheel opened or closed)
+    if (laid !== lay()) return place();   // (a game opened or closed, or its buttons were moved)
+    whl.classList.toggle('quiet', laid.length === 1 && !!(XV[view()] && XV[view()].live && XV[view()].live()));
     pace();
     var h = html(); if (h !== lastHtml){ lastHtml = h; tpl.innerHTML = h; patch(lcd, tpl.content); }
     var c = lcd.querySelector('canvas'), k = c ? c.dataset.pic : '';
@@ -776,12 +777,12 @@
   // While a round is on the wheel is only a wheel: of the four buttons MENU alone is one, with a short tap, whatever the thumb did before.
   // A press right after turning is made by a thumb that still moves, or by the other thumb before the first has left. So a finger that came
   // down on the center turns nothing until it leaves it, a short slide on a button that turned nothing is a press, and a new finger always counts.
-  var second = null, holding = null, apart = false;
+  var second = null, holding = null, apart = false, laid = '';
   function unhold(){ holding = null; var V = XV[view()]; if (V && V.play) V.play(false); }
   function down(e){
     var r = whl.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5, far = Math.hypot(x, y), deg = Math.atan2(x, -y) * 180 / Math.PI, near = Math.round(deg / 90);
     var V = XV[view()], mid = apart ? !!(e.target.closest && e.target.closest('.pod-c')) : far < 0.17, spot = Math.abs(deg - near * 90) <= 30 ? KEYS[(near + 4) % 4] : '', live = !!(V && V.live && V.live());
-    if (far > 0.52 && !mid) return;
+    if (far > (laid.length === 1 ? 0.7 : 0.52) && !mid) return;
     try { whl.setPointerCapture(e.pointerId); } catch(x2){}
     if (W && mid){   // the other thumb on the center
       if (second !== null || W.aim === 'c') return; var c = whl.querySelector('.pod-c'); c.classList.add('on');
@@ -850,20 +851,28 @@
     var ts = $('toast-stack'); if (ts) new MutationObserver(function(l){ if (!P.on) return; l.forEach(function(m){ [].forEach.call(m.addedNodes, function(n){ if (n.nodeType === 1 && n.textContent.trim()) say(n.textContent.trim().slice(0, 90)); }); }); }).observe(ts, { childList:true });
     if (navigator.getBattery) navigator.getBattery().then(function(b){ batt = b; b.addEventListener('levelchange', render); }).catch(function(){});
   }
+  // How a game wants the buttons (EXT.lay): upright '' or 'below' (the center as a button under the wheel); sideways a bigger screen, and
+  // 'L' or 'R' (the wheel under that thumb, the center under the other, the screen between them) or 'in' (the center in the wheel).
+  function lay(){ return EXT.lay ? EXT.lay(wide) : ''; }
   function place(){
     if (!el || !P.on) return;
     var cs = getComputedStyle(probe()), t = parseFloat(cs.paddingTop) || 0, r = parseFloat(cs.paddingRight) || 0, b = parseFloat(cs.paddingBottom) || 0, l = parseFloat(cs.paddingLeft) || 0;
     var w = innerWidth - l - r, h = innerHeight - t - b, up = Math.min(w / 412, h / 665), side = Math.min(w / 890, h / 405);
-    wide = 558 * side > 364 * up; zoom = wide ? side : up;
+    wide = 558 * side > 364 * up; zoom = wide ? side : up; laid = lay();
     var S = wide ? [558, 372] : [364, 291], K = wide ? 276 : 320, s = scr.style, k = whl.style, x, y, kx, ky;
     if (wide){ var gap = (w - (S[0] + K) * zoom) / 3; gap = Math.min(gap, 60 * zoom); var x0 = (w - (S[0] + K) * zoom - gap) / 2; x = P.side === 'Left' ? x0 + K * zoom + gap : x0; kx = P.side === 'Left' ? x0 : x0 + S[0] * zoom + gap; y = (h - S[1] * zoom) / 2; ky = (h - K * zoom) / 2; }
     else { var free = h - 611 * zoom; x = (w - S[0] * zoom) / 2; kx = (w - K * zoom) / 2; y = Math.min(free * 0.16, 90 * zoom); ky = y + S[1] * zoom + (free - y) * 0.48; }
+    if (wide && laid){   // a game, sideways
+      S = [572, 400]; K = laid === 'in' ? 276 : 170; var B = laid === 'in' ? 0 : 104, room3 = Math.max(0, w - (S[0] + K + B) * zoom), g3 = Math.min(room3 / (B ? 4 : 3), 60 * zoom), x3 = (w - (S[0] + K + B) * zoom - g3 * (B ? 2 : 1)) / 2, first3 = laid === 'L' || laid === 'in' && P.side === 'Left';
+      var lead3 = first3 ? K : B; x = lead3 ? x3 + lead3 * zoom + g3 : x3; kx = first3 ? x3 : x + S[0] * zoom + g3; y = (h - S[1] * zoom) / 2; ky = (h - K * zoom) / 2 + (B ? 10 * zoom : 0);
+      if (B){ var bx3 = first3 ? x + S[0] * zoom + g3 : x3; bx3 = (bx3 - kx) / zoom; }
+    }
     // the center as a button under the wheel (games, if chosen): the wheel gives up only as much as the button needs
-    var q = zoom, cs2 = whl.querySelector('.pod-c').style; apart = !!(EXT.below && EXT.below()); whl.classList.toggle('apart', apart);
-    if (apart){
-      var bh = (wide ? 54 : 62) * zoom, bw, gap2 = 10 * zoom, room, dd;
-      if (wide){ q = Math.min(zoom, (h - bh - gap2 - 14 * zoom) / K); kx += K * (zoom - q) / 2; ky = (h - K * q - gap2 - bh) / 2; bw = K * q; }
-      else { room = h - S[1] * zoom - bh - 10 * zoom; dd = Math.min(K * zoom, room - 24 * zoom); gap2 = Math.max(8 * zoom, Math.min(26 * zoom, (room - dd) / 3)); q = dd / K; y = Math.min(y, gap2); kx = (w - dd) / 2; ky = y + S[1] * zoom + Math.max(gap2, (h - y - S[1] * zoom - dd - gap2 - bh - 10 * zoom) * 0.6); bw = 330 * zoom; }
+    var q = zoom, cs2 = whl.querySelector('.pod-c').style; apart = !!laid && laid !== 'in'; whl.classList.toggle('apart', apart); whl.classList.toggle('split', wide && apart);
+    if (wide && apart){ cs2.width = cs2.height = B + 'px'; cs2.left = bx3 + 'px'; cs2.top = (K - B) / 2 + 'px'; cs2.borderRadius = '50%'; }
+    else if (apart){
+      var bh = 62 * zoom, bw, gap2 = 10 * zoom, room, dd;
+      room = h - S[1] * zoom - bh - 10 * zoom; dd = Math.min(K * zoom, room - 24 * zoom); gap2 = Math.max(8 * zoom, Math.min(26 * zoom, (room - dd) / 3)); q = dd / K; y = Math.min(y, gap2); kx = (w - dd) / 2; ky = y + S[1] * zoom + Math.max(gap2, (h - y - S[1] * zoom - dd - gap2 - bh - 10 * zoom) * 0.6); bw = 330 * zoom;
       cs2.width = bw / q + 'px'; cs2.height = bh / q + 'px'; cs2.left = (K - bw / q) / 2 + 'px'; cs2.top = K + gap2 / q + 'px'; cs2.borderRadius = bh / q / 2 + 'px';
     } else cs2.width = cs2.height = cs2.left = cs2.top = cs2.borderRadius = '';
     s.width = S[0] + 'px'; s.height = S[1] + 'px'; k.width = k.height = K + 'px';

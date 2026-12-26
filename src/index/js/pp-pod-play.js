@@ -115,14 +115,18 @@
     blob:['Big Blob', 'Point your thumb where to go. Tap the center to split, hold it to spit. When coins show up in the corner, hold Play to cash out.'], land:['Land Grab', 'Point where to walk. Leave your land, draw a loop and come back. Nobody may cross your trail.'], guard:['Crumb Guard', 'The wheel picks a place, the center builds. Keep the ants away from the picnic.'],
     tanks:['Tin Tanks', 'Point your thumb where to drive, lift it to stop. The gun aims itself, the center drops a bomb.'], raft:['Raft Riot', 'The wheel aims. Hold the center for power, let go to throw. On their turn, the wheel tilts your crew\u2019s heads.'], hen:['Far Hen', 'Dive for speed, then pull up to glide. The center fires the rocket.'], march:['Long March', 'The wheel picks, the center sends. Fighters in front, throwers behind.'],
     onbeat:['On beat', 'Turn the cup to catch the marks. They follow the music you play; without any, a tune of its own plays.'], lander:['Lander', 'The wheel tilts the ship, holding the center fires the engine. Land upright and slowly, on a pad.'], safe:['Safe', 'Turn the way the arrow points until you feel a strong click, then turn back. On the third click, press the center.'], rings:['Rings', 'Turn the ring under the falling piece. Center turns the piece, holding it drops it. A full circle clears.'] };
-  // set: { below: the center as a button under the wheel, quiet: no game sounds, seen: { id: its first page was read } }
+  // set: { below: the center as a button under the wheel, side: where the buttons are sideways ('L', 'R', 'in'), quiet: no game sounds, seen: { id: its first page was read } }
   var SET = 'ppPodGameSet', set = {}; try { set = JSON.parse(localStorage.getItem(SET) || '{}') || {}; } catch(e){} set.seen = set.seen || {};
   function keep(){ try { localStorage.setItem(SET, JSON.stringify(set)); } catch(e){} }
   function buzz(ms){ if (window.PPPod._.P.vib) try { if (navigator.vibrate) navigator.vibrate(ms || 8); } catch(e){} }
-  function swap(){ set.below = !set.below; keep(); buzz(); K.render(); }
-  K.EXT.below = function(){ return !!set.below && top().id === 'podgame'; };
+  var SIDES = { L:'Now: wheel left, button right', R:'Now: button left, wheel right', 'in':'Now: in the wheel' };
+  function side(){ return SIDES[set.side] ? set.side : 'L'; }
+  function swap(){ if (K.wide()) set.side = { L:'R', R:'in', 'in':'L' }[side()]; else set.below = !set.below; keep(); buzz(); K.render(); }
+  K.EXT.lay = function(wide){ return top().id !== 'podgame' ? '' : wide ? side() : set.below ? 'below' : ''; };
+  // sideways a round has the whole screen, unless the top bar has something to say that the picture does not
+  K.EXT.bare = function(wide){ return wide && !!G && top().id === 'podgame' && top().arg === G.id && G.st === 'play' && !!MORE[G.id] && !G.def.shop && !!G.def.tag && / coins$/.test(G.def.tag(G)); };
   var big = null, busy = false;   // what pp-pod-games.js gave: ink, icon, sound, hush, wake
-  function load(){ if (busy || big) return; busy = true; var s = document.createElement('script'); s.src = './pp-pod-games.js?v=20261226d'; s.onload = function(){ busy = false; K.render(); }; s.onerror = function(){ busy = false; s.remove(); if (top().id === 'podgame'){ K.back(); say('The game could not be loaded'); } }; document.head.appendChild(s); }
+  function load(){ if (busy || big) return; busy = true; var s = document.createElement('script'); s.src = './pp-pod-games.js?v=20261226e'; s.onload = function(){ busy = false; K.render(); }; s.onerror = function(){ busy = false; s.remove(); if (top().id === 'podgame'){ K.back(); say('The game could not be loaded'); } }; document.head.appendChild(s); }
 
   function Game(id){ this.id = id; this.def = GAMES[id]; this.st = 'ready'; this.score = 0; this.lives = 1; this.ms = 33; }
   Game.prototype = {
@@ -157,7 +161,7 @@
   function paused(){
     return [{ name:'Go on', icon:'go', note:'Back into the round', say:'Center: go on', act:function(){ G.go(); } }].concat(G.def.pause ? G.def.pause(G) : [], [
       { name:'Leave', icon:'cross', note:'Back to the list of games', side:'The round waits for you', say:'Center: leave', act:function(){ K.back(); } },
-      { name:'Center button', icon:'ball', note:set.below ? 'Now: below the wheel' : 'Now: in the wheel', say:'Center: change it', act:swap }]);
+      { name:'Center button', icon:'ball', note:K.wide() ? SIDES[side()] : set.below ? 'Now: below the wheel' : 'Now: in the wheel', say:'Center: change it', act:swap }]);
   }
   // the row of tiles that is on, if there is one
   function strip(){ return !G ? null : G.st === 'menu' ? G.menu : G.st === 'pause' && MORE[G.id] && big ? G.pm = G.pm || { sel:Math.max(0, paused().findIndex(function(t){ return t.first; })), acc:0, items:paused } : null; }
@@ -191,7 +195,7 @@
       if (G.st === 'play' && !G.here()) G.rest();
       if (strip()) return tiles(strip().items(), strip().sel);
       if (G.st === 'note') return '<div class="pod-ct" style="padding-top:20px">' + img(G.page.icon || G.id).replace('<img', '<img class="b"') + '<div class="pod-nm">' + esc(G.page.big) + '</div><div class="pod-nt">' + esc(G.page.small) + '</div><div class="pod-bt pod-on" data-tap="go">Center: go on</div></div>';
-      if (G.st === 'play') return G.def.html ? G.def.html(G) : '<div style="flex:1 1 0;display:flex;align-items:center;justify-content:center"><canvas id="pod-game" class="pod-px" width="176" height="122" style="flex:none;width:' + (K.wide() ? 457 : 352) + 'px;height:' + (K.wide() ? 317 : 244) + 'px" role="img" aria-label="' + esc(G.def.name) + '"></canvas></div>';
+      if (G.st === 'play') return G.def.html ? G.def.html(G) : '<div style="flex:1 1 0;display:flex;align-items:center;justify-content:center"><canvas id="pod-game" class="pod-px" width="176" height="122" style="flex:none;width:' + (!K.wide() ? 352 : K.EXT.bare(true) ? 560 : 508) + 'px;height:' + (!K.wide() ? 244 : K.EXT.bare(true) ? 388 : 352) + 'px" role="img" aria-label="' + esc(G.def.name) + '"></canvas></div>';
       var o = G.st === 'over', b = best[G.id] || 0, w = G.st === 'pause', how = MORE[G.id] ? MORE[G.id][1] : G.def.how;
       return '<div class="pod-col" style="padding:12px 14px;gap:6px"><div class="pod-2" style="font-size:34px;line-height:1"><span>' + (o ? G.won ? 'New best!' : 'Round over' : w ? 'Paused' : esc(G.def.name)) + '</span><span>' + ((o || w) && !G.def.hub ? G.score : '') + '</span></div>' +
         '<div style="font-size:22px;line-height:1.12">' + (G.st === 'none' ? 'This one needs at least three songs with different covers.' : o && !G.won ? 'Best: ' + b : o ? 'Your best round so far.' : esc(how) + (b && G.st === 'ready' && !G.def.hub ? ' Best: ' + b : '')) + '</div>' + (w ? '<div style="font-size:20px;line-height:1">Turn the wheel to move the center button</div>' : '') + '<div data-tap="go" class="pod-on" style="padding:7px 10px;font-size:25px">Center: ' + (o ? 'play again' : w ? 'go on' : 'play') + '</div></div>';
@@ -208,7 +212,7 @@
   // A focus round that runs shows its time by the battery, on every screen but its own
   function clockTag(){ var id = top().id, N = id === 'focus' || id === 'ring' ? null : pend(), p = N && N.pomo(); return p && p.run ? '<span style="flex:none;font-size:20px">' + mmss(p.left) + '</span>' : ''; }
   L.podgames = function(){
-    return [row('Center button', set.below ? 'Below the wheel' : 'In the wheel', swap), row('Game sounds', set.quiet ? 'Off' : 'On', function(){ set.quiet = !set.quiet; keep(); })]
+    return [row('Center button', K.wide() ? { L:'On the right', R:'On the left', 'in':'In the wheel' }[side()] : set.below ? 'Below the wheel' : 'In the wheel', swap), row('Game sounds', set.quiet ? 'Off' : 'On', function(){ set.quiet = !set.quiet; keep(); })]
       .concat(Object.keys(MORE).map(function(k){ return go(MORE[k][0], 'podgame', k, best[k] ? String(best[k]) : set.seen[k] ? '>' : 'New'); }), SHORT.map(function(k){ return go(GAMES[k].name, 'podgame', k, best[k] ? String(best[k]) : '>'); }));
   };
 
