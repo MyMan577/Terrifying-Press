@@ -110,7 +110,8 @@
   var NOTE = ['..###', '..#.#', '..#..', '###..', '###..'], FUZZ = ['.#.##.', '######', '##.###', '#####.', '.##.#.'];
 
   // The bigger ones: their name, and what a first round starts with
-  var MORE = { duck:['Puddle Cup', 'Raise a duck, train it, and win races. The wheel picks a button, the center presses it. In a race, hold the center to sprint.'], worm:['Long Worm', 'Point your thumb on the wheel where to go. Hold the center to sprint. Let the others bump into you.'],
+  var MORE = { copter:['Chop Shop', 'Point your thumb to fly, hold the center to shoot. Tap it twice for your special, three times to pick upgrades.'],
+    duck:['Puddle Cup', 'Raise a duck, train it, and win races. The wheel picks a button, the center presses it. In a race, hold the center to sprint.'], worm:['Long Worm', 'Point your thumb on the wheel where to go. Hold the center to sprint. Let the others bump into you.'],
     blob:['Big Blob', 'Point your thumb where to go. Tap the center to split, hold it to spit. When coins show up in the corner, hold Play to cash out.'], land:['Land Grab', 'Point where to walk. Leave your land, draw a loop and come back. Nobody may cross your trail.'], guard:['Crumb Guard', 'The wheel picks a place, the center builds. Keep the ants away from the picnic.'],
     tanks:['Tin Tanks', 'Point your thumb where to drive, lift it to stop. The gun aims itself, the center drops a bomb.'], raft:['Raft Riot', 'The wheel aims. Hold the center for power, let go to throw. On their turn, the wheel tilts your crew\u2019s heads.'], hen:['Far Hen', 'Dive for speed, then pull up to glide. The center fires the rocket.'], march:['Long March', 'The wheel picks, the center sends. Fighters in front, throwers behind.'],
     onbeat:['On beat', 'Turn the cup to catch the marks. They follow the music you play; without any, a tune of its own plays.'], lander:['Lander', 'The wheel tilts the ship, holding the center fires the engine. Land upright and slowly, on a pad.'], safe:['Safe', 'Turn the way the arrow points until you feel a strong click, then turn back. On the third click, press the center.'], rings:['Rings', 'Turn the ring under the falling piece. Center turns the piece, holding it drops it. A full circle clears.'] };
@@ -121,7 +122,7 @@
   function swap(){ set.below = !set.below; keep(); buzz(); K.render(); }
   K.EXT.below = function(){ return !!set.below && top().id === 'podgame'; };
   var big = null, busy = false;   // what pp-pod-games.js gave: ink, icon, sound, hush, wake
-  function load(){ if (busy || big) return; busy = true; var s = document.createElement('script'); s.src = './pp-pod-games.js?v=20261225e'; s.onload = function(){ busy = false; K.render(); }; s.onerror = function(){ busy = false; s.remove(); if (top().id === 'podgame'){ K.back(); say('The game could not be loaded'); } }; document.head.appendChild(s); }
+  function load(){ if (busy || big) return; busy = true; var s = document.createElement('script'); s.src = './pp-pod-games.js?v=20261226a'; s.onload = function(){ busy = false; K.render(); }; s.onerror = function(){ busy = false; s.remove(); if (top().id === 'podgame'){ K.back(); say('The game could not be loaded'); } }; document.head.appendChild(s); }
 
   function Game(id){ this.id = id; this.def = GAMES[id]; this.st = 'ready'; this.score = 0; this.lives = 1; this.ms = 33; }
   Game.prototype = {
@@ -132,7 +133,7 @@
     note:function(a, b, next, icon){ this.page = { big:a, small:b, next:next, icon:icon }; this.st = 'note'; this.at = Date.now(); },
     mark:function(){ if (this.score <= (best[this.id] || 0)) return false; best[this.id] = this.score; try { localStorage.setItem(BEST, JSON.stringify(best)); } catch(e){} return true; },
     here:function(){ return G === this && window.PPPod.on() && !document.hidden && top().id === 'podgame' && top().arg === this.id; },
-    rest:function(){ if (this.st === 'play'){ this.st = 'pause'; if (this.def.let) this.def.let(this); if (this.def.stick) this.def.stick(this, null); } if (big) big.hush(); },
+    rest:function(){ if (this.st === 'play'){ this.st = 'pause'; this.pm = null; if (this.def.let) this.def.let(this); if (this.def.stick) this.def.stick(this, null); } if (big) big.hush(); },
     look:function(){ return this.score + '/' + this.lives + (this.def.tag ? this.def.tag(this) : ''); },
     frame:function(){
       if (this.st !== 'play') return; if (!this.here()) return this.rest();
@@ -152,17 +153,25 @@
     for (i = f; i < f + n; i++){ var r = l[i], b = ''; for (k = 0; k < (r.of || 0); k++) b += '<i' + (k < r.has ? ' class="f"' : '') + '></i>'; v += '<div class="pod-tile' + K.on(i === sel) + (r.dim ? ' dim' : '') + '" data-tap="x:' + i + '">' + img(r.icon, i === sel) + '<b>' + b + '</b></div>'; }
     return '<div class="pod-ct"><div class="pod-tr"><s>' + (f > 0 ? '\u25c4' : '') + '</s>' + v + '<s>' + (f + n < l.length ? '\u25ba' : '') + '</s></div><div class="pod-nm">' + esc(t.name) + '</div><div class="pod-nt">' + esc(t.note || '') + '</div><div class="pod-nt sd">' + esc(t.side || '') + '</div><div class="pod-bt pod-on" data-tap="go">' + esc(t.say || 'Center: open') + '</div></div>';
   }
+  // The pause page of the bigger games. A game may put tiles of its own on it (def.pause: cash out, land).
+  function paused(){
+    return [{ name:'Go on', icon:'go', note:'Back into the round', say:'Center: go on', act:function(){ G.go(); } }].concat(G.def.pause ? G.def.pause(G) : [], [
+      { name:'Leave', icon:'cross', note:'Back to the list of games', side:'The round waits for you', say:'Center: leave', act:function(){ K.back(); } },
+      { name:'Center button', icon:'ball', note:set.below ? 'Now: below the wheel' : 'Now: in the wheel', say:'Center: change it', act:swap }]);
+  }
+  // the row of tiles that is on, if there is one
+  function strip(){ return !G ? null : G.st === 'menu' ? G.menu : G.st === 'pause' && MORE[G.id] && big ? G.pm = G.pm || { sel:0, acc:0, items:paused } : null; }
   function press(){
     if (!G || !G.def) return; if (big && MORE[G.id]) big.sound();
-    if (G.st === 'note'){ if (Date.now() - G.at > 400) G.page.next(); } else if (G.st === 'menu') G.menu.items()[G.menu.sel].act();
+    if (G.st === 'note'){ if (Date.now() - G.at > 400) G.page.next(); } else if (strip()) strip().items()[strip().sel].act();
     else if (G.st === 'play'){ if (G.def.press) G.def.press(G); else if (G.def.fire){ G.def.fire(G); if (G.def.let) G.def.let(G); } } else if (G.st === 'pause') G.go(); else if (G.st !== 'over' || Date.now() - G.at > 500) G.begin();
   }
   // (V.live, stick, play, at: what the wheel and the screen in pp-pod.js ask a game)
   X.podgame = {
-    turn:function(d){ this.spin(d * (G && G.st === 'menu' ? 36 : 18)); },
+    turn:function(d){ this.spin(d * (strip() ? 36 : 18)); },
     spin:function(deg){
       if (!G) return true;
-      if (G.st === 'menu'){ var m = G.menu; m.acc += deg; while (Math.abs(m.acc) >= 36){ var s = Math.sign(m.acc), n = lim(m.sel + s, 0, m.items().length - 1); m.acc -= s * 36; if (n !== m.sel){ m.sel = n; buzz(3); } } K.render(); }
+      var m = strip(); if (m){ m.acc += deg; while (Math.abs(m.acc) >= 36){ var s = Math.sign(m.acc), n = lim(m.sel + s, 0, m.items().length - 1); m.acc -= s * 36; if (n !== m.sel){ m.sel = n; buzz(3); } } K.render(); }
       else if (G.st === 'pause'){ G.pt = (G.pt || 0) + deg; if (Math.abs(G.pt) >= 50){ G.pt = 0; swap(); } }
       else if (G.st === 'play') G.def.spin(G, deg);
       return true;
@@ -173,14 +182,14 @@
     stick:function(a){ if (!G || !G.def || !G.def.stick || G.st !== 'play' && a !== null) return false; G.def.stick(G, a); return true; },
     play:function(on){ return !!(G && G.st === 'play' && G.def.play) && G.def.play(G, on); },
     at:function(e){ var c = document.getElementById('pod-game'); if (!c || !G || G.st !== 'play' || !MORE[G.id] || !G.def.tap) return false; var r = c.getBoundingClientRect(); if (!G.def.tap(G, (e.clientX - r.left) / r.width * 176, (e.clientY - r.top) / r.height * 122)) return false; K.render(); return true; },
-    back:function(){ if (!G || top().arg !== G.id) return false; if (G.st === 'play' && G.def.back && G.def.back(G) || G.st === 'menu' && G.menu.up && (G.menu.up(), true)){ K.render(); return true; } G.rest(); return false; },
+    back:function(){ if (!G || top().arg !== G.id) return false; if (G.st === 'play' && G.def.back && G.def.back(G) || G.st === 'menu' && G.menu.up && (G.menu.up(), true)){ K.render(); return true; } if (G.st === 'play'){ G.rest(); K.render(); return true; } G.rest(); return false; },
     press:press,
-    tap:function(i){ if (!G) return; if (G.st === 'menu'){ if (G.menu.sel === i) press(); else if (G.menu.items()[i]) G.menu.sel = i; } else if (!MORE[G.id] && G.def.tap) G.def.tap(G, i); },
+    tap:function(i){ if (!G) return; var m = strip(); if (m){ if (m.sel === i) press(); else if (m.items()[i]) m.sel = i; } else if (!MORE[G.id] && G.def.tap) G.def.tap(G, i); },
     html:function(e){
       if (!GAMES[e.arg]){ load(); return '<div class="pod-row"><span>Opening</span><span></span></div>'; }
       if (!G || G.id !== e.arg){ if (G) G.rest(); G = new Game(e.arg); if (G.def.hub && set.seen[G.id]) G.begin(); }
       if (G.st === 'play' && !G.here()) G.rest();
-      if (G.st === 'menu') return tiles(G.menu.items(), G.menu.sel);
+      if (strip()) return tiles(strip().items(), strip().sel);
       if (G.st === 'note') return '<div class="pod-ct" style="padding-top:20px">' + img(G.page.icon || G.id).replace('<img', '<img class="b"') + '<div class="pod-nm">' + esc(G.page.big) + '</div><div class="pod-nt">' + esc(G.page.small) + '</div><div class="pod-bt pod-on" data-tap="go">Center: go on</div></div>';
       if (G.st === 'play') return G.def.html ? G.def.html(G) : '<div style="flex:1 1 0;display:flex;align-items:center;justify-content:center"><canvas id="pod-game" class="pod-px" width="176" height="122" style="flex:none;width:' + (K.wide() ? 457 : 352) + 'px;height:' + (K.wide() ? 317 : 244) + 'px" role="img" aria-label="' + esc(G.def.name) + '"></canvas></div>';
       var o = G.st === 'over', b = best[G.id] || 0, w = G.st === 'pause', how = MORE[G.id] ? MORE[G.id][1] : G.def.how;
@@ -188,7 +197,7 @@
         '<div style="font-size:22px;line-height:1.12">' + (G.st === 'none' ? 'This one needs at least three songs with different covers.' : o && !G.won ? 'Best: ' + b : o ? 'Your best round so far.' : esc(how) + (b && G.st === 'ready' && !G.def.hub ? ' Best: ' + b : '')) + '</div>' + (w ? '<div style="font-size:20px;line-height:1">Turn the wheel to move the center button</div>' : '') + '<div data-tap="go" class="pod-on" style="padding:7px 10px;font-size:25px">Center: ' + (o ? 'play again' : w ? 'go on' : 'play') + '</div></div>';
     } };
   // The top bar: no name while a round is on, and what the game counts on the right
-  K.EXT.title = function(t){ return top().id !== 'podgame' || !G || G.id !== top().arg ? t : G.st === 'play' ? '' : G.st === 'menu' ? G.menu.title : t; };
+  K.EXT.title = function(t){ return top().id !== 'podgame' || !G || G.id !== top().arg ? t : G.st === 'play' ? '' : G.st === 'menu' ? G.menu.title : G.st === 'pause' && strip() ? 'Paused' : t; };
   function coins(t){ return esc(t).replace(/^(\d+) coins$/, '<i class="pod-coin"></i>$1'); }
   K.EXT.tag = function(){
     var on = top().id === 'podgame' && G && G.id === top().arg, tg = function(h){ return '<span style="flex:none;margin-left:auto;font-size:24px">' + h + '</span>'; };
