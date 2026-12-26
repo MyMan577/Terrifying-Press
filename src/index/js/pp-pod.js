@@ -772,8 +772,9 @@
     if (how !== 'near') whl.querySelector('.pod-follow').classList.remove('follow');
   }
   // In a game (XV.spin, down, up) every degree counts, and the center works as the finger comes down, also with a second finger.
-  // There the thumb may also point (stick: where on the wheel it is), Play can be held (play), and the center can be a button of its own under the wheel (apart).
-  var second = null, holding = null, steered = 0, apart = false;
+  // There the thumb may also point (stick: where on the wheel it is), Play can be held (play, Big Blob only), and the center can be a button of its own under the wheel (apart).
+  // While a round is on the wheel is only a wheel: of the four buttons MENU alone is one, with a short tap, whatever the thumb did before.
+  var second = null, holding = null, apart = false;
   function unhold(){ holding = null; var V = XV[view()]; if (V && V.play) V.play(false); }
   function down(e){
     var r = whl.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5, far = Math.hypot(x, y), deg = Math.atan2(x, -y) * 180 / Math.PI, near = Math.round(deg / 90);
@@ -788,7 +789,7 @@
     var isPlay = live && !mid && far > 0.17 && spot === 'b';
     if (W && !W.hit){ if (isPlay && holding === null && V.play && V.play(true)){ holding = e.pointerId; shade('b', 'on'); } return; }
     if (W && W.hit) second = W.p;
-    W = { p:e.pointerId, r:r, last:angle(e, r), sum:0, drag:false, held:false, since:Date.now(), aim:mid ? 'c' : far < 0.17 ? '' : spot };
+    W = { p:e.pointerId, r:r, last:angle(e, r), sum:0, drag:false, held:false, since:Date.now(), aim:mid ? 'c' : far < 0.17 || live && spot !== 't' ? '' : spot };
     clearTimeout(easeT); clearTimeout(sinkT); if (second === null) shade('', '');
     var w = W; sinkT = setTimeout(function(){ if (W === w && !w.drag) shade(w.aim, 'on'); }, 50);
     if (live && !mid && V.stick && V.stick(w.last * Math.PI / 180)) w.stick = V;
@@ -803,7 +804,7 @@
     w.sum += d * Math.min(1, out / 0.34);
     if (!w.drag && Math.abs(w.sum) > 9){ w.drag = true; if (holding === w.p) unhold(); clearTimeout(w.t); clearTimeout(sinkT); }
     if (!w.drag) return;
-    var at = a + 90, q = Math.round(at / 90); if (second === null) shade(Math.abs(at - q * 90) <= 30 ? KEYS[(q + 4) % 4] : '', 'near');
+    var at = a + 90, q = Math.round(at / 90), G = XV[view()], on = !!(G && G.live && G.live()); if (second === null) shade(Math.abs(at - q * 90) <= 30 && (!on || q % 4 === 0) ? KEYS[(q + 4) % 4] : '', 'near');
     var f = whl.querySelector('.pod-follow'); f.style.transform = 'rotate(' + Math.round(at) + 'deg)'; f.classList.add('follow');
     var V = XV[view()]; if (V && V.spin && V.spin(w.sum)){ w.sum = 0; return; }
     var s = STEP[P.speed] || 36; while (Math.abs(w.sum) >= s){ var g = Math.sign(w.sum); w.sum -= g * s; turn(g); }
@@ -812,14 +813,14 @@
     if (e.pointerId === second){ second = null; var V = XV[view()]; if (V && V.up) V.up(); whl.querySelector('.pod-c').classList.remove('on'); return; }
     if (e.pointerId === holding){ unhold(); if (!W || W.p !== e.pointerId) return shade('', ''); }
     var w = W; if (!w || w.p !== e.pointerId) return; W = null; clearTimeout(w.t); clearTimeout(sinkT);
-    // a thumb that points is not a press, unless it was a short one with no steering just before
-    if (w.stick){ w.stick.stick(null); if (Date.now() - w.since > 200 || w.since - steered < 1200) w.drag = true; if (w.drag) steered = Date.now(); }
+    // a thumb that points is not a press, unless it was a short one
+    if (w.stick){ w.stick.stick(null); if (Date.now() - w.since > 260) w.drag = true; }
     if (w.hit && w.hit.up) w.hit.up();
     if (w.drag || w.held || e.type === 'pointercancel') return second === null && shade('', '');
     shade(w.aim, 'on'); easeT = setTimeout(function(){ shade('', ''); }, Math.max(0, 170 - (Date.now() - w.since)));
     if (w.aim && !w.hit){ buzz(); key(w.aim); }
   }
-  function key(k){ if (k === 't') back(); else if (k === 'l') skip(-1); else if (k === 'r') skip(1); else if (k === 'b') play(); else press(); }
+  function key(k){ var V = XV[view()]; if (k === 't') back(); else if (k !== 'c' && V && V.live && V.live()) return; else if (k === 'l') skip(-1); else if (k === 'r') skip(1); else if (k === 'b') play(); else press(); }
 
   // ---------- on the phone's screen ----------
   function build(){
