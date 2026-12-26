@@ -75,6 +75,9 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
 #pp-pod button:focus-visible span, #pp-pod .pod-c:focus-visible{ outline:2px dashed var(--pm); outline-offset:-6px; }
 /* games: the center under the wheel, and pages of tiles */
 #pod-whl.apart .pod-gap{ display:none; }
+/* a game held sideways: a thumb that lands just beside the wheel or the button still counts, and the buttons that rest in a round are faint */
+#pod-whl.split::before, .split .pod-c::before{ content:''; position:absolute; inset:-22px -14px; border-radius:40px; }
+#pod-whl.quiet .pod-key:not([data-k="t"]) span{ opacity:.25; }
 #pp-pod .apart .pod-c{ box-shadow:var(--pce), 0 0 0 2px var(--pwell); }
 #pp-pod .apart .pod-c .pod-grain{ border-radius:inherit; }
 .pod-ct{ flex:1 1 0; min-height:0; display:flex; flex-direction:column; align-items:center; text-align:center; padding:14px 8px 10px; line-height:1; }
