@@ -80,7 +80,7 @@
     hero.innerHTML = '<img src="' + (g.loading || g.icon) + '" alt=""><span class="ppg-ht"><small>' + (had ? 'Keep playing' : 'Try this one') + '</small><b>' + esc(g.name) + '</b><em>' + esc(g.tag) + '</em></span><span class="ppg-play"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M7 4.500v15l12-7.500z"/></svg>Play</span>';
   }
   drawHero();
-  window.__ppGames = { list: GAMES, grid: grid, art: artHTML, open: function(id){ openGame(id); } };   // read by the Press Play Points hub below
+  window.__ppGames = { list: GAMES, grid: grid, art: artHTML, show: function(){ openGrid(); }, open: function(id){ openGame(id); } };   // read by the Press Play Points hub below
   grid.querySelector('.ppg-back').addEventListener('click', closeGrid);
   grid.addEventListener('click', function(e){
     var c = e.target.closest('.ppg-card, .ppg-hero'); if (c) openGame(c.getAttribute('data-game'));
@@ -477,12 +477,35 @@
     if (g.ownMusic && pb){ playObs = new MutationObserver(syncGameMusic); playObs.observe(pb, { attributes:true, attributeFilter:['class'] }); }
     try { history.pushState({ ppGame:id }, ''); } catch(e){}
   }
+  // A page of its own over the app, by its address: no top bar, no place in the list, nothing counted.
+  // The page may have __ppBack (true when it used the phone's Back itself) and __ppHostMute, and leaves with ppClosePage.
+  window.ppOpenPage = function(url){
+    if (current) return;
+    current = { id: '', ownMusic: true };
+    view.innerHTML = '';
+    frame = document.createElement('iframe');
+    frame.src = url;
+    frame.setAttribute('allow', 'fullscreen; autoplay');
+    frame.addEventListener('load', function(){ syncGameMusic(); try { this.contentWindow.focus(); } catch(e){} });
+    view.appendChild(frame);
+    view.classList.add('open', 'bare');
+    document.body.classList.add('pp-gaming');
+    slowApp(true); gameMode(true);
+    var pb = document.getElementById('play-btn');
+    if (pb){ playObs = new MutationObserver(syncGameMusic); playObs.observe(pb, { attributes:true, attributeFilter:['class'] }); }
+    try { history.pushState({ ppGame:'page' }, ''); } catch(e){}
+  };
+  window.ppClosePage = function(){ closeGame(); };
+  window.ppPageBack = function(){
+    var box = document.getElementById('pp-extra-ask'); if (box){ box.remove(); return true; }
+    try { return !!(current && !current.id && frame && frame.contentWindow.__ppBack && frame.contentWindow.__ppBack()); } catch(e){ return false; }
+  };
   function hideGame(){
     if (!current) return;
     if (window.__ppNowCard) window.__ppNowCard.endPeek();
     if (playObs){ playObs.disconnect(); playObs = null; }
-    if (window.__ppHub) window.__ppHub.sessionEnd();
-    view.classList.remove('open');
+    if (window.__ppHub && current.id) window.__ppHub.sessionEnd();
+    view.classList.remove('open', 'bare');
     view.innerHTML = '';   // unloads the game and its sound
     drawHero();
     var wasCampaign = current && current.id === 'campaign';
