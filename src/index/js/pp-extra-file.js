@@ -64,6 +64,10 @@
       var form = box.firstChild, input = form.querySelector('input'), msg = form.querySelector('.msg'), go = form.querySelector('[type=submit]');
       function shut(){ box.remove(); }
       form.querySelector('[type=button]').addEventListener('click', shut);
+      // the finger that held the text is still down when this opens: lifting it must not press or close anything here
+      var fresh = false;
+      box.addEventListener('pointerdown', function(){ fresh = true; }, true);
+      box.addEventListener('click', function(e){ if (!fresh && e.detail){ e.preventDefault(); e.stopPropagation(); } }, true);
       box.addEventListener('click', function(e){ if (e.target === box) shut(); });
       box.addEventListener('keydown', function(e){ if (e.key === 'Escape'){ e.stopPropagation(); shut(); } });
       form.addEventListener('submit', async function(e){
@@ -96,11 +100,16 @@
     }
     store(function(s){ return s.get('card'); }, 'readonly').then(card, function(){});
 
-    // five seconds, with the finger staying where it is
+    // five seconds, with the finger staying where it is. Where the finger is counts, not what was pressed: for a wide
+    // fingertip the browser gives the press to the nearest button.
     var timer = 0, x = 0, y = 0;
     function stop(){ clearTimeout(timer); timer = 0; }
-    el.addEventListener('pointerdown', function(e){ x = e.clientX; y = e.clientY; stop(); timer = setTimeout(function(){ timer = 0; held(); }, 5000); });
-    el.addEventListener('pointermove', function(e){ if (timer && Math.hypot(e.clientX - x, e.clientY - y) > 14) stop(); });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function(n){ el.addEventListener(n, stop); });
+    el.parentNode.addEventListener('pointerdown', function(e){
+      stop(); if (!e.isPrimary) return;
+      var r = el.getBoundingClientRect(); if (e.target !== el && (e.clientY < r.top || e.clientY > r.bottom)) return;
+      x = e.clientX; y = e.clientY; timer = setTimeout(function(){ timer = 0; held(); }, 5000);
+    });
+    document.addEventListener('pointermove', function(e){ if (timer && Math.hypot(e.clientX - x, e.clientY - y) > 24) stop(); }, true);
+    ['pointerup', 'pointercancel'].forEach(function(n){ document.addEventListener(n, stop, true); });
     el.addEventListener('contextmenu', function(e){ e.preventDefault(); });
   })();
