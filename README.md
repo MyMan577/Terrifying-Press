@@ -1,6 +1,6 @@
 # Press Play
 
-A music and video player for Android that you can shape to your own taste, that keeps your library on your phone, and that runs its AI features on the device itself.
+A music and video player for Android and Windows that you can shape to your own taste, that keeps your library on your own device, and that runs its AI features on the device itself.
 
 No account. No subscription. No ads.
 
@@ -244,6 +244,13 @@ The Games tab holds ten games that play offline, right inside the app. Your musi
 3. Open the file, and allow installs from your browser or file manager if Android asks.
 
 Every build is signed with the same key, so a new version installs over the old one and keeps your settings and library. The app tells you when a newer version is out and takes you to the download.
+
+### On Windows
+
+1. Download [Press-Play-Setup.exe](https://github.com/MyMan577/Terrifying-Press/releases/download/windows/Press-Play-Setup.exe).
+2. Open it. If Windows says it protected your PC, choose More info, then Run anyway: the app is not signed with a paid certificate.
+
+It is the same app as on the phone, and it updates itself. Everything works with a keyboard: arrows and Enter move and open, Esc goes back, F1 lists every key. Casting, Quick translate, home screen widgets, network shares and the phone's AI chip are not in it.
 
 ## Build it yourself
 
