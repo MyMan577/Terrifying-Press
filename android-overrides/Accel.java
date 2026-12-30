@@ -49,7 +49,7 @@ final class Accel {
     private static boolean roomy() { return totalRam >= 5_500_000_000L; }
     /** Upper limit for inference threads. 4 fast cores finish about as quickly as 6 (the slower mid cores
      *  make the pool wait at every sync point) and draw noticeably less power. Raise to 5 or 6 if you prefer speed. */
-    private static final int MAX_THREADS = 4;
+    private static final int MAX_THREADS = Integer.getInteger("pp.maxThreads", 4);   // the Windows app sets its own
     /** Bump this when session settings change, so old "NNAPI vs CPU" timing verdicts are measured again. */
     private static final String TUNE_VER = ":v6";   // v6: a failed load of a ready-made NPU file no longer leaves a CPU verdict (v5: timeouts), so old ones are dropped once
     private static String tuneKey(String key, File f) { return key + ":" + f.length() + TUNE_VER; }

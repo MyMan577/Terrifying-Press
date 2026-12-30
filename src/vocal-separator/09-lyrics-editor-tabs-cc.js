@@ -233,7 +233,7 @@
       };
       $e('#e-tr').onclick = () => {
         const src = rows.filter(r => r.text.trim()); if (!src.length) { toast('Nothing to translate. Add or find lyrics first.'); return; }
-        const NT = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PPTranslate;
+        const NT = window.Capacitor && !window.Capacitor.ppDesktop && window.Capacitor.Plugins && window.Capacitor.Plugins.PPTranslate;
         const w = mkEl('div'); w.style.cssText = 'display:flex;flex-direction:column;gap:8px';
         w.innerHTML = '<div style=\"font-size:12px;opacity:.75\">Replaces the text of each line with its translation. Timing stays the same. Undo or Revert to saved brings the original back until you save. Nothing leaves the device.</div><select id=\"e-trl\">' + LY_LANGS.filter(l => l[0]).map(l => '<option value=\"' + l[0] + '\">' + l[1] + '</option>').join('') + '</select><select id=\"e-tre\">' + (NATIVE ? '<option value=\"hymt3\">Hy-MT3: the best translations, keeps the feel of each line (one-time 1.8 GB download)</option><option value=\"hymt2\">Hy-MT2: nearly as good, 33 languages (one-time 1.8 GB download)</option>' : '') + (NT ? '<option value=\"nat\">Device translator (Google ML Kit): fast, offline after a one-time language download</option>' : '') + '<option value=\"ai\">On-device AI (Bloopy brain): rougher</option></select><div id=\"e-trs\" class=\"rnote\"></div>';
         const tl = w.querySelector('#e-trl'), te = w.querySelector('#e-tre'), ts = w.querySelector('#e-trs'); tl.value = ls('ppvTrLang') || 'en'; te.value = [...te.options].some(o => o.value === ls('ppvTrEng')) ? ls('ppvTrEng') : (NATIVE ? 'hymt3' : NT ? 'nat' : 'ai');
