@@ -4,3 +4,11 @@ __pycache__/
 /www/index.html
 /www/vocal-separator.js
 /www/alarm.html
+
+# The Windows app's downloads and build output
+/desktop/node_modules/
+/desktop/dist/
+/desktop/build/jre/
+/desktop/engine/build/
+/desktop/engine/.gradle/
+/desktop/engine/.kotlin/

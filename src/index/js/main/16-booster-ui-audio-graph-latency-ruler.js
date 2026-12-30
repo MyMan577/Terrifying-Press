@@ -733,7 +733,7 @@
     // The analyser hears the sound before the speaker does (outputLatency, long over Bluetooth), so in a browser the
     // visualizer reads a second one that is held back by it (vizTapTime). The native player times its own spectrum.
     let vizAnalyser = analyser, vizHold = null;
-    if (!PPNative.enabled){
+    if (!PPNative.enabled || PPNative.desk){
       vizHold = ctx.createDelay(3.0);
       vizAnalyser = ctx.createAnalyser();
       vizAnalyser.fftSize = analyser.fftSize; vizAnalyser.smoothingTimeConstant = 0;

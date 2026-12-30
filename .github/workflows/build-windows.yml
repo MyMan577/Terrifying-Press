@@ -1,0 +1,108 @@
+name: Build Windows app
+
+# The same app as the APK, for Windows (desktop/). Every push to main replaces the installer in the "windows" release, which is
+# never marked as the latest release: that one is always the APK, and installed Android apps look for it there.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/**']   # other branches are built and tested, not published
+    paths: ['www/**', 'src/**', 'desktop/**', 'android-overrides/**', 'tools/assemble.py', 'VERSION', '.github/workflows/build-windows.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false   # the parts are joined byte for byte, as on Linux
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: 9.9.4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Build the app files, as for the APK
+        run: |
+          export PYTHONUTF8=1
+          python tools/assemble.py
+          cp android-overrides/native-bridge.js www/native-bridge.js
+          node .github/scripts/check-web.js
+          APP_VERSION=$(tr -d ' \r\n' < VERSION)
+          echo "FULL=${APP_VERSION}.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          echo "window.PP_BUILD=${GITHUB_RUN_NUMBER}; window.PP_VERSION='${APP_VERSION}';" > www/pp-build.js
+
+      - name: Build the AI engine from the Android app's own code
+        working-directory: desktop/engine
+        run: gradle stage -Pwindows --console=plain
+
+      - name: Make a small Java for it
+        working-directory: desktop
+        run: |
+          "$JAVA_HOME/bin/jlink" --add-modules java.base,java.logging,java.sql,java.instrument,jdk.management,jdk.unsupported --strip-debug --no-header-files --no-man-pages --compress zip-6 --output build/jre
+          # The C++ files the AI libraries need: a new PC may not have them yet
+          for f in msvcp140.dll msvcp140_1.dll vcruntime140.dll vcruntime140_1.dll; do [ -f build/jre/bin/$f ] || cp "/c/Windows/System32/$f" build/jre/bin/; done
+          du -sh build/jre engine/build/stage; ls build/jre/bin | grep -i 140
+
+      - name: Build the installer
+        working-directory: desktop
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          npm ci
+          npm version "$FULL" --no-git-tag-version --allow-same-version
+          npx electron-builder --win --publish never
+          ls -la dist
+
+      - name: Install it and use it
+        working-directory: desktop
+        env:
+          PP_AI: '1'
+          PP_SHOT: shot.png
+        timeout-minutes: 12
+        run: |
+          npm i --no-save playwright@1 --ignore-scripts
+          powershell -Command "Start-Process -Wait -FilePath 'dist\\Press-Play-Setup-$FULL.exe' -ArgumentList '/S'"
+          EXE="$(cygpath -u "$LOCALAPPDATA")/Programs/press-play-desktop/Press Play.exe"
+          [ -f "$EXE" ] || find "$(cygpath -u "$LOCALAPPDATA")/Programs" -maxdepth 2 -name '*.exe'
+          reg query 'HKCU\Software\Classes\.mp3\OpenWithProgids'
+          node test/run.js "$(cygpath -w "$EXE")"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshot
+          path: desktop/shot*.png
+          retention-days: 5
+
+      - name: Publish
+        if: github.ref == 'refs/heads/main'
+        working-directory: desktop/dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view windows >/dev/null 2>&1 || gh release create windows --title "Press Play for Windows" --latest=false --notes "Download Press-Play-Setup.exe and run it. If Windows says it does not know the app: More info, then Run anyway. It updates itself from then on."
+          OLD=$(gh release view windows --json assets --jq '.assets[].name' | grep '^Press-Play-Setup-' | grep -v -F -- "-$FULL.exe" || true)
+          cp "Press-Play-Setup-$FULL.exe" Press-Play-Setup.exe
+          gh release upload windows --clobber "Press-Play-Setup-$FULL.exe" "Press-Play-Setup-$FULL.exe.blockmap" Press-Play-Setup.exe
+          gh release upload windows --clobber latest.yml   # last: installed apps look here first
+          for f in $OLD; do gh release delete-asset windows "$f" -y; done

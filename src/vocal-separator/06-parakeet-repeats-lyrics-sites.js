@@ -1184,7 +1184,7 @@
   const lyOrig = id => { const w = lyWas()[id]; return w && w.t === window.__ppLyrics.get(id) ? w.o : ''; };
   window.ppLyTr = {
     langs: LY_LANGS.filter(l => l[0]),
-    engines: () => { const CP = window.Capacitor && window.Capacitor.Plugins; return (CP && CP.PPTranslate ? [['nat', 'Quick']] : []).concat(NATIVE ? Object.entries(HYMT).map(([k, m]) => [k, m.n]) : []); },
+    engines: () => { const CP = window.Capacitor && window.Capacitor.Plugins; return (CP && CP.PPTranslate && !window.Capacitor.ppDesktop ? [['nat', 'Quick']] : []).concat(NATIVE ? Object.entries(HYMT).map(([k, m]) => [k, m.n]) : []); },
     changed: id => !!lyOrig(id),
     back: id => { const o = lyOrig(id); if (o) { window.__ppLyrics.set(id, o); const m = lyWas(); delete m[id]; lyWasPut(m); } return !!o; },
     run: async (id, o) => {

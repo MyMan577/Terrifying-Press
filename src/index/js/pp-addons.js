@@ -9,7 +9,7 @@
   const SPEEDS = [0.1,0.25,0.5,0.75,1,1.25,1.5,1.75,2,3,4,6,8,10];
   document.addEventListener('keydown', (e) => {
     const t = e.target.tagName;
-    if (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.defaultPrevented || t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || e.target.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return;
     const m = act(), k = e.key;
     if (k === 'm' || k === 'M'){ m.muted = !m.muted; toast(m.muted ? 'Muted' : 'Unmuted'); }
     else if (k === 'f' || k === 'F'){ const b = document.getElementById('fullscreen-btn'); if (b) b.click(); }

@@ -209,7 +209,7 @@
   // ---- Settings > Error log ----
   function all(){ return ALARM ? load() : load().concat(read('ppErrorLogAlarm')).sort(function(a, b){ return a.t - b.t; }); }
   function text(){
-    var l = all(), out = ['Press Play ' + (+window.PP_BUILD ? (window.PP_VERSION || '1.0') + '.' + window.PP_BUILD : 'local build'), navigator.userAgent, 'Copied ' + new Date().toISOString(), ''];
+    var l = all(), out = ['Press Play ' + (window.Capacitor && Capacitor.ppDesktop ? 'for Windows ' : '') + (+window.PP_BUILD ? (window.PP_VERSION || '1.0') + '.' + window.PP_BUILD : 'local build'), navigator.userAgent, 'Copied ' + new Date().toISOString(), ''];
     if (!l.length) out.push('No errors noted.');
     l.forEach(function(x){
       out.push('[' + new Date(x.t).toISOString() + '] ' + x.k + (x.n > 1 ? ' (x' + x.n + (x.f ? ' since ' + new Date(x.f).toISOString() : '') + ')' : '') + (x.w ? ' at ' + x.w : ''));

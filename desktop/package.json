@@ -1,0 +1,100 @@
+{
+  "name": "press-play-desktop",
+  "productName": "Press Play",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Press Play for Windows",
+  "author": "MyMan577",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/run.js",
+    "dist": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
+    "ffmpeg-static": "^5.3.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "music-metadata": "^13.11.0"
+  },
+  "build": {
+    "appId": "com.pressplay.media",
+    "productName": "Press Play",
+    "copyright": "Press Play",
+    "asar": true,
+    "npmRebuild": false,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "bridge.js",
+      "native/**",
+      "build/icon.ico",
+      "build/tray.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../www",
+        "to": "www"
+      },
+      {
+        "from": "engine/build/stage",
+        "to": "engine"
+      },
+      {
+        "from": "build/jre",
+        "to": "jre"
+      },
+      {
+        "from": "node_modules/ffmpeg-static/ffmpeg.exe",
+        "to": "ffmpeg.exe"
+      },
+      {
+        "from": "node_modules/ffmpeg-static",
+        "to": "ffmpeg",
+        "filter": [
+          "*LICENSE*",
+          "*README*"
+        ]
+      }
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Press-Play-Setup-${version}.${ext}",
+      "shortcutName": "Press Play",
+      "createDesktopShortcut": "always",
+      "runAfterFinish": true,
+      "include": "build/open-with.nsh",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/MyMan577/Terrifying-Press/releases/download/windows",
+        "useMultipleRangeRequest": false
+      }
+    ]
+  }
+}

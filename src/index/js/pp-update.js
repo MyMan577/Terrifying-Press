@@ -46,8 +46,18 @@
     $('update-banner-text').textContent = 'Press Play ' + name(found.n, found.v) + ' is out.';
     el.hidden = false;
   }
+  // The Windows app updates itself (desktop/main.js): its newest version comes from the 'windows' release, and Get installs it.
+  var DESK = window.Capacitor && Capacitor.ppDesktop && window.ppDesk;
+  function desk(m){ return DESK.call('desk', m, {}).then(function(r){ if (r.err != null) throw new Error(r.err); return r.ok || {}; }); }
+  if (DESK) DESK.on('desk', 'update', function(d){ status('Downloading the update: ' + d.p + '%'); });
   function download(){
     if (!found) return;
+    if (DESK){
+      var bn = $('update-banner'); if (bn) bn.hidden = true;
+      status('Downloading the update…'); if (window.ppToast) window.ppToast('Downloading the update. Press Play restarts by itself when it is in.');
+      desk('update').catch(function(e){ status('The update did not install: ' + e.message); });
+      return;
+    }
     try { window.open(found.url, '_blank'); } catch(e){ location.href = found.url; }   // Android hands this to the browser
     var el = $('update-banner'); if (el) el.hidden = true;
   }
@@ -56,6 +66,7 @@
   // Then, in the Android app, the release page itself is read through Android (no such limit, and no browser CORS
   // rule): github.com/.../releases/latest forwards to .../releases/tag/build-N.
   function latest(){
+    if (DESK) return desk('latest').then(function(o){ var m = /^(.*)\.(\d+)$/.exec(o.version || '') || []; return { tag_name: 'build-' + (m[2] || 0), name: 'Press Play ' + o.version, assets: [] }; });
     return fetch(API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' })
       .then(function(r){
         if (r.ok) return r.json();

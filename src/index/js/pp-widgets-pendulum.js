@@ -764,6 +764,7 @@
       var N = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PPNotify;
       setText(box.querySelector('.ppa-note'), !N ? 'In this browser alarms ring while Press Play is open. In the Android app they ring like a clock alarm, even with the app closed.'
         : natExact === false ? 'Android has not allowed exact alarms for Press Play, so an alarm may come a few minutes late. You can allow it in the phone’s settings under Alarms & reminders.'
+        : window.PPNative && PPNative.desk ? 'Alarms ring while the PC is on. Closing the window with an alarm set leaves Press Play waiting by the clock, and it comes up by itself.'
         : natScreen() ? 'Alarms ring even with the app closed: the alarm screen opens by itself and your music starts on its own.'
         : 'Alarms ring even with the app closed. Tap the alarm to start your music.');
       var acc = box.querySelector('.ppa-acc'), need = natAcc && AL.length ? (!natAcc.fullScreen ? 'fullscreen' : !natAcc.overlay ? 'overlay' : '') : '';

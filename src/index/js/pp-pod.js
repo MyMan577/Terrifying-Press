@@ -907,10 +907,38 @@
   // Something of the app's own is open over the Pod (a question, the file scan): Back and the keys are for that.
   function covered(){ return [[0.5, 0.5], [0.5, 0.15], [0.5, 0.88]].filter(function(q){ var n = document.elementFromPoint(innerWidth * q[0], innerHeight * q[1]); return n && !el.contains(n); }).length > 1; }
   function phoneBack(){ if (!P.on || !el || covered()) return null; if (typer && document.activeElement === typer){ typer.blur(); return true; } return back(); }
+  // ---------- the keyboard: up and down turn the wheel, left and right are its skip buttons, Enter is the center (held: its long press),
+  // Escape is MENU (held: to the song), Space plays. In a round the arrows turn all the time they are held, or point where the game has a thumb that points.
+  var kd = {}, kv = 0, kr = 0, kt = 0, kHeld = '', kAim = false;
+  function liveNow(){ var V = XV[view()]; return V && V.live && V.live() ? V : null; }
+  function keysTurn(){
+    if (kr) return; var t0 = performance.now(), V0 = liveNow(); kv = 90; if (V0 && !aimKeys(V0)) V0.spin(9 * way());
+    (function f(){ var V = P.on && liveNow(), t = performance.now(), dt = Math.min(60, t - t0) / 1000, w = way(); t0 = t; if (!V || !Object.keys(kd).length){ kr = 0; if (kAim && V) V.stick(null); kAim = false; return; }
+      kv = Math.min(420, kv + dt * 700); if (!aimKeys(V)) V.spin(kv * dt * w); kr = requestAnimationFrame(f); })();
+  }
+  function way(){ return lim((kd.ArrowRight || 0) + (kd.ArrowDown || 0) - (kd.ArrowLeft || 0) - (kd.ArrowUp || 0), -1, 1); }
+  function aimKeys(V){ var x = (kd.ArrowRight || 0) - (kd.ArrowLeft || 0), y = (kd.ArrowDown || 0) - (kd.ArrowUp || 0); if (!V.stick || (!x && !y)) return kAim; kAim = V.stick(Math.atan2(y, x)); return kAim; }
+  function keysOff(){ kd = {}; clearTimeout(kt); if (kHeld === 'c'){ var V = XV[view()]; if (V && V.up) V.up(); } kHeld = ''; }
+  window.addEventListener('blur', keysOff);
+  document.addEventListener('keyup', function(e){
+    delete kd[e.key]; if (!kHeld || e.key !== { c:'Enter', f:' ', m:'Enter', t:'Escape', p:' ' }[kHeld]) return;
+    var k = kHeld, V = XV[view()]; kHeld = ''; clearTimeout(kt); if (k === 'c' || k === 'f'){ if (V && V.up) V.up(); } else if (k === 'p'){ if (V && V.play) V.play(false); } else if (k === 'm') press(); else back();
+  }, true);
   document.addEventListener('keydown', function(e){
     if (!P.on || !el || e.ctrlKey || e.metaKey || e.altKey || e.target === typer || covered()) return;
-    var k = { ArrowDown:1, ArrowRight:1, ArrowUp:-1, ArrowLeft:-1 }[e.key], did = true;
-    if (k) turn(k); else if (e.key.length === 1 && e.key !== ' ' && view() === 'letters'){ query = (query + e.key).slice(0, ASK[top().arg] ? 200 : 40); render(); } else if (e.key === 'Backspace' && view() === 'letters') skip(-1); else if (e.key === 'Enter') press(); else if (e.key === 'Escape' || e.key === 'Backspace') back(); else if (e.key === ' ') play(); else if (e.key === 'o') hold(); else did = e.key.length === 1;   // the app's own one-letter shortcuts are for the screen underneath
+    var k = e.key, V = liveNow(), v = view(), did = true, arrow = /^Arrow/.test(k), more = !/^(list|lyrics|text|letters)$/.test(v) && !XV[v];
+    if (arrow && V){ kd[k] = 1; keysTurn(); }
+    else if (k === 'ArrowUp' || k === 'ArrowDown') turn((k === 'ArrowDown') === !more ? 1 : -1);
+    else if (k === 'ArrowLeft' || k === 'ArrowRight') key(k === 'ArrowRight' ? 'r' : 'l');
+    else if (k === 'PageUp' || k === 'PageDown') for (var n = 0; n < 5; n++) turn(k === 'PageDown' ? 1 : -1);
+    else if (k.length === 1 && k !== ' ' && v === 'letters'){ query = (query + k).slice(0, ASK[top().arg] ? 200 : 40); render(); } else if (k === 'Backspace' && v === 'letters') skip(-1);
+    else if (k === 'Enter' || (k === ' ' && V)){
+      if (e.repeat || kHeld) ; else if (k === ' ' && V.play && V.play(true)) kHeld = 'p';
+      else if (V && V.down && V.down()) kHeld = k === ' ' ? 'f' : 'c';
+      else if (V) press(); else { kHeld = 'm'; kt = setTimeout(function(){ if (hold()){ kHeld = ''; buzz(14); } }, 500); }
+    }
+    else if (k === 'Escape' || k === 'Backspace'){ if (k === 'Backspace') back(); else if (!e.repeat && !kHeld){ kHeld = 't'; kt = setTimeout(function(){ if (toSong()) kHeld = ''; }, 500); } }
+    else if (k === ' '){ if (!e.repeat) play(); } else if (k === 'o') hold(); else did = k.length === 1;   // the app's own one-letter shortcuts are for the screen underneath
     if (did){ e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 

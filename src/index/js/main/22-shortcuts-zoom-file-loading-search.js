@@ -1,6 +1,6 @@
   // ---------- Keyboard shortcuts ----------
   document.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT') return;
+    if (e.defaultPrevented || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
     if (e.code === 'Escape'){
       if (document.body.classList.contains('immersive')) setImmersive(false);
       return;

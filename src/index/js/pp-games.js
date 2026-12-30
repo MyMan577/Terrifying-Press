@@ -117,6 +117,8 @@
   // phone's clipboard (PPGameMode.clipWrite / clipRead, with a paste box if that fails), and such pickers show all files.
   // In a browser nothing is patched; the frame is only allowed to use the clipboard.
   function nativeApp(){ try { return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()); } catch(e){ return false; } }
+  // Every page opened in the app has the keyboard: games load it themselves, this is for the ones that do not.
+  function keysFor(fr){ try { var w = fr.contentWindow, d = w.document; if (!w.__ppKeys && !d.querySelector('script[data-ppkeys]')){ var s = d.createElement('script'); s.dataset.ppkeys = '1'; s.src = new URL('games/keys.js', document.baseURI).href; (d.head || d.documentElement).appendChild(s); } w.focus(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
   function patchFrame(fr){
     var w; try { w = fr.contentWindow; if (!w || !w.document || w.__ppPatched) return; } catch(e){ return; }   // not our origin
     if (!nativeApp()) return;
@@ -463,7 +465,7 @@
     frame.setAttribute('allow', 'fullscreen; autoplay; camera; clipboard-read; clipboard-write');
     var started = Date.now();
     frame.addEventListener('load', function(){
-      patchFrame(this);
+      patchFrame(this); keysFor(this);
       syncGameMusic();
       setTimeout(function(){ load.classList.add('done'); }, Math.max(0, 700 - (Date.now() - started)));
     });
@@ -486,7 +488,7 @@
     frame = document.createElement('iframe');
     frame.src = url;
     frame.setAttribute('allow', 'fullscreen; autoplay');
-    frame.addEventListener('load', function(){ syncGameMusic(); try { this.contentWindow.focus(); } catch(e){} });
+    frame.addEventListener('load', function(){ syncGameMusic(); keysFor(this); });
     view.appendChild(frame);
     view.classList.add('open', 'bare');
     document.body.classList.add('pp-gaming');

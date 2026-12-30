@@ -246,7 +246,7 @@
   const SndP = (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.PPPlayer) || null;
   const snd = { t: null, on: false, uri: '', want: false, cmdAt: 0, pos: 0, at: 0, playing: false, rate: 1, vol: -1,
                 lastSeek: 0, selfSeek: false, parked: false, timer: 0, gen: 0 };
-  function sndAvailable(){ return !!(SndP && window.PPNative && PPNative.enabled && !vlcNativeVideo()); }
+  function sndAvailable(){ return !!(SndP && window.PPNative && PPNative.enabled && !PPNative.desk && !vlcNativeVideo()); }
   function sndNowMs(){ return snd.playing ? snd.pos + (performance.now() - snd.at) * snd.rate : snd.pos; }
   /** The sound's position while the picture rests in the background (for the notification), else null. */
   function ppSndPos(){ return (snd.on && snd.parked && snd.t === tracks[currentIndex]) ? Math.round(sndNowMs()) : null; }

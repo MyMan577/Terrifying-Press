@@ -937,7 +937,7 @@
   // While the studio is open a tap on the screen picks the part under it (the innermost one) instead of doing what
   // it normally does; scrolling still works, so long lists can be looked through.
   document.addEventListener('click', function(e){
-    if (!open || !e.isTrusted) return; var t = e.target; if (!t || !t.closest) return;   // the app's own clicks (switching panes) go through
+    if (!open || !(e.isTrusted || e.ppKey)) return; var t = e.target; if (!t || !t.closest) return;   // the app's own clicks (switching panes) go through
     if (t.closest('#ls-edbar, #ls-studio, #pw-sheet, .modal-overlay.open, #pp-tut')) return;   // #pp-tut: the tutorial's own buttons
     var tag = t.closest('.ls-tag');
     e.preventDefault(); e.stopPropagation();

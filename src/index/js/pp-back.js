@@ -104,7 +104,7 @@
       }
       // 4. last resort: just hide it
       if (el.classList.contains('open')) el.classList.remove('open');
-      else if (el.matches('[role="dialog"], [aria-modal="true"]')) el.hidden = true;
+      else if (el.matches('[role="dialog"], [aria-modal="true"]')){ el.hidden = true; if (getComputedStyle(el).display !== 'none') el.hidden = false; }   // its own style keeps it on screen: then it must stay usable
     }
     // Escape sent to the window only: the studio and widget editor listen there, and nothing on the document sees it.
     function escapeOnWindow(){ window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: false })); }
@@ -128,6 +128,9 @@
         // The Beat Bubble closes through its own animation (and the history step it pushed). Without this, the card (a role=dialog)
         // was caught by topLayer() and merely hidden, so the dim and blur stayed on screen.
         if (body.classList.contains('bb-open') && window.__ppBubble){ window.__ppBubble.close(); return did('bubble'); }
+        // "Keep it in your library?": Back answers Keep, this once, so nothing is lost by it
+        var ask = document.getElementById('pp-open-ask');
+        if (ask){ ask.querySelector('input').checked = false; ask.querySelector('[data-a="keep"]').click(); return did('open-ask'); }
         var queueOpen = body.classList.contains('pq-open');
         var layer = topLayer();
         // The queue board sits above the page's own menus; anything opened from inside it is closed by its Escape.
@@ -146,8 +149,8 @@
         if (body.classList.contains('ls-open') || body.classList.contains('pw-editing')){
           escapeOnWindow(); return did('editor');
         }
-        var cancel = document.querySelector('#select-bar [data-act="cancel"], #ph-select-bar [data-act="cancel"]');
-        if (cancel && shown(cancel)){ cancel.click(); return did('select'); }
+        var cancel = [].find.call(document.querySelectorAll('#select-bar [data-act="cancel"], #ph-select-bar [data-act="cancel"]'), shown);
+        if (cancel){ cancel.click(); return did('select'); }
         if (window.PPModules && window.PPModules.back()) return did('feature page');   // back to the cards in Settings > Features
         if (window.__ppSettings && window.__ppSettings.up()) return did('settings page');   // a page of Settings: back to its list
         if (historyLayer()){ history.back(); return did('history ' + JSON.stringify(history.state)); }

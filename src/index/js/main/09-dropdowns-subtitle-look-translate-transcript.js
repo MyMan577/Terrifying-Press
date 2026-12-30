@@ -471,6 +471,7 @@
   subTrLang.value = 'en';
   // Translator: ML Kit is the quick one (a whole film in seconds); Hy-MT3 and Hy-MT2 read better but take a while on long subtitles.
   const subTrEng = document.getElementById('sub-tr-eng');
+  if (window.Capacitor && Capacitor.ppDesktop) subTrEng.querySelector('option[value="mlkit"]').remove();   // ML Kit is for phones only
   try { const v = localStorage.getItem('ppSubTrEng'); if (v && [...subTrEng.options].some(o => o.value === v)) subTrEng.value = v; } catch (e) {}
   subTrEng.addEventListener('change', () => { try { localStorage.setItem('ppSubTrEng', subTrEng.value); } catch (e) {} });
   let subTrBusy = false;
