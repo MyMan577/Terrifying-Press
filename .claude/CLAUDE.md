@@ -25,7 +25,7 @@ The owner tests on a Galaxy S24 Ultra (120 Hz, strong GPU).
 
 ## Keyboard
 
-Everything must be reachable with a keyboard. `www/games/keys.js` does it for the app and every game: a ring that moves over whatever can be tapped (arrows, Tab, Enter; held Enter is a long press), a pointer for canvases and dragging (F2), and the list of keys (F1). A tappable thing it does not find needs `cursor:pointer` or `data-ring`. A new game loads it first in its `<head>` and gets a line in `GAMES` there (who has the arrows during a round, its own keys for the list). A real-time game also needs keys of its own. PressPod's keys are in `pp-pod.js`.
+Everything must be reachable with a keyboard. `www/games/keys.js` does it for the app and every game: a ring that moves over whatever can be tapped (arrows, Tab, Enter; held Enter is a long press), a pointer for canvases and dragging (F2), and the list of keys (F1). A tappable thing it does not find needs `cursor:pointer` or `data-ring`. A new game loads it first in its `<head>` and gets a line in `GAMES` there (who has the arrows during a round, its own keys for the list). A real-time game also needs keys of its own. PressPod's keys are in `pp-pod.js`. A page that locks the pointer (3D) gets looking around on the arrows, the left button on Enter and the right one on `/` by itself, for as long as it is locked.
 
 ## Browser copy: Press-Play-Media
 
