@@ -357,7 +357,7 @@
     if (ls('ppChordChip') !== '1') return;
     const host = document.getElementById('viz-wrap'); if (host && chip.parentNode !== host) host.appendChild(chip);
     chipT = setInterval(async () => {
-      if (document.hidden || (window.ppPodOn && window.ppPodOn())) return;
+      if (document.hidden || (window.ppRests && window.ppRests())) return;
       const t = curTrack(); if (!t || t.kind === 'video') { chip.classList.remove('on'); return; }
       if (chipFor !== t.dbId) { chipFor = t.dbId; chip.classList.remove('on'); await load(t.dbId); chip.last = ''; }
       const r = cache.get(String(t.dbId)); if (!r) { chip.classList.remove('on'); return; }   // found while playing: shows up by itself

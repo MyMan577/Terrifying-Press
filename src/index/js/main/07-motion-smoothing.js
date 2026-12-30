@@ -52,7 +52,7 @@
   // off or skipped: it uploads frames straight from the video on the GPU, which is far
   // lighter than the 2D-canvas capture path, so heavy videos stop dropping frames.
   function memcWanted(){
-    if (ppPodOn()) return false;   // PressPod shows the video itself, small: the frames made in between would be seen by nobody
+    if (ppRests()) return false;   // PressPod shows the video itself, small: the frames made in between would be seen by nobody
     const glDelay = memcDelayGL && effLatencyMs() > 0 && !(losslessLatency && VIDEO_DELAY_CAN_USE_TRACK);
     return !memcFailed && (memcSmoothing() || glDelay || memcEnhOn())
       && 'requestVideoFrameCallback' in videoEl

@@ -332,6 +332,6 @@
   ['play', 'playing'].forEach(function(ev){ document.addEventListener(ev, kick, true); });
   { var pb = $('play-btn'); if (pb && window.MutationObserver) new MutationObserver(kick).observe(pb, { attributes:true, attributeFilter:['class'] }); }
   { var seg = $('viz-style-seg'); if (seg) seg.addEventListener('click', function(){ setTimeout(function(){ kick(); if (window.__ppVizPaint) window.__ppVizPaint(); }, 0); }); }
-  setInterval(function(){ if ((body.hasAttribute('data-pl-player') || P) && !ppPodOn()) tick(); }, 500);
+  setInterval(function(){ if ((body.hasAttribute('data-pl-player') || P) && !ppRests()) tick(); }, 500);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tick); else tick();
 })();

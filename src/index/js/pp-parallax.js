@@ -511,7 +511,7 @@
   function up(){ setTimeout(function(){ held = Math.max(0, held - 1); if (!held) kick(); }, 120); }
 
   // ---------- on and off ----------
-  function running(){ return want && !document.body.classList.contains('pc-edit') && !calmQ.matches && !document.hidden && !ppPodOn(); }
+  function running(){ return want && !document.body.classList.contains('pc-edit') && !calmQ.matches && !document.hidden && !ppRests(); }
   function listen(on){
     if (on === listening) return;
     listening = on;
