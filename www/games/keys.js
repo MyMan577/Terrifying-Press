@@ -16,7 +16,7 @@
     cube: { play: 'keys', help: [['→, D or Space', 'Dash forward'], ['← or A', 'Dash back'], ['Q', 'Next weapon']] },
     blob: { play: 'keys', help: [['← →', 'Move'], ['↑ ↓', 'Aim'], ['Space', 'Hold and let go to fire'], ['Enter', 'Jump'], ['W', 'Weapons'], ['H', 'Hover'], ['B', 'Pass the baton']] },
     kitchen: { play: 'keys', esc: 1, help: [['Arrows or W A S D', 'Walk'], ['Space or E', 'Pick up, put down, hold to cook'], ['Q or Shift', 'Chef power'], ['W A S D and F', 'The second cook, with two on one keyboard']] },
-    rhythm: { play: 'keys', help: [['D F J K', 'The four lanes'], ['← ↓ ↑ →', 'The four lanes too']] },
+    rhythm: { play: 'keys', tap: { escape: '#pauseBtn' }, help: [['Esc', 'Pause'], ['D F J K', 'The four lanes'], ['← ↓ ↑ →', 'The four lanes too']] },
     bastion: { play: 'pointer', esc: 1, help: [['1 2 3 4', 'Pick a card'], ['Arrows', 'Move the pointer'], ['Enter', 'Place it there'], ['Esc', 'Put the card back']] },
     nebula: { play: 'pointer', help: [['Arrows', 'Move the pointer'], ['Enter', 'Hold to touch, let go to release'], ['Tab', 'The buttons']] },
     toque: { play: 'pointer', help: [['Arrows', 'Move the pointer'], ['Enter', 'Tap'], ['Tab', 'The buttons on screen']] },
@@ -126,7 +126,7 @@
     return true;
   }
   function step(d) {
-    var l = all(true), c = here(l); if (!l.length) return up && up.__ppKeys ? up.__ppKeys.out() : false;
+    var l = all(true), c = here(l); if (!l.length) return false;   // a loading screen: F6 is the way to the bar above
     if (!c || !ringOn || c.el !== cur) return put(c && ringOn ? c : first(l));
     return put(l[(l.indexOf(c) + d + l.length) % l.length]);
   }
@@ -159,8 +159,8 @@
     }
     last = null; draw();
   }
-  function after() {      // what the ring does once something was tapped (a box that opened with its field ready keeps it)
-    [120, 420, 900].forEach(function (ms) { setTimeout(function () { if (!ringOn || held || ptr.on) return; if (cfg.play && playing()) return hide(); var l = all(true), f = D.activeElement, c = f !== cur && l.find(function (c) { return c.el === f && /^(INPUT|TEXTAREA)$/.test(f.tagName); }) || here(l); if (c && c.el !== cur) put(c); else chase(120); }, ms); });
+  function after() {      // what the ring does once something was tapped (a box that opened with its field ready keeps it, and so does a game that opened)
+    [120, 420, 900].forEach(function (ms) { setTimeout(function () { if (!ringOn || held || ptr.on) return; if (cfg.play && playing() || D.activeElement && D.activeElement.tagName === 'IFRAME') return hide(); var l = all(true), f = D.activeElement, c = f !== cur && l.find(function (c) { return c.el === f && /^(INPUT|TEXTAREA)$/.test(f.tagName); }) || here(l); if (c && c.el !== cur) put(c); else chase(120); }, ms); });
   }
 
   // ---------- the pointer ----------
@@ -205,7 +205,7 @@
     if (k === 'F6') { if (up && up.__ppKeys) up.__ppKeys.out(); else { var f = D.querySelector('#pp-game iframe,iframe.on') || [].find.call(D.querySelectorAll('iframe'), function (f) { return f.getClientRects().length && f.offsetWidth > 100; }); if (f) into(f); } return eat(e); }
     if (e.altKey && k === 'ArrowLeft' || k === 'BrowserBack') { back(); return eat(e); }
     if (mod || e.altKey) return;
-    var own1 = cfg.tap && !type && cfg.tap[k.toLowerCase()], b1 = own1 && !e.repeat && D.querySelector(own1); if (own1 && !b1) return eat(e);
+    var own1 = cfg.tap && !type && cfg.tap[k.toLowerCase()], b1 = own1 && !e.repeat && D.querySelector(own1); if (own1 && !b1 && k !== 'Escape') return eat(e);
     if (b1 && b1.getClientRects().length) { var q1 = b1.getBoundingClientRect(); down(b1, q1.left + q1.width / 2, q1.top + q1.height / 2); lift(); return eat(e); }
     if (ptr.on || (cfg.play === 'pointer' && !ringOn && !type && playing())) {
       if (DIR[k] || k === 'Enter' && !e.repeat) { if (!ptr.on) pointer(true); }
@@ -237,7 +237,7 @@
     }
     if (ringOn && (k === 'PageDown' || k === 'PageUp' || k === 'Home' || k === 'End') && !type) {
       var l0 = all(true), c0 = here(l0), s = (c0 && c0.sc) || D.scrollingElement; if (k === 'Home' || k === 'End') s.scrollTop = k === 'Home' ? 0 : 1e9; else s.scrollBy({ top: s.clientHeight * (k === 'PageDown' ? 0.85 : -0.85), behavior: 'instant' });
-      var bx = s.getBoundingClientRect ? s.getBoundingClientRect() : at; at = { left: bx.left, top: k === 'End' ? bx.bottom : Math.max(0, bx.top), width: bx.width, height: 0 }; if (s !== D.scrollingElement) cur = null; var c1 = here(all(true)); if (c1) put(c1); return eat(e);
+      var bx = s.getBoundingClientRect ? s.getBoundingClientRect() : at; at = { left: bx.left, top: k === 'End' ? Math.min(innerHeight, bx.bottom) : Math.max(0, bx.top), width: bx.width, height: 0 }; if (s !== D.scrollingElement || k === 'Home' || k === 'End') cur = null; var c1 = here(all(true)); if (c1) put(c1); return eat(e);
     }
     if ((k === 'Enter' || k === 'ContextMenu') && ringOn && !type) {
       if (e.repeat) return eat(e); var l = all(true), c = here(l); if (!c) return;
