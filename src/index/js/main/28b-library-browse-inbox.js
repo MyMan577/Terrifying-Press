@@ -204,6 +204,7 @@
   // ================= New on this phone: what rescans find waits here, in bundles =================
   // Rescans never add to the library on their own. Each find is kept here (not in `tracks`), sorted into a bundle
   // by what it looks like, until the owner adds or dismisses it.
+  var ppLookTrees = new Set();   // the folders a background look is going through
   var ppFound = null, ppInboxScans = 0, ppAutoScanP = null, ppAutoScanAt = 0, ppAutoScanTimer = 0, ppFoundOpen = null;
   function ppFoundList(){
     if (!ppFound){ try { ppFound = JSON.parse(localStorage.getItem('ppFoundV1')) || []; } catch(e){ ppFound = []; } }
@@ -464,6 +465,7 @@
       ppInboxScans++;
       try {
         let l = []; try { l = JSON.parse(localStorage.getItem(PP_FOLDERS_KEY) || '[]'); } catch(e){}
+        ppLookTrees = new Set(l);
         for (const tree of l){ try { await PPNative.lib.rescan(tree, known()); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
         if (ppFoundList().length < 2500){
           const a = await PPNative.lib.mediaAccess();

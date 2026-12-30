@@ -55,6 +55,14 @@
       {
         "from": "node_modules/ffmpeg-static/ffmpeg.exe",
         "to": "ffmpeg.exe"
+      },
+      {
+        "from": "node_modules/ffmpeg-static",
+        "to": "ffmpeg",
+        "filter": [
+          "*LICENSE*",
+          "*README*"
+        ]
       }
     ],
     "electronLanguages": [

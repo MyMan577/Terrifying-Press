@@ -20,12 +20,16 @@
     '<div class="settings-row"><div class="settings-row-text"><div class="settings-row-title">ASS subtitle styling</div>' +
     '<div class="settings-row-sub">Shows styled .ass/.ssa subtitles (colors, fonts, positions). Reload the subtitle file after turning this on.</div></div>' +
     '<label class="settings-switch"><input type="checkbox" id="pp-ass-toggle"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label></div>' +
+    '<div class="settings-row" style="margin-top:12px;"><div class="settings-row-text"><div class="settings-row-title">Keyboard</div>' +
+    '<div class="settings-row-sub">Everything works with a keyboard: arrows move, Enter opens, Esc goes back. F1 lists every key, in games too.</div></div>' +
+    '<button type="button" class="full-row" id="pp-keys-help-btn" style="width:auto;flex:none;padding:8px 14px">Show keys</button></div>' +
     '<div class="settings-row" style="margin-top:12px;"><div class="settings-row-text"><div class="settings-row-title">Custom shortcuts</div>' +
     '<div class="settings-row-sub">Add custom keys. They override the defaults.</div></div>' +
     '<label class="settings-switch"><input type="checkbox" id="pp-keys-toggle"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label></div>' +
     '<div id="pp-keys-list" style="display:none;margin-top:8px;"></div>';
   anchor.parentNode.insertBefore(sec, anchor);
   const at = sec.querySelector('#pp-ass-toggle'), kt = sec.querySelector('#pp-keys-toggle'), list = sec.querySelector('#pp-keys-list');
+  sec.querySelector('#pp-keys-help-btn').onclick = () => { if (window.__ppKeys) window.__ppKeys.help(); };
   at.checked = window.__ppAssOn; kt.checked = keyOn;
   at.onchange = () => { window.__ppAssOn = at.checked; ls.s('ppAssStyle', at.checked ? '1' : '0'); };
   kt.onchange = () => { keyOn = kt.checked; ls.s('ppKeysOn', keyOn ? '1' : '0'); list.style.display = keyOn ? '' : 'none'; };
@@ -40,7 +44,7 @@
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = capturing === id ? 'Press a key…' : (map[id] ? nice(map[id]) : '—');
       b.style.cssText = 'min-width:90px;background:var(--bg,#0c0d10);color:var(--text,#e8e8ea);border:1px solid var(--line,#232429);border-radius:6px;padding:5px 8px;cursor:pointer;font:inherit';
-      b.onclick = () => { capturing = id; paint(); };
+      b.onclick = () => { capturing = id; window.__ppKeyAsk = true; paint(); };
       r.innerHTML = '<span>' + name + '</span>'; r.appendChild(b); list.appendChild(r);
     });
     const rs = document.createElement('button');
@@ -59,7 +63,7 @@
         else return;
         ls.s('ppKeymap', JSON.stringify(map));
       }
-      capturing = null; paint(); return;
+      capturing = null; setTimeout(() => { window.__ppKeyAsk = false; }, 0); paint(); return;
     }
     if (!keyOn || !e.isTrusted || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target.tagName; if (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT') return;

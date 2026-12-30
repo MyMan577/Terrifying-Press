@@ -4,7 +4,7 @@
   // back) and that name and picture, in its own database, so none of it is in a backup.
   (function(){
     var FILE = 'pp-extra.bin', ROUNDS = 6000000, DB = 'ppExtraFile', busy = false;
-    var el = document.getElementById('update-status');
+    var el = document.getElementById('update-status'); if (el) el.setAttribute('data-ring', '');   // the keyboard can hold it too
     if (!el || !window.crypto || !crypto.subtle || !window.DecompressionStream || !window.ppOpenPage) return;
 
     function store(fn, mode){

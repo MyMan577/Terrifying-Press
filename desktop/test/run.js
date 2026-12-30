@@ -39,6 +39,15 @@ let bad = 0; const ok = (n, v, more) => { if (!v) bad++; console.log((v ? 'ok   
     const c = await call('SpleeterSeparator', 'copyInput', { uri: t.nativeUri, name: 'x.mp3' }), s = await call('SpleeterSeparator', 'separate', { input: c.path, sharp: 1 });
     ok('splits a song', s.vocals, JSON.stringify(s)); if (s.vocals) ok('stem loads', await w.evaluate(async p => (await (await fetch(Capacitor.convertFileSrc(p))).arrayBuffer()).byteLength, s.vocals) > 3e6);
   }
+  // keys only: Library, Games, open a game, and out again
+  const on = () => w.evaluate(() => { const c = __ppKeys.cur(); return c ? c.textContent.trim().replace(/\s+/g, ' ') : ''; });
+  const to = async re => { for (let i = 0; i < 150; i++) { if (re.test(await on())) return true; await w.keyboard.press('Tab'); await w.waitForTimeout(30); } return false; };
+  for (let i = 0; i < 3; i++) { await w.keyboard.press('Escape'); await w.waitForTimeout(500); }
+  await w.evaluate(() => ppExtraSet('games', true));   // a new install starts with Games off (Settings > Features)
+  const seen = []; if (await w.$('#pp-gate-ok')) { await to(/^Got it$/); await w.keyboard.press('Enter'); await w.waitForTimeout(400); }
+  seen.push(await to(/^Library$/)); await w.keyboard.press('Enter'); await w.waitForTimeout(600); seen.push(await to(/^Games$/)); await w.keyboard.press('Enter'); await w.waitForTimeout(800); seen.push(await to(/Ante Up/)); await w.keyboard.press('Enter'); await w.waitForTimeout(4000);
+  const game = () => w.frames().find(f => /anteup/.test(f.url())); seen.push(!!game() && await game().evaluate(() => document.hasFocus() && !!window.__ppKeys));
+  await w.keyboard.press('Escape'); await w.waitForTimeout(900); seen.push(!game()); ok('keyboard only', seen.every(Boolean), seen.join(' '));
   if (process.env.PP_SHOT) await w.screenshot({ path: process.env.PP_SHOT });
   ok('no errors in the page', !errs.length, errs.slice(0, 6).join(' | '));
   await app.close(); try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* still closing */ }

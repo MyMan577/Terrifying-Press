@@ -630,7 +630,7 @@
       if (!e.on) scheduleRect();
     });
     if (Lib) {
-      Lib.addListener('scanBatch', function (e) { if (N.hooks.entries) N.hooks.entries(e.entries || [], 'scan'); });
+      Lib.addListener('scanBatch', function (e) { if (N.hooks.entries) N.hooks.entries(e.entries || [], 'scan', e.tree); });
       Lib.addListener('mediaChanged', function () { if (N.hooks.mediaChanged) N.hooks.mediaChanged(); });
       Lib.addListener('scanProgress', function (e) { if (N.hooks.scanProgress) N.hooks.scanProgress(e); });
       Lib.addListener('voiceSearch', function (e) { if (N.hooks.voiceSearch) N.hooks.voiceSearch(e.query || ''); });

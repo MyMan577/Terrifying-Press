@@ -454,10 +454,11 @@
   }
   // Scanned files are checked one batch at a time, so a copy in one batch is caught against the batch before it.
   var ppAddChain = Promise.resolve();
-  function ppAddNative(entries, src){
+  function ppAddNative(entries, src, tree){
     if (!entries || !entries.length) return ppAddChain;
     if (src === 'open'){ ppOpenExternal(entries); return ppAddChain; }   // "Open with Press Play" from another app: play it now
-    if (src === 'scan' && (ppInboxScans > 0 || ppManualScan)){ ppFoundAdd(entries); return ppAddChain; }   // found by a look at the phone (background or Scan phone): wait in the inbox
+    // (a folder being added at that very moment is not part of the look: its files go straight in)
+    if (src === 'scan' && (ppInboxScans > 0 || ppManualScan) && (!tree || tree === 'device' || ppLookTrees.has(tree))){ ppFoundAdd(entries); return ppAddChain; }   // found by a look at the phone (background or Scan phone): wait in the inbox
     if (src !== 'scan' && src !== 'inbox') return ppAddNativeNow(entries, src);
     const manual = ppManualScan;
     ppAddChain = ppAddChain.then(async () => {
@@ -684,7 +685,7 @@
         }
       } else if (!isPlaying){ isPlaying = true; updatePlayIcon(); updateMediaSession(); }
     };
-    PPNative.hooks.entries = (list, src) => ppAddNative(list, src);
+    PPNative.hooks.entries = (list, src, tree) => ppAddNative(list, src, tree);
     PPNative.hooks.syncTo = (uri) => {
       const at = t => t && PPNative.sameUri(t.nativeUri || t.remoteUrl, uri);
       let i = tracks.findIndex(t => !t.stem && at(ppPlayAs(t)));   // Clean mode: native moved on to a clean copy, so follow its song

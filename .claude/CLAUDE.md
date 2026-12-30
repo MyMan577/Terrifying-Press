@@ -15,6 +15,18 @@ Press Play is an Android app first. The browser copy (see below) gets non-AI cha
 Test web-side changes against the Android app's behavior (a faked Capacitor bridge in Playwright is fine for that).
 The owner tests on a Galaxy S24 Ultra (120 Hz, strong GPU).
 
+## Windows app: desktop/
+
+`desktop/` is the same app for Windows (Electron). It runs this repo's built `www/`; there is no second copy of the app's code to port to. `build-windows.yml` builds it on every push to main, installs it on a Windows machine, uses it (`desktop/test/run.js`) and puts `Press-Play-Setup.exe` in the one release `windows`. That release must never become the latest one (Android's updater reads the latest). Installed copies update themselves from it.
+- `bridge.js` gives the page the Capacitor bridge. `native/*.js` are the plugins (`library.js` = LibraryPlugin.kt, `misc.js` = backup, notify, jobs, storage...): when a plugin method the page uses is added or changes its answer on Android, do the same there. What the page may call of the AI plugins is the list at the end of `native/engine.js`.
+- `engine/` compiles the Android app's own AI Java files (the list `fromAndroid` in `build.gradle.kts`) for a normal Java, with small stand-ins for the Android classes in `shims/`. A change to one of those files must still compile there (`gradle stage` in `desktop/engine`); a new Android class they use needs a stand-in.
+- `PPNative.desk` is true there: the page plays sound and video itself (Chromium), and FFmpeg makes a playable copy of what Chromium cannot play (`native/ffmpeg.js`).
+- Test here: `cd desktop && npm ci`, `gradle stage` in `engine`, then `xvfb-run node test/run.js` (`PP_AI=1` splits a song too, `PP_JAVA` is a Java 25).
+
+## Keyboard
+
+Everything must be reachable with a keyboard. `www/games/keys.js` does it for the app and every game: a ring that moves over whatever can be tapped (arrows, Tab, Enter; held Enter is a long press), a pointer for canvases and dragging (F2), and the list of keys (F1). A tappable thing it does not find needs `cursor:pointer` or `data-ring`. A new game loads it first in its `<head>` and gets a line in `GAMES` there (who has the arrows during a round, its own keys for the list). A real-time game also needs keys of its own. PressPod's keys are in `pp-pod.js`.
+
 ## Browser copy: Press-Play-Media
 
 `MyMan577/Press-Play-Media` is the browser version of this app (a PWA on GitHub Pages). Its app files are a copy of this repo's built `www/`.
