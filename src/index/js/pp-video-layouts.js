@@ -66,7 +66,7 @@
   // while it plays, and on a paused video once per new frame (a seek), until the shape is known
   var lastT = -1;
   function wantSample(){
-    if (ppPodOn()) return false;
+    if (ppRests()) return false;
     if (!(body.classList.contains('pl-vlay') || body.classList.contains('pl-video')) || !body.hasAttribute('data-pl-player')) return false;
     if (!V.paused) return true;
     if (F.good >= 3 || V.currentTime === lastT) return false;

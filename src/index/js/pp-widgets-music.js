@@ -417,7 +417,7 @@
     if (el._saRaf) return;
     var frame = function(){
       el._saRaf = 0;
-      if (!el.isConnected || document.hidden || (window.ppPodOn && ppPodOn())) return;
+      if (!el.isConnected || document.hidden || (window.ppRests && ppRests())) return;
       var st = liveState(); saDraw(el, st);
       if (st.playing || MIX.on) el._saRaf = requestAnimationFrame(frame);
     };

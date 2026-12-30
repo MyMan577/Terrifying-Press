@@ -190,6 +190,7 @@
     const mediaPlaying = () => [...document.querySelectorAll('audio,video')].some(m => !m.paused && !m.ended && m.readyState > 2);
     async function isAway() {
       if (isBusy) return false;
+      if (document.body.classList.contains('pp-gaming')) return false;   // touches in a game never reach this page: it looked like nobody was there
       if (Date.now() - lastInput < parseInt(ls('ppvBgIdle') || '5', 10) * 60000) return false;
       if (ls('ppLiteMode') === '1') return false;                     // Lite: no background AI work at all
       const focus = ls('ppFocusMode') === '1';                         // Focus mode: background AI work waits for the charger and for silence
@@ -380,7 +381,7 @@
       const hb = $('#ppv-hint'), hn = $('#ppv-hint-n'); let hid = null;
       const hload = () => { const t = cur(); hid = t ? t.dbId : null; if (hb && document.activeElement !== hb) hb.value = hid == null ? '' : hintGet(hid); if (hb) hb.disabled = hid == null; if (hn && t) hn.textContent = 'For \u201c' + t.title + '\u201d. The AI treats this as fact for this song, in summaries and Song Talk. Use it for what it cannot know by itself.'; };
       if (hb) { hb.addEventListener('focus', hload); hb.addEventListener('change', () => { if (hid != null) { hintSet(hid, hb.value); h.status(hb.value.trim() ? 'Saved your note for this song.' : 'Note removed.'); } });
-        const dd = hb.closest('details'); if (dd) dd.addEventListener('toggle', () => { if (dd.open) hload(); }); setInterval(() => { if (!ppPodOn() && hb.offsetParent) hload(); }, 2000); hload(); }
+        const dd = hb.closest('details'); if (dd) dd.addEventListener('toggle', () => { if (dd.open) hload(); }); setInterval(() => { if (!ppRests() && hb.offsetParent) hload(); }, 2000); hload(); }
     }
     $('#ppv-sumgo').onclick = async () => {
       const sumout = $('#ppv-sumout'); busy(true); sumout.textContent = '';

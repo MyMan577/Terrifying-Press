@@ -490,11 +490,16 @@
     view.appendChild(frame);
     view.classList.add('open', 'bare');
     document.body.classList.add('pp-gaming');
-    slowApp(true); gameMode(true);
+    slowApp(true); gameMode(true); cover(true);
     var pb = document.getElementById('play-btn');
-    if (pb){ playObs = new MutationObserver(syncGameMusic); playObs.observe(pb, { attributes:true, attributeFilter:['class'] }); }
+    if (pb){ playObs = new MutationObserver(function(){ syncGameMusic(); window.dispatchEvent(new Event('pppagepace')); }); playObs.observe(pb, { attributes:true, attributeFilter:['class'] }); }
     try { history.pushState({ ppGame:'page' }, ''); } catch(e){}
   };
+  // Such a page rests the whole app under it (ppRests() in pp-extras-boot.js), and everything goes on when it is left.
+  function cover(on){
+    var c = document.documentElement.classList; if (c.contains('pp-page') === on) return;
+    c.toggle('pp-page', on); window.dispatchEvent(new Event('pppodcover'));
+  }
   window.ppClosePage = function(){ closeGame(); };
   window.ppPageBack = function(){
     var box = document.getElementById('pp-extra-ask'); if (box){ box.remove(); return true; }
@@ -513,7 +518,7 @@
     if (wasCampaign) setTimeout(ctSyncOn, 3000);
     document.body.classList.remove('pp-gaming');
     slowApp(false);
-    gameMode(false);
+    gameMode(false); cover(false);
   }
   function closeGame(){
     if (history.state && history.state.ppGame) history.back(); else hideGame();
@@ -564,7 +569,7 @@
   window.requestAnimationFrame = function(cb){
     if (!slow) return realRAF(cb);
     var id = ++nextId; queue.set(id, cb);
-    if (!timer) timer = setTimeout(flush, 250);
+    if (!timer) timer = setTimeout(flush, window.ppGameOn && ppGameOn() && !appPlaying() ? 1000 : 250);
     return id;
   };
   window.cancelAnimationFrame = function(id){ if (!queue.delete(id)) realCAF(id); };

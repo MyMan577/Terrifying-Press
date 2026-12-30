@@ -405,7 +405,7 @@
   const MQ_FADE = 260;
   var mqAll = new Set(), mqSeen = null;                   // var: the list can be drawn before this line is reached
   function mqShown(m){                                    // on screen, and not behind the player page or in a hidden box
-    if (!m.near || document.hidden || ppPodOn() || !m.box.isConnected) return false;
+    if (!m.near || document.hidden || ppRests() || !m.box.isConnected) return false;
     if (document.body.hasAttribute('data-pl-player') && document.body.classList.contains('player-layout') && m.box.closest('#sidebar, #pl-home, #pl-mini')) return false;
     return m.box.checkVisibility ? m.box.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : true;
   }

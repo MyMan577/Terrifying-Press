@@ -347,7 +347,7 @@
     const hapticOnly = !shown && live && !document.hidden && (hapticBass > 0 || (window.__ppVizWant || 0) > performance.now() - 700);
     return !((!shown && !hapticOnly) || (vizIdle && !live));
   }
-  function vizWait(){ setTimeout(() => { if (vizNeeds()) requestAnimationFrame(drawViz); else vizWait(); }, ppPodOn() ? 500 : document.hidden ? 250 : 100); }
+  function vizWait(){ setTimeout(() => { if (vizNeeds()) requestAnimationFrame(drawViz); else vizWait(); }, ppRests() ? 500 : document.hidden ? 250 : 100); }
   function drawViz(ts){
     const vizLive = audioCtx && isPlaying && currentIndex !== -1;
     const vizShown = vizIsVisible();
@@ -358,7 +358,7 @@
     const hapticOnly = !vizShown && (hapticBass > 0 || widgetWants) && vizLive && !document.hidden;
     if ((!vizShown && !hapticOnly) || (vizIdle && !vizLive)){ vizLast = 0; vizWait(); return; }
     // Under PressPod only its own visualizer (15 pictures a second) or the haptics read the levels: no frames for that
-    if (ppPodOn()) setTimeout(() => drawViz(performance.now()), hapticBass > 0 ? 30 : 60); else requestAnimationFrame(drawViz);
+    if (ppRests()) setTimeout(() => drawViz(performance.now()), hapticBass > 0 ? 30 : 60); else requestAnimationFrame(drawViz);
     // 60 fps: smooth falls and peaks without paying for 120. Lite and Focus draw at 30 (the motion is time-based, so it moves the same).
     // A layout's own visualizer (pp-layout-viz.js) is on screen though this canvas is not: full rate for it too.
     const layoutWants = (window.__ppVizLayoutWant || 0) > performance.now() - 700;
