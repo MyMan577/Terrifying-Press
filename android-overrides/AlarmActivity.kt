@@ -19,6 +19,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebViewClient
 import androidx.core.app.NotificationManagerCompat
 import androidx.media3.common.AudioAttributes
@@ -378,6 +379,7 @@ object AlarmRing {
 /** The alarm screen: www/alarm.html in a WebView of its own, over the lock screen. */
 class AlarmActivity : Activity() {
     private var web: WebView? = null
+    companion object { private var pageGone = 0 }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -404,6 +406,12 @@ class AlarmActivity : Activity() {
         w.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? = serve(req.url)
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean = req.url.host != "localhost"
+            /** The page shares its process with the app's own page. If that ends, the alarm must not: the page opens again. */
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                if (++pageGone > 3) return false
+                view.post { if (!isFinishing && !isDestroyed) recreate() }
+                return true
+            }
         }
         setContentView(w)
         web = w

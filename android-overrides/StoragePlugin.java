@@ -15,6 +15,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -53,11 +54,12 @@ public class StoragePlugin extends Plugin {
     /**
      * The times Android ended the app since `since` (ms) for a reason that is a fault: {list:[{t, why, more}]}, newest
      * first. Closing it yourself, an update and the like are left out, and so is being removed from memory while the
-     * app was neither on screen nor playing: that is how Android normally works.
+     * app was neither on screen nor playing: that is how Android normally works. Crashes in native code are also given
+     * since `again`, with what Android wrote down about them.
      */
     @PluginMethod
     public void exits(final PluginCall call) {
-        final long since = call.getData().optLong("since", 0);
+        final long since = call.getData().optLong("since", 0), again = Math.min(since, call.getData().optLong("again", since));
         new Thread(() -> {
             JSArray list = new JSArray();
             try {
@@ -68,10 +70,13 @@ public class StoragePlugin extends Plugin {
                 if (Build.VERSION.SDK_INT >= 30) {
                     ActivityManager am = (ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
                     for (ApplicationExitInfo x : am.getHistoricalProcessExitReasons(null, 0, 16)) {
-                        if (x.getTimestamp() <= since) continue;
+                        if (x.getTimestamp() <= (x.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE ? again : since)) continue;
                         boolean inUse = x.getImportance() <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE;
                         String why = exitReason(x.getReason(), inUse);
                         if (why == null) continue;
+                        // the page runs in a process of its own (Android System WebView), which can end by itself
+                        boolean page = x.getProcessName() != null && x.getProcessName().contains("sandboxed_process");
+                        if (page) why = x.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE ? "The app's page crashed (the web page's own engine)" : why + " (its page)";
                         StringBuilder more = new StringBuilder();
                         if (x.getDescription() != null) more.append(x.getDescription());
                         if (x.getReason() == ApplicationExitInfo.REASON_CRASH && !told && Math.abs(x.getTimestamp() - crashAt) < 15000) {
@@ -79,12 +84,15 @@ public class StoragePlugin extends Plugin {
                             told = true;
                         }
                         if (x.getReason() == ApplicationExitInfo.REASON_ANR) more.append('\n').append(mainThread(x));
-                        if (x.getReason() == ApplicationExitInfo.REASON_LOW_MEMORY || !inUse) more.append("\nMemory in use: ").append(x.getPss() / 1024).append(" MB");
+                        if (x.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE) more.append('\n').append(nativeCrash(x));
+                        if (x.getReason() == ApplicationExitInfo.REASON_LOW_MEMORY || !inUse || page && x.getPss() > 0) more.append("\nMemory in use: ").append(x.getPss() / 1024).append(" MB");
                         byte[] ai = x.getProcessStateSummary();   // the AI models that were loaded (Mem)
-                        if (ai != null && ai.length > 0) more.append("\nAI models loaded: ").append(new String(ai, "UTF-8"));
+                        if (!page && ai != null && ai.length > 0) more.append("\nAI models loaded: ").append(new String(ai, "UTF-8"));
                         list.put(exit(x.getTimestamp(), why, more.toString()));
                     }
                 }
+                long goneAt = p.getLong("page", 0);
+                if (goneAt > since) list.put(exit(goneAt, "The app opened its page again", p.getString("pageWhy", "")));
                 if (!told) list.put(exit(crashAt, "The app crashed", crash));   // Android 10 and older keep no list
             } catch (Throwable e) {
                 call.reject("exit reasons: " + e);
@@ -116,6 +124,24 @@ public class StoragePlugin extends Plugin {
             case ApplicationExitInfo.REASON_SIGNALED: return inUse ? "Android closed the app while it was in use" : null;
             default: return null;
         }
+    }
+
+    /** The app's page is gone (MainActivity): noted for the error log. */
+    static void pageGone(Context c, boolean crashed) {
+        c.getSharedPreferences(CRASH, Context.MODE_PRIVATE).edit().putLong("page", System.currentTimeMillis())
+            .putString("pageWhy", crashed ? "It had crashed" : "Android had closed it to get memory back").apply();
+    }
+
+    /** What Android wrote down when native code crashed. "" when it kept nothing (before Android 12, or an old one). */
+    private static String nativeCrash(ApplicationExitInfo x) {
+        if (Build.VERSION.SDK_INT < 31) return "";
+        try (InputStream in = x.getTraceInputStream()) {
+            if (in == null) return "Android kept no report of it";
+            ByteArrayOutputStream all = new ByteArrayOutputStream();
+            byte[] part = new byte[65536];
+            for (int n; (n = in.read(part)) > 0 && all.size() < 24 << 20; ) all.write(part, 0, n);
+            return CrashReport.read(all.toByteArray());
+        } catch (Exception e) { return ""; }
     }
 
     /** What the main thread was doing when the app stopped answering: its part of the report Android kept. */
