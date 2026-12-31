@@ -20,9 +20,10 @@
   AP.again = function(){ location.reload(); };
 
   var until = (I.at || Date.now()) + (+I.timeout || 10 * 60000);
-  var shown = AP.ring ? AP.ring(I.alarm || '', I.at, until) : false;
+  var shown = false;
+  try { shown = AP.ring ? AP.ring(I.alarm || '', I.at, until) : false; } catch(e){}   // the plain screen below, never an empty one
   if (!shown){
-    // the alarm is not in the app's list any more (deleted since it was set): a plain screen with Stop
+    // the alarm is not in the app's list any more (deleted since it was set), or its screen could not be drawn: a plain screen with Stop
     var el = document.getElementById('pp-ringscreen') || document.body;
     el.hidden = false;
     el.innerHTML = '<div class="prs-bg prs-bg-sunrise"><i></i><i></i><i></i></div><div class="prs-in"><div class="prs-tag"><b></b><span></span></div>' +
