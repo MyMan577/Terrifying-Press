@@ -138,3 +138,6 @@
     inset:auto !important; left:var(--vl-x) !important; top:var(--vl-y) !important; width:var(--vl-w) !important; height:var(--vl-h) !important;
     transition:top .3s ease, left .3s ease, width .3s ease, height .3s ease;
   }
+  /* the tools row keeps its place on the screen, over the controls, wherever the picture goes (fullPlace() makes room for
+     it: a row that moved with the picture would send the picture off again) */
+  body.player-layout.pl-video[data-pl-player] #video-tools{ position:fixed; }
