@@ -48,6 +48,10 @@ let bad = 0; const ok = (n, v, more) => { if (!v) bad++; console.log((v ? 'ok   
   seen.push(await to(/^Library$/)); await w.keyboard.press('Enter'); await w.waitForTimeout(600); seen.push(await to(/^Games$/)); await w.keyboard.press('Enter'); await w.waitForTimeout(800); seen.push(await to(/Ante Up/)); await w.keyboard.press('Enter'); await w.waitForTimeout(4000);
   const game = () => w.frames().find(f => /anteup/.test(f.url())); seen.push(!!game() && await game().evaluate(() => document.hasFocus() && !!window.__ppKeys));
   await w.keyboard.press('Escape'); await w.waitForTimeout(900); seen.push(!game()); ok('keyboard only', seen.every(Boolean), seen.join(' '));
+  // the page an alarm opens on Android is built from some of the app's scripts: one it lacks left it empty, so nothing on it may fail
+  const al = await w.evaluate(async () => { localStorage.removeItem('ppErrorLogAlarm'); const f = document.createElement('iframe'); f.src = 'alarm.html'; f.style.cssText = 'position:fixed;inset:0;width:400px;height:800px'; document.body.appendChild(f);
+    await new Promise(r => setTimeout(r, 4000)); const t = f.contentDocument.body.innerText; f.remove(); return { t: t.trim().slice(0, 80), e: localStorage.getItem('ppErrorLogAlarm') }; });
+  ok('alarm page', /Stop/.test(al.t) && !al.e, JSON.stringify(al).slice(0, 600));
   if (process.env.PP_SHOT) await w.screenshot({ path: process.env.PP_SHOT });
   ok('no errors in the page', !errs.length, errs.slice(0, 6).join(' | '));
   await app.close(); try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* still closing */ }

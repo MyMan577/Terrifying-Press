@@ -1040,9 +1040,10 @@
       top = '<div class="prs-tag">' + svg('eye') + '<b>Preview</b><span>The ringing screen</span></div>';
       act = ed ? '' : '<button type="button" data-prs="edit">' + svg('grid') + 'Edit what’s on it</button><button type="button" class="on" data-prs="close">Close</button>';
     }
-    var items0 = zoneItems('ring', false) || [], empty = !items0.length;
+    var items0 = zoneItems('ring', false) || [], empty = !items0.length, zone = '';
+    try { zone = renderZone('ring', null); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }   // whatever goes wrong with the widgets, Snooze and Stop must show
     ringEl.innerHTML = rsBgHTML() + '<div class="prs-in">' + top +
-      '<div class="prs-zone">' + renderZone('ring', null) + (empty && (k === 'preview' || ed) && !ed ? '<div class="prs-empty">' + svg('grid') + '<b>A blank slate</b><span>Put a clock, the date, pictures, Bloopy or anything else here with Edit what’s on it.</span></div>' : '') + '</div>' +
+      '<div class="prs-zone">' + zone + (empty && (k === 'preview' || ed) && !ed ? '<div class="prs-empty">' + svg('grid') + '<b>A blank slate</b><span>Put a clock, the date, pictures, Bloopy or anything else here with Edit what’s on it.</span></div>' : '') + '</div>' +
       '<div class="prs-act">' + act + '</div></div>';
     ringEl.scrollTop = 0;   // it never scrolls as a whole (only its middle does)
     startTick(); liveSoon(); rsTick();

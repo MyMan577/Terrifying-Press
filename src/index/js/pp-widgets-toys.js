@@ -364,9 +364,9 @@
       var bub = el.querySelector('.pw-pet-bub'), talk = el.dataset.talk === '1';
       if (talk){
         var song = st.has ? st.t.dbId : null, line = null;
-        if (song && song !== m.song && st.playing){ m.song = song; line = pick(['Ooh, “' + st.t.title + '”!', 'Yes! “' + st.t.title + '”!', 'I love this one.']); }
-        else if (now - m.sayAt > 22000) line = pick(PET_SAY[mood]);
-        if (mood === 'pat' && m.said.indexOf('♥') < 0 && now - m.sayAt > 1500) line = pick(PET_SAY.pat);
+        if (song && song !== m.song && st.playing){ m.song = song; line = oneOf(['Ooh, “' + st.t.title + '”!', 'Yes! “' + st.t.title + '”!', 'I love this one.']); }
+        else if (now - m.sayAt > 22000) line = oneOf(PET_SAY[mood]);
+        if (mood === 'pat' && m.said.indexOf('♥') < 0 && now - m.sayAt > 1500) line = oneOf(PET_SAY.pat);
         if (line){ m.sayAt = now; m.said = line; setText(bub, line); bub.hidden = false; bub.classList.remove('in'); void bub.offsetWidth; bub.classList.add('in'); }
         if (now - m.sayAt > 6000) bub.hidden = true;
       } else bub.hidden = true;
@@ -376,7 +376,7 @@
       el.querySelector('.pw-pet-h').innerHTML = [0, 1, 2, 3, 4].map(function(k){ return '<i' + (k < hearts ? ' class="on"' : '') + '>♥</i>'; }).join('');
       setText(el.querySelector('.pw-pet-st small'), { dance:'Dancing', sway:'Grooving', idle:'Awake', sleep:'Napping', pat:'Happy' }[mood] + (pats ? ' · ' + plural(pats, 'pat') + ' today' : ''));
     } };
-  function pick(a){ return a[Math.floor(Math.random() * a.length)]; }
+  function oneOf(a){ return a[Math.floor(Math.random() * a.length)]; }
   function petFace(ball, mood){
     var show = function(sel, on){ ball.querySelectorAll(sel).forEach(function(n){ n.style.display = on ? '' : 'none'; }); };
     if (ball.classList.contains('pw-pet-own')) return;
