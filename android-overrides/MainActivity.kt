@@ -10,10 +10,12 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Rational
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
@@ -26,6 +28,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.util.UnstableApi
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.BridgeWebChromeClient
+import com.getcapacitor.WebViewListener
 
 /**
  * Hosts the WebView UI on top of a native video surface. The video is decoded by MediaCodec and
@@ -47,6 +50,10 @@ class MainActivity : BridgeActivity() {
         /** Between onStart and onStop: the app is on screen (or in picture-in-picture), so the page is running. */
         @Volatile var visible = false
         private const val PREFS = "pp_video"
+        /** When the page's process ended lately (onPageGone). */
+        private val goneAt = ArrayList<Long>()
+        /** This start only opens the page again: what the app was opened with (a file, a widget button) was done already. */
+        private var again = false
         private const val PAGE_BG = 0xFF0C0D10.toInt()   // until the page reports its own color
     }
 
@@ -54,6 +61,24 @@ class MainActivity : BridgeActivity() {
     private fun applyPagePriority(lowerWhenHidden: Boolean) {
         if (Build.VERSION.SDK_INT < 26) return
         try { bridge?.webView?.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, lowerWhenHidden) } catch (_: Exception) {}
+    }
+
+    /**
+     * The page runs in a process of its own. When that crashes, or Android closes it for its memory, Android ends the whole
+     * app, music too, unless the app says it can go on: so the page is opened again, as after Back, and what plays goes on
+     * (the page takes the song over from the player service, PPNative.adopt). Out of sight with nothing playing the screen
+     * is just closed: the next tap on the icon opens it. A page that keeps crashing is not opened for ever.
+     */
+    private fun onPageGone(detail: RenderProcessGoneDetail?): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        goneAt.removeAll { now - it > 60_000 }
+        goneAt.add(now)
+        if (Build.VERSION.SDK_INT < 26 || goneAt.size > 2) return false
+        try { StoragePlugin.pageGone(applicationContext, detail?.didCrash() ?: true) } catch (_: Exception) {}
+        val open = visible || PageAwake.active()
+        PageAwake.set("game", false)   // the game was in that page (GameModePlugin)
+        window.decorView.post { if (!isFinishing && !isDestroyed) { if (open) { again = true; recreate() } else finish() } }
+        return true
     }
     private var backdrop = PAGE_BG
     private var seeThrough = false
@@ -80,13 +105,16 @@ class MainActivity : BridgeActivity() {
         registerPlugin(VlcPlugin::class.java)        // VLC engine: formats nothing else plays, network shares
         super.onCreate(savedInstanceState)
         instance = this
+        bridge?.addWebViewListener(object : WebViewListener() {
+            override fun onRenderProcessGone(webView: WebView?, detail: RenderProcessGoneDetail?): Boolean = onPageGone(detail)
+        })
         PageAwake.attach { lower -> applyPagePriority(lower) }   // also applies the current reasons to this new window
         nativeVideo = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("native", false)
         installVideoLayer()
         installKeyboardFit()
         installBack()
         installFullscreen()   // after installBack: the last callback added runs first, so Back leaves fullscreen before anything else
-        handleIntent(intent)
+        if (again) again = false else handleIntent(intent)
         askPermissions()
     }
 
