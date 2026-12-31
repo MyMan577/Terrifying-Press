@@ -246,7 +246,11 @@
     [$('pl-back'), $('menu-btn'), $('now-playing')].forEach(function(el){ var r = rect(el); if (r && r.bottom < H / 2 && shown(el)) top = Math.max(top, r.bottom); });
     var cc = $('controls-col');
     [].forEach.call(cc ? cc.children : [], function(el){ var r = rect(el); if (r && r.top > H / 2 && r.height < H / 2 && shown(el)) bot = Math.min(bot, r.top); });
-    var vt = rect($('video-tools')); if (vt && vt.top > H / 2) bot = Math.min(bot, vt.top);
+    // where the tools row rests, from its own CSS place on the screen: never from where it is drawn, which moves as the
+    // controls fade in (and moved with the picture while the row was placed in the picture's box: the two then chased
+    // each other without end, and the video jittered at a few frames a second)
+    var vt = $('video-tools'), vb = vt && shown(vt) && vt.offsetHeight ? parseFloat(getComputedStyle(vt).bottom) : NaN;
+    if (vb >= 0 && H - vb - vt.offsetHeight > H / 2) bot = Math.min(bot, H - vb - vt.offsetHeight);
     var rail = rect($('extra-transport')); if (rail && rail.height > rail.width * 1.5 && rail.left < W / 3) left = rail.right;
     top += 4; bot -= 6;
     var whole = fitIn(W, H, a);                           // the picture as it is drawn now, centered on the screen
