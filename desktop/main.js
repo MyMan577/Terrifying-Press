@@ -8,6 +8,8 @@ app.setName('Press Play');
 if (process.env.PP_DATA) app.setPath('userData', process.env.PP_DATA);          // tests
 if (process.platform === 'win32') app.setAppUserModelId('com.pressplay.media');
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true, corsEnabled: true } }]);
+app.commandLine.appendSwitch('force_high_performance_gpu');    // laptops with two graphics chips: use the fast one
+app.commandLine.appendSwitch('ignore-gpu-blocklist');    // draw on the graphics chip even where Chromium would not
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('disable-features', 'AutoupgradeMixedContent');    // radio and servers at home are often plain http
 const ORIGIN = 'app://localhost', DEV = !app.isPackaged, RES = DEV ? __dirname : process.resourcesPath, WIN = process.platform === 'win32';
@@ -159,7 +161,7 @@ app.whenReady().then(() => {
 
   const ses = session.defaultSession;
   protocol.handle('app', serve);
-  const own = u => String(u || '').startsWith(ORIGIN);
+  const own = u => String(u || '').replace(/^blob:/, '').startsWith(ORIGIN);    // a game opened from a blob is the app's own page too
   ses.setPermissionRequestHandler((wc, perm, ok, d) => ok(own(d.requestingUrl) && perm !== 'openExternal'));
   ses.setPermissionCheckHandler((wc, perm, origin) => own(origin));
   // To the outside the page is https://localhost, as in the Android app, so servers answer it the same way
